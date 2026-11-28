@@ -22,17 +22,27 @@ var (
 const (
 	lockfileFailImmediately = 0x00000001
 	lockfileExclusiveLock   = 0x00000002
-	errorLockViolation      = syscall.Errno(33)
 )
 
-// acquireLock takes an exclusive LockFileEx lock on the file at path, waiting up to wait for it. Windows lets the lock go when its handle
-// closes, and the handle closes when the run ends, however it ends. The file itself is never removed. The path must be a regular file, so
-// a link there is refused.
-func acquireLock(path string, wait time.Duration) (func(), error) {
+// A busy lock with LOCKFILE_FAIL_IMMEDIATELY is reported as ERROR_LOCK_VIOLATION (33). ERROR_IO_PENDING (997) counts as busy too: the
+// gofrs/flock library treats the same flags that way.
+const (
+	errorLockViolation = syscall.Errno(33)
+	errorIOPending     = syscall.Errno(997)
+)
+
+// openLockFile opens the file at path, creating it if needed. The path must be a regular file, so a link there cannot take the lock.
+func openLockFile(path string) (*os.File, error) {
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
 		return nil, errors.New("the update-check lock file is not a regular file")
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+}
+
+// acquireLock takes an exclusive LockFileEx lock on the file at path, waiting up to wait for it. Windows releases the lock when its handle
+// closes, which happens when the run ends. The file itself is never removed. After an abrupt end, Windows decides when the lock is released.
+func acquireLock(path string, wait time.Duration) (func(), error) {
+	f, err := openLockFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +58,7 @@ func acquireLock(path string, wait time.Duration) (func(), error) {
 				_ = f.Close()
 			}, nil
 		}
-		if callErr != errorLockViolation {
+		if callErr != errorLockViolation && callErr != errorIOPending {
 			_ = f.Close()
 			return nil, fmt.Errorf("the update-check lock: LockFileEx: %v", callErr)
 		}

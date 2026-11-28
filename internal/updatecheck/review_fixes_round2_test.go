@@ -89,6 +89,9 @@ func TestLeftoverLockFileDoesNotBlock(t *testing.T) {
 	if waited := time.Since(start); waited > 400*time.Millisecond {
 		t.Errorf("a leftover lock file delayed the write by %v", waited)
 	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Errorf("the lock file was removed: %v", err)
+	}
 	if Enabled() {
 		t.Error("the setting was not written")
 	}

@@ -9,11 +9,16 @@ import (
 	"time"
 )
 
+// openLockFile opens the file at path, creating it if needed. O_NOFOLLOW refuses a link at the path, so a link there cannot take the lock.
+func openLockFile(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+}
+
 // acquireLock takes an exclusive flock(2) lock on the file at path, waiting up to wait for it. The kernel holds the lock for as long as
 // the run that took it lives and lets go when that run ends, however it ends, so a run that died leaves nothing behind. The file itself
-// is never removed. O_NOFOLLOW refuses a link at the path.
+// is never removed.
 func acquireLock(path string, wait time.Duration) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	f, err := openLockFile(path)
 	if err != nil {
 		return nil, err
 	}

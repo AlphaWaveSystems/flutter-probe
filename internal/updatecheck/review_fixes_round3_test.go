@@ -108,6 +108,32 @@ func TestALinkAtTheLockPathIsRefused(t *testing.T) {
 	}
 }
 
+// TestLinkedLockFileMakesNoRequest: a link where the lock file should be cannot be opened, so no answer could be stored under its lock.
+// The check then makes no request, since every run would ask again, and the stored answer is still shown.
+func TestLinkedLockFileMakesNoRequest(t *testing.T) {
+	dir, hits := sandbox(t, func(w http.ResponseWriter, r *http.Request) { latestRelease(w, "v0.29.0") })
+	target := filepath.Join(dir, "elsewhere.lock")
+	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, cacheName+".lock")); err != nil {
+		t.Skipf("symlinks are not available here: %v", err)
+	}
+	if err := writeCache(cache{Latest: "0.28.1", CheckedAt: time.Now().Add(-48 * time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	st := Start("0.28.1", noEnv, time.Now()).Status(Budget)
+	if hits.Load() != 0 {
+		t.Errorf("a linked lock file made %d requests, want none", hits.Load())
+	}
+	if st.Source != "cache" {
+		t.Errorf("a linked lock file: source %q, want the stored answer (cache)", st.Source)
+	}
+	if data, _ := os.ReadFile(target); string(data) != "keep" {
+		t.Errorf("the link's target was changed: %q", data)
+	}
+}
+
 // TestLockIsReleasedWhenItsHolderLetsGo: once the holder lets go, prefs set is not held up.
 func TestLockIsReleasedWhenItsHolderLetsGo(t *testing.T) {
 	dir, _ := sandbox(t, func(w http.ResponseWriter, r *http.Request) {})

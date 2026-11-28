@@ -184,6 +184,13 @@ func cacheWritable() bool {
 		// A link, or any other non-file, at the answer path cannot take the answer, and the reader does not follow it.
 		return false
 	}
+	// The lock file must open too. Without it the answer cannot be written under its lock, so a check would ask GitHub on every run;
+	// no request is made instead.
+	lock, err := openLockFile(path + ".lock")
+	if err != nil {
+		return false
+	}
+	_ = lock.Close()
 	f, err := os.CreateTemp(dir, ".update-check-probe-*")
 	if err != nil {
 		return false
