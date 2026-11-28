@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.29.0 - 2026-11-28
+
+- No agent change (`flutter_probe_agent` is released in step with the CLI).
+
 ## 0.28.1 - 2026-11-26
 
 - No agent change (`flutter_probe_agent` is released in step with the CLI).

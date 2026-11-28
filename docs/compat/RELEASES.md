@@ -10,6 +10,16 @@ How the facts below were gathered, so they can be checked: **release date, Dart 
 minimum-requirements section**; **Dart changes** were read in the Dart SDK's own changelog at the release tag (`https://github.com/dart-lang/sdk/blob/3.14.0/CHANGELOG.md`, and `.../blob/3.13.7/CHANGELOG.md` for 3.13); **tool requirements** were read in the Flutter tool's source at each release's tag commit (`packages/flutter_tools`), not in prose; the **catalog
 diff** is `docs/compat/catalog.json` between the two releases. Anything not in one of those is not claimed.
 
+## Flutter 3.50.1 (stable) with Dart 3.14.0
+
+- **Released:** 2026-11-20 (the release manifest, `https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json`; the x64 and arm64 stable entries both carry that date). Framework revision `ae9b586f34a8443573f82ef57c3bf914a908cbf7`, checked: `git ls-remote --tags https://github.com/flutter/flutter refs/tags/3.50.1` gives exactly that commit.
+- **Dart:** 3.14.0, the same as 3.50.0 in the manifest. The Dart changes of 3.14.0 are in the 3.50.0 entry below.
+- **Catalog:** not assessed. `catalog.json` is still made from 3.50.0; the diff for 3.50.1 has not been made.
+- **Release notes and breaking-change pages:** not assessed. The 3.50.1 pages have not been read.
+- **Tool requirements:** not assessed. The 3.50.0 values in the entry below stay the reference until 3.50.1's are read.
+- **Fixture suite on 3.50.1:** not run. **Assessed:** no.
+- **Why this entry exists:** the weekly compatibility check (`.github/workflows/compat-drift.yml`) found the newest stable release missing from this log (issue #906). The entry records the release; the assessment above is still open.
+
 ## Flutter 3.50.0 (stable) with Dart 3.14.0
 
 - **Released:** 2026-11-11 (manifest). Framework revision `ab2912035e160d9cad6306df307576da6128ebdb`, checked: a clone of tag `3.50.0` of `https://github.com/flutter/flutter`

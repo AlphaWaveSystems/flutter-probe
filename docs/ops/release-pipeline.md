@@ -12,9 +12,9 @@ timers.
 | Canary | `vX.Y.Z-next.N` | `release-canary.yml` | `brew install AlphaWaveSystems/tap/probe@next`; agent from the tagged source (git dependency, `path: probe_agent`); a pub.dev pre-release is published only when the pubspec version carries `-next.N`. User guide: website `getting-started/installation` |
 | Stable | `vX.Y.Z` | `release.yml` + `publish-pub-dev.yml` | `brew install AlphaWaveSystems/tap/probe`; pub.dev stable |
 
-`scripts/release.sh 0.28.1-next.1` bumps the version files, commits and tags a
-canary; `scripts/release.sh 0.28.1` tags the stable release once the gate has
-passed.
+`scripts/release.sh X.Y.Z` (or `X.Y.Z-next.N`) bumps three of the version files and prints the remaining steps. It does not commit or tag.
+The release PR is merged first, and the tag goes on its merge commit (`git tag vX.Y.Z <merge-commit-sha>`, then
+`git push origin vX.Y.Z`). A canary is tagged the same way; the stable tag waits for the gate or a waiver.
 
 ## Stages
 
@@ -106,8 +106,8 @@ How the agent stays safe, in every mode:
 
 ## Before a release: the release PR checklist
 
-Do this in the release PR (the version bump and the CHANGELOG section), before the canary tag. `scripts/release.sh` only handles
-three of these files and creates a commit and tag on the current branch, so the release PR does the rest by hand.
+Do this in the release PR (the version bump and the CHANGELOG section), before the canary tag. `scripts/release.sh` only bumps
+three of these files and does not commit or tag, so the release PR does the rest by hand.
 
 Version-bearing files (set all to the new `X.Y.Z`):
 

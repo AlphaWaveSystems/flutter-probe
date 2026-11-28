@@ -50,13 +50,12 @@ echo "  Updated VERSION"
 echo "  Updated probe_agent/pubspec.yaml"
 echo "  Updated vscode/package.json"
 
-# Commit and tag
-git add VERSION probe_agent/pubspec.yaml vscode/package.json
-git commit -m "Release v$VERSION"
-git tag "v$VERSION"
-
+# No commit and no tag here. The release PR is merged first, and the tag goes on its merge commit: a squash merge makes a new
+# commit on main, so a tag made on this branch would point at a commit that is not on main.
 echo ""
-echo "Release v$VERSION created successfully."
-echo ""
-echo "To publish, run:"
-echo "  git push origin main --tags"
+echo "The three version files above are bumped. Finish the release by hand (docs/ops/release-pipeline.md, the release PR checklist):"
+echo "  1. Bump the other version files and move CHANGELOG Unreleased into [$VERSION]."
+echo "  2. Open the release PR and merge it to main through review."
+echo "  3. Tag the merge commit on main and push only the tag:"
+echo "       git tag v$VERSION <merge-commit-sha>"
+echo "       git push origin v$VERSION"
