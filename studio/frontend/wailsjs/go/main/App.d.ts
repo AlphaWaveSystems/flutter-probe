@@ -50,6 +50,8 @@ export function ExplainLastRun():Promise<main.ExplainResult>;
 
 export function ExplainPreviewed(arg1:string):Promise<main.ExplainResult>;
 
+export function ExplainStepPreviewed(arg1:string):Promise<main.ExplainStepResult>;
+
 export function ExportRunResults(arg1:string):Promise<main.ExportOutcome>;
 
 export function FindLocalModels(arg1:string):Promise<main.LocalModels>;
@@ -91,6 +93,8 @@ export function PickWorkspace():Promise<string>;
 export function PreviewAIChat(arg1:Array<main.ChatMessage>,arg2:string):Promise<string>;
 
 export function PreviewExplain():Promise<main.ExplainPreview>;
+
+export function PreviewExplainStep():Promise<main.ExplainStepPreview>;
 
 export function PreviewSelectorFix(arg1:string):Promise<main.SelectorFixPreview>;
 

@@ -409,6 +409,52 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ExplainStepPreview {
+	    id: string;
+	    destination: string;
+	    hosted: boolean;
+	    needsConfirm: boolean;
+	    step: string;
+	    text: string;
+
+	    static createFrom(source: any = {}) {
+	        return new ExplainStepPreview(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.destination = source["destination"];
+	        this.hosted = source["hosted"];
+	        this.needsConfirm = source["needsConfirm"];
+	        this.step = source["step"];
+	        this.text = source["text"];
+	    }
+	}
+	export class ExplainStepResult {
+	    destination: string;
+	    hosted: boolean;
+	    step: string;
+	    advice?: string;
+	    stopped?: string;
+	    file?: string;
+	    line?: number;
+
+	    static createFrom(source: any = {}) {
+	        return new ExplainStepResult(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.destination = source["destination"];
+	        this.hosted = source["hosted"];
+	        this.step = source["step"];
+	        this.advice = source["advice"];
+	        this.stopped = source["stopped"];
+	        this.file = source["file"];
+	        this.line = source["line"];
+	    }
+	}
 	export class ExportOutcome {
 	    saved: boolean;
 	    name?: string;

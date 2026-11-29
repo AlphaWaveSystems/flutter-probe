@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Studio: internal groundwork for "Explain this failed step".** Two new Studio methods build a bounded, redacted request for one failed step and send it only from a preview, as Suggest a fix does. No visible change yet: there is no button, and nothing is sent until a later change adds one.
 - **`probe ide serve`: the editor transport for editor extensions.** It reads JSON-RPC 2.0 requests, one JSON object per line, from stdin, and writes one response line to stdout for each request that has an id. It stops when stdin closes. It has two read-only methods. `lint_text` lints an editor's unsaved text the way `probe lint` lints a file: the workspace's `probe.yaml`, the reads fenced to the workspace root, and the findings in the order `probe lint` prints them. `list_devices` lists the connected emulators and simulators as `probe device list` does. It opens no port, writes no token file, runs no test, changes no file or device, and makes no update check. A malformed or oversize line gets an error response, and the next line is still read. The scope is in `docs/proposals/ide-transport.md`; the page for extension authors is [Editor transport](/tools/editor-transport/).
 
 ## [0.29.0] - 2026-11-28
