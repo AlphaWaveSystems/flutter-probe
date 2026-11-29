@@ -16,6 +16,7 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
 | `probe device start` | Start an emulator/simulator. `--name` names the iOS simulator it boots (created when missing); Android emulators run under their AVD name |
+| `probe ide serve` | Editor transport for editor extensions: JSON-RPC 2.0 on stdin and stdout, two read-only methods (`lint_text`, `list_devices`). See [Editor transport](/tools/editor-transport/) |
 | `probe record` | Record user interactions as ProbeScript |
 | `probe report` | Generate HTML report from test results |
 | `probe migrate` | Convert Maestro YAML flows to ProbeScript. A flow pulled in with `runFlow` is converted to a recipe file (`recipe "flow <file name>"`) and the caller gets `use "<file>.probe"` plus a call to it. Maestro regex selectors (`A\|B`, `.*x.*`), `evalScript` and `${ENV}` placeholders are not translated: they get a `# TODO` comment and a warning |
@@ -268,6 +269,21 @@ Physical iOS devices are refused (these settings use `simctl`). The settings per
 ### Named devices
 
 Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial). `probe device list` shows running emulators by AVD name, so `probe-checkout` or `my-avd` appears in JUnit/JSON/HTML reports instead of a bare serial. `--name` on iOS boots the simulator with that name or, when none exists, creates one with the default simulator's device type and runtime. Android emulators are named by their AVD (create it with Android Studio or `avdmanager`, then `probe device start --avd <name>`).
+
+## probe ide serve
+
+For editor extensions, not for people. `probe ide serve` reads JSON-RPC 2.0 requests from stdin, one JSON object per line, and writes one response line to stdout for each request that has an `id`. It stops when stdin closes. Nothing else is written to stdout, and the update check does not run.
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"list_devices"}' | probe ide serve
+```
+
+| Method | Parameters | Result | What it reads |
+|---|---|---|---|
+| `lint_text` | `root`: the absolute workspace folder (a file system root is refused). `text`: the buffer, up to 1 MiB. `path`: optional, the file the text belongs to, inside `root` | `{"findings": [{"line", "severity": "error" or "warning", "message"}]}`, in the order `probe lint` prints them. Line 0 means the finding has no line | files inside `root` only; a `use` target outside it is not read |
+| `list_devices` | none | `{"devices": [{"id", "name", "platform", "state", "os_version", "transport", "model"}]}`; the optional fields appear when the device reports them | device state from adb and simctl |
+
+Errors use the JSON-RPC codes: `-32700` for a line that is not JSON, `-32600` for a request that is not valid or a line over 2 MiB, `-32601` for an unknown method, `-32602` for bad parameters, and `-32603` for a failure while answering. A request without an `id` is a notification and gets no response. The page for extension authors is [Editor transport](/tools/editor-transport/).
 
 ## probe-convert
 
