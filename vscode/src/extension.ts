@@ -15,7 +15,7 @@ import { ProbeCodeLensProvider } from './providers/codelens';
 import { DiagnosticsProvider } from './providers/diagnostics';
 import { ProbeCompletionProvider } from './providers/completions';
 import { RunProfilePanel } from './views/runProfile';
-import { buildTestRun, getProbeCommand } from './probe';
+import { buildTestRun, getProbeCommand, stopIdeClient } from './probe';
 import { runInTerminal } from './terminal/probeTerminal';
 import { getWorkspaceRoot } from './config';
 import { stopAllTerminals } from './terminal/probeTerminal';
@@ -130,5 +130,5 @@ function runTestVerbose(filePath: string): void {
 // deactivate returns when the tools the extension started have ended (stopAllTerminals), so none outlives the extension host.
 export function deactivate(): Promise<void> {
   disposeDeviceView();
-  return stopAllTerminals();
+  return Promise.all([stopAllTerminals(), stopIdeClient()]).then(() => undefined);
 }

@@ -22,7 +22,7 @@ Full editor support for `.probe` files:
 - **Airplane mode** — snippet for `set airplane mode on` (Android emulators only; nothing restores the state)
 - **Multi-language suites** — snippets for `see any of`, `wait until any of` and `wait until … appears matching`; the grammar highlights them
 - **Snippets** — 19 built-in snippets (`test`, `tap`, `type`, `see`, `wait`, `recipe`, `if`, `repeat`, `dart`, `mock`, and more)
-- **Lint on save** — real-time diagnostics from the ProbeScript parser
+- **Lint on save** — real-time diagnostics from the ProbeScript parser. Lint on save and the device list ask `probe ide serve`, a long-running `probe` process of the workspace, when the installed probe has it; the extension sends the text of the editor, and stops the process when it is deactivated. With an older probe, or when that process cannot answer, the extension runs `probe lint` and `probe device list` as before and writes one line about it in the FlutterProbe output channel.
 - **CodeLens** — inline Run / Debug buttons above every test
 
 ### Test Runner

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { runLint } from '../probe';
 import { getSetting } from '../config';
+import { lintRange } from '../ide/map';
 
 export class DiagnosticsProvider {
   private diagnosticCollection: vscode.DiagnosticCollection;
@@ -53,13 +54,12 @@ export class DiagnosticsProvider {
     this.pending.set(filePath, setTimeout(async () => {
       this.pending.delete(filePath);
 
-      const results = await runLint(filePath);
+      const results = await runLint(filePath, document.getText());
       const diagnostics: vscode.Diagnostic[] = [];
 
       for (const r of results) {
-        const line = Math.max(0, r.line - 1);
-        const col = Math.max(0, r.column - 1);
-        const range = new vscode.Range(line, col, line, Number.MAX_SAFE_INTEGER);
+        const at = lintRange(r);
+        const range = new vscode.Range(at.line, at.startCol, at.line, at.endCol);
         const severity = r.severity === 'error' ? vscode.DiagnosticSeverity.Error :
                          r.severity === 'warning' ? vscode.DiagnosticSeverity.Warning :
                          vscode.DiagnosticSeverity.Information;

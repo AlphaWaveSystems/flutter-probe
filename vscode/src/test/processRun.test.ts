@@ -401,7 +401,7 @@ test('a refused .cmd tool lets the next waiting run start', () => {
 
 test('deactivate waits for the tools to end, with a short grace and a cap', () => {
   const ext = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'extension.ts'), 'utf8');
-  assert.match(ext, /export function deactivate\(\): Promise<void> \{\s*disposeDeviceView\(\);\s*return stopAllTerminals\(\);\s*\}/);
+  assert.match(ext, /export function deactivate\(\): Promise<void> \{\s*disposeDeviceView\(\);\s*return Promise\.all\(\[stopAllTerminals\(\), stopIdeClient\(\)\]\)\.then\(\(\) => undefined\);\s*\}/);
   const term = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'terminal', 'probeTerminal.ts'), 'utf8');
   assert.match(term, /export const DEACTIVATE_GRACE_MS = 1000;/);
   assert.match(term, /ended\.push\(queue\.shutdown\(DEACTIVATE_GRACE_MS\)\);/);

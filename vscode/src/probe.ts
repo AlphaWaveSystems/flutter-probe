@@ -1,8 +1,47 @@
 import * as cp from 'child_process';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { getProbePath, getConvertPath, getSetting, getWorkspaceRoot } from './config';
 import { SecretValues, childEnv, secretEnv, withoutSecrets } from './secretArgs';
 import { CommandResult, Device, LintResult } from './types';
+import { DEVICES_TIMEOUT_MS, IdeClient, LINT_TIMEOUT_MS, oneLine, viaTransport } from './ide/client';
+import { devicesFromResult, findingsFromResult, lintErrorResult, lintResultsFromFindings } from './ide/map';
+
+// The editor transport (`probe ide serve`): one process for the workspace, started when the first lint or device list needs it, and
+// stopped when the extension is deactivated. The tool is the same probe as the CLI path's, with the same environment (no secrets).
+let ideClient: { client: IdeClient; key: string } | undefined;
+let ideChannel: vscode.OutputChannel | undefined;
+
+function ideLog(line: string): void {
+  ideChannel ??= vscode.window.createOutputChannel('FlutterProbe');
+  ideChannel.appendLine(line);
+}
+
+let ideStopped = false;
+
+function getIdeClient(probePath: string, root: string): IdeClient {
+  if (ideStopped) {
+    // After deactivation nothing may start a process: a stopped client answers "unavailable", and the CLI path runs.
+    const dead = new IdeClient({ command: probePath });
+    void dead.stop();
+    return dead;
+  }
+  const key = `${probePath}\0${root}`;
+  if (ideClient && ideClient.key !== key) {
+    void ideClient.client.stop(); // the setting or the folder changed
+    ideClient = undefined;
+  }
+  ideClient ??= { key, client: new IdeClient({ command: probePath, cwd: root, env: childEnv(process.env) }) };
+  return ideClient.client;
+}
+
+// stopIdeClient ends the transport's process (stdin closed, then killed after 2 s) and returns when it has ended.
+export function stopIdeClient(): Promise<void> {
+  ideStopped = true;
+  const c = ideClient;
+  ideClient = undefined;
+  return c ? c.client.stop() : Promise.resolve();
+}
 
 export function runCommand(
   command: string,
@@ -38,6 +77,21 @@ export async function listDevices(): Promise<Device[]> {
   } catch {
     return []; // probe was not found (see toolPath.ts); the commands that run it say so
   }
+  const root = getWorkspaceRoot();
+  if (!root) { return listDevicesCli(probePath); }
+  try {
+    return await viaTransport(
+      getIdeClient(probePath, root), 'list_devices', {}, DEVICES_TIMEOUT_MS,
+      () => listDevicesCli(probePath), ideLog, devicesFromResult,
+    );
+  } catch (err) {
+    // An answer of the transport that is an error (not a missing transport): it is shown, and the list is empty.
+    void vscode.window.showErrorMessage(`FlutterProbe: the device list failed: ${oneLine((err as Error).message)}`);
+    return [];
+  }
+}
+
+async function listDevicesCli(probePath: string): Promise<Device[]> {
   const result = await runCommand(probePath, ['device', 'list']);
   if (result.code !== 0) {
     return [];
@@ -83,13 +137,40 @@ export async function listDevices(): Promise<Device[]> {
   return devices;
 }
 
-export async function runLint(filePath: string): Promise<LintResult[]> {
+// runLint lints a file. With the text of the editor's buffer, it asks `probe ide serve` to lint that text (lint_text); without it, or when
+// the transport is not there, or the file is outside the workspace or over the transport's 1 MiB, it runs `probe lint <file>`.
+export async function runLint(filePath: string, text?: string): Promise<LintResult[]> {
   let probePath: string;
   try {
     probePath = getProbePath();
   } catch {
     return []; // lint on save stays quiet when probe is not found
   }
+  const root = getWorkspaceRoot();
+  if (text === undefined || !root || !isInside(root, filePath)) { return runLintCli(probePath, filePath); }
+  if (Buffer.byteLength(text) > MAX_LINT_TEXT) {
+    ideLog('FlutterProbe: the text is over the 1 MiB limit of the editor transport (probe ide serve); the CLI is used.');
+    return runLintCli(probePath, filePath);
+  }
+  try {
+    return await viaTransport(
+      getIdeClient(probePath, root), 'lint_text', { root, path: filePath, text }, LINT_TIMEOUT_MS,
+      () => runLintCli(probePath, filePath), ideLog,
+      (result) => lintResultsFromFindings(findingsFromResult(result), filePath),
+    );
+  } catch (err) {
+    return [lintErrorResult(filePath, oneLine((err as Error).message))];
+  }
+}
+
+const MAX_LINT_TEXT = 1 << 20;
+
+function isInside(root: string, file: string): boolean {
+  const rel = path.relative(root, file);
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+
+async function runLintCli(probePath: string, filePath: string): Promise<LintResult[]> {
   const result = await runCommand(probePath, ['lint', filePath]);
   const results: LintResult[] = [];
   const output = result.stdout + result.stderr;
