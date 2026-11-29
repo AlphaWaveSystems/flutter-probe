@@ -34,7 +34,7 @@ It builds Studio, serves it in a browser (no native window) and runs four tests 
 | # | Expected |
 |---|---|
 | 30 | **Test connection** says "Agent reachable at ... and the token is accepted", and Studio stays disconnected |
-| 31 | **Connect** shows the phone's live screen and the widget tree contains `Native Test App` |
+| 31 | **Connect** shows the phone's live screen and the widget tree contains `FixtureScreen` (the tree lists widgets by class name; test 32 checks the title text) |
 | 32 | A one-line probe file (`see "Native Test App"`) runs through Studio against the phone and passes |
 | 33 | A wrong token is refused with a message that says what to check and does not echo the token |
 

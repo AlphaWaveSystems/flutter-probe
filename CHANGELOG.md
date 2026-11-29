@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
+### Fixed
+
+- The opt-in physical-phone Studio test (31) looked for the fixture's title text in the widget tree, which lists widgets by class name only. It now looks for the fixture's screen widget; test 32 still checks the title on the phone. Test and checklist only, no change to Studio.
+
 ## [0.29.0] - 2026-11-28
 
 ### Added

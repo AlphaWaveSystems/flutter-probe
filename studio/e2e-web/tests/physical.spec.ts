@@ -36,7 +36,9 @@ test.describe("Studio with a physical phone (opt-in)", () => {
     await page.click("#btn-wifi-manual-connect");
     await expect(page.locator("#status-text")).toContainText(host, { timeout: 30_000 });
     await expect(page.locator("#device-view img, #device-view canvas").first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator("#inspector-content")).toContainText("Native Test App", { timeout: 30_000 });
+    // The tree lists widgets by class name, not by their text (Text(key=null)), so the check is for the fixture's own screen widget.
+    // Test 32 checks the title text on the phone itself.
+    await expect(page.locator("#inspector-content")).toContainText("FixtureScreen", { timeout: 30_000 });
   });
 
   test("32 a probe file runs against the phone and passes", async ({ page }) => {
