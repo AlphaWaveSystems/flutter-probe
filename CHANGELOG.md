@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
+### Added
+
+- **Studio: internal groundwork for "Explain this failed step".** Two new Studio methods build a bounded, redacted request for one failed step and send it only from a preview, as Suggest a fix does. No visible change yet: there is no button, and nothing is sent until a later change adds one.
+
 ## [0.29.0] - 2026-11-28
 
 ### Added

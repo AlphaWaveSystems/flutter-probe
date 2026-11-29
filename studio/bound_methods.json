@@ -432,6 +432,33 @@
    ]
   },
   {
+   "method": "ExplainStepPreviewed",
+   "category": "aiProvider",
+   "does": "Sends the explain-this-step request a preview returned, once, and returns the answer as text.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "devices",
+    "files",
+    "keychain",
+    "network"
+   ],
+   "confirm": "previewed",
+   "decision": "Previewed, not asked: Go sends only the request whose preview id it returned, once, and a change after the preview (provider, model, endpoint, key, workspace, context switches, the failed step, or what is sent) stops the send; nothing in Go asks a person (the window shows the preview). The answer is text and is never acted on.",
+   "tests": [
+    "TestExplainStepNothingIsAskedWithAIOffOrRefused",
+    "TestExplainStepAnUnknownOrExpiredIdIsRefused",
+    "TestExplainStepAChangeAfterThePreviewStopsTheSend",
+    "TestExplainStepAPreviewIsUsedUpBySendingIt",
+    "TestExplainStepHostedNeedsAPreviewEveryTimeLocalIsConfirmedOnce",
+    "TestExplainStepAProviderFailureIsAFixedSentence",
+    "TestExplainStepInstructionsAreData",
+    "TestExplainStepTheWidgetTreeFollowsTheSwitch"
+   ]
+  },
+  {
    "method": "ExportRunResults",
    "category": "writesOutside",
    "does": "Saves the last run's results as JSON or JUnit to a path chosen in a native dialog.",
@@ -804,6 +831,30 @@
     "TestExplainNeverChangesTheRun",
     "TestExplainWithAIOffSendsNothing",
     "TestExplainPreviewEqualsTheRequest"
+   ]
+  },
+  {
+   "method": "PreviewExplainStep",
+   "category": "aiProvider",
+   "does": "What explaining the last failed step would send and where; sends nothing.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "devices",
+    "files",
+    "keychain",
+    "network"
+   ],
+   "confirm": "none",
+   "decision": "Sends nothing and asks the provider nothing: it builds what Explain this step would send, names the destination and returns an id (the send is ExplainStepPreviewed, by that id). It reads the widget tree from the device only when the existing switch is on.",
+   "tests": [
+    "TestExplainStepNothingIsAskedWithAIOffOrRefused",
+    "TestExplainStepBounds",
+    "TestExplainStepNoSecretReachesThePreview",
+    "TestExplainStepTheGateRunsOnEveryField",
+    "TestExplainStepTheWidgetTreeFollowsTheSwitch"
    ]
   },
   {

@@ -98,6 +98,10 @@ export function ExplainPreviewed(arg1) {
   return window['go']['main']['App']['ExplainPreviewed'](arg1);
 }
 
+export function ExplainStepPreviewed(arg1) {
+  return window['go']['main']['App']['ExplainStepPreviewed'](arg1);
+}
+
 export function ExportRunResults(arg1) {
   return window['go']['main']['App']['ExportRunResults'](arg1);
 }
@@ -180,6 +184,10 @@ export function PreviewAIChat(arg1, arg2) {
 
 export function PreviewExplain() {
   return window['go']['main']['App']['PreviewExplain']();
+}
+
+export function PreviewExplainStep() {
+  return window['go']['main']['App']['PreviewExplainStep']();
 }
 
 export function PreviewSelectorFix(arg1) {
