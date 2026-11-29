@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
+### Changed
+
+- **Docs: a proposal to check the ProbeScript grammar and dictionary with the Lean 4 theorem prover** (`docs/proposals/lean-grammar-check.md`), targeting 0.32.0. No code yet.
+
 ## [0.29.0] - 2026-11-28
 
 ### Added
