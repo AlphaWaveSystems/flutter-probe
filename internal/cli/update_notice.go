@@ -52,9 +52,10 @@ func stderrIsTerminal() bool {
 // runUpdateCheck is this run's update check, set by Execute. It is nil when the run makes no check.
 var runUpdateCheck *updatecheck.Check
 
-// startUpdateCheck begins the check for this run. It returns nil when the run must not check or print anything.
+// startUpdateCheck begins the check for this run. It returns nil when the run must not check or print anything. An editor's
+// `probe ide serve` makes no check either: its stdio is a protocol, and it makes no network call on start.
 func startUpdateCheck(args []string) *updatecheck.Check {
-	if updateNoticeSkip(args, os.Getenv, stderrIsTerminal(), Version) != "" || setsPrefs(args) {
+	if updateNoticeSkip(args, os.Getenv, stderrIsTerminal(), Version) != "" || setsPrefs(args) || isIDEServe(args) {
 		return nil
 	}
 	return updatecheck.Start(Version, os.Getenv, time.Now())

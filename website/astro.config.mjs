@@ -63,6 +63,7 @@ export default defineConfig({
             { label: 'License and use', slug: 'tools/license' },
             { label: 'probe-convert', slug: 'tools/probe-convert' },
             { label: 'VS Code Extension', slug: 'tools/vscode' },
+            { label: 'Editor Transport', slug: 'tools/editor-transport' },
             { label: 'Studio (Beta)', slug: 'tools/studio' },
             { label: 'MCP Server', slug: 'tools/mcp' },
             { label: 'Recording', slug: 'tools/recording' },
