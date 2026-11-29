@@ -342,6 +342,15 @@ func TestExplainStepHostedNeedsAPreviewEveryTimeLocalIsConfirmedOnce(t *testing.
 	if f.calls.Load() != 3 {
 		t.Fatalf("%d calls for 3 previews", f.calls.Load())
 	}
+	// Even a hosted destination that is marked confirmed (it never is by a send) is asked about every time.
+	hp, _ := a.PreviewExplainStep()
+	hostedDest := previewedRequest(t, a, hp.ID).dest
+	a.explainStep.mu.Lock()
+	a.explainStep.confirmed = map[string]bool{hostedDest: true}
+	a.explainStep.mu.Unlock()
+	if again, _ := a.PreviewExplainStep(); !again.NeedsConfirm {
+		t.Error("a hosted destination was not asked about because it was marked confirmed")
+	}
 
 	l, lf := localStepApp(t)
 	p, err := l.PreviewExplainStep()
@@ -406,24 +415,24 @@ func TestExplainStepBounds(t *testing.T) {
 	if errStart < 0 || errEnd < errStart {
 		t.Fatalf("the user message has no error or crash section:\n%.300s", user)
 	}
-	if n := utf8.RuneCountInString(user[errStart+len("Error: ") : errEnd]); n > explainStepMaxError {
-		t.Errorf("the error text is %d characters, limit %d", n, explainStepMaxError)
+	if n := utf8.RuneCountInString(user[errStart+len("Error: ") : errEnd]); n > 3000 {
+		t.Errorf("the error text is %d characters, limit 3000", n)
 	}
 	stepLine := user[strings.Index(user, "Test "):errStart]
-	if n := utf8.RuneCountInString(stepLine); n > explainStepMaxStep+explainStepMaxTest+60 {
+	if n := utf8.RuneCountInString(stepLine); n > 500+60 { // the description, and a short test name, line and attempt
 		t.Errorf("the step line is %d characters", n)
 	}
 	crashStart := errEnd + len("\nCrash note: ")
 	crashEnd := strings.Index(user[crashStart:], "\n")
-	if n := utf8.RuneCountInString(user[crashStart : crashStart+crashEnd]); n > explainStepMaxCrash {
-		t.Errorf("the crash note is %d characters, limit %d", n, explainStepMaxCrash)
+	if n := utf8.RuneCountInString(user[crashStart : crashStart+crashEnd]); n > 300 {
+		t.Errorf("the crash note is %d characters, limit 300", n)
 	}
 	lines := earlierLine.FindAllStringIndex(user, -1)
-	if len(lines) != explainStepMaxPrev {
-		t.Errorf("%d earlier steps listed, want exactly %d of 50", len(lines), explainStepMaxPrev)
+	if len(lines) != 20 {
+		t.Errorf("%d earlier steps listed, want exactly 20 of 50", len(lines))
 	}
 	for _, l := range strings.Split(user[strings.Index(user, "Earlier steps"):], "\n") {
-		if earlierLine.MatchString(l) && utf8.RuneCountInString(l) > explainStepMaxEarlier+5 {
+		if earlierLine.MatchString(l) && utf8.RuneCountInString(l) > 200+5 { // 200 characters and the "NN. " prefix
 			t.Errorf("an earlier step is %d characters: %.60s", utf8.RuneCountInString(l), l)
 		}
 	}
@@ -432,6 +441,30 @@ func TestExplainStepBounds(t *testing.T) {
 	}
 	if f.calls.Load() != 0 {
 		t.Error("a preview asked the provider")
+	}
+	// Only the steps of the failed step's own test, file and attempt before it are listed: not another test's, not an earlier attempt's, not
+	// a later step's, and not a started step's.
+	o, _ := hostedStepApp(t, "test-key")
+	o.track.begin("tests/login.probe", RunPlan{})
+	o.track.step(RunStep{File: "tests/login.probe", Test: "other test", Line: 1, Description: "OTHER-TEST-STEP", Status: "passed"})
+	o.track.step(RunStep{File: "tests/other.probe", Test: "sign in", Line: 1, Description: "OTHER-FILE-STEP", Status: "passed"})
+	o.track.step(RunStep{File: "tests/login.probe", Test: "sign in", Line: 1, Description: "OLD-ATTEMPT-STEP", Status: "passed", Attempt: 1})
+	o.track.step(RunStep{File: "tests/login.probe", Test: "sign in", Line: 2, Description: "OWN-EARLIER-STEP", Status: "passed", Attempt: 2})
+	o.track.step(RunStep{File: "tests/login.probe", Test: "sign in", Line: 3, Description: `tap "Sign in"`, Status: "failed", Error: "no widget", Attempt: 2})
+	o.track.step(RunStep{File: "tests/login.probe", Test: "sign in", Line: 5, Description: "LATER-STEP", Status: "passed", Attempt: 2})
+	o.track.finish(nil, nil)
+	op, err := o.PreviewExplainStep()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ou := previewedRequest(t, o, op.ID).user
+	if !strings.Contains(ou, "OWN-EARLIER-STEP") {
+		t.Errorf("the step's own earlier step is missing:\n%s", ou)
+	}
+	for _, bad := range []string{"OTHER-TEST-STEP", "OTHER-FILE-STEP", "OLD-ATTEMPT-STEP", "LATER-STEP"} {
+		if strings.Contains(ou, bad) {
+			t.Errorf("%s is listed as an earlier step", bad)
+		}
 	}
 	// Fewer than the limit: all of them, none omitted.
 	b, _ := hostedStepApp(t, "test-key")
