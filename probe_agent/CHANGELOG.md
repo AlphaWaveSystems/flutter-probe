@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A phone announces itself on the local network as `iOS device` or `Android device` when its hostname is `localhost` or empty (what iOS and Android usually report), instead of as `localhost`. A hostname that names the device is still used, and `flutter-probe-agent` is the name on any other platform. A custom `ProbeAdvertiser` receives the same name.
+
 ## 0.29.0 - 2026-11-28
 
 - No agent change (`flutter_probe_agent` is released in step with the CLI).

@@ -6,10 +6,12 @@ class _FakeAdvertiser extends ProbeAdvertiser {
   _FakeAdvertiser();
   final calls = <String>[];
   int? port;
+  String? name;
   @override
   Future<void> start({required String name, required int port, required String agentVersion}) async {
     calls.add('start');
     this.port = port;
+    this.name = name;
   }
 
   @override
@@ -41,6 +43,46 @@ void main() {
     final server = ProbeServer(port: 49120, portRange: 5, allowRemoteConnections: true);
     await server.start();
     expect(server.actualPort, greaterThanOrEqualTo(49120));
+    await server.stop();
+  });
+
+  group('advertisedName', () {
+    String name(String host, {bool ios = false, bool android = false}) =>
+        advertisedName(hostname: host, isIOS: ios, isAndroid: android);
+
+    test('keeps a hostname that names the device', () {
+      expect(name("Patrick's iPhone", ios: true), "Patrick's iPhone");
+      expect(name('pixel-8', android: true), 'pixel-8');
+    });
+
+    test('replaces localhost, in any case or with a domain, by the platform', () {
+      expect(name('localhost', ios: true), 'iOS device');
+      expect(name('LocalHost', ios: true), 'iOS device');
+      expect(name('localhost.localdomain', android: true), 'Android device');
+      expect(name('localhost', android: true), 'Android device');
+    });
+
+    test('replaces an empty or blank hostname by the platform', () {
+      expect(name('', ios: true), 'iOS device');
+      expect(name('   ', android: true), 'Android device');
+    });
+
+    test('falls back to a generic name on another platform', () {
+      expect(name('localhost'), 'flutter-probe-agent');
+      expect(name(''), 'flutter-probe-agent');
+    });
+
+    test('a hostname that only starts with local is kept', () {
+      expect(name('localhostel', ios: true), 'localhostel');
+    });
+  });
+
+  test('the started advertiser gets a name, never an empty one', () async {
+    final adv = _FakeAdvertiser();
+    final server = ProbeServer(port: 49130, portRange: 5, allowRemoteConnections: true, advertiser: adv);
+    await server.start();
+    expect(adv.name, isNotNull);
+    expect(adv.name!.trim(), isNotEmpty);
     await server.stop();
   });
 }
