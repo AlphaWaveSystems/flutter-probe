@@ -47,6 +47,7 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 | C-06 | Shared device context | restart/kill/permissions steps work in a Studio run (app id, timings from probe.yaml) | D/W | Go device_context_test, parity run, W-10 |
 | C-07 | Wi-Fi overlay | opens/closes; manual entry refuses a malformed host, empty host; unreachable agent says what to check; token not kept on reopen | B | ui 06/19/20/21/23 |
 | C-08 | Physical device | list shows physical phones with what they need; HTTP transport; semantics-wrapped taps | D (physical) | physical.spec (needs a phone) |
+| C-09 | WiFi search that lists nothing | no hint before 10 s; at 10 s one fixed hint (foreground, profile build with PROBE_WIFI=true, same network, Connect manually; the macOS Local Network setting on macOS only) that does not change; a device found before or after takes it away for good; closing and reopening restarts the count | B | wifi-hint wh-01..04 |
 
 ## 4. Run, results, cancel
 
