@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, initial-scale=1">
+<title>Studio: pair a phone with a code</title>
+<!--
+  A short motion graphic of pairing a phone with FlutterProbe Studio by a code, instead of copying a token. It is an illustration: the devices,
+  the names and the code are examples. It plays by itself (about 16 seconds) and is recorded to video with scripts/studio-pairing-video.mjs.
+-->
+<style>
+  :root {
+    --bg: #0c111c; --panel: #1b2336; --panel2: #232d45; --line: #34405f; --text: #dbe3f2; --dim: #8fa0c0;
+    --blue: #3b6cf0; --green: #35c97a; --amber: #f2b84b; --phone: #f5f3fa; --ink: #1b1b1f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  #stage { position: relative; width: 1280px; height: 720px; background: radial-gradient(900px 500px at 70% 40%, #17203a 0%, #0c111c 70%); }
+  .fade { opacity: 0; transition: opacity .5s ease, transform .5s ease; }
+  .show { opacity: 1; }
+  .abs { position: absolute; }
+
+  /* title and end cards */
+  .card-full { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; z-index: 50; background: var(--bg); }
+  .card-full h1 { font-size: 64px; margin: 0 0 14px; letter-spacing: -1px; }
+  .card-full p { font-size: 26px; color: var(--dim); margin: 0; }
+  .card-full .chips { margin-top: 30px; display: flex; gap: 14px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 9px 18px; font-size: 22px; color: var(--text); background: var(--panel); }
+  .brand { font-size: 22px; color: var(--blue); margin-bottom: 26px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+
+  /* phone */
+  #phone { left: 120px; top: 70px; width: 300px; height: 590px; border-radius: 42px; background: #0a0a0d; padding: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  #screen { position: relative; width: 100%; height: 100%; border-radius: 30px; background: var(--phone); overflow: hidden; color: var(--ink); }
+  .appbar { height: 62px; padding: 20px 18px 0; font-size: 19px; }
+  .app h2 { font-size: 26px; margin: 18px 18px 14px; }
+  .btn { margin: 0 18px 12px; display: inline-block; padding: 12px 26px; border-radius: 22px; background: #e9e3f5; color: #4b3e8f; font-weight: 600; font-size: 15px; }
+  .line { margin: 0 18px 14px; font-size: 16px; }
+  .field { margin: 0 18px 16px; border-bottom: 2px solid #6b6878; padding: 8px 0; color: #6b6878; font-size: 16px; }
+  .sw { margin: 0 18px; display: flex; align-items: center; gap: 14px; font-size: 16px; }
+  .sw i { display: inline-block; width: 50px; height: 28px; border-radius: 14px; background: #d9d4e2; border: 2px solid #79747e; position: relative; }
+  .sw i::after { content: ""; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #79747e; }
+  #dim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  #paircard { position: absolute; left: 24px; right: 24px; top: 150px; padding: 22px 12px 10px; border-radius: 26px; background: #f4f1f8; text-align: center; }
+  #paircard b { display: block; font-size: 21px; margin-bottom: 12px; }
+  #paircard small { font-size: 15px; display: block; }
+  #code { font-size: 33px; letter-spacing: 2px; margin: 10px 0 8px; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+  #closebtn { display: inline-block; margin-top: 12px; padding: 6px 16px; font-weight: 700; color: #3f51b5; }
+  .finger { position: absolute; width: 74px; height: 74px; border-radius: 50%; background: rgba(59,108,240,.35); border: 3px solid rgba(59,108,240,.9); z-index: 30; }
+  #ring { position: absolute; left: 175px; top: 285px; width: 120px; height: 120px; z-index: 31; }
+
+  /* studio window */
+  #studio { left: 470px; top: 110px; width: 720px; height: 470px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
+  .titlebar { height: 34px; background: #151c2c; display: flex; align-items: center; padding-left: 14px; gap: 8px; }
+  .titlebar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .toolbar { height: 46px; background: var(--panel2); display: flex; align-items: center; padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .tbtn { border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; color: var(--dim); background: #1a2236; white-space: nowrap; }
+  #picker { flex: 0 0 292px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; background: #141b2b; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status { margin-left: auto; color: var(--dim); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+  #dot { width: 9px; height: 9px; border-radius: 50%; background: #6b7690; display: inline-block; }
+  .body { position: relative; display: flex; height: calc(100% - 80px); }
+  .col { padding: 14px; }
+  #editor { width: 54%; font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: #7f8fb2; line-height: 1.7; }
+  #editor .k { color: #6fa8ff; } #editor .s { color: #8fe3a8; }
+  #devpane { width: 46%; border-left: 1px solid var(--line); position: relative; }
+  #devpane h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 1.5px; color: var(--dim); }
+  #mini { position: absolute; left: 28%; top: 44px; width: 140px; height: 290px; border-radius: 16px; background: var(--phone); color: var(--ink); overflow: hidden; font-size: 9px; }
+  #mini .ab { padding: 8px 8px 0; font-size: 9px; }
+  #mini .t { font-weight: 700; font-size: 12px; margin: 10px 8px 8px; }
+  #mini .b { margin: 0 8px 7px; padding: 5px 12px; border-radius: 11px; background: #e9e3f5; color: #4b3e8f; display: inline-block; font-weight: 600; font-size: 9px; }
+  #fps { position: absolute; right: 12px; top: 14px; font-size: 11px; color: var(--green); }
+
+  /* wifi overlay inside studio */
+  #overlay { position: absolute; inset: 0; background: rgba(8,12,22,.62); display: flex; align-items: center; justify-content: center; z-index: 5; }
+  #modal { width: 430px; background: #232d45; border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+  #modal h3 { margin: 0 0 8px; font-size: 16px; }
+  #modal p { margin: 0 0 12px; font-size: 12px; color: var(--dim); }
+  .row { padding: 9px 12px; border-radius: 8px; font-size: 13px; color: var(--text); display: flex; align-items: center; gap: 8px; border: 1px solid transparent; }
+  .row small { color: var(--dim); }
+  .row.sel { background: #2f3b5c; border-color: #4a5a85; }
+  .keychip { margin-left: auto; font-size: 11px; background: #14301f; color: var(--green); border: 1px solid #1f5a39; border-radius: 6px; padding: 2px 8px; }
+  #pairrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--dim); }
+  #pairinput { font-family: ui-monospace, Menlo, monospace; font-size: 15px; letter-spacing: 2px; color: #fff; background: #141b2b; border: 1px solid #4a5a85; border-radius: 7px; padding: 7px 10px; width: 150px; height: 34px; }
+  #pairbtn { margin-left: auto; background: var(--blue); color: #fff; border-radius: 7px; padding: 8px 18px; font-size: 13px; font-weight: 600; }
+  #pairbtn.press { transform: scale(.94); filter: brightness(1.3); }
+  #orpaste { margin-top: 12px; font-size: 11px; color: #6f7fa3; }
+  #orfield { margin-top: 5px; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; font-size: 11px; color: #5d6c8f; background: #141b2b; font-family: ui-monospace, Menlo, monospace; }
+
+  /* captions */
+  #cap { left: 0; right: 0; bottom: 34px; text-align: center; font-size: 34px; font-weight: 650; letter-spacing: -.3px; z-index: 20; }
+  #cap span { color: var(--blue); margin-right: 12px; font-weight: 800; }
+  #foot { left: 0; right: 0; bottom: 8px; text-align: center; font-size: 14px; color: #5d6c8f; z-index: 20; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- the phone -->
+  <div id="phone" class="abs fade">
+    <div id="screen" class="app">
+      <div class="appbar">Your app</div>
+      <h2>Native Test App</h2>
+      <div class="btn">Tap Me</div>
+      <div class="line">Taps: 0</div>
+      <div class="field">Enter text here</div>
+      <div class="line">Echo: (empty)</div>
+      <div class="sw">Native Switch <i></i></div>
+      <div id="dim" class="fade"></div>
+      <div id="paircard" class="fade">
+        <b>Pair with Studio</b>
+        <small>Type this code in Studio:</small>
+        <div id="code">4821 7305</div>
+        <small id="left">Valid for 57 s</small>
+        <span id="closebtn">Close</span>
+      </div>
+      <div id="f1" class="finger fade" style="left:70px;top:330px"></div>
+      <div id="f2" class="finger fade" style="left:170px;top:312px"></div>
+    </div>
+    <svg id="ring" class="fade" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="7"/>
+      <circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="#3b6cf0" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"/>
+    </svg>
+  </div>
+
+  <!-- Studio -->
+  <div id="studio" class="abs fade">
+    <div class="titlebar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>
+      <span style="margin-left:14px;font-size:13px;color:#8fa0c0">FlutterProbe Studio</span></div>
+    <div class="toolbar">
+      <span class="tbtn">Run</span><span class="tbtn">Record</span>
+      <span id="picker">&mdash; select device &mdash;</span>
+      <span class="tbtn">&#128225;</span>
+      <span id="conbtn" class="tbtn">Connect</span>
+      <span id="status"><i id="dot"></i><span id="stxt">disconnected</span></span>
+    </div>
+    <div class="body">
+      <div id="editor" class="col"><span class="k">test</span> <span class="s">"smoke"</span>:<br>&nbsp;&nbsp;<span class="k">see</span> <span class="s">"Welcome"</span></div>
+      <div id="devpane" class="col"><h4>DEVICE</h4><div id="fps" class="fade">3 fps</div>
+        <div id="mini" class="fade"><div class="ab">Probe Fixture</div><div class="t">Native Test App</div><div class="b">Tap Me</div><div class="b">Show Message</div></div>
+      </div>
+      <div id="overlay" class="fade">
+        <div id="modal">
+          <h3>WiFi devices</h3>
+          <p>Discovering Flutter apps running with PROBE_WIFI=true on the local network.</p>
+          <div id="row1" class="row"><b>Samsung SM-G991U1 (Android 15)</b><small>192.168.100.43</small><span id="chip1" class="keychip fade">&#128273; saved</span></div>
+          <div id="row2" class="row"><b>iPhone15,4 (iOS 27.0)</b><small>192.168.100.210</small></div>
+          <div id="pairwrap" class="fade">
+            <div id="pairrow"><span>Pairing code shown on the phone</span><div id="pairinput"></div><span id="pairbtn">Pair</span></div>
+            <div id="orpaste">or paste the agent token</div>
+            <div id="orfield">PROBE_TOKEN= value from the app's log</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="cap" class="abs fade"></div>
+  <div id="foot" class="abs">Illustration. The devices, names and code are examples.</div>
+
+  <!-- title card and end card -->
+  <div id="title" class="card-full">
+    <div class="brand">FlutterProbe Studio</div>
+    <h1>Pair a phone with a code</h1>
+    <p>No token to copy from a console.</p>
+  </div>
+  <div id="end" class="card-full fade" style="z-index:60">
+    <div class="brand">FlutterProbe Studio</div>
+    <h1>No token to copy.</h1>
+    <p>Hold two fingers, type the code, connected.</p>
+    <div class="chips"><span class="chip">8 digits</span><span class="chip">60 seconds</span><span class="chip">5 tries</span><span class="chip">works once</span></div>
+    <p style="margin-top:34px;font-size:22px;color:#5d7fe0">flutterprobe.dev</p>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const on = (id, v) => { const e = $(id); v ? e.classList.add('show') : e.classList.remove('show'); };
+  const caps = [
+    [3.0, '<span>1</span>Hold two fingers on your app'],
+    [5.0, '<span>2</span>The phone shows a one-time code'],
+    [7.0, '<span>3</span>Studio finds the phone by its model'],
+    [9.0, '<span>4</span>Type the code in Studio'],
+    [11.9, '<span>5</span>Connected. No token typed.'],
+  ];
+  const DIGITS = '48217305';
+  const TOTAL = 16.5;
+  const start = performance.now();
+
+  function frame() {
+    const t = (performance.now() - start) / 1000;
+
+    on('title', t < 2.3); $('title').style.pointerEvents = 'none';
+    if (t >= 2.3) $('title').style.opacity = 0; else $('title').style.opacity = 1;
+    $('title').style.transition = 'opacity .6s ease';
+
+    on('phone', t >= 2.5); on('studio', t >= 2.7);
+    $('studio').style.opacity = t >= 2.7 ? (t < 6.0 ? .45 : 1) : 0;
+
+    // caption
+    let c = null; for (const [ct, html] of caps) if (t >= ct) c = html;
+    if (t >= 14.2) c = null;
+    if (c) { if ($('cap').dataset.k !== c) { $('cap').innerHTML = c; $('cap').dataset.k = c; } on('cap', true); } else on('cap', false);
+
+    // two fingers and the ring (3.2 to 4.3)
+    const fing = t >= 3.2 && t < 4.5; on('f1', fing); on('f2', fing); on('ring', t >= 3.3 && t < 4.5);
+    const p = Math.min(1, Math.max(0, (t - 3.4) / 0.9));
+    $('arc').setAttribute('stroke-dashoffset', String(326.7 * (1 - p)));
+
+    // the code card (4.5 to 11.4)
+    const card = t >= 4.5 && t < 11.6; on('dim', card); on('paircard', card);
+    $('left').textContent = 'Valid for ' + Math.max(0, 57 - Math.floor(Math.max(0, t - 4.5))) + ' s';
+
+    // studio overlay (6.0 to 11.4)
+    const ov = t >= 6.0 && t < 11.4; on('overlay', ov);
+    on('pairwrap', t >= 7.6);
+    $('row1').classList.toggle('sel', t >= 7.4);
+    // typing 8.9 to 11.0
+    let typed = '';
+    if (t >= 9.0) { const n = Math.min(8, Math.floor((t - 9.0) / 0.22) + 1); typed = DIGITS.slice(0, n); if (n > 4) typed = typed.slice(0, 4) + ' ' + typed.slice(4); }
+    $('pairinput').textContent = typed;
+    $('pairbtn').classList.toggle('press', t >= 11.0 && t < 11.25);
+
+    // connected (11.5 on)
+    const conn = t >= 11.5;
+    $('picker').innerHTML = conn ? 'Samsung SM-G991U1 (Android 15) &middot; WiFi' : '&mdash; select device &mdash;';
+    $('stxt').textContent = conn ? 'Connected' : 'disconnected';
+    $('dot').style.background = conn ? 'var(--green)' : '#6b7690';
+    $('conbtn').textContent = conn ? 'Disconnect' : 'Connect';
+    on('mini', conn); on('fps', conn);
+    on('chip1', t >= 10.6 && t < 11.4);
+
+    // end card
+    on('end', t >= 14.2);
+
+    if (t < TOTAL + 1) requestAnimationFrame(frame);
+  }
+  window.__duration = TOTAL;
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

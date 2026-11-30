@@ -230,7 +230,13 @@ Studio bugs go to the same tracker as the CLI: [github.com/AlphaWaveSystems/flut
 
 ## Pairing with a code
 
+<video src="/media/studio-pairing.mp4" poster="/media/studio-pairing-poster.png" controls muted loop playsinline width="100%" aria-label="An illustrated walk-through: hold two fingers on the app, the phone shows a code, type it in Studio, Studio is connected."></video>
+
+*A 16-second illustration of the steps below (the devices, names and code in it are examples). [The same as a GIF](/media/studio-pairing.gif).*
+
 A phone that offers pairing needs no token copied from a console. In the phone's app, open **Pair with Studio**: it shows an 8-digit code for 60 seconds.
+
+**Showing the code in your own app.** The agent has no screen of its own, so your app draws the code. The one-line way is to wrap the app, `runApp(ProbePairingOverlay(child: MyApp()));`, and hold two fingers on the screen for about a second: a card with the code appears above your app, with no icon to add and no change to your layout, and it does nothing in a build without the agent. `ProbePairingOverlay.show()` shows the same card from your own debug menu. The details are on the [agent page](/tools/agent/#hooks-for-native-flows). The phone is listed in Studio by its model and system version (for example `Samsung SM-G991U1 (Android 15)`), and while it is connected the device picker in the toolbar names it too.
 
 1. Open the WiFi overlay (the antenna button in the toolbar) and select the phone in the list.
 2. Type the code in **Pairing code shown on the phone** (spaces and hyphens are ignored) and press **Pair**.

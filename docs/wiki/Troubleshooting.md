@@ -16,6 +16,8 @@ Common issues and solutions when working with FlutterProbe.
 2. Relaunch and let the CLI read the fresh token
 3. Check that no other process is connecting to the same port
 
+**In Studio over WiFi**: a saved token goes stale whenever the app restarts, and Studio then says the agent answered but refused the token. Pair again: show the code in the app (hold two fingers if the app is wrapped in `ProbePairingOverlay`, or use its own control), select the phone in the WiFi overlay and type the code. See [Pairing with a code](https://flutterprobe.dev/tools/studio/#pairing-with-a-code).
+
 ### "Address already in use" (port 48686)
 
 **Cause**: Another process is bound to port 48686. Common when switching between iOS and Android testing.
