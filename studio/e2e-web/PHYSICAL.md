@@ -16,8 +16,8 @@ scripts/physical-ios-fixture.sh --ip <phone-ip>      # prints the exact commands
 ```
 
 Follow its steps 1 and 2 (sign in Xcode once, then `flutter run --profile -d <id> --dart-define=PROBE_AGENT=true --dart-define=PROBE_WIFI=true`).
-Keep the app in the foreground with the screen unlocked, allow the local network prompt, and copy the value after
-`PROBE_TOKEN=` from the console.
+Keep the app in the foreground with the screen unlocked (the fixture keeps the screen on while it is in front, on Android and on iOS, so the
+phone does not lock mid-run; unlock it first), allow the local network prompt, and copy the value after `PROBE_TOKEN=` from the console.
 
 | Check | Expected |
 |---|---|
