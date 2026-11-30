@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The announced name of a phone whose hostname is `localhost` or empty is now its model and system version (`Samsung SM-G991U1 (Android 15)`, `iPhone15,4 (iOS 27.0)`), read with no plugin (`getprop` on Android, `uname` through `dart:ffi` on iOS), falling back to `iOS device` or `Android device`. The name the owner gave the phone is never read. New internal module `device_info.dart` with conditional imports, so a web build compiles without `dart:ffi` or `dart:io`.
+
 - A phone announces itself on the local network as `iOS device` or `Android device` when its hostname is `localhost` or empty (what iOS and Android usually report), instead of as `localhost`. A hostname that names the device is still used, and `flutter-probe-agent` is the name on any other platform. A custom `ProbeAdvertiser` receives the same name.
 
 ## 0.29.0 - 2026-11-28
