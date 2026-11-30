@@ -1,6 +1,6 @@
 # Studio WiFi pairing: plan
 
-Status: proposal, nothing built. Goal: connecting Studio to a phone over WiFi needs no copying of a token from a console. The phone
+Status: built. The agent half is `ProbeAgent.startPairing()` with `POST /probe/pair`, Studio's half is the pairing field in the WiFi overlay, and `ProbePairingOverlay` shows the code in any app. This note is the plan they were built from; where the build differs, the code and the docs of those changes win. Decisions taken: an 8-digit code, no Bonjour flag, pair again after an app restart, Studio only (no CLI). Goal: connecting Studio to a phone over WiFi needs no copying of a token from a console. The phone
 shows a short code, the person types it into Studio once, and Studio keeps what it needs for the next time.
 
 ## Facts this plan rests on
