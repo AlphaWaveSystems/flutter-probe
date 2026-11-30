@@ -11,6 +11,26 @@ import 'protocol.dart';
 
 export 'agent_version.dart' show probeAgentVersion;
 
+/// The name a phone is listed under in Studio's WiFi overlay.
+///
+/// The device hostname makes a stable, recognizable label when the OS exposes
+/// one. iOS and Android usually report the literal `localhost` (or nothing),
+/// which says nothing about the device, so those names are replaced by the
+/// platform the agent runs on.
+String advertisedName({
+  required String hostname,
+  required bool isIOS,
+  required bool isAndroid,
+}) {
+  final name = hostname.trim();
+  final lower = name.toLowerCase();
+  final generic = name.isEmpty || lower == 'localhost' || lower.startsWith('localhost.');
+  if (!generic) return name;
+  if (isIOS) return 'iOS device';
+  if (isAndroid) return 'Android device';
+  return 'flutter-probe-agent';
+}
+
 /// ProbeServer is a WebSocket server that listens on localhost:48686.
 ///
 /// The probe CLI connects to this server after the app starts.
@@ -109,13 +129,12 @@ class ProbeServer {
         // ignore: avoid_print
         print('PROBE_MDNS=off (implement ProbeAdvertiser and pass advertiser: to ProbeAgent.start for Studio auto-discovery — see flutterprobe.dev/tools/studio)');
       } else {
-        // Hostname makes a stable, recognizable label (e.g. "Patrick's iPhone").
-        // Falls back to a generic name when the OS doesn't expose one.
-        final host = Platform.localHostname.isNotEmpty
-            ? Platform.localHostname
-            : 'flutter-probe-agent';
         await adv.start(
-          name: host,
+          name: advertisedName(
+            hostname: Platform.localHostname,
+            isIOS: Platform.isIOS,
+            isAndroid: Platform.isAndroid,
+          ),
           port: actualPort,
           agentVersion: probeAgentVersion,
         );
