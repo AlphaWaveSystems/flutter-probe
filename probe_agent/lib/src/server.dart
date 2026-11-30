@@ -7,6 +7,7 @@ import 'agent_version.dart';
 import 'app_id.dart';
 import 'executor.dart';
 import 'advertiser.dart';
+import 'device_info.dart';
 import 'protocol.dart';
 
 export 'agent_version.dart' show probeAgentVersion;
@@ -15,17 +16,23 @@ export 'agent_version.dart' show probeAgentVersion;
 ///
 /// The device hostname makes a stable, recognizable label when the OS exposes
 /// one. iOS and Android usually report the literal `localhost` (or nothing),
-/// which says nothing about the device, so those names are replaced by the
-/// platform the agent runs on.
+/// which says nothing about the device, so then the label of the phone's model
+/// and system version is used (`Samsung SM-G991U1 (Android 15)`), and the
+/// platform name (`iOS device`, `Android device`) when even that is unknown.
+/// The name the owner gave the phone is never read: it often holds a person's
+/// name, and what is announced here is visible to everyone on the network.
 String advertisedName({
   required String hostname,
   required bool isIOS,
   required bool isAndroid,
+  DeviceInfo? info,
 }) {
   final name = hostname.trim();
   final lower = name.toLowerCase();
   final generic = name.isEmpty || lower == 'localhost' || lower.startsWith('localhost.');
   if (!generic) return name;
+  final label = info?.label;
+  if (label != null) return label;
   if (isIOS) return 'iOS device';
   if (isAndroid) return 'Android device';
   return 'flutter-probe-agent';
@@ -129,11 +136,13 @@ class ProbeServer {
         // ignore: avoid_print
         print('PROBE_MDNS=off (implement ProbeAdvertiser and pass advertiser: to ProbeAgent.start for Studio auto-discovery — see flutterprobe.dev/tools/studio)');
       } else {
+        final info = await readDeviceInfo();
         await adv.start(
           name: advertisedName(
             hostname: Platform.localHostname,
             isIOS: Platform.isIOS,
             isAndroid: Platform.isAndroid,
+            info: info,
           ),
           port: actualPort,
           agentVersion: probeAgentVersion,
