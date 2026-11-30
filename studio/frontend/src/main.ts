@@ -23,6 +23,7 @@ import { deviceHasNoSignal } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
+import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
 import { enrichError } from "./error-hint";
 import { placeStep } from "./send-insert";
 import { initResults, runIsGoing, type RunPlan, type RunStep } from "./results";
@@ -1503,9 +1504,29 @@ try {
 let wifiSelected: WiFiDevice | null = null;
 const wifiSeen = new Map<string, WiFiDevice>();
 
+// After WIFI_HINT_AFTER_MS with nothing listed the overlay says what to check (see wifi-search-hint.ts). The timer starts when the overlay opens;
+// a device found, closing the overlay, or opening it again clears it and takes the hint away.
+let wifiHintTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideWiFiHint(): void {
+  if (wifiHintTimer !== undefined) clearTimeout(wifiHintTimer);
+  wifiHintTimer = undefined;
+  const el = $("wifi-search-hint");
+  el.hidden = true;
+  el.textContent = "";
+}
+
+function showWiFiHint(): void {
+  const el = $("wifi-search-hint");
+  el.textContent = searchHintText(navigator.userAgent.includes("Mac"));
+  el.hidden = false;
+}
+
 function openWiFiOverlay() {
   wifiSelected = null;
   wifiSeen.clear();
+  hideWiFiHint();
+  wifiHintTimer = setTimeout(showWiFiHint, WIFI_HINT_AFTER_MS);
   const list = $("wifi-devices");
   clearChildren(list);
   const empty = document.createElement("li");
@@ -1524,6 +1545,7 @@ function openWiFiOverlay() {
 
 function closeWiFiOverlay() {
   $("wifi-overlay").hidden = true;
+  hideWiFiHint();
   releaseFocus("wifi-overlay");
   StopWiFiDiscovery();
 }
@@ -1583,6 +1605,7 @@ EventsOn("wifi:device-found", (dev: WiFiDevice) => {
   const key = `${dev.host}:${dev.port}`;
   if (wifiSeen.has(key)) return;
   wifiSeen.set(key, dev);
+  hideWiFiHint();
   const list = $("wifi-devices");
   // Drop the "Searching…" placeholder once we have at least one entry.
   const placeholder = list.querySelector("li.empty");
