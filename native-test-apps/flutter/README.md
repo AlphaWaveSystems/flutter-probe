@@ -3,6 +3,13 @@
 Flutter twin of the native fixture apps in `../android` and `../ios` — see the parent
 `native-test-apps/README.md` for the shared element table and cross-framework story.
 
+## Staying awake
+
+The fixture keeps the phone's screen on while it is in front (Android: the keep-screen-on window flag in `MainActivity`; iOS: the idle timer is off in
+`AppDelegate`). A phone that locks takes the app to the background, and the agent then stops answering and stops advertising, so a test or Studio's WiFi
+search would lose the device without saying why. This is for this fixture only; the agent itself does not change the phone's sleep behaviour, and the
+phone sleeps normally once the app is closed.
+
 ## The widget family screens
 
 One screen per widget family of the compatibility catalog (`docs/compat/MATRIX.md`), chosen at build time. Every element has a semantics identifier and a key of the same name (`wf_...`) and shows its state as text.
