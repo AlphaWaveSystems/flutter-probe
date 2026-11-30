@@ -3,6 +3,10 @@
 Flutter twin of the native fixture apps in `../android` and `../ios` — see the parent
 `native-test-apps/README.md` for the shared element table and cross-framework story.
 
+## Pair with Studio
+
+In a build with `PROBE_WIFI=true` the app bar of the default screen has a link icon (`pair_with_studio`, tooltip "Pair with Studio"). It opens a pairing session on the agent and shows its 8-digit code for the minute it works, as the reference for how an app shows it (`lib/pairing_button.dart`). The default screen's eight elements are unchanged.
+
 ## The widget family screens
 
 One screen per widget family of the compatibility catalog (`docs/compat/MATRIX.md`), chosen at build time. Every element has a semantics identifier and a key of the same name (`wf_...`) and shows its state as text.

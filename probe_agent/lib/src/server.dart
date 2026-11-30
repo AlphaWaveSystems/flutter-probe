@@ -7,6 +7,7 @@ import 'agent_version.dart';
 import 'app_id.dart';
 import 'executor.dart';
 import 'advertiser.dart';
+import 'pairing.dart';
 import 'protocol.dart';
 
 export 'agent_version.dart' show probeAgentVersion;
@@ -73,9 +74,29 @@ class ProbeServer {
     this.portRange = 10,
     this.allowRemoteConnections = false,
     this.advertiser,
-  });
+    Duration pairingTtl = const Duration(seconds: 60),
+  }) : _pairing = ProbePairing(ttl: pairingTtl);
 
   Timer? _tokenTimer;
+
+  /// The pairing session (see [startPairing]): a short code that is traded for the token once.
+  final ProbePairing _pairing;
+
+  /// The token, for tests only: the agent never hands it out except by a right pairing code.
+  String? get tokenForTest => _token;
+
+  /// Opens a pairing session and returns the code for the app to show, or null when the agent does not listen on the network (a
+  /// localhost-only agent has no one to pair with) or is not running. The code works for one minute, for five tries, once.
+  PairingOffer? startPairing() {
+    if (!allowRemoteConnections || _server == null || _token == null) return null;
+    final offer = _pairing.open();
+    // ignore: avoid_print
+    print('ProbeAgent: pairing open until ${offer.expiresAt.toIso8601String()}');
+    return offer;
+  }
+
+  /// Ends the pairing session, if one is open.
+  void stopPairing() => _pairing.close();
 
   /// Starts the WebSocket server and prints the session token.
   /// The port the server is actually listening on after [start].
@@ -187,6 +208,13 @@ class ProbeServer {
 
   Future<void> _serve() async {
     await for (final req in _server!) {
+      // Pairing: no token required, because it is how a token is obtained. With no session open, or on a try beyond the limit, it
+      // answers exactly like any request without a token, so a scanner cannot tell that pairing exists.
+      if (req.method == 'POST' && req.uri.path == '/probe/pair' && _pairing.takeAttempt()) {
+        await _handlePair(req);
+        continue;
+      }
+
       // Status endpoint — no token required; used for port-collision detection.
       if (req.method == 'GET' && req.uri.path == '/probe/status') {
         req.response
@@ -197,6 +225,8 @@ class ProbeServer {
             'version': probeAgentVersion,
             // which app this agent is in (see app_id.dart); left out when unknown. Like the version, it needs no token.
             if (reportedAppId() != null) 'app_id': reportedAppId(),
+            // true only while the phone shows a pairing code (see startPairing); no secret in it
+            if (_pairing.isOpen) 'pairing': true,
           }));
         await req.response.close();
         continue;
@@ -229,6 +259,40 @@ class ProbeServer {
       final ws = await WebSocketTransformer.upgrade(req);
       _handleConnection(ws);
     }
+  }
+
+  /// Handles one try at a pairing code: a right code gets the token, anything else gets the same empty 401 as a request with no token.
+  Future<void> _handlePair(HttpRequest req) async {
+    String? token;
+    try {
+      final body = await _readBounded(req, 1024);
+      final parsed = body == null ? null : jsonDecode(body);
+      final code = parsed is Map ? parsed['code'] : null;
+      if (code is String && _pairing.check(code)) token = _token;
+    } catch (_) {
+      // not JSON, not a map, or a failed read: a wrong try like any other
+    }
+    if (token == null) {
+      req.response
+        ..statusCode = HttpStatus.unauthorized
+        ..close();
+      return;
+    }
+    req.response
+      ..statusCode = HttpStatus.ok
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode({'token': token}));
+    await req.response.close();
+  }
+
+  /// The body as text, or null when it is longer than [limit] bytes.
+  Future<String?> _readBounded(HttpRequest req, int limit) async {
+    final bytes = <int>[];
+    await for (final chunk in req) {
+      bytes.addAll(chunk);
+      if (bytes.length > limit) return null;
+    }
+    return utf8.decode(bytes);
   }
 
   /// Handles a stateless HTTP POST JSON-RPC request.
