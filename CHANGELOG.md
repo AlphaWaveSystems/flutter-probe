@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Studio's WiFi overlay lists a device name as the device announced it.** The Bonjour library returns the name in DNS form, so a name with a space was shown with a backslash (`iOS\ device`), a name with a curly apostrophe as raw numbers, and a name with a dot or a backslash with extra backslashes. Studio now decodes the escapes (`\ `, `\.`, `\\` and `\DDD`) before it cleans the name as before; bytes that are not valid UTF-8 are shown as `?`.
 - The opt-in physical-phone Studio test (31) looked for the fixture's title text in the widget tree, which lists widgets by class name only. It now looks for the fixture's screen widget; test 32 still checks the title on the phone. Test and checklist only, no change to Studio.
 
 ## [0.29.0] - 2026-11-28
