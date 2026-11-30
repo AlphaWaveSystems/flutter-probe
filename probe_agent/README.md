@@ -171,7 +171,10 @@ token. Call `ProbeAgent.startPairing()` (for example from a "Pair with Studio" b
 `ProbeAgent.stopPairing()` ends it. It returns `null` when the agent is not running, not on the network, or in relay mode. The code has 8
 digits and works once, for one minute, for five tries; every request made while the session is open counts as a try, and with no session
 open `POST /probe/pair` answers like any request without a token. The agent never prints the code. `GET /probe/status` carries
-`"pairing": true` only while a session is open. See `native-test-apps/flutter/lib/pairing_button.dart` for a reference button.
+`"pairing": true` only while a session is open. To show the code without writing any UI, wrap your app once: `runApp(ProbePairingOverlay(child: MyApp()));`, then hold two fingers on the screen
+for about a second. The card is drawn above your app (no Navigator, no Material, no layout change) and, in a build without the agent, the widget
+returns your app unchanged. `ProbePairingOverlay.show()` shows the card from your own button or debug menu. See
+`native-test-apps/flutter/lib/pairing_button.dart` for a reference button.
 
 ### What it does for the CLI
 

@@ -5,7 +5,7 @@ Flutter twin of the native fixture apps in `../android` and `../ios` — see the
 
 ## Pair with Studio
 
-In a build with `PROBE_WIFI=true` the app bar of the default screen has a link icon (`pair_with_studio`, tooltip "Pair with Studio"). It opens a pairing session on the agent and shows its 8-digit code for the minute it works, as the reference for how an app shows it (`lib/pairing_button.dart`). The default screen's eight elements are unchanged.
+In a build with `PROBE_WIFI=true` the app bar of the default screen has a link icon (`pair_with_studio`, tooltip "Pair with Studio"). The whole app is wrapped in the agent's `ProbePairingOverlay` (`main.dart`), so holding two fingers on any screen shows the same code card without the icon; the icon calls `ProbePairingOverlay.show()` (`lib/pairing_button.dart`). The default screen's eight elements are unchanged.
 ## Staying awake
 
 The fixture keeps the phone's screen on while it is in front (Android: the keep-screen-on window flag in `MainActivity`; iOS: the idle timer is off in

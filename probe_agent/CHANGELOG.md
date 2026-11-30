@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **`ProbePairingOverlay`: show the pairing code without writing any UI.** Wrap the app once (`runApp(ProbePairingOverlay(child: MyApp()))`) and hold two fingers on the screen for about a second to show a card with the code from `ProbeAgent.startPairing()`; `ProbePairingOverlay.show()` shows it from the app's own control. It draws above the app (no Navigator, no Material, no layout change), takes the touches while the card is up, ends the session when the card is closed or the overlay is removed, and returns the app unchanged in a build without the agent.
+
 - **Pairing with Studio.** `ProbeAgent.startPairing()` opens a session with an 8-digit code (returned as a `PairingOffer`, shown by the app) that `POST /probe/pair` trades for the token, once, within one minute, in five tries; `ProbeAgent.stopPairing()` ends it. Every request made while a session is open counts as a try, the code is compared in constant time, and with no session open the endpoint answers like any request without a token. It exists only when the agent listens on the network (`PROBE_WIFI=true`). `GET /probe/status` adds `"pairing": true` while a session is open. The agent never prints the code.
 - The announced name of a phone whose hostname is `localhost` or empty is now its model and system version (`Samsung SM-G991U1 (Android 15)`, `iPhone15,4 (iOS 27.0)`), read with no plugin (`getprop` on Android, `uname` through `dart:ffi` on iOS), falling back to `iOS device` or `Android device`. The name the owner gave the phone is never read. New internal module `device_info.dart` with conditional imports, so a web build compiles without `dart:ffi` or `dart:io`.
 
