@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Studio's macOS app now declares that it looks for devices on the local network.** Its `Info.plist` files carry `NSLocalNetworkUsageDescription` and `NSBonjourServices` (`_flutterprobe._tcp`, the service the WiFi overlay browses). macOS 15 and later has a local network privacy check, and an app that declares neither has no clear purpose to ask with. In one run on macOS the WiFi overlay stayed on "Searching…" and did not list a phone that was advertising the service; **Connect manually** worked. A test keeps the plists and the service name Studio browses in step. Whether discovery then works on a built app is not yet confirmed.
 - The opt-in physical-phone Studio test (31) looked for the fixture's title text in the widget tree, which lists widgets by class name only. It now looks for the fixture's screen widget; test 32 still checks the title on the phone. Test and checklist only, no change to Studio.
 
 ## [0.29.0] - 2026-11-28

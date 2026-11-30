@@ -23,6 +23,12 @@
         <string>true</string>
         <key>NSHumanReadableCopyright</key>
         <string>{{.Info.Copyright}}</string>
+        <key>NSLocalNetworkUsageDescription</key>
+        <string>Studio looks for phones on your local network that run your Flutter app with the FlutterProbe agent, and connects to the one you choose.</string>
+        <key>NSBonjourServices</key>
+        <array>
+            <string>_flutterprobe._tcp</string>
+        </array>
         {{if .Info.FileAssociations}}
         <key>CFBundleDocumentTypes</key>
         <array>
