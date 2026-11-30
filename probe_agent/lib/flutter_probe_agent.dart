@@ -28,4 +28,6 @@ library flutter_probe_agent;
 export 'src/advertiser.dart' show ProbeAdvertiser, mdnsServiceType;
 export 'src/agent.dart' show ProbeAgent, isProbeEnabled;
 export 'src/biometric.dart' show awaitBiometricResult;
+export 'src/pairing.dart' show PairingOffer;
+export 'src/pairing_overlay.dart' show ProbePairingOverlay;
 export 'src/signal.dart' show awaitSignal;

@@ -1,0 +1,4 @@
+# The config the fixture's tests are run with: `probe test flutter/probe-tests/ --config flutter/probe-tests/probe.yaml --device <serial>`
+# (from native-test-apps/). The app id is what `restart the app` stops and starts again.
+project:
+  app: com.alphawavesystems.probe_flutter_fixture

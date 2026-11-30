@@ -141,6 +141,8 @@ function resetForRun(path: string): void {
   firstStepOfTest = null;
   blocks = [];
   pendingRows = [];
+  lastFailed = null;
+  stepExplainRow = stepExplainCardRow = null; // their rows go with the list
   if (!listEl) return;
   while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
   const li = document.createElement("li");
@@ -279,7 +281,68 @@ function onStep(s: RunStep): void {
       anchor = triLi;
     }
   }
+  if (status === "fail") lastFailed = { step: s, anchor }; // the last failed step of the run: the one Studio explains, whatever the order the rows are listed in
   openSteps.delete(key);
+}
+
+// ---- Explain this step: a button under the last failed step of the run, and the row its answer goes in -------------------------------
+//
+// Studio explains one step: the last failed step of the last run, so only that step's row has the button. The button and the answer are
+// rows of the list (they go with it when a new run clears it); what they say and do is main.ts's.
+
+let lastFailed: { step: RunStep; anchor: HTMLElement } | null = null;
+let stepExplainRow: HTMLLIElement | null = null;
+let stepExplainCardRow: HTMLLIElement | null = null;
+
+/** Shows the Explain this step button under the last failed step of the run, or takes it (and its answer) away. A run still going has none. */
+export function offerStepExplain(on: boolean): void {
+  if (!on || runGoing || !lastFailed || !lastFailed.anchor.isConnected) {
+    stepExplainRow?.remove();
+    stepExplainCardRow?.remove();
+    stepExplainRow = stepExplainCardRow = null;
+    return;
+  }
+  if (stepExplainRow?.isConnected) return; // already there: a refresh of the offer leaves the button, its status and its answer as they are
+  stepExplainCardRow?.remove();
+  stepExplainCardRow = null;
+  const step = lastFailed.step;
+  const li = document.createElement("li");
+  li.classList.add("step-explain");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "btn-explain-step";
+  btn.classList.add("btn-mini");
+  btn.textContent = "Explain this step";
+  btn.title = "Ask the AI provider why this step failed. You see what is sent first.";
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    document.dispatchEvent(new CustomEvent("studio:explain-step"));
+  });
+  const status = document.createElement("span");
+  status.id = "explain-step-status";
+  status.classList.add("dim");
+  status.setAttribute("role", "status");
+  li.append(btn, status);
+  li.dataset.line = String(step.line);
+  lastFailed.anchor.insertAdjacentElement("afterend", li);
+  stepExplainRow = li;
+}
+
+/** The row under the button that holds the answer, made when it is first asked for; null when there is no button. */
+export function stepExplainCardHost(): HTMLElement | null {
+  if (!stepExplainRow?.isConnected) return null;
+  if (!stepExplainCardRow?.isConnected) {
+    stepExplainCardRow = document.createElement("li");
+    stepExplainCardRow.classList.add("step-explain-card-row");
+    stepExplainRow.insertAdjacentElement("afterend", stepExplainCardRow);
+  }
+  return stepExplainCardRow;
+}
+
+/** Removes the answer only (the button stays). */
+export function clearStepExplainCard(): void {
+  stepExplainCardRow?.remove();
+  stepExplainCardRow = null;
 }
 
 /** Opens the line of a step (the same click as its row). Text a person has selected in an error or a hint to copy it is not a click on the row. */

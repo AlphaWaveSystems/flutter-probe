@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'advertiser.dart';
+import 'pairing.dart';
 import 'http_capture.dart';
 import 'relay_client.dart';
 import 'server.dart';
@@ -144,6 +145,14 @@ class ProbeAgent {
     await _relayClient?.stop();
     _relayClient = null;
   }
+
+  /// Opens a pairing session and returns the code for the app to show, or null when the agent is not running, does not listen on the
+  /// network (`PROBE_WIFI=true`) or runs in relay mode. Studio trades the code for the token: once, within one minute, in five tries.
+  /// The agent has no screen of its own, so the app draws the code (for example `offer.display`, `4821 7305`) wherever suits it.
+  static PairingOffer? startPairing() => _server?.startPairing();
+
+  /// Ends the pairing session, if one is open.
+  static void stopPairing() => _server?.stopPairing();
 
   /// Whether the agent is currently running.
   static bool get isRunning => _server != null || _relayClient != null;

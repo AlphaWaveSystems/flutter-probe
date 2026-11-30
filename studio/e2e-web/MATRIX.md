@@ -47,6 +47,9 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 | C-06 | Shared device context | restart/kill/permissions steps work in a Studio run (app id, timings from probe.yaml) | D/W | Go device_context_test, parity run, W-10 |
 | C-07 | Wi-Fi overlay | opens/closes; manual entry refuses a malformed host, empty host; unreachable agent says what to check; token not kept on reopen | B | ui 06/19/20/21/23 |
 | C-08 | Physical device | list shows physical phones with what they need; HTTP transport; semantics-wrapped taps | D (physical) | physical.spec (needs a phone) |
+| C-11 | Wi-Fi pairing code | selected phone offers a code field above the token field; dim line only while the phone shows no code; digits sent with address and device name, token never passes through the page; refusal sentence shown and code kept; a code that is not 8 digits is not sent; pasted token path unchanged | B | wifi-pair.spec (wp-01 to wp-08), Go wifi_pair_test |
+| C-10 | A WiFi connection in the device picker | no connection: select device; a discovered phone shows by its announced name, a typed-in one by its address; disconnecting restores the placeholder; a serial or a simulator id is not shown as WiFi; a refresh that changes the list keeps the entry; a device picked from the list is shown as itself | B | wifi-picker wp2-01..07 |
+| C-09 | WiFi search that lists nothing | no hint before 10 s; at 10 s one fixed hint (foreground, profile build with PROBE_WIFI=true, same network, Connect manually; the macOS Local Network setting on macOS only) that does not change; a device found before or after takes it away for good; closing and reopening restarts the count | B | wifi-hint wh-01..04 |
 
 ## 4. Run, results, cancel
 
@@ -90,6 +93,7 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 |---|---|---|---|---|
 | A-01 | AI settings | provider, endpoint, model; key save/delete (memory keychain in tests); local model discovery | B | ai-settings, ai-local-discovery |
 | A-02 | Explain | preview before send; send; note shows where the failure is; refused places | B | ai-explain, ai-preview, selector-fix sf-21 |
+| A-02b | Explain this step | button under the last failed step only with AI on; preview with Cancel focused, Escape = Cancel; id-only send; local confirmed once per session (Studio decides), hosted every time; advisory card with no action; new run or settings save drops preview and answer; narrow widths | B | ai-explain-step es-01..12, keyboard kbd-13 |
 | A-03 | Suggest a fix | preview; card; Replace the line; refuses comments/`;`/`${ENV}`/composite/containers; attempts cap of 3; profile equality | B | selector-fix sf-01..21 |
 | A-04 | Re-run after Replace | needs Save + a device; verdict; card survives the Explain offer going away | B/D | selector-fix rr-01..05, fix-roundtrip dg-01..06 |
 | A-05 | Chat | label, per-field gate, clear, key prompt | B | ai-chat-label |

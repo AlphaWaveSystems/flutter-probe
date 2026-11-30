@@ -164,6 +164,18 @@ The agent listens on `127.0.0.1:48686` (falling back through the next 9 ports an
 physical devices use stateless HTTP POST. If another process holds the port, a failed connection names it
 (`agent port 48686 is held by pid 4242 (Runner)`).
 
+### Pairing with Studio (WiFi)
+
+Instead of copying `PROBE_TOKEN=` from a console, an app in a build with `PROBE_WIFI=true` can show a pairing code that Studio trades for the
+token. Call `ProbeAgent.startPairing()` (for example from a "Pair with Studio" button) and show the returned `offer.display` (`4821 7305`);
+`ProbeAgent.stopPairing()` ends it. It returns `null` when the agent is not running, not on the network, or in relay mode. The code has 8
+digits and works once, for one minute, for five tries; every request made while the session is open counts as a try, and with no session
+open `POST /probe/pair` answers like any request without a token. The agent never prints the code. `GET /probe/status` carries
+`"pairing": true` only while a session is open. To show the code without writing any UI, wrap your app once: `runApp(ProbePairingOverlay(child: MyApp()));`, then hold two fingers on the screen
+for about a second. The card is drawn above your app (no Navigator, no Material, no layout change) and, in a build without the agent, the widget
+returns your app unchanged. `ProbePairingOverlay.show()` shows the card from your own button or debug menu. See
+`native-test-apps/flutter/lib/pairing_button.dart` for a reference button.
+
 ### What it does for the CLI
 
 JSON-RPC 2.0 methods for tap, type, scroll (including `scroll ... until ... appears`), assertions, waiting

@@ -9,6 +9,7 @@ import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
+import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
 import { initNetworkPanel, resetNetworkPanel } from "./network-panel";
 import { renderProblems } from "./problems-panel";
@@ -23,9 +24,12 @@ import { deviceHasNoSignal } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
+import { formatPairCode, normalizePairCode, pairFailureText, PAIR_CLOSED_NOTE, PAIR_CODE_HINT } from "./wifi-pair";
+import { PICKER_PLACEHOLDER, wifiPickerLabel } from "./wifi-picker";
+import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
 import { enrichError } from "./error-hint";
 import { placeStep } from "./send-insert";
-import { initResults, runIsGoing, type RunPlan, type RunStep } from "./results";
+import { clearStepExplainCard, initResults, offerStepExplain, runIsGoing, stepExplainCardHost, type RunPlan, type RunStep } from "./results";
 import { isTextEntry } from "./typing-target";
 import { runScopeArgs, type RunMode } from "./run-scope";
 import { toast } from "./toast";
@@ -49,6 +53,8 @@ import {
   CanExportRunResults,
   ExportRunResults,
   ForgetWiFiToken,
+  PairWiFi,
+  WiFiPairingOpen,
   GetAPIKey,
   InitialWorkspace,
   SetWorkspace,
@@ -64,7 +70,9 @@ import {
   AIChatLabelParts,
   ExplainAvailability,
   ExplainPreviewed,
+  ExplainStepPreviewed,
   PreviewExplain,
+  PreviewExplainStep,
   PreviewSelectorFix,
   SelectorFixPreviewed,
   FindLocalModels,
@@ -752,6 +760,7 @@ function resetAIPreview(): void {
   dropExplainView();
   fixSession.invalidate(); // and where a suggested fix goes: Studio asks for a new preview, and one in flight is dropped
   dropFixView();
+  dropStepExplainView(); // and where an explanation of a step goes: its preview and its answer go, and one in flight is dropped
   void refreshExplainOffer();
   // The same events change where a message goes, so they change the header too, but only while the chat pane is open: the header is
   // not visible otherwise, and asking for it may read the keychain, which should not happen at launch for a pane nobody opened.
@@ -952,16 +961,122 @@ $("btn-ai-test").addEventListener("click", async () => {
   }
 });
 
+// ---- Explain this step: advice on the last failed step, from the button under its row ----------------
+
+const stepSession = new ExplainStepSession();
+
+// dismissStepConfirm closes an open preview as if it were cancelled.
+let dismissStepConfirm: (() => void) | null = null;
+
+// dropStepExplainView is what a new run, a change of workspace, settings or key does to an explanation: the one in flight is dropped (its
+// answer never shows), an open preview closes as if cancelled, the answer on screen goes, and the button can be used at once.
+function dropStepExplainView(): void {
+  stepSession.invalidate();
+  dismissStepConfirm?.();
+  clearStepExplainCard();
+  const btn = document.getElementById("btn-explain-step") as HTMLButtonElement | null;
+  if (btn) btn.disabled = false;
+  const status = document.getElementById("explain-step-status");
+  if (status) status.textContent = "";
+}
+
+// confirmExplainStepSend shows what Explain this step would send, and where, and waits for Send or Cancel. Nothing is sent before Send.
+function confirmExplainStepSend(p: ExplainStepPreview): Promise<boolean> {
+  const overlay = $("explain-step-preview-overlay");
+  const send = $("btn-explain-step-preview-send");
+  const cancel = $("btn-explain-step-preview-cancel");
+  $("explain-step-preview-note").textContent = explainStepPreviewNote(p);
+  $("explain-step-preview-text").textContent = p.text;
+  overlay.hidden = false;
+  return new Promise((resolve) => {
+    // Cancel has the focus (the safe choice); Tab goes round the text, Cancel and Send; Escape is Cancel; the focus goes back to the button
+    const release = trapFocus(overlay, { initial: cancel, onEscape: () => finish(false), returnTo: document.getElementById("btn-explain-step") });
+    const finish = (ok: boolean) => {
+      overlay.hidden = true;
+      release();
+      send.removeEventListener("click", onSend);
+      cancel.removeEventListener("click", onCancel);
+      dismissStepConfirm = null;
+      resolve(ok);
+    };
+    const onSend = () => finish(true);
+    const onCancel = () => finish(false);
+    send.addEventListener("click", onSend);
+    cancel.addEventListener("click", onCancel);
+    dismissStepConfirm = () => finish(false);
+  });
+}
+
+// showExplainStepCard writes the advisory card under the step's row. It is text only (textContent, never markup) and has no button but
+// Close and the jump to the step's line: nothing in the answer can be copied into the test, applied or run from here.
+function showExplainStepCard(r: ExplainStepResult): void {
+  const host = stepExplainCardHost();
+  if (!host) return; // the row is gone: the run was replaced
+  const model = explainStepCardModel(r);
+  hideExplainCard(); // one advisory card at a time
+  if (!fixRerun) hideFixCard();
+  const card = document.createElement("section");
+  card.id = "explain-step-card";
+  card.className = "explain-card";
+  card.setAttribute("aria-label", "Advisory for the failed step");
+  const head = document.createElement("div");
+  head.className = "explain-card-head";
+  const close = textEl("button", "btn-mini explain-card-close", "✕");
+  close.setAttribute("type", "button");
+  close.setAttribute("title", "Close");
+  close.addEventListener("click", clearStepExplainCard);
+  head.append(textEl("span", "explain-card-title", model.title), textEl("span", "explain-card-dest", model.destination), textEl("span", `explain-place explain-place-${model.place}`, model.place), close);
+  card.append(head, textEl("p", "explain-disclaimer", model.disclaimer));
+  for (const row of model.rows) {
+    const div = document.createElement("div");
+    div.className = `explain-row explain-row-${row.kind}`;
+    if (row.label) div.append(textEl("div", "explain-row-label", row.label));
+    div.append(textEl("p", "explain-row-text", row.text));
+    card.append(div);
+  }
+  const jump = placeButton(model.file, model.line);
+  if (jump) card.append(jump);
+  host.replaceChildren(card);
+}
+
+async function explainThisStep(): Promise<void> {
+  const btn = document.getElementById("btn-explain-step") as HTMLButtonElement | null;
+  const status = document.getElementById("explain-step-status");
+  if (!btn || !status) return;
+  btn.disabled = true;
+  status.textContent = "";
+  try {
+    // The preview comes first. Studio says whether it must be shown; the request goes only after Send, and only the id of that preview.
+    const out = await stepSession.run({
+      preview: async () => (await PreviewExplainStep()) as ExplainStepPreview,
+      confirm: confirmExplainStepSend,
+      send: async (id) => {
+        status.textContent = "Asking the model…";
+        return (await ExplainStepPreviewed(id)) as ExplainStepResult;
+      },
+    });
+    if (out?.kind === "result") showExplainStepCard(out.result); // a stale or cancelled explanation shows nothing
+  } catch (err) {
+    status.textContent = `Explain this step failed: ${String(err).replace(/^Error:\s*/, "")}`;
+    return;
+  } finally {
+    btn.disabled = stepSession.running; // a newer explanation that is in flight keeps its button disabled
+  }
+  if (!stepSession.running) status.textContent = "";
+}
+document.addEventListener("studio:explain-step", () => void explainThisStep());
+
 // ---- Explain: advice on the failed tests of the last run ----------------
 
 const explainSession = new ExplainSession();
 
 // refreshExplainOffer shows the Explain button only while AI is on and the last run has a failed test with error text. The latest
-// answer wins, and a failure to ask hides the button.
+// answer wins, and a failure to ask hides the button. The button of a failed step is offered by the same answer.
 const refreshExplainOffer = latestWins(
   () => ExplainAvailability(),
   (offer) => {
     $("explain-bar").hidden = offer.available !== true;
+    offerStepExplain(offer.available === true);
     if (offer.available !== true) {
       hideExplainCard();
       // A passing re-run leaves no failed test, so the offer goes; the card that shows its verdict stays until the person closes it.
@@ -970,6 +1085,7 @@ const refreshExplainOffer = latestWins(
   },
   () => {
     $("explain-bar").hidden = true;
+    offerStepExplain(false);
     hideExplainCard();
     if (!fixRerun) hideFixCard();
   },
@@ -1004,6 +1120,7 @@ function textEl(tag: string, className: string, text: string): HTMLElement {
 function showExplainCard(r: ExplainResult): void {
   const model = explainCardModel(r);
   hideFixCard(); // one advisory card at a time
+  clearStepExplainCard();
   const card = $("explain-card");
   card.replaceChildren();
   const head = document.createElement("div");
@@ -1093,6 +1210,7 @@ $("btn-explain").addEventListener("click", async () => {
 EventsOn("run:started", () => {
   explainSession.invalidate(); // an Explain of the previous run must not show for this one
   dropExplainView();
+  dropStepExplainView(); // nor an explanation of a step of the previous run (its row goes with the list)
   fixSession.invalidate(); // nor a suggested fix for a step of the previous run
   if (!rerunInFlight) dropFixView(); // the re-run of a replaced line is the one run that keeps its card, to show the verdict there
 });
@@ -1162,6 +1280,7 @@ function showFixCard(answer: FixAnswer, step: string): void {
   fixRerun = null; // a new suggestion replaces the card of the replacement before it
   const model = fixCardModel(answer, step);
   hideExplainCard(); // one advisory card at a time
+  clearStepExplainCard();
   const card = $("fix-card");
   card.replaceChildren();
   const head = document.createElement("div");
@@ -1503,9 +1622,29 @@ try {
 let wifiSelected: WiFiDevice | null = null;
 const wifiSeen = new Map<string, WiFiDevice>();
 
+// After WIFI_HINT_AFTER_MS with nothing listed the overlay says what to check (see wifi-search-hint.ts). The timer starts when the overlay opens;
+// a device found, closing the overlay, or opening it again clears it and takes the hint away.
+let wifiHintTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideWiFiHint(): void {
+  if (wifiHintTimer !== undefined) clearTimeout(wifiHintTimer);
+  wifiHintTimer = undefined;
+  const el = $("wifi-search-hint");
+  el.hidden = true;
+  el.textContent = "";
+}
+
+function showWiFiHint(): void {
+  const el = $("wifi-search-hint");
+  el.textContent = searchHintText(navigator.userAgent.includes("Mac"));
+  el.hidden = false;
+}
+
 function openWiFiOverlay() {
   wifiSelected = null;
   wifiSeen.clear();
+  hideWiFiHint();
+  wifiHintTimer = setTimeout(showWiFiHint, WIFI_HINT_AFTER_MS);
   const list = $("wifi-devices");
   clearChildren(list);
   const empty = document.createElement("li");
@@ -1514,6 +1653,7 @@ function openWiFiOverlay() {
   list.appendChild(empty);
   ($("wifi-token-row") as HTMLElement).hidden = true;
   ($("wifi-token-input") as HTMLInputElement).value = "";
+  resetPairing();
   ($("wifi-manual-token") as HTMLInputElement).value = "";
   $("wifi-manual-msg").hidden = true;
   restoreManualWiFi();
@@ -1524,6 +1664,7 @@ function openWiFiOverlay() {
 
 function closeWiFiOverlay() {
   $("wifi-overlay").hidden = true;
+  hideWiFiHint();
   releaseFocus("wifi-overlay");
   StopWiFiDiscovery();
 }
@@ -1536,14 +1677,85 @@ async function selectWiFiDevice(dev: WiFiDevice) {
   ($("wifi-token-row") as HTMLElement).hidden = false;
   const input = $("wifi-token-input") as HTMLInputElement;
   input.value = "";
+  resetPairing();
+  void showPairingNote(dev);
   // A saved token is used when the field is left blank. The window never receives the saved token itself.
   const saved = await savedWiFiToken(dev.name);
   if (wifiSelected !== dev) return;
   $("wifi-selected-label").textContent =
     `Connecting to ${dev.name} (${dev.host}:${dev.port})` +
     (saved ? " · a saved token is used if the field is blank (you are asked first if this address is not the one it was saved for)" : "");
-  input.focus();
+  ($("wifi-pair-input") as HTMLInputElement).focus();
 }
+
+// ---- Pairing with the code shown on the phone ----------------------------
+// The code goes to Go (PairWiFi), which trades it for the token, connects and saves the token. The window never receives the token.
+
+function resetPairing() {
+  ($("wifi-pair-input") as HTMLInputElement).value = "";
+  $("wifi-pair-note").hidden = true;
+  $("wifi-pair-msg").hidden = true;
+}
+
+function showPairMsg(text: string, kind: "ok" | "err") {
+  const el = $("wifi-pair-msg");
+  el.textContent = text;
+  el.className = `wifi-manual-msg ${kind}`;
+  el.hidden = false;
+}
+
+// A dim line when the phone says it is not showing a code. Trying is still allowed; a phone that cannot be asked gets no line.
+async function showPairingNote(dev: WiFiDevice) {
+  let open = true;
+  try {
+    open = await WiFiPairingOpen(dev.host, dev.port);
+  } catch {
+    return;
+  }
+  if (wifiSelected !== dev) return;
+  const note = $("wifi-pair-note");
+  note.textContent = PAIR_CLOSED_NOTE;
+  note.hidden = open;
+}
+
+async function pairWiFi() {
+  const dev = wifiSelected;
+  if (!dev) return;
+  const input = $("wifi-pair-input") as HTMLInputElement;
+  const code = normalizePairCode(input.value);
+  if (code === null) {
+    showPairMsg(PAIR_CODE_HINT, "err");
+    return;
+  }
+  const btn = $("btn-wifi-pair") as HTMLButtonElement;
+  btn.disabled = true;
+  showPairMsg("Pairing\u2026", "ok");
+  setStatus("connecting", `Connecting to ${dev.host}\u2026`);
+  try {
+    await PairWiFi(dev.host, dev.port, code, dev.name);
+    setStatus("connected", `Connected \u00b7 ${dev.name}`, `${dev.name} (${dev.host}:${dev.port}) \u00b7 WiFi transport`);
+    closeWiFiOverlay();
+    startStream();
+    if (!(await savedWiFiToken(dev.name))) toast("Connected, but the token could not be saved to the keychain.", "info", 6000);
+  } catch (err) {
+    // The code stays in the field; the text is the one Go gave, which never holds the code or the token.
+    const text = pairFailureText(err);
+    setStatus("error", "WiFi pairing failed", text);
+    showPairMsg(text, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("btn-wifi-pair").addEventListener("click", () => void pairWiFi());
+$("wifi-pair-input").addEventListener("input", (e) => {
+  const el = e.target as HTMLInputElement;
+  const shown = formatPairCode(el.value);
+  if (shown !== el.value) el.value = shown;
+});
+$("wifi-pair-input").addEventListener("keydown", (e) => {
+  if ((e as KeyboardEvent).key === "Enter") void pairWiFi();
+});
 
 // Whether a WiFi token is saved for the device. A keychain that cannot be read counts as none saved.
 async function savedWiFiToken(device: string): Promise<boolean> {
@@ -1583,6 +1795,7 @@ EventsOn("wifi:device-found", (dev: WiFiDevice) => {
   const key = `${dev.host}:${dev.port}`;
   if (wifiSeen.has(key)) return;
   wifiSeen.set(key, dev);
+  hideWiFiHint();
   const list = $("wifi-devices");
   // Drop the "Searching…" placeholder once we have at least one entry.
   const placeholder = list.querySelector("li.empty");
@@ -1772,6 +1985,26 @@ let lastDeviceList: DeviceInfo[] = [];
 
 let refreshSeq = 0;
 
+// The phone connected over WiFi is not in the list Studio lists itself, so the picker's first entry names it while it is connected and nothing else is
+// picked (see wifi-picker.ts). It is set from the connection event, so every way of connecting over WiFi (a code, a token, a saved token, typed in) shows it.
+let wifiPickerEntry = "";
+
+function applyPickerEntry(): void {
+  const select = $("device-picker") as HTMLSelectElement;
+  const first = select.options[0];
+  if (!first || first.value !== "") return;
+  first.textContent = wifiPickerEntry !== "" && select.value === "" ? wifiPickerEntry : PICKER_PLACEHOLDER;
+}
+
+function setPickerEntryFromStatus(status: ConnectionStatus): void {
+  wifiPickerEntry = "";
+  if (status.connected) {
+    const seen = wifiSeen.get(status.deviceId);
+    wifiPickerEntry = wifiPickerLabel(status.deviceId, seen?.name) ?? "";
+  }
+  applyPickerEntry();
+}
+
 async function refreshDevices() {
   const select = $("device-picker") as HTMLSelectElement;
   // Two refreshes can overlap (the one at start-up and a click on ↻): only the newest one may fill
@@ -1825,6 +2058,7 @@ async function refreshDevices() {
         select.value = previous;
       }
     }
+    applyPickerEntry();
     if (devs.length === 0) {
       toast("No simulators, emulators or phones detected. Start one, or plug in a phone, and click ↻. A phone on WiFi: use the 📡 button.", "info");
     } else if (devs.every((d) => !d.booted)) {
@@ -1890,6 +2124,7 @@ function updateConnectButton() {
 }
 
 ($("device-picker") as HTMLSelectElement).addEventListener("change", () => {
+  applyPickerEntry();
   if (!connected && $("status-dot").classList.contains("status-error")) setStatus("disconnected", "disconnected"); // another device: the old failure is not about it
   updateConnectButton();
 });
@@ -1934,6 +2169,7 @@ $("btn-connect").addEventListener("click", async () => {
 
 EventsOn("connection:changed", (status: ConnectionStatus) => {
   resetNetworkPanel(); // another app, or none: the request log on screen is not its own
+  setPickerEntryFromStatus(status);
   showAppBuild(status.connected ? status.appBuild : undefined);
   if (status.connected) {
     setStatus("connected", `${status.deviceName}  ·  ${platformLabel(status.platform)}`);
