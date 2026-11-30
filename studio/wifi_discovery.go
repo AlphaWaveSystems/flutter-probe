@@ -136,7 +136,7 @@ func entryToDevice(e *zeroconf.ServiceEntry) WiFiDevice {
 			}
 		}
 	}
-	dev.Name = strings.TrimSpace(capRunes(withoutInvisible(capRunes(e.Instance, wifiMaxName*8), false), wifiMaxName))
+	dev.Name = strings.TrimSpace(capRunes(withoutInvisible(capRunes(unescapeDNSLabel(e.Instance), wifiMaxName*8), false), wifiMaxName))
 	if dev.Name == "" || strings.Trim(dev.Name, "?…") == "" {
 		dev.Name = dev.Host
 	}
@@ -158,5 +158,36 @@ func entryToDevice(e *zeroconf.ServiceEntry) WiFiDevice {
 	}
 	return dev
 }
+
+// unescapeDNSLabel turns the instance name the Bonjour library returns back into the text the device announced. The library keeps the DNS
+// presentation form of the name: "\ " for a space, "\." and "\\" for those characters, and "\DDD" (three decimal digits) for a byte such as
+// each one of a curly apostrophe. Without this a phone named "Pat's iPhone" is listed as "Pat's\ iPhone". A backslash that starts nothing
+// readable is kept, and bytes that do not form valid UTF-8 become "?".
+func unescapeDNSLabel(s string) string {
+	if !strings.Contains(s, `\`) {
+		return strings.ToValidUTF8(s, "?")
+	}
+	out := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			out = append(out, c)
+			continue
+		}
+		n := s[i+1]
+		if n >= '0' && n <= '9' && i+3 < len(s) && isDigit(s[i+2]) && isDigit(s[i+3]) {
+			if v := int(n-'0')*100 + int(s[i+2]-'0')*10 + int(s[i+3]-'0'); v <= 255 {
+				out = append(out, byte(v))
+				i += 3
+				continue
+			}
+		}
+		out = append(out, n)
+		i++
+	}
+	return strings.ToValidUTF8(string(out), "?")
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 var wifiVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+_\-]{0,31}$`)

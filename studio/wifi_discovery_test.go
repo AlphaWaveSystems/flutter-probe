@@ -3,6 +3,7 @@ package main
 import (
 	"net"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/grandcat/zeroconf"
 )
@@ -61,10 +62,59 @@ func TestEntryToDeviceSkipsWhatCannotBeDialed(t *testing.T) {
 // The announced text is never read as anything but text: the name is a label, and a name that looks like a path, a URL, a command or
 // markup is a name.
 func TestEntryToDeviceKeepsOddNamesAsText(t *testing.T) {
-	for _, name := range []string{"../../etc/passwd", "C:\\Windows\\System32", "http://evil.example/x", "$(rm -rf ~)", "<img src=x onerror=alert(1)>", "'; DROP TABLE devices; --", "a\\b/c"} {
+	for _, name := range []string{"../../etc/passwd", "http://evil.example/x", "$(rm -rf ~)", "<img src=x onerror=alert(1)>", "'; DROP TABLE devices; --"} {
 		d := entryToDevice(announce(name, 48686, []string{"10.0.0.2"}, nil))
 		if d.Name != name {
 			t.Errorf("%q became %q", name, d.Name)
+		}
+	}
+}
+
+// The Bonjour library returns the instance name in DNS presentation form ("\ " for a space, "\\" for a backslash, "\DDD" for a byte), not
+// as the device announced it. The list shows what the device announced.
+func TestEntryToDeviceShowsTheNameAsAnnounced(t *testing.T) {
+	for _, c := range []struct{ wire, want string }{
+		{`iOS\ device`, "iOS device"},
+		{`Android\ device`, "Android device"},
+		{`Pat's\ iPhone`, "Pat's iPhone"},
+		{`Pat\226\128\153s\ iPhone`, "Pat\u2019s iPhone"}, // a curly apostrophe, three UTF-8 bytes
+		{`caf\195\169`, "caf\u00e9"},
+		{`a\.b`, "a.b"},
+		{`C:\\Windows\\System32`, `C:\Windows\System32`}, // a literal backslash arrives as two
+		{`a\\b/c`, `a\b/c`},
+		{`plain`, "plain"},
+		{`ends\`, `ends\`},  // a lone backslash at the end is kept
+		{`two\9`, "two9"},   // fewer than three digits: the next character as it is
+		{`end\12`, "end12"}, // a name that ends inside a would-be number
+		{`end\1`, "end1"},
+		{`big\999x`, "big999x"}, // a number over 255 is not a byte
+		{`bad\255\255`, "bad?"}, // bytes that are not UTF-8 are not shown raw: one "?" for the run
+	} {
+		d := entryToDevice(announce(c.wire, 48686, []string{"10.0.0.2"}, nil))
+		if d.Name != c.want {
+			t.Errorf("%q was listed as %q, want %q", c.wire, d.Name, c.want)
+		}
+	}
+}
+
+// Escapes are read once: the result is not decoded again, and a decoded name still goes through the same cleaning as any other.
+func TestEntryToDeviceCleansAfterDecoding(t *testing.T) {
+	d := entryToDevice(announce(`a\226\128\174b`, 48686, []string{"10.0.0.2"}, nil)) // U+202E, a direction change, written as bytes
+	if d.Name != "ab" {
+		t.Errorf("a direction character written as bytes was listed as %q, want it removed", d.Name)
+	}
+	d = entryToDevice(announce(`\\040x`, 48686, []string{"10.0.0.2"}, nil)) // an escaped backslash, then "040x": not decoded twice
+	if d.Name != `\040x` {
+		t.Errorf("an escaped backslash before digits was listed as %q, want %q", d.Name, `\040x`)
+	}
+}
+
+// unescapeDNSLabel itself never returns text that is not valid UTF-8, whether or not the name had an escape in it.
+func TestUnescapeDNSLabelReturnsValidUTF8(t *testing.T) {
+	for _, in := range []string{"plain\xff", `x\255y`, `\255`, "a\xc3"} {
+		out := unescapeDNSLabel(in)
+		if !utf8.ValidString(out) {
+			t.Errorf("%q gave %q, which is not valid UTF-8", in, out)
 		}
 	}
 }
