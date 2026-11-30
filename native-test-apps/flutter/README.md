@@ -3,6 +3,9 @@
 Flutter twin of the native fixture apps in `../android` and `../ios` — see the parent
 `native-test-apps/README.md` for the shared element table and cross-framework story.
 
+## Pair with Studio
+
+In a build with `PROBE_WIFI=true` the app bar of the default screen has a link icon (`pair_with_studio`, tooltip "Pair with Studio"). It opens a pairing session on the agent and shows its 8-digit code for the minute it works, as the reference for how an app shows it (`lib/pairing_button.dart`). The default screen's eight elements are unchanged.
 ## Staying awake
 
 The fixture keeps the phone's screen on while it is in front (Android: the keep-screen-on window flag in `MainActivity`; iOS: the idle timer is off in

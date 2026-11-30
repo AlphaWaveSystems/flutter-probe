@@ -173,6 +173,12 @@ only its selected item or hint is matched; its menu items are matched once the m
   (`deliver signal "<name>" ...`).
 - `ProbeAdvertiser` is a hook for Studio's WiFi auto-discovery (mDNS). The agent itself includes no mDNS plugin; see
   [Studio](/tools/studio/#wifi-auto-discovery) for a copy-paste implementation using `bonsoir`.
+- `ProbeAgent.startPairing()` opens a pairing session for Studio's WiFi connection and returns a `PairingOffer`, or `null` when the agent is
+  not running, not on the network (`PROBE_WIFI=true`) or in relay mode. Show `offer.display` (`4821 7305`) wherever suits your app: the
+  agent has no screen of its own. Studio trades the 8-digit code for the token, so nobody copies `PROBE_TOKEN=` from a console. The code
+  works for one minute, for five tries, once; every request made while the session is open counts as a try; with no session open the
+  endpoint (`POST /probe/pair`) answers like any request without a token. `ProbeAgent.stopPairing()` ends the session. The Flutter fixture
+  in `native-test-apps/flutter` has a "Pair with Studio" button as a reference.
 
 ## Troubleshooting
 
