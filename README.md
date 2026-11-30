@@ -138,6 +138,10 @@ Studio can auto-discover WiFi devices (mDNS) if the device build passes a `Probe
 [Studio docs](https://flutterprobe.dev/tools/studio/#wifi-auto-discovery). It is left to the app so the core agent
 has no native plugin and nothing native is linked into release builds.
 
+To connect a phone without copying its token, wrap the app in `ProbePairingOverlay` (`runApp(ProbePairingOverlay(child: MyApp()));`) and hold two
+fingers on the screen: a card shows an 8-digit code (valid for a minute, five tries, once) that you type into Studio's WiFi overlay. Studio then
+fetches the token and keeps it in the OS keychain. See [Pairing with a code](https://flutterprobe.dev/tools/studio/#pairing-with-a-code).
+
 **USB** — requires libimobiledevice (may experience USB-C drops):
 ```bash
 brew install libimobiledevice  # provides iproxy, idevicesyslog, idevice_id
@@ -524,7 +528,7 @@ Add to your Flutter app's `pubspec.yaml`:
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.9.6
-  flutter_probe_agent: ^0.28.1
+  flutter_probe_agent: ^0.30.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.9.6
