@@ -88,6 +88,8 @@ export function LoadAISettings(arg1:string):Promise<main.AISettings>;
 
 export function LoadWorkspaceSettings(arg1:string):Promise<main.WorkspaceSettings>;
 
+export function PairWiFi(arg1:string,arg2:number,arg3:string,arg4:string):Promise<main.ConnectionStatus>;
+
 export function PickWorkspace():Promise<string>;
 
 export function PreviewAIChat(arg1:Array<main.ChatMessage>,arg2:string):Promise<string>;
@@ -141,6 +143,8 @@ export function TakeScreenshot():Promise<string>;
 export function TestAIConnection():Promise<main.AIConnectionReport>;
 
 export function TestWiFi(arg1:string,arg2:number,arg3:string):Promise<string>;
+
+export function WiFiPairingOpen(arg1:string,arg2:number):Promise<boolean>;
 
 export function WiFiTokenSaved(arg1:string):Promise<boolean>;
 

@@ -162,6 +162,8 @@ studio/
 | Physical iOS (WiFi) | direct | Auto-discovered via mDNS (needs a `ProbeAdvertiser` in the app, see the Studio docs); user pastes token from app logs |
 | Physical Android (WiFi) | direct | Auto-discovered via mDNS (needs a `ProbeAdvertiser` in the app, see the Studio docs); user pastes token from app logs |
 
+In the WiFi overlay a selected phone can also be paired with the 8-digit code its app shows (no token to copy); the pasted token stays as the other way. See the Studio docs, "Pairing with a code".
+
 WiFi discovery requires `flutter_probe_agent` v0.7.0+ in your Flutter
 app's pubspec, and the app must run with `--dart-define=PROBE_WIFI=true`
 so the agent advertises itself as `_flutterprobe._tcp` on the LAN.

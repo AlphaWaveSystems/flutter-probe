@@ -174,6 +174,10 @@ export function LoadWorkspaceSettings(arg1) {
   return window['go']['main']['App']['LoadWorkspaceSettings'](arg1);
 }
 
+export function PairWiFi(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['PairWiFi'](arg1, arg2, arg3, arg4);
+}
+
 export function PickWorkspace() {
   return window['go']['main']['App']['PickWorkspace']();
 }
@@ -280,6 +284,10 @@ export function TestAIConnection() {
 
 export function TestWiFi(arg1, arg2, arg3) {
   return window['go']['main']['App']['TestWiFi'](arg1, arg2, arg3);
+}
+
+export function WiFiPairingOpen(arg1, arg2) {
+  return window['go']['main']['App']['WiFiPairingOpen'](arg1, arg2);
 }
 
 export function WiFiTokenSaved(arg1) {

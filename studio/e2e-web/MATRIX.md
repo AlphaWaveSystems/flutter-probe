@@ -47,6 +47,7 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 | C-06 | Shared device context | restart/kill/permissions steps work in a Studio run (app id, timings from probe.yaml) | D/W | Go device_context_test, parity run, W-10 |
 | C-07 | Wi-Fi overlay | opens/closes; manual entry refuses a malformed host, empty host; unreachable agent says what to check; token not kept on reopen | B | ui 06/19/20/21/23 |
 | C-08 | Physical device | list shows physical phones with what they need; HTTP transport; semantics-wrapped taps | D (physical) | physical.spec (needs a phone) |
+| C-09 | Wi-Fi pairing code | selected phone offers a code field above the token field; dim line only while the phone shows no code; digits sent with address and device name, token never passes through the page; refusal sentence shown and code kept; a code that is not 8 digits is not sent; pasted token path unchanged | B | wifi-pair.spec (wp-01 to wp-08), Go wifi_pair_test |
 
 ## 4. Run, results, cancel
 
