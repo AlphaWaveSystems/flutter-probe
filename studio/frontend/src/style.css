@@ -516,7 +516,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #chat-pane:focus { outline: none; } /* it takes the focus only as a place to put it, not as a control */
 
 /* Explain: the bar under the Results title, the advisory card and the preview that comes before it. */
-#explain-preview-overlay .overlay-card, #fix-preview-overlay .overlay-card { width: min(720px, 92vw); }
+#explain-preview-overlay .overlay-card, #fix-preview-overlay .overlay-card, #explain-step-preview-overlay .overlay-card { width: min(720px, 92vw); }
+/* Explain this step: the button row under the last failed step, and the row that holds its answer. */
+#results-list li.step-explain { padding-left: 44px; flex-wrap: wrap; }
+#results-list li.step-explain #explain-step-status { overflow-wrap: anywhere; min-width: 0; }
+#results-list li.step-explain-card-row { display: block; padding: 0; min-width: 0; }
+#results-list li.step-explain-card-row .explain-card { margin: 4px 12px 6px 44px; white-space: normal; }
 .explain-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
 .explain-card { margin: 6px 10px; padding: 8px 10px; background: var(--bg-2, var(--bg-1)); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; max-height: min(40vh, 130px); overflow: auto; flex-shrink: 0; }
 .explain-bar[hidden], .explain-card[hidden], #fix-card[hidden] { display: none; } /* display: flex and block would otherwise win over the hidden attribute */
@@ -546,6 +551,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
     position: fixed; left: 8px; right: 8px; bottom: 210px; z-index: 30; margin: 0; /* above the Results pane (200 px), so the Explain button stays uncovered */
     max-height: min(60vh, calc(100vh - 260px)); box-sizing: border-box; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   }
+  #results-list li.step-explain-card-row .explain-card:not([hidden]) { margin: 0; } /* the answer under a step leaves the list too, and sits on the window like the others */
 }
 
 /* The Results pane has two panels, Results and Network, chosen by the tabs in its title. */

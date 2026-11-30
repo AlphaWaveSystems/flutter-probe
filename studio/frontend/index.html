@@ -351,6 +351,20 @@
       </div>
     </div>
 
+    <div id="explain-step-preview-overlay" class="overlay" hidden>
+      <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="explain-step-preview-title">
+        <div class="overlay-header">
+          <h2 id="explain-step-preview-title">Before Explain this step</h2>
+        </div>
+        <p id="explain-step-preview-note" class="dim"></p>
+        <pre id="explain-step-preview-text" class="ai-preview-text" tabindex="0" role="region" aria-label="What Explain this step would send"></pre>
+        <div class="settings-actions">
+          <button type="button" id="btn-explain-step-preview-cancel" class="btn">Cancel</button>
+          <button type="button" id="btn-explain-step-preview-send" class="btn btn-primary">Send</button>
+        </div>
+      </div>
+    </div>
+
     <div id="explain-preview-overlay" class="overlay" hidden>
       <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="explain-preview-title">
         <div class="overlay-header">
