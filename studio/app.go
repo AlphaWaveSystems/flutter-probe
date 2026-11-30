@@ -692,7 +692,7 @@ func (a *App) StartWiFiDiscovery() error {
 	if a.wifi == nil {
 		return fmt.Errorf("wifi discovery not initialized")
 	}
-	return a.wifi.Start(a.ctx)
+	return a.wifi.Start(a.emit)
 }
 
 // StopWiFiDiscovery cancels the active mDNS browse, if any.

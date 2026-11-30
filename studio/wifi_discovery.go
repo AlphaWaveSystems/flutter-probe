@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/grandcat/zeroconf"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // mdnsServiceType is the Bonjour/NSD service type advertised by the
@@ -50,7 +49,7 @@ func newWiFiDiscovery() *wifiDiscovery {
 // distinct device discovered is emitted via the `wifi:device-found` Wails
 // event (one event per device per discovery session — no spam if the agent
 // re-announces). Stop or shutdown cancels the browse.
-func (d *wifiDiscovery) Start(ctx context.Context) error {
+func (d *wifiDiscovery) Start(emit func(name string, data ...interface{})) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.cancel != nil {
@@ -67,13 +66,7 @@ func (d *wifiDiscovery) Start(ctx context.Context) error {
 	d.seen = map[string]WiFiDevice{}
 
 	entries := make(chan *zeroconf.ServiceEntry)
-	go func() {
-		for entry := range entries {
-			if dev, ok := d.admit(entry); ok {
-				wailsruntime.EventsEmit(ctx, "wifi:device-found", dev)
-			}
-		}
-	}()
+	go d.pump(entries, emit)
 
 	if err := resolver.Browse(browseCtx, mdnsServiceType, "local.", entries); err != nil {
 		cancel()
@@ -101,6 +94,17 @@ func (d *wifiDiscovery) admit(entry *zeroconf.ServiceEntry) (WiFiDevice, bool) {
 	}
 	d.seen[key] = dev
 	return dev, true
+}
+
+// pump lists what the browse finds: every announcement that passes admit is sent once as a `wifi:device-found` event through emit. emit is the
+// App's own (App.emit), which also reaches the pages of a headless Studio and does nothing before the Wails runtime is up; calling the Wails
+// runtime directly from here killed a headless Studio the first time a phone was found, because it has no Wails runtime to call.
+func (d *wifiDiscovery) pump(entries <-chan *zeroconf.ServiceEntry, emit func(name string, data ...interface{})) {
+	for entry := range entries {
+		if dev, ok := d.admit(entry); ok {
+			emit("wifi:device-found", dev)
+		}
+	}
 }
 
 // Stop cancels the active browse, if any. Safe to call when nothing is
