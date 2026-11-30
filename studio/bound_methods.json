@@ -776,6 +776,27 @@
    ]
   },
   {
+   "method": "PairWiFi",
+   "category": "device",
+   "does": "Trades the pairing code shown on a phone for its agent token, connects with it and saves it in the keychain; the token never reaches the window.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "devices",
+    "files",
+    "keychain",
+    "network"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestPairWiFiConnectsWithTheTokenAndSavesItOnlyAfterTheConnection",
+    "TestPairWiFiAppliesTheLocalNetworkRuleAndTheHostRules",
+    "TestPairWiFiNeverRepeatsTheCodeOrTheTokenInAnError"
+   ]
+  },
+  {
    "method": "PickWorkspace",
    "category": "workspaceRoot",
    "does": "Opens a native folder picker and returns the chosen path.",
@@ -1273,6 +1294,24 @@
     "TestTestWiFiErrorsNeverEchoTheToken",
     "TestTestWiFiOnAClosedPortSaysWhatToCheck",
     "TestTestWiFiIsLimitedAndRefusesPublicTargetsBeforeDialling"
+   ]
+  },
+  {
+   "method": "WiFiPairingOpen",
+   "category": "network",
+   "does": "Reads whether the phone at an address says it is showing a pairing code (GET /probe/status, no token).",
+   "decision": "Decided: no confirmation. It sends one tokenless GET to an address that passed the same host, port and local-network checks as a manual connection, and it returns one boolean; it sends no secret and changes nothing.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "network"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestWiFiPairingOpenReadsTheFlagFromTheStatus",
+    "TestWiFiPairingOpenAppliesTheSameTargetRules"
    ]
   },
   {

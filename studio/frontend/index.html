@@ -406,6 +406,7 @@
         <ul id="wifi-devices" class="wifi-device-list">
           <li class="empty">Searching…</li>
         </ul>
+        <p id="wifi-search-hint" class="dim" role="status" hidden></p>
         <details id="wifi-manual" class="wifi-manual">
           <summary>Connect manually (host, port, token)</summary>
           <p class="dim">
@@ -433,10 +434,17 @@
         </details>
         <div id="wifi-token-row" hidden>
           <div class="wifi-selected" id="wifi-selected-label"></div>
-          <label for="wifi-token-input" class="dim">
-            Paste the agent token (from your app's <code>PROBE_TOKEN=</code> log line):
-          </label>
-          <input id="wifi-token-input" type="password" placeholder="agent token" autocomplete="off" spellcheck="false" />
+          <div id="wifi-pair-block">
+            <label for="wifi-pair-input" class="dim">Pairing code shown on the phone</label>
+            <input id="wifi-pair-input" type="text" inputmode="numeric" maxlength="9" placeholder="1234 5678" autocomplete="off" spellcheck="false" />
+            <p id="wifi-pair-note" class="dim" hidden></p>
+            <div id="wifi-pair-msg" class="wifi-manual-msg" role="status" aria-live="polite" hidden></div>
+            <div class="wifi-actions">
+              <button id="btn-wifi-pair" class="btn btn-primary" type="button">Pair</button>
+            </div>
+          </div>
+          <label for="wifi-token-input" class="dim">or paste the agent token</label>
+          <input id="wifi-token-input" type="password" placeholder="PROBE_TOKEN= value from the app's log" autocomplete="off" spellcheck="false" />
           <div class="wifi-actions">
             <button id="btn-wifi-connect" class="btn btn-primary">Connect</button>
           </div>

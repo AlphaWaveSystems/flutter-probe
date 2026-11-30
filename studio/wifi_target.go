@@ -26,6 +26,17 @@ var (
 // 1 to 65535; the token has the characters the agent can produce (letters, digits and _ . ~ -), 8 to 128 of them.
 // The returned messages are meant to be shown as they are.
 func ValidateWiFiTarget(host string, port int, token string) error {
+	if err := validateWiFiHostPort(host, port); err != nil {
+		return err
+	}
+	if !tokenChars.MatchString(strings.TrimSpace(token)) {
+		return errors.New("the token must be 8 to 128 characters of letters, digits and _ . ~ -: copy the value after PROBE_TOKEN= from the app's console, without the PROBE_TOKEN= part")
+	}
+	return nil
+}
+
+// validateWiFiHostPort is the host and port part of ValidateWiFiTarget, for a request that carries no token (the pairing code, the status read).
+func validateWiFiHostPort(host string, port int) error {
 	host = strings.TrimSpace(host)
 	switch {
 	case host == "":
@@ -38,9 +49,6 @@ func ValidateWiFiTarget(host string, port int, token string) error {
 	}
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("port %d is out of range: use 1 to 65535 (the agent default is %d)", port, defaultAgentPort)
-	}
-	if !tokenChars.MatchString(strings.TrimSpace(token)) {
-		return errors.New("the token must be 8 to 128 characters of letters, digits and _ . ~ -: copy the value after PROBE_TOKEN= from the app's console, without the PROBE_TOKEN= part")
 	}
 	return nil
 }
