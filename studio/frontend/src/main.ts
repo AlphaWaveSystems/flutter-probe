@@ -23,6 +23,7 @@ import { deviceHasNoSignal } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
+import { PICKER_PLACEHOLDER, wifiPickerLabel } from "./wifi-picker";
 import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
 import { enrichError } from "./error-hint";
 import { placeStep } from "./send-insert";
@@ -1795,6 +1796,26 @@ let lastDeviceList: DeviceInfo[] = [];
 
 let refreshSeq = 0;
 
+// The phone connected over WiFi is not in the list Studio lists itself, so the picker's first entry names it while it is connected and nothing else is
+// picked (see wifi-picker.ts). It is set from the connection event, so every way of connecting over WiFi (a code, a token, a saved token, typed in) shows it.
+let wifiPickerEntry = "";
+
+function applyPickerEntry(): void {
+  const select = $("device-picker") as HTMLSelectElement;
+  const first = select.options[0];
+  if (!first || first.value !== "") return;
+  first.textContent = wifiPickerEntry !== "" && select.value === "" ? wifiPickerEntry : PICKER_PLACEHOLDER;
+}
+
+function setPickerEntryFromStatus(status: ConnectionStatus): void {
+  wifiPickerEntry = "";
+  if (status.connected) {
+    const seen = wifiSeen.get(status.deviceId);
+    wifiPickerEntry = wifiPickerLabel(status.deviceId, seen?.name) ?? "";
+  }
+  applyPickerEntry();
+}
+
 async function refreshDevices() {
   const select = $("device-picker") as HTMLSelectElement;
   // Two refreshes can overlap (the one at start-up and a click on ↻): only the newest one may fill
@@ -1848,6 +1869,7 @@ async function refreshDevices() {
         select.value = previous;
       }
     }
+    applyPickerEntry();
     if (devs.length === 0) {
       toast("No simulators, emulators or phones detected. Start one, or plug in a phone, and click ↻. A phone on WiFi: use the 📡 button.", "info");
     } else if (devs.every((d) => !d.booted)) {
@@ -1913,6 +1935,7 @@ function updateConnectButton() {
 }
 
 ($("device-picker") as HTMLSelectElement).addEventListener("change", () => {
+  applyPickerEntry();
   if (!connected && $("status-dot").classList.contains("status-error")) setStatus("disconnected", "disconnected"); // another device: the old failure is not about it
   updateConnectButton();
 });
@@ -1957,6 +1980,7 @@ $("btn-connect").addEventListener("click", async () => {
 
 EventsOn("connection:changed", (status: ConnectionStatus) => {
   resetNetworkPanel(); // another app, or none: the request log on screen is not its own
+  setPickerEntryFromStatus(status);
   showAppBuild(status.connected ? status.appBuild : undefined);
   if (status.connected) {
     setStatus("connected", `${status.deviceName}  ·  ${platformLabel(status.platform)}`);
