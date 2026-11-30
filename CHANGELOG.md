@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Studio's WiFi overlay lists a device name as the device announced it.** The Bonjour library returns the name in DNS form, so a name with a space was shown with a backslash (`iOS\ device`), a name with a curly apostrophe as raw numbers, and a name with a dot or a backslash with extra backslashes. Studio now decodes the escapes (`\ `, `\.`, `\\` and `\DDD`) before it cleans the name as before; bytes that are not valid UTF-8 are shown as `?`.
 - A phone found by Studio's WiFi overlay is listed as `iOS device` or `Android device`, no longer as `localhost`. The agent announced the device hostname, which iOS and Android usually report as `localhost`; it now uses it only when it names the device, and the platform otherwise (`flutter-probe-agent` on any other platform). A custom `ProbeAdvertiser` receives the same name. An agent built before this change still announces `localhost` until the app is rebuilt.
 - The opt-in physical-phone Studio test (31) looked for the fixture's title text in the widget tree, which lists widgets by class name only. It now looks for the fixture's screen widget; test 32 still checks the title on the phone. Test and checklist only, no change to Studio.
 
