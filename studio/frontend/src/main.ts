@@ -23,6 +23,7 @@ import { deviceHasNoSignal } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
+import { formatPairCode, normalizePairCode, pairFailureText, PAIR_CLOSED_NOTE, PAIR_CODE_HINT } from "./wifi-pair";
 import { PICKER_PLACEHOLDER, wifiPickerLabel } from "./wifi-picker";
 import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
 import { enrichError } from "./error-hint";
@@ -51,6 +52,8 @@ import {
   CanExportRunResults,
   ExportRunResults,
   ForgetWiFiToken,
+  PairWiFi,
+  WiFiPairingOpen,
   GetAPIKey,
   InitialWorkspace,
   SetWorkspace,
@@ -1536,6 +1539,7 @@ function openWiFiOverlay() {
   list.appendChild(empty);
   ($("wifi-token-row") as HTMLElement).hidden = true;
   ($("wifi-token-input") as HTMLInputElement).value = "";
+  resetPairing();
   ($("wifi-manual-token") as HTMLInputElement).value = "";
   $("wifi-manual-msg").hidden = true;
   restoreManualWiFi();
@@ -1559,14 +1563,85 @@ async function selectWiFiDevice(dev: WiFiDevice) {
   ($("wifi-token-row") as HTMLElement).hidden = false;
   const input = $("wifi-token-input") as HTMLInputElement;
   input.value = "";
+  resetPairing();
+  void showPairingNote(dev);
   // A saved token is used when the field is left blank. The window never receives the saved token itself.
   const saved = await savedWiFiToken(dev.name);
   if (wifiSelected !== dev) return;
   $("wifi-selected-label").textContent =
     `Connecting to ${dev.name} (${dev.host}:${dev.port})` +
     (saved ? " · a saved token is used if the field is blank (you are asked first if this address is not the one it was saved for)" : "");
-  input.focus();
+  ($("wifi-pair-input") as HTMLInputElement).focus();
 }
+
+// ---- Pairing with the code shown on the phone ----------------------------
+// The code goes to Go (PairWiFi), which trades it for the token, connects and saves the token. The window never receives the token.
+
+function resetPairing() {
+  ($("wifi-pair-input") as HTMLInputElement).value = "";
+  $("wifi-pair-note").hidden = true;
+  $("wifi-pair-msg").hidden = true;
+}
+
+function showPairMsg(text: string, kind: "ok" | "err") {
+  const el = $("wifi-pair-msg");
+  el.textContent = text;
+  el.className = `wifi-manual-msg ${kind}`;
+  el.hidden = false;
+}
+
+// A dim line when the phone says it is not showing a code. Trying is still allowed; a phone that cannot be asked gets no line.
+async function showPairingNote(dev: WiFiDevice) {
+  let open = true;
+  try {
+    open = await WiFiPairingOpen(dev.host, dev.port);
+  } catch {
+    return;
+  }
+  if (wifiSelected !== dev) return;
+  const note = $("wifi-pair-note");
+  note.textContent = PAIR_CLOSED_NOTE;
+  note.hidden = open;
+}
+
+async function pairWiFi() {
+  const dev = wifiSelected;
+  if (!dev) return;
+  const input = $("wifi-pair-input") as HTMLInputElement;
+  const code = normalizePairCode(input.value);
+  if (code === null) {
+    showPairMsg(PAIR_CODE_HINT, "err");
+    return;
+  }
+  const btn = $("btn-wifi-pair") as HTMLButtonElement;
+  btn.disabled = true;
+  showPairMsg("Pairing\u2026", "ok");
+  setStatus("connecting", `Connecting to ${dev.host}\u2026`);
+  try {
+    await PairWiFi(dev.host, dev.port, code, dev.name);
+    setStatus("connected", `Connected \u00b7 ${dev.name}`, `${dev.name} (${dev.host}:${dev.port}) \u00b7 WiFi transport`);
+    closeWiFiOverlay();
+    startStream();
+    if (!(await savedWiFiToken(dev.name))) toast("Connected, but the token could not be saved to the keychain.", "info", 6000);
+  } catch (err) {
+    // The code stays in the field; the text is the one Go gave, which never holds the code or the token.
+    const text = pairFailureText(err);
+    setStatus("error", "WiFi pairing failed", text);
+    showPairMsg(text, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("btn-wifi-pair").addEventListener("click", () => void pairWiFi());
+$("wifi-pair-input").addEventListener("input", (e) => {
+  const el = e.target as HTMLInputElement;
+  const shown = formatPairCode(el.value);
+  if (shown !== el.value) el.value = shown;
+});
+$("wifi-pair-input").addEventListener("keydown", (e) => {
+  if ((e as KeyboardEvent).key === "Enter") void pairWiFi();
+});
 
 // Whether a WiFi token is saved for the device. A keychain that cannot be read counts as none saved.
 async function savedWiFiToken(device: string): Promise<boolean> {

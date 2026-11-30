@@ -227,6 +227,18 @@ Studio reuses `probe.yaml` from the workspace root. Connection-related fields (`
 
 Studio bugs go to the same tracker as the CLI: [github.com/AlphaWaveSystems/flutter-probe/issues](https://github.com/AlphaWaveSystems/flutter-probe/issues). Please include the OS, Wails version (`wails version`), the connected device platform and OS version, and any relevant `studio/build/bin/.../*.log` output.
 
+## Pairing with a code
+
+A phone that offers pairing needs no token copied from a console. In the phone's app, open **Pair with Studio**: it shows an 8-digit code for 60 seconds.
+
+1. Open the WiFi overlay (the antenna button in the toolbar) and select the phone in the list.
+2. Type the code in **Pairing code shown on the phone** (spaces and hyphens are ignored) and press **Pair**.
+3. Studio asks the phone for its token, connects with it and saves it in the OS keychain for that device, as a pasted token is. The token never reaches the window, a log or an error message, and neither does the code.
+
+If the phone is not showing a code, a dim line under the field says to open **Pair with Studio** on the phone; you can still try. A wrong code, an expired one, a closed pairing screen and any other refusal all give the same sentence: "The phone did not accept the code. Open the pairing screen again on the phone." The code stays in the field. A phone allows 5 wrong tries per code. After the app restarts the phone makes a new token, so you pair again. Studio sends the code only to an address on this machine or a local network, the same rule as the manual entry, and does not follow a redirect. The pasted token below the field ("or paste the agent token") works as before, and is the way to a phone whose app has no pairing screen.
+
+The code and the token travel over plain `http://` on your network, as a pasted token does; pairing does not hide them from someone who can watch that network.
+
 ## Manual WiFi entry
 
 The 📡 overlay has a **Connect manually (host, port, token)** section for a phone that does not show up in the discovered list.
