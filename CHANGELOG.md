@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A phone found by Studio's WiFi overlay is listed as `iOS device` or `Android device`, no longer as `localhost`. The agent announced the device hostname, which iOS and Android usually report as `localhost`; it now uses it only when it names the device, and the platform otherwise (`flutter-probe-agent` on any other platform). A custom `ProbeAdvertiser` receives the same name. An agent built before this change still announces `localhost` until the app is rebuilt.
 - The opt-in physical-phone Studio test (31) looked for the fixture's title text in the widget tree, which lists widgets by class name only. It now looks for the fixture's screen widget; test 32 still checks the title on the phone. Test and checklist only, no change to Studio.
 
 ## [0.29.0] - 2026-11-28
