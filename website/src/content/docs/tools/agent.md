@@ -179,6 +179,11 @@ only its selected item or hint is matched; its menu items are matched once the m
   works for one minute, for five tries, once; every request made while the session is open counts as a try; with no session open the
   endpoint (`POST /probe/pair`) answers like any request without a token. `ProbeAgent.stopPairing()` ends the session. The Flutter fixture
   in `native-test-apps/flutter` has a "Pair with Studio" button as a reference.
+- `ProbePairingOverlay` is the easy way to show that code in your own app, with no icon to add: wrap the app once,
+  `runApp(ProbePairingOverlay(child: MyApp()));`, and **hold two fingers on the screen for about a second** to show the code card. It needs no
+  Navigator, no Material and no change to your layout (it draws above your app), and in a build without the agent it returns your app as it
+  is, so it can stay in the code. `ProbePairingOverlay.show()` shows the card from your own debug menu or button instead. Closing the card
+  ends the session.
 
 ## Troubleshooting
 

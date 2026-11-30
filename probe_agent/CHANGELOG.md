@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **`ProbePairingOverlay`: show the pairing code without writing any UI.** Wrap the app once (`runApp(ProbePairingOverlay(child: MyApp()))`) and hold two fingers on the screen for about a second to show a card with the code from `ProbeAgent.startPairing()`; `ProbePairingOverlay.show()` shows it from the app's own control. It draws above the app (no Navigator, no Material, no layout change), takes the touches while the card is up, ends the session when the card is closed or the overlay is removed, and returns the app unchanged in a build without the agent.
+
 - **Pairing with Studio.** `ProbeAgent.startPairing()` opens a session with an 8-digit code (returned as a `PairingOffer`, shown by the app) that `POST /probe/pair` trades for the token, once, within one minute, in five tries; `ProbeAgent.stopPairing()` ends it. Every request made while a session is open counts as a try, the code is compared in constant time, and with no session open the endpoint answers like any request without a token. It exists only when the agent listens on the network (`PROBE_WIFI=true`). `GET /probe/status` adds `"pairing": true` while a session is open. The agent never prints the code.
 
 - A phone announces itself on the local network as `iOS device` or `Android device` when its hostname is `localhost` or empty (what iOS and Android usually report), instead of as `localhost`. A hostname that names the device is still used, and `flutter-probe-agent` is the name on any other platform. A custom `ProbeAdvertiser` receives the same name.

@@ -23,7 +23,8 @@ Future<void> main() async {
   if (probeEnabled) {
     await ProbeAgent.start(advertiser: wifi ? BonsoirAdvertiser() : null);
   }
-  runApp(const FixtureApp());
+  // The agent's pairing card: hold two fingers on the screen, or tap the link icon, to show the code Studio asks for (does nothing without the agent).
+  runApp(ProbePairingOverlay(child: const FixtureApp()));
 }
 
 class FixtureApp extends StatelessWidget {
