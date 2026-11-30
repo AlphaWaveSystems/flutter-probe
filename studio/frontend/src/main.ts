@@ -9,6 +9,7 @@ import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
+import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
 import { initNetworkPanel, resetNetworkPanel } from "./network-panel";
 import { renderProblems } from "./problems-panel";
@@ -28,7 +29,7 @@ import { PICKER_PLACEHOLDER, wifiPickerLabel } from "./wifi-picker";
 import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
 import { enrichError } from "./error-hint";
 import { placeStep } from "./send-insert";
-import { initResults, runIsGoing, type RunPlan, type RunStep } from "./results";
+import { clearStepExplainCard, initResults, offerStepExplain, runIsGoing, stepExplainCardHost, type RunPlan, type RunStep } from "./results";
 import { isTextEntry } from "./typing-target";
 import { runScopeArgs, type RunMode } from "./run-scope";
 import { toast } from "./toast";
@@ -69,7 +70,9 @@ import {
   AIChatLabelParts,
   ExplainAvailability,
   ExplainPreviewed,
+  ExplainStepPreviewed,
   PreviewExplain,
+  PreviewExplainStep,
   PreviewSelectorFix,
   SelectorFixPreviewed,
   FindLocalModels,
@@ -757,6 +760,7 @@ function resetAIPreview(): void {
   dropExplainView();
   fixSession.invalidate(); // and where a suggested fix goes: Studio asks for a new preview, and one in flight is dropped
   dropFixView();
+  dropStepExplainView(); // and where an explanation of a step goes: its preview and its answer go, and one in flight is dropped
   void refreshExplainOffer();
   // The same events change where a message goes, so they change the header too, but only while the chat pane is open: the header is
   // not visible otherwise, and asking for it may read the keychain, which should not happen at launch for a pane nobody opened.
@@ -957,16 +961,122 @@ $("btn-ai-test").addEventListener("click", async () => {
   }
 });
 
+// ---- Explain this step: advice on the last failed step, from the button under its row ----------------
+
+const stepSession = new ExplainStepSession();
+
+// dismissStepConfirm closes an open preview as if it were cancelled.
+let dismissStepConfirm: (() => void) | null = null;
+
+// dropStepExplainView is what a new run, a change of workspace, settings or key does to an explanation: the one in flight is dropped (its
+// answer never shows), an open preview closes as if cancelled, the answer on screen goes, and the button can be used at once.
+function dropStepExplainView(): void {
+  stepSession.invalidate();
+  dismissStepConfirm?.();
+  clearStepExplainCard();
+  const btn = document.getElementById("btn-explain-step") as HTMLButtonElement | null;
+  if (btn) btn.disabled = false;
+  const status = document.getElementById("explain-step-status");
+  if (status) status.textContent = "";
+}
+
+// confirmExplainStepSend shows what Explain this step would send, and where, and waits for Send or Cancel. Nothing is sent before Send.
+function confirmExplainStepSend(p: ExplainStepPreview): Promise<boolean> {
+  const overlay = $("explain-step-preview-overlay");
+  const send = $("btn-explain-step-preview-send");
+  const cancel = $("btn-explain-step-preview-cancel");
+  $("explain-step-preview-note").textContent = explainStepPreviewNote(p);
+  $("explain-step-preview-text").textContent = p.text;
+  overlay.hidden = false;
+  return new Promise((resolve) => {
+    // Cancel has the focus (the safe choice); Tab goes round the text, Cancel and Send; Escape is Cancel; the focus goes back to the button
+    const release = trapFocus(overlay, { initial: cancel, onEscape: () => finish(false), returnTo: document.getElementById("btn-explain-step") });
+    const finish = (ok: boolean) => {
+      overlay.hidden = true;
+      release();
+      send.removeEventListener("click", onSend);
+      cancel.removeEventListener("click", onCancel);
+      dismissStepConfirm = null;
+      resolve(ok);
+    };
+    const onSend = () => finish(true);
+    const onCancel = () => finish(false);
+    send.addEventListener("click", onSend);
+    cancel.addEventListener("click", onCancel);
+    dismissStepConfirm = () => finish(false);
+  });
+}
+
+// showExplainStepCard writes the advisory card under the step's row. It is text only (textContent, never markup) and has no button but
+// Close and the jump to the step's line: nothing in the answer can be copied into the test, applied or run from here.
+function showExplainStepCard(r: ExplainStepResult): void {
+  const host = stepExplainCardHost();
+  if (!host) return; // the row is gone: the run was replaced
+  const model = explainStepCardModel(r);
+  hideExplainCard(); // one advisory card at a time
+  if (!fixRerun) hideFixCard();
+  const card = document.createElement("section");
+  card.id = "explain-step-card";
+  card.className = "explain-card";
+  card.setAttribute("aria-label", "Advisory for the failed step");
+  const head = document.createElement("div");
+  head.className = "explain-card-head";
+  const close = textEl("button", "btn-mini explain-card-close", "✕");
+  close.setAttribute("type", "button");
+  close.setAttribute("title", "Close");
+  close.addEventListener("click", clearStepExplainCard);
+  head.append(textEl("span", "explain-card-title", model.title), textEl("span", "explain-card-dest", model.destination), textEl("span", `explain-place explain-place-${model.place}`, model.place), close);
+  card.append(head, textEl("p", "explain-disclaimer", model.disclaimer));
+  for (const row of model.rows) {
+    const div = document.createElement("div");
+    div.className = `explain-row explain-row-${row.kind}`;
+    if (row.label) div.append(textEl("div", "explain-row-label", row.label));
+    div.append(textEl("p", "explain-row-text", row.text));
+    card.append(div);
+  }
+  const jump = placeButton(model.file, model.line);
+  if (jump) card.append(jump);
+  host.replaceChildren(card);
+}
+
+async function explainThisStep(): Promise<void> {
+  const btn = document.getElementById("btn-explain-step") as HTMLButtonElement | null;
+  const status = document.getElementById("explain-step-status");
+  if (!btn || !status) return;
+  btn.disabled = true;
+  status.textContent = "";
+  try {
+    // The preview comes first. Studio says whether it must be shown; the request goes only after Send, and only the id of that preview.
+    const out = await stepSession.run({
+      preview: async () => (await PreviewExplainStep()) as ExplainStepPreview,
+      confirm: confirmExplainStepSend,
+      send: async (id) => {
+        status.textContent = "Asking the model…";
+        return (await ExplainStepPreviewed(id)) as ExplainStepResult;
+      },
+    });
+    if (out?.kind === "result") showExplainStepCard(out.result); // a stale or cancelled explanation shows nothing
+  } catch (err) {
+    status.textContent = `Explain this step failed: ${String(err).replace(/^Error:\s*/, "")}`;
+    return;
+  } finally {
+    btn.disabled = stepSession.running; // a newer explanation that is in flight keeps its button disabled
+  }
+  if (!stepSession.running) status.textContent = "";
+}
+document.addEventListener("studio:explain-step", () => void explainThisStep());
+
 // ---- Explain: advice on the failed tests of the last run ----------------
 
 const explainSession = new ExplainSession();
 
 // refreshExplainOffer shows the Explain button only while AI is on and the last run has a failed test with error text. The latest
-// answer wins, and a failure to ask hides the button.
+// answer wins, and a failure to ask hides the button. The button of a failed step is offered by the same answer.
 const refreshExplainOffer = latestWins(
   () => ExplainAvailability(),
   (offer) => {
     $("explain-bar").hidden = offer.available !== true;
+    offerStepExplain(offer.available === true);
     if (offer.available !== true) {
       hideExplainCard();
       // A passing re-run leaves no failed test, so the offer goes; the card that shows its verdict stays until the person closes it.
@@ -975,6 +1085,7 @@ const refreshExplainOffer = latestWins(
   },
   () => {
     $("explain-bar").hidden = true;
+    offerStepExplain(false);
     hideExplainCard();
     if (!fixRerun) hideFixCard();
   },
@@ -1009,6 +1120,7 @@ function textEl(tag: string, className: string, text: string): HTMLElement {
 function showExplainCard(r: ExplainResult): void {
   const model = explainCardModel(r);
   hideFixCard(); // one advisory card at a time
+  clearStepExplainCard();
   const card = $("explain-card");
   card.replaceChildren();
   const head = document.createElement("div");
@@ -1098,6 +1210,7 @@ $("btn-explain").addEventListener("click", async () => {
 EventsOn("run:started", () => {
   explainSession.invalidate(); // an Explain of the previous run must not show for this one
   dropExplainView();
+  dropStepExplainView(); // nor an explanation of a step of the previous run (its row goes with the list)
   fixSession.invalidate(); // nor a suggested fix for a step of the previous run
   if (!rerunInFlight) dropFixView(); // the re-run of a replaced line is the one run that keeps its card, to show the verdict there
 });
@@ -1167,6 +1280,7 @@ function showFixCard(answer: FixAnswer, step: string): void {
   fixRerun = null; // a new suggestion replaces the card of the replacement before it
   const model = fixCardModel(answer, step);
   hideExplainCard(); // one advisory card at a time
+  clearStepExplainCard();
   const card = $("fix-card");
   card.replaceChildren();
   const head = document.createElement("div");

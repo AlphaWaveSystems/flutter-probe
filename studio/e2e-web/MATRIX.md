@@ -93,6 +93,7 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 |---|---|---|---|---|
 | A-01 | AI settings | provider, endpoint, model; key save/delete (memory keychain in tests); local model discovery | B | ai-settings, ai-local-discovery |
 | A-02 | Explain | preview before send; send; note shows where the failure is; refused places | B | ai-explain, ai-preview, selector-fix sf-21 |
+| A-02b | Explain this step | button under the last failed step only with AI on; preview with Cancel focused, Escape = Cancel; id-only send; local confirmed once per session (Studio decides), hosted every time; advisory card with no action; new run or settings save drops preview and answer; narrow widths | B | ai-explain-step es-01..12, keyboard kbd-13 |
 | A-03 | Suggest a fix | preview; card; Replace the line; refuses comments/`;`/`${ENV}`/composite/containers; attempts cap of 3; profile equality | B | selector-fix sf-01..21 |
 | A-04 | Re-run after Replace | needs Save + a device; verdict; card survives the Explain offer going away | B/D | selector-fix rr-01..05, fix-roundtrip dg-01..06 |
 | A-05 | Chat | label, per-field gate, clear, key prompt | B | ai-chat-label |

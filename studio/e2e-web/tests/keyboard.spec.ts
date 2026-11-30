@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { openPath, openStudio, workspace } from "./helpers";
 
-// The keyboard behaviour of the 11 overlays, each opened by its real control (no unhiding), four properties each (44 assertions):
+// The keyboard behaviour of the 12 overlays, each opened by its real control (no unhiding), four properties each (48 assertions):
 //   in      the focus is inside the overlay when it opens
 //   tab     Tab and Shift+Tab never leave the overlay (12 presses forward, 3 back), measured on a second opening
 //   esc     Escape closes it
@@ -29,6 +29,7 @@ const FIRST: Record<string, string> = {
   "#api-key-overlay": "#api-key-input",
   "#fix-preview-overlay": "#btn-fix-preview-cancel",
   "#explain-preview-overlay": "#btn-explain-preview-cancel",
+  "#explain-step-preview-overlay": "#btn-explain-step-preview-cancel",
   "#ai-preview-overlay": "#btn-ai-preview-cancel",
   "#save-as-overlay": "#save-as-name",
   "#discard-overlay": "#btn-discard-cancel", // Keep editing, never Discard changes
@@ -43,7 +44,8 @@ const DIALOG: Record<string, { role: "dialog" | "alertdialog"; name: RegExp }> =
   "#wifi-overlay": { role: "dialog", name: /WiFi devices/ },
   "#api-key-overlay": { role: "dialog", name: /Anthropic API key/ },
   "#fix-preview-overlay": { role: "dialog", name: /Before Suggest a fix/ },
-  "#explain-preview-overlay": { role: "dialog", name: /Before Explain/ },
+  "#explain-preview-overlay": { role: "dialog", name: /Before Explain$/ },
+  "#explain-step-preview-overlay": { role: "dialog", name: /Before Explain this step/ },
   "#ai-preview-overlay": { role: "dialog", name: /Before this message/ },
   "#save-as-overlay": { role: "dialog", name: /Save as a new file/ },
   "#discard-overlay": { role: "alertdialog", name: /Discard unsaved changes/ },
@@ -90,7 +92,7 @@ async function measure(page: Page, overlay: string, opener: string, open: () => 
   expect(back, `${name}: the focus goes back to ${opener} (it is on ${after})`).toBe(true);
 }
 
-test.describe("Keyboard behaviour of the 11 overlays (4 properties each)", () => {
+test.describe("Keyboard behaviour of the 12 overlays (4 properties each)", () => {
   test.skip(!workspace, "STUDIO_WORKSPACE is not set (run scripts/studio-e2e-web.sh)");
   let original = "";
   test.beforeEach(() => {
@@ -207,6 +209,40 @@ test.describe("Keyboard behaviour of the 11 overlays (4 properties each)", () =>
     await page.fill("#send-url", "http://127.0.0.1:9/report");
     await measure(page, "#send-allow-overlay", "#btn-send", async () => {
       await page.click("#btn-send");
+    });
+  });
+
+  test("kbd-13 the preview of Explain this step (the button under the failed step)", async ({ page }) => {
+    aiOn();
+    await page.addInitScript(() => {
+      const handlers: Record<string, Array<(...a: unknown[]) => void>> = {};
+      (window as any).__handlers = handlers;
+      let rt: any;
+      Object.defineProperty(window, "runtime", {
+        configurable: true,
+        get: () => rt,
+        set: (v) => {
+          rt = v;
+          const orig = v.EventsOnMultiple.bind(v);
+          v.EventsOnMultiple = (name: string, cb: (...a: unknown[]) => void, max: number) => {
+            (handlers[name] = handlers[name] || []).push(cb);
+            return orig(name, cb, max);
+          };
+        },
+      });
+    });
+    await openStudio(page);
+    await page.evaluate(() => {
+      const fire = (name: string, ...args: unknown[]) => (((window as any).__handlers[name]) || []).forEach((cb: (...a: unknown[]) => void) => cb(...args));
+      const base = { file: "probe-tests/login.probe", test: "sign in", line: 4, description: 'tap "Sign in"', durationMs: 12, attempt: 0, depth: 0 };
+      fire("run:started", base.file);
+      fire("run:step", { ...base, status: "started" });
+      fire("run:step", { ...base, status: "failed", error: "no widget" });
+      fire("run:finished", []);
+    });
+    await expect(page.locator("#btn-explain-step")).toBeVisible();
+    await measure(page, "#explain-step-preview-overlay", "#btn-explain-step", async () => {
+      await page.click("#btn-explain-step");
     });
   });
 
