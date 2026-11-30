@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:flutter_probe_agent/flutter_probe_agent.dart';
 
+import 'pairing_button.dart';
 import 'probe_advertiser.dart';
 import 'widget_families.dart';
 
@@ -22,7 +23,8 @@ Future<void> main() async {
   if (probeEnabled) {
     await ProbeAgent.start(advertiser: wifi ? BonsoirAdvertiser() : null);
   }
-  runApp(const FixtureApp());
+  // The agent's pairing card: hold two fingers on the screen, or tap the link icon, to show the code Studio asks for (does nothing without the agent).
+  runApp(ProbePairingOverlay(child: const FixtureApp()));
 }
 
 class FixtureApp extends StatelessWidget {
@@ -237,7 +239,11 @@ class _FixtureScreenState extends State<FixtureScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Probe Fixture (Flutter)')),
+      appBar: AppBar(
+        title: const Text('Probe Fixture (Flutter)'),
+        // The reference for how an app shows a pairing code (see pairing_button.dart); only in a build with the agent on the network.
+        actions: [if (const bool.fromEnvironment('PROBE_WIFI', defaultValue: false)) const PairWithStudioButton()],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
