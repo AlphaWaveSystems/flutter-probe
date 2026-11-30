@@ -240,7 +240,7 @@ The full list of conditions on the phone and the network is in [Physical iPhone 
 
 ## WiFi auto-discovery
 
-Studio treats an announcement as untrusted text from any machine on the network: a device name is cleaned of control, invisible and direction-changing characters and shown at most 64 characters long, the version must be one short word, an address that is not a place on the network (0.0.0.0, multicast, broadcast, loopback) or a port outside 1 to 65535 is not listed, at most 256 devices are listed per search, and you still enter the token yourself; the token is never announced.
+Studio treats an announcement as untrusted text from any machine on the network: a device name is shown as the device announced it (the network's escapes for a space, a dot, a backslash and a non-ASCII byte are decoded, so `iOS device` and `Pat's iPhone` read as written), cleaned of control, invisible and direction-changing characters and shown at most 64 characters long, the version must be one short word, an address that is not a place on the network (0.0.0.0, multicast, broadcast, loopback) or a port outside 1 to 65535 is not listed, at most 256 devices are listed per search, and you still enter the token yourself; the token is never announced.
 
 The name a phone is listed under is its hostname when the operating system gives a useful one. iOS and Android usually report `localhost` (or nothing), so the agent announces `iOS device` or `Android device` instead, and `flutter-probe-agent` on any other platform. The `name` your `ProbeAdvertiser` receives is already that name.
 
