@@ -23,6 +23,9 @@ import { deviceHasNoSignal } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
+import { PICKER_PLACEHOLDER, wifiPickerLabel } from "./wifi-picker";
+import { searchHintText, WIFI_HINT_AFTER_MS } from "./wifi-search-hint";
+import { enrichError } from "./error-hint";
 import { placeStep } from "./send-insert";
 import { initResults, runIsGoing, type RunPlan, type RunStep } from "./results";
 import { isTextEntry } from "./typing-target";
@@ -1502,9 +1505,29 @@ try {
 let wifiSelected: WiFiDevice | null = null;
 const wifiSeen = new Map<string, WiFiDevice>();
 
+// After WIFI_HINT_AFTER_MS with nothing listed the overlay says what to check (see wifi-search-hint.ts). The timer starts when the overlay opens;
+// a device found, closing the overlay, or opening it again clears it and takes the hint away.
+let wifiHintTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hideWiFiHint(): void {
+  if (wifiHintTimer !== undefined) clearTimeout(wifiHintTimer);
+  wifiHintTimer = undefined;
+  const el = $("wifi-search-hint");
+  el.hidden = true;
+  el.textContent = "";
+}
+
+function showWiFiHint(): void {
+  const el = $("wifi-search-hint");
+  el.textContent = searchHintText(navigator.userAgent.includes("Mac"));
+  el.hidden = false;
+}
+
 function openWiFiOverlay() {
   wifiSelected = null;
   wifiSeen.clear();
+  hideWiFiHint();
+  wifiHintTimer = setTimeout(showWiFiHint, WIFI_HINT_AFTER_MS);
   const list = $("wifi-devices");
   clearChildren(list);
   const empty = document.createElement("li");
@@ -1523,6 +1546,7 @@ function openWiFiOverlay() {
 
 function closeWiFiOverlay() {
   $("wifi-overlay").hidden = true;
+  hideWiFiHint();
   releaseFocus("wifi-overlay");
   StopWiFiDiscovery();
 }
@@ -1582,6 +1606,7 @@ EventsOn("wifi:device-found", (dev: WiFiDevice) => {
   const key = `${dev.host}:${dev.port}`;
   if (wifiSeen.has(key)) return;
   wifiSeen.set(key, dev);
+  hideWiFiHint();
   const list = $("wifi-devices");
   // Drop the "Searching…" placeholder once we have at least one entry.
   const placeholder = list.querySelector("li.empty");
@@ -1743,33 +1768,6 @@ function setStatus(
   }
 }
 
-// enrichError maps known error fragments to a one-line actionable hint.
-// Connection failures often come from missing host tools (iproxy, adb) or
-// the app not being built with the agent flag — surfacing the fix inline
-// beats sending the user to a wiki page.
-function enrichError(raw: unknown): string {
-  const msg = String(raw);
-  if (/iproxy/i.test(msg)) {
-    return `${msg}\n\nFix: brew install libimobiledevice`;
-  }
-  if (/idevicesyslog/i.test(msg)) {
-    return `${msg}\n\nFix: brew install libimobiledevice (idevicesyslog ships with it)`;
-  }
-  if (/adb/i.test(msg) && /not found|not in PATH/i.test(msg)) {
-    return `${msg}\n\nFix: install Android SDK platform-tools and ensure adb is on your PATH`;
-  }
-  if (/token/i.test(msg) && /(not found|timeout)/i.test(msg)) {
-    return `${msg}\n\nFix: confirm your Flutter app is running with --dart-define=PROBE_AGENT=true`;
-  }
-  if (/PROBE_AGENT/.test(msg)) {
-    return `${msg}\n\nFix: rebuild your Flutter app with --dart-define=PROBE_AGENT=true`;
-  }
-  if (/refused|reset by peer|EOF/i.test(msg)) {
-    return `${msg}\n\nFix: the agent process likely isn't running. Start your Flutter app and try again.`;
-  }
-  return msg;
-}
-
 function updateRunButton() {
   ($("btn-run") as HTMLButtonElement).disabled = !connected || !currentPath;
   refreshFirstRun();
@@ -1797,6 +1795,26 @@ type DeviceInfo = {
 let lastDeviceList: DeviceInfo[] = [];
 
 let refreshSeq = 0;
+
+// The phone connected over WiFi is not in the list Studio lists itself, so the picker's first entry names it while it is connected and nothing else is
+// picked (see wifi-picker.ts). It is set from the connection event, so every way of connecting over WiFi (a code, a token, a saved token, typed in) shows it.
+let wifiPickerEntry = "";
+
+function applyPickerEntry(): void {
+  const select = $("device-picker") as HTMLSelectElement;
+  const first = select.options[0];
+  if (!first || first.value !== "") return;
+  first.textContent = wifiPickerEntry !== "" && select.value === "" ? wifiPickerEntry : PICKER_PLACEHOLDER;
+}
+
+function setPickerEntryFromStatus(status: ConnectionStatus): void {
+  wifiPickerEntry = "";
+  if (status.connected) {
+    const seen = wifiSeen.get(status.deviceId);
+    wifiPickerEntry = wifiPickerLabel(status.deviceId, seen?.name) ?? "";
+  }
+  applyPickerEntry();
+}
 
 async function refreshDevices() {
   const select = $("device-picker") as HTMLSelectElement;
@@ -1851,6 +1869,7 @@ async function refreshDevices() {
         select.value = previous;
       }
     }
+    applyPickerEntry();
     if (devs.length === 0) {
       toast("No simulators, emulators or phones detected. Start one, or plug in a phone, and click ↻. A phone on WiFi: use the 📡 button.", "info");
     } else if (devs.every((d) => !d.booted)) {
@@ -1916,6 +1935,7 @@ function updateConnectButton() {
 }
 
 ($("device-picker") as HTMLSelectElement).addEventListener("change", () => {
+  applyPickerEntry();
   if (!connected && $("status-dot").classList.contains("status-error")) setStatus("disconnected", "disconnected"); // another device: the old failure is not about it
   updateConnectButton();
 });
@@ -1960,6 +1980,7 @@ $("btn-connect").addEventListener("click", async () => {
 
 EventsOn("connection:changed", (status: ConnectionStatus) => {
   resetNetworkPanel(); // another app, or none: the request log on screen is not its own
+  setPickerEntryFromStatus(status);
   showAppBuild(status.connected ? status.appBuild : undefined);
   if (status.connected) {
     setStatus("connected", `${status.deviceName}  ·  ${platformLabel(status.platform)}`);
