@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The flutterprobe.dev home page has a Studio section (the pairing walk-through video, what Studio does, links to the Studio page and the download) and a Studio card under "Everything you need". Website only; no change to the tool.
 
+### Fixed
+
+- `probe migrate maestro` (and the `migrate_maestro` MCP tool) no longer drops or mis-converts app lifecycle steps. `launchApp` with `clearState: true` now gives `clear app data` before `open the app`; its `permissions` option converts (`all: allow` to `grant all permissions`, `all: deny` to `revoke all permissions`, a named permission to `allow permission "<name>"` or `deny permission "<name>"`); any other `launchApp` option (such as `arguments`) becomes a `# TODO` line with a warning. `clearState` in every form is `clear app data` (it was `clear "<id>"`, which cleared a text field, or `clear "map[...]"`). `killApp` and `stopApp` on the flow's own app are `kill the app` (`stopApp` was `close the app`, which is not a force stop); on another app they become a `# TODO`.
+
 ## [0.30.0] - 2026-11-29
 
 ### Added
