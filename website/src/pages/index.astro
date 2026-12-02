@@ -178,6 +178,30 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   </section>
   <div class="divider"></div>
 
+  <!-- Studio -->
+  <section class="sec" id="studio" aria-labelledby="studio-h">
+    <div class="sec-h"><h2 id="studio-h">FlutterProbe Studio: the desktop app</h2><p>Beta preview. The same parser, runner and agent as the CLI, with a window around them.</p></div>
+    <div class="split">
+      <div class="codebox">
+        <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">Pair a phone with a code</span></div>
+        <video src="/media/studio-pairing.mp4" poster="/media/studio-pairing-poster.png" controls muted loop playsinline preload="none" width="100%" aria-label="An illustrated walk-through: hold two fingers on the app, the phone shows a code, type it in Studio, Studio is connected."></video>
+      </div>
+      <div>
+        <ul class="note" style="line-height:1.7">
+          <li><b>Write and run in one place.</b> An editor with ProbeScript highlighting and live lint, the device's screen, the widget tree and the results timeline side by side, with the running step highlighted.</li>
+          <li><b>Connect a phone without a console.</b> Studio lists emulators, simulators and phones on your network. A phone that offers pairing shows an 8-digit code: type it into Studio once and it remembers the phone.</li>
+          <li><b>Fix a failed step.</b> A suggested fix under a failed <code>see</code> or <code>tap</code>, the requests the app made, and optional AI help that shows what it would send before it sends anything.</li>
+          <li><b>Included, and unsigned for now.</b> Archives for Apple-silicon macOS, Linux and Windows are on every stable release. Your OS may ask you to confirm opening an unsigned app.</li>
+        </ul>
+        <div class="cta" style="margin-top:1rem">
+          <a href="/tools/studio/" class="btn-p">What Studio does</a>
+          <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/latest" class="btn-s">Download Studio</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="divider"></div>
+
   <!-- What it does -->
   <section class="sec" aria-labelledby="feat-h">
     <div class="sec-h"><h2 id="feat-h">Everything you need</h2><p>No plugins to install. No extra packages. Batteries included.</p></div>
@@ -190,6 +214,7 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
       <div class="feat"><h3>HTTP mocking</h3><p>Mock API responses directly in test files. No external packages, no separate mock server.</p></div>
       <div class="feat"><h3>AI assertions, local-first</h3><p>see "checkout looks correct" with ai — against your own OpenAI/Anthropic key or a fully local model. Screenshot redaction built in; nothing routes through our servers.</p></div>
       <div class="feat"><h3>Native UI automation</h3><p>Drive pickers and share sheets outside the Flutter tree with tap native and see native. Android via uiautomator — no extra dependencies.</p></div>
+      <div class="feat"><h3>Studio desktop app</h3><p>A visual front-end for the same engine: editor with live lint, the device's screen, the widget tree and a results timeline. Pair a phone over WiFi with a code. <a href="/tools/studio/">Beta preview.</a></p></div>
       <div class="feat"><h3>CI/CD ready</h3><p>JUnit XML, JSON, HTML reports. A Dockerfile for self-hosted CI is in the repository. GitHub Actions workflow included. Test sharding with --shard N.</p></div>
     </div>
   </section>
