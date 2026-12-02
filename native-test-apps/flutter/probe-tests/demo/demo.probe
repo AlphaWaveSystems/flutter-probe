@@ -1,0 +1,21 @@
+# The FlutterProbe demo: a short flow against the fixture app in this folder.
+# The one-second waits only make a recording readable; delete them for a fast run (it takes under a second).
+#
+# From native-test-apps/, with the fixture built with the agent:
+#   probe test flutter/probe-tests/demo/demo.probe --config flutter/probe-tests/probe.yaml --device <serial> -v
+
+test "tap, type and reveal"
+  restart the app
+  see "Native Test App"
+  tap "Tap Me"
+  wait until "Taps: 1" appears
+  wait 1 seconds
+  tap "Tap Me"
+  wait until "Taps: 2" appears
+  wait 1 seconds
+  type "hello probe" into #native_input
+  wait until "Echo: hello probe" appears
+  wait 1 seconds
+  tap "Show Message"
+  wait until "Message Revealed" appears
+  wait 1 seconds
