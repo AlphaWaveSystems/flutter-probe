@@ -24,6 +24,28 @@ test "user can log in"
   see "Dashboard"
 ```
 
+## See it run
+
+<p align="center">
+  <img src="website/public/media/demo-s21.gif" alt="A FlutterProbe test running on a Samsung Galaxy S21: the phone on the left taps, types and reveals a message in the fixture app; the terminal on the right shows each step passing" width="100%">
+</p>
+
+A real run on a Samsung Galaxy S21 (Android 15) over USB, with the real terminal output and its real timing. The flow is [`native-test-apps/flutter/probe-tests/demo/demo.probe`](native-test-apps/flutter/probe-tests/demo/demo.probe):
+
+```
+test "tap, type and reveal"
+  restart the app
+  see "Native Test App"
+  tap "Tap Me"
+  wait until "Taps: 1" appears
+  type "hello probe" into #native_input
+  wait until "Echo: hello probe" appears
+  tap "Show Message"
+  wait until "Message Revealed" appears
+```
+
+The file has one-second waits between steps so the recording is readable; without them the run takes under a second. To run it yourself, build the fixture app in `native-test-apps/flutter` with `--dart-define=PROBE_AGENT=true`, then run the command in the file's header.
+
 ## Get started
 
 ```bash

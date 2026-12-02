@@ -109,6 +109,17 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   </section>
   <div class="divider"></div>
 
+  <!-- A real run -->
+  <section class="sec" id="real-run" aria-labelledby="run-h">
+    <div class="sec-h"><h2 id="run-h">A real run on a real phone</h2><p>A Samsung Galaxy S21 over USB, the real terminal output, the real timing.</p></div>
+    <div class="codebox">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">demo.probe</span></div>
+      <video src="/media/demo-s21.mp4" poster="/media/demo-s21-poster.png" controls muted loop playsinline preload="none" width="100%" aria-label="A FlutterProbe test on a Samsung Galaxy S21: the app launches, the counter goes to 2, the text hello probe is typed and echoed, a hidden message is revealed, and the terminal shows every step passing."></video>
+    </div>
+    <p class="note">The flow is <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/main/native-test-apps/flutter/probe-tests/demo/demo.probe">demo.probe</a> in the repository, run against its fixture app. It has one-second waits between steps so the recording is readable; without them the run takes under a second.</p>
+  </section>
+  <div class="divider"></div>
+
   <!-- Three doors -->
   <section class="sec" id="doors" aria-labelledby="doors-h">
     <div class="sec-h"><h2 id="doors-h">Three ways in</h2><p>Only the first one needs nothing from us. Say which one fits, and here is what happens next.</p></div>
