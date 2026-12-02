@@ -686,3 +686,146 @@ func TestConvertYAML_TextEntryAfterUnconvertedTap(t *testing.T) {
 		t.Errorf("must parse: %v\n%s", perr, probe)
 	}
 }
+
+// ---- FP-155 / FP-156: launchApp options, clearState, killApp, stopApp ----
+
+func assertNoBareClearQuote(t *testing.T, probe string) {
+	t.Helper()
+	for _, l := range strings.Split(probe, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, `clear "`) {
+			t.Errorf("clearState/eraseText must never convert to clear \"<arg>\": %q\n%s", l, probe)
+		}
+	}
+}
+
+func TestConvertYAML_LaunchAppForms(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		want []string
+	}{
+		{
+			name: "bare string",
+			yaml: "---\n- launchApp\n",
+			want: []string{"open the app"},
+		},
+		{
+			name: "map with appId only",
+			yaml: "---\n- launchApp:\n    appId: com.example.app\n",
+			want: []string{"open the app"},
+		},
+		{
+			name: "map with clearState true",
+			yaml: "---\n- launchApp:\n    clearState: true\n",
+			want: []string{"clear app data", "open the app"},
+		},
+		{
+			name: "map with clearState false",
+			yaml: "---\n- launchApp:\n    clearState: false\n",
+			want: []string{"open the app"},
+		},
+		{
+			name: "permissions all deny",
+			yaml: "---\n- launchApp:\n    permissions:\n      all: deny\n",
+			want: []string{"revoke all permissions", "open the app"},
+		},
+		{
+			name: "permissions all allow",
+			yaml: "---\n- launchApp:\n    permissions:\n      all: allow\n",
+			want: []string{"grant all permissions", "open the app"},
+		},
+		{
+			name: "permissions named",
+			yaml: "---\n- launchApp:\n    permissions:\n      camera: allow\n      location: deny\n",
+			want: []string{`allow permission "camera"`, `deny permission "location"`, "open the app"},
+		},
+		{
+			name: "unsupported key becomes TODO",
+			yaml: "---\n- launchApp:\n    arguments:\n      foo: bar\n",
+			want: []string{"# TODO: launchApp arguments is not supported", "open the app"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, warnings, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			for _, want := range tc.want {
+				assertContains(t, probe, want)
+			}
+			assertNoBareClearQuote(t, probe)
+			if strings.Contains(probe, "map[") {
+				t.Errorf("a Go map must never leak into the output:\n%s", probe)
+			}
+			if tc.name == "unsupported key becomes TODO" && len(warnings) == 0 {
+				t.Error("expected a warning naming the unsupported key")
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
+
+func TestConvertYAML_ClearStateForms(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+	}{
+		{"bare string", "---\n- clearState\n"},
+		{"string app id", "---\n- clearState: com.example.app\n"},
+		{"map with appId", "---\n- clearState:\n    appId: com.example.app\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, _, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			assertContains(t, probe, "clear app data")
+			assertNoBareClearQuote(t, probe)
+			if strings.Contains(probe, "map[") {
+				t.Errorf("a Go map must never leak into the output:\n%s", probe)
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
+
+func TestConvertYAML_KillAppAndStopAppForms(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+		want string
+		warn bool
+	}{
+		{"killApp bare string", "---\n- killApp\n", "kill the app", false},
+		{"stopApp bare string", "---\n- stopApp\n", "kill the app", false},
+		{"killApp no argument", "appId: com.example.app\n---\n- killApp\n", "kill the app", false},
+		{"stopApp no argument", "appId: com.example.app\n---\n- stopApp\n", "kill the app", false},
+		{"killApp flow's own app id", "appId: com.example.app\n---\n- killApp: com.example.app\n", "kill the app", false},
+		{"stopApp flow's own app id", "appId: com.example.app\n---\n- stopApp:\n    appId: com.example.app\n", "kill the app", false},
+		{"killApp different app id", "appId: com.example.app\n---\n- killApp: com.other.app\n", "# TODO", true},
+		{"stopApp different app id", "appId: com.example.app\n---\n- stopApp: com.other.app\n", "# TODO", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, warnings, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			assertContains(t, probe, tc.want)
+			assertNoBareClearQuote(t, probe)
+			if strings.Contains(probe, "map[") {
+				t.Errorf("a Go map must never leak into the output:\n%s", probe)
+			}
+			if tc.warn && len(warnings) == 0 {
+				t.Error("expected a warning naming the differing app id")
+			}
+			if !tc.warn && len(warnings) != 0 {
+				t.Errorf("unexpected warnings: %v", warnings)
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
