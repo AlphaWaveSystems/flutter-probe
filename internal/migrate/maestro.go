@@ -28,7 +28,7 @@ type MaestroStep map[string]interface{}
 // goes to whatever has focus, which is not reliably the field that was tapped.
 func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 	var lines, warns []string
-	lastField := ""      // selector of the field tapped just before, e.g. #email_field
+	lastField := ""          // selector of the field tapped just before, e.g. #email_field
 	tapNotConverted := false // the previous tapOn became a TODO: nothing is focused
 	for i, step := range steps {
 		line, warn := c.convertStep(step)
@@ -110,6 +110,9 @@ type converter struct {
 	uses    []string // `use` paths (relative to the output file) for runFlow targets
 	// converted holds the absolute paths of every YAML converted in this run; nil = unknown.
 	converted map[string]bool
+	// appID is the flow's own appId (from the top-level `appId:` document); used to tell
+	// a killApp/stopApp on the flow's own app (supported) from one on another app (not).
+	appID string
 }
 
 // Options tunes ConvertFileWith.
@@ -263,6 +266,8 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 			}
 		}
 	}
+
+	c.appID = appID
 
 	var body strings.Builder
 	seqLines, seqWarns := c.convertSeq(steps)
@@ -647,10 +652,13 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 	for key, val := range step {
 		switch key {
 		case "launchApp":
-			return "open the app", ""
+			return c.convertLaunchApp(val)
 
 		case "stopApp":
-			return "close the app", ""
+			return c.convertKillOrStop("stopApp", val)
+
+		case "killApp":
+			return c.convertKillOrStop("killApp", val)
 
 		case "tapOn":
 			if point, ok := relativePoint(val); ok {
@@ -677,7 +685,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
 
 		case "clearState":
-			return fmt.Sprintf("clear %s", quoteVal(val)), ""
+			return "clear app data", ""
 
 		case "assertVisible":
 			return fmt.Sprintf("see %s", quoteVal(val)), ""
@@ -885,28 +893,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			if !ok {
 				break
 			}
-			// Deterministic order: map iteration order is randomized in Go,
-			// which would make repeated conversions of the same input
-			// produce different (if equivalent) output — sort so the
-			// migration is reproducible.
-			names := make([]string, 0, len(perms))
-			for name := range perms {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			var lines []string
-			var warns []string
-			for _, name := range names {
-				switch fmt.Sprintf("%v", perms[name]) {
-				case "allow":
-					lines = append(lines, fmt.Sprintf("allow permission %q", name))
-				case "deny":
-					lines = append(lines, fmt.Sprintf("deny permission %q", name))
-				default:
-					lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — only allow/deny convert automatically", name, perms[name]))
-					warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent", name, perms[name]))
-				}
-			}
+			lines, warns := convertPermissions(perms)
 			return strings.Join(lines, "\n"), strings.Join(warns, "; ")
 
 		case "assertScreenshot":
@@ -954,12 +941,117 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 	return "", ""
 }
 
+// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or
+// `launchApp`'s own `permissions` option) to ProbeScript permission lines. The
+// special name "all" maps to grant/revoke all permissions; any other name maps to
+// allow/deny permission "<name>". A value other than allow/deny becomes a TODO.
+func convertPermissions(perms map[string]interface{}) ([]string, []string) {
+	// Deterministic order: map iteration order is randomized in Go, which would
+	// make repeated conversions of the same input produce different (if
+	// equivalent) output — sort so the migration is reproducible.
+	names := make([]string, 0, len(perms))
+	for name := range perms {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var lines []string
+	var warns []string
+	for _, name := range names {
+		val := fmt.Sprintf("%v", perms[name])
+		if name == "all" {
+			switch val {
+			case "allow":
+				lines = append(lines, "grant all permissions")
+			case "deny":
+				lines = append(lines, "revoke all permissions")
+			default:
+				lines = append(lines, fmt.Sprintf("# TODO: permission \"all\" set to %v — only allow/deny convert automatically", perms[name]))
+				warns = append(warns, fmt.Sprintf("permission \"all\" value %v has no direct equivalent", perms[name]))
+			}
+			continue
+		}
+		switch val {
+		case "allow":
+			lines = append(lines, fmt.Sprintf("allow permission %q", name))
+		case "deny":
+			lines = append(lines, fmt.Sprintf("deny permission %q", name))
+		default:
+			lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — only allow/deny convert automatically", name, perms[name]))
+			warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent", name, perms[name]))
+		}
+	}
+	return lines, warns
+}
+
+// convertLaunchApp converts `launchApp` (bare, a string appId, or a map of options)
+// to `open the app`, preceded by `clear app data` when clearState is true and by
+// any permissions lines; any other option (arguments, ...) becomes a TODO line.
+func (c *converter) convertLaunchApp(val interface{}) (string, string) {
+	m, ok := val.(map[string]interface{})
+	if !ok {
+		return "open the app", ""
+	}
+	var lines []string
+	var warns []string
+	if clear, _ := m["clearState"].(bool); clear {
+		lines = append(lines, "clear app data")
+	}
+	if perms, ok := m["permissions"].(map[string]interface{}); ok {
+		pLines, pWarns := convertPermissions(perms)
+		lines = append(lines, pLines...)
+		warns = append(warns, pWarns...)
+	}
+	lines = append(lines, "open the app")
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		switch key {
+		case "appId", "clearState", "permissions":
+			continue
+		}
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		lines = append(lines, fmt.Sprintf("# TODO: launchApp %s is not supported", key))
+		warns = append(warns, fmt.Sprintf("launchApp %s was not converted", key))
+	}
+	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// convertKillOrStop converts `killApp`/`stopApp` (bare, a string appId, or a map
+// with appId) to `kill the app` when it targets no app or the flow's own app
+// (appId); a different app id has no ProbeScript equivalent (only the running
+// app under test can be killed), so it becomes a TODO instead.
+func (c *converter) convertKillOrStop(key string, val interface{}) (string, string) {
+	appID := extractAppID(val)
+	if appID == "" || appID == c.appID {
+		return "kill the app", ""
+	}
+	return fmt.Sprintf("# TODO: %s %q is not supported — only the app under test can be killed", key, appID),
+		fmt.Sprintf("%s for a different app (%s) was not converted", key, appID)
+}
+
+// extractAppID returns the app id named by a killApp/stopApp value: "" for bare
+// (nil), the string itself, or a map's "appId" field.
+func extractAppID(val interface{}) string {
+	switch v := val.(type) {
+	case string:
+		return v
+	case map[string]interface{}:
+		id, _ := v["appId"].(string)
+		return id
+	}
+	return ""
+}
+
 func convertStringStep(cmd string) (string, string) {
 	switch cmd {
 	case "launchApp":
 		return "open the app", ""
-	case "stopApp":
-		return "close the app", ""
+	case "stopApp", "killApp":
+		return "kill the app", ""
+	case "clearState":
+		return "clear app data", ""
 	case "back":
 		return "go back", ""
 	case "hideKeyboard":
