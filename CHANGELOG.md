@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The flutterprobe.dev home page has a Studio section (the pairing walk-through video, what Studio does, links to the Studio page and the download) and a Studio card under "Everything you need". Website only; no change to the tool.
 
+### Fixed
+
+- The CI pages (GitHub Actions and Codemagic) pinned 0.28.1; their examples and download URLs now use 0.30.0.
+
 ## [0.30.0] - 2026-11-29
 
 ### Added
