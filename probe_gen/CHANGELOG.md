@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The pubspec `description` is shorter (under 180 characters, as pub.dev asks).
+
 ## 0.9.9 - 2026-05-13
 
 - **`DeliverSignal` emitter** — renders `deliver signal "name" ["value"]` for the new
