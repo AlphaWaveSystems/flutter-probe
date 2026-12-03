@@ -830,6 +830,44 @@ func TestConvertYAML_KillAppAndStopAppForms(t *testing.T) {
 	}
 }
 
+func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
+	cases := []struct {
+		name     string
+		yaml     string
+		contains []string
+		noTODO   bool
+		warn     bool
+	}{
+		{"tapOn with index dropped", "---\n- tapOn: {text: \"Save\", index: 1}\n", []string{"# TODO: selector key(s) index not converted", `tap on "Save"`}, false, true},
+		{"tapOn with id and enabled/below dropped", "---\n- tapOn: {id: x, enabled: false, below: \"Email\"}\n", []string{"selector key(s) below, enabled not converted"}, false, true},
+		{"plain string selector", "---\n- tapOn: \"Plain\"\n", nil, true, false},
+		{"text only assertion", "---\n- assertVisible: {text: \"X\"}\n", nil, true, false},
+		{"assertVisible with enabled dropped", "---\n- assertVisible: {text: \"X\", enabled: true}\n", []string{"selector key(s) enabled not converted"}, false, true},
+		{"optional only selector", "---\n- tapOn: {text: \"X\", optional: true}\n", nil, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, warnings, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			mustParseProbe(t, probe)
+			for _, want := range tc.contains {
+				assertContains(t, probe, want)
+			}
+			if tc.noTODO && strings.Contains(probe, "# TODO") {
+				t.Errorf("expected no # TODO:\n%s", probe)
+			}
+			if !tc.warn && len(warnings) != 0 {
+				t.Errorf("unexpected warnings: %v", warnings)
+			}
+			if tc.warn && len(warnings) == 0 {
+				t.Error("expected a warning naming the dropped selector keys")
+			}
+		})
+	}
+}
+
 func TestConvertYAML_ExtendedWaitUntilForms(t *testing.T) {
 	cases := []struct {
 		name, src, want string
