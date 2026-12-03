@@ -374,6 +374,27 @@ func (c *converter) convertNestedSteps(commands interface{}) (string, []string) 
 }
 
 // convertStep converts one Maestro step map to a ProbeScript line.
+// stateFilter reports the first of enabled/checked/focused keys in an
+// assertVisible selector map whose value is a bool, so ProbeScript can check
+// that one state. It returns ok=false when there is nothing to convert.
+func stateFilter(step MaestroStep) (key string, on bool, ok bool) {
+	m, ok := step["assertVisible"].(map[string]interface{})
+	if !ok {
+		return "", false, false
+	}
+	_, hasID := m["id"].(string)
+	_, hasText := m["text"].(string)
+	if !hasID && !hasText {
+		return "", false, false
+	}
+	for _, key := range []string{"enabled", "checked", "focused"} {
+		if v, ok := m[key].(bool); ok {
+			return key, v, true
+		}
+	}
+	return "", false, false
+}
+
 func (c *converter) convertStep(step MaestroStep) (string, string) {
 	if todo, warn := unsupportedSelectorTODO(step); todo != "" {
 		return todo, warn
@@ -382,7 +403,34 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 	if line, ok := seeAnyLine(step); ok {
 		return applyOptional(step, line), ""
 	}
-	line, warn := c.convertStepInner(step)
+	var line string
+	var warn string
+	if key, on, ok := stateFilter(step); ok {
+		sel := quoteVal(step["assertVisible"])
+		switch key {
+		case "enabled":
+			if on {
+				line = fmt.Sprintf("see %s is enabled", sel)
+			} else {
+				line = fmt.Sprintf("see %s is disabled", sel)
+			}
+		case "checked":
+			if on {
+				line = fmt.Sprintf("see %s is checked", sel)
+			} else {
+				line = fmt.Sprintf("don't see %s is checked", sel)
+			}
+		case "focused":
+			if on {
+				line = fmt.Sprintf("see %s is focused", sel)
+			} else {
+				line = fmt.Sprintf("don't see %s is focused", sel)
+			}
+		}
+		warn = ""
+	} else {
+		line, warn = c.convertStepInner(step)
+	}
 	line = applyOptional(step, line)
 	if keys := droppedSelectorKeys(step); len(keys) > 0 {
 		joined := strings.Join(keys, ", ")
@@ -560,6 +608,10 @@ func unsupportedSelectorTODO(step MaestroStep) (string, string) {
 // converts using only its text or id. It returns nil when there is nothing to
 // report.
 func droppedSelectorKeys(step MaestroStep) []string {
+	convertedKey := ""
+	if key, _, ok := stateFilter(step); ok {
+		convertedKey = key
+	}
 	dropped := map[string]bool{}
 	for _, key := range []string{"tapOn", "longPressOn", "doubleTapOn", "assertVisible", "assertNotVisible"} {
 		m, ok := step[key].(map[string]interface{})
@@ -574,7 +626,9 @@ func droppedSelectorKeys(step MaestroStep) []string {
 		for k := range m {
 			switch k {
 			case "index", "enabled", "checked", "focused", "selected", "below", "above", "leftOf", "rightOf", "childOf", "containsChild", "containsDescendants", "traits", "width", "height", "tolerance", "css":
-				dropped[k] = true
+				if k != convertedKey {
+					dropped[k] = true
+				}
 			}
 		}
 	}
@@ -942,6 +996,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "repeat":
 			if m, ok := val.(map[string]interface{}); ok {
+				if _, hasWhile := m["while"]; hasWhile {
+					return "# TODO: repeat while is not supported: ProbeScript has no while loop, rewrite it with \"repeat N times\" or a wait until", "repeat while was not converted (ProbeScript has no while loop)"
+				}
 				times, _ := m["times"].(int)
 				if times == 0 {
 					times = 1
@@ -964,7 +1021,13 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				if maxRetries == 0 {
 					maxRetries = 1
 				}
-				body, warns := c.convertNestedSteps(m["commands"])
+				commands := m["commands"]
+				if file, ok := m["file"].(string); ok {
+					if _, hasCommands := m["commands"]; !hasCommands {
+						commands = []interface{}{map[string]interface{}{"runFlow": file}}
+					}
+				}
+				body, warns := c.convertNestedSteps(commands)
 				line := fmt.Sprintf("retry %d times", maxRetries)
 				if body != "" {
 					line += "\n" + body
