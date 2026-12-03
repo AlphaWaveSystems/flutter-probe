@@ -935,6 +935,12 @@ func TestConvertYAML_AssertVisibleStateFilters(t *testing.T) {
 			if strings.Contains(got, "# TODO") && len(warns) == 0 {
 				t.Error("a TODO line must come with a warning")
 			}
+			if c.todoKey == "" && len(warns) != 0 {
+				t.Errorf("a clean conversion must not warn, got %v", warns)
+			}
+			if c.todoKey != "" && !strings.Contains(strings.Join(warns, "; "), "selector key(s) "+c.todoKey+" dropped") {
+				t.Errorf("the warning must name %q as dropped, got %v", c.todoKey, warns)
+			}
 			mustParseProbe(t, got)
 		})
 	}
