@@ -842,7 +842,7 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 		{"tapOn with id and enabled/below dropped", "---\n- tapOn: {id: x, enabled: false, below: \"Email\"}\n", []string{"selector key(s) below, enabled not converted"}, false, true},
 		{"plain string selector", "---\n- tapOn: \"Plain\"\n", nil, true, false},
 		{"text only assertion", "---\n- assertVisible: {text: \"X\"}\n", nil, true, false},
-		{"assertVisible with enabled dropped", "---\n- assertVisible: {text: \"X\", enabled: true}\n", []string{"selector key(s) enabled not converted"}, false, true},
+		{"assertVisible with selected dropped", "---\n- assertVisible: {text: \"X\", selected: true}\n", []string{"selector key(s) selected not converted"}, false, true},
 		{"optional only selector", "---\n- tapOn: {text: \"X\", optional: true}\n", nil, true, false},
 	}
 	for _, tc := range cases {
@@ -892,6 +892,47 @@ func TestConvertYAML_ExtendedWaitUntilForms(t *testing.T) {
 				t.Fatalf("output %q does not contain %q", got, c.want)
 			}
 			if strings.Contains(c.want, "# TODO") && len(warns) == 0 {
+				t.Error("a TODO line must come with a warning")
+			}
+			mustParseProbe(t, got)
+		})
+	}
+}
+
+func TestConvertYAML_AssertVisibleStateFilters(t *testing.T) {
+	cases := []struct {
+		name    string
+		src     string
+		want    string
+		todoKey string // key that must appear in a TODO line; "" means no TODO expected
+	}{
+		{"enabled true (text)", "---\n- assertVisible:\n    text: \"Save\"\n    enabled: true\n", `see "Save" is enabled`, ""},
+		{"enabled false (id)", "---\n- assertVisible:\n    id: save_btn\n    enabled: false\n", `see #save_btn is disabled`, ""},
+		{"checked true (text)", "---\n- assertVisible:\n    text: \"X\"\n    checked: true\n", `see "X" is checked`, ""},
+		{"checked false (id)", "---\n- assertVisible:\n    id: cb_btn\n    checked: false\n", `don't see #cb_btn is checked`, ""},
+		{"focused true (text)", "---\n- assertVisible:\n    text: \"F\"\n    focused: true\n", `see "F" is focused`, ""},
+		{"focused false (id)", "---\n- assertVisible:\n    id: f_btn\n    focused: false\n", `don't see #f_btn is focused`, ""},
+		{"first of enabled/checked wins", "---\n- assertVisible:\n    text: \"X\"\n    enabled: true\n    checked: true\n", `see "X" is enabled`, "checked"},
+		{"selected stays dropped", "---\n- assertVisible:\n    text: \"X\"\n    selected: true\n", `see "X"`, "selected"},
+		{"assertNotVisible unchanged", "---\n- assertNotVisible:\n    text: \"X\"\n    enabled: false\n", `don't see "X"`, "enabled"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, warns, err := migrate.ConvertYAML(c.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, c.want) {
+				t.Fatalf("output %q does not contain %q", got, c.want)
+			}
+			if c.todoKey == "" {
+				if strings.Contains(got, "# TODO") {
+					t.Errorf("output %q should have no # TODO line", got)
+				}
+			} else if !strings.Contains(got, "selector key(s) "+c.todoKey+" not converted") {
+				t.Errorf("output %q does not name dropped key %q in a TODO line", got, c.todoKey)
+			}
+			if strings.Contains(got, "# TODO") && len(warns) == 0 {
 				t.Error("a TODO line must come with a warning")
 			}
 			mustParseProbe(t, got)
