@@ -904,3 +904,38 @@ func TestConvertYAML_ExtendedWaitUntilForms(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertYAML_RepeatWhileAndRetryFile(t *testing.T) {
+	cases := []struct {
+		name            string
+		src             string
+		wantContains    []string
+		wantNotContains string
+		minWarnings     int
+	}{
+		{"repeat while is not supported", "- repeat:\n    while:\n      visible: \"X\"\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while is not supported"}, "repeat 1 times", 1},
+		{"repeat with times converts as today", "- repeat:\n    times: 3\n    commands:\n      - tapOn: \"A\"\n", []string{"repeat 3 times", `tap on "A"`}, "# TODO", 0},
+		{"retry with file converts runFlow", "- retry:\n    maxRetries: 2\n    file: sub.yaml\n", []string{"retry 2 times", "runFlow sub.yaml"}, "", 0},
+		{"retry with commands behaves as today", "- retry:\n    maxRetries: 2\n    commands:\n      - tapOn: \"A\"\n", []string{"retry 2 times", `tap on "A"`}, "", 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, warns, err := migrate.ConvertYAML(c.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range c.wantContains {
+				if !strings.Contains(got, w) {
+					t.Fatalf("output %q does not contain %q", got, w)
+				}
+			}
+			if c.wantNotContains != "" && strings.Contains(got, c.wantNotContains) {
+				t.Errorf("output %q contains forbidden %q", got, c.wantNotContains)
+			}
+			if len(warns) < c.minWarnings {
+				t.Errorf("expected at least %d warnings, got %v", c.minWarnings, warns)
+			}
+			mustParseProbe(t, got)
+		})
+	}
+}

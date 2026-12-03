@@ -942,6 +942,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "repeat":
 			if m, ok := val.(map[string]interface{}); ok {
+				if _, hasWhile := m["while"]; hasWhile {
+					return "# TODO: repeat while is not supported: ProbeScript has no while loop, rewrite it with \"repeat N times\" or a wait until", "repeat while was not converted (ProbeScript has no while loop)"
+				}
 				times, _ := m["times"].(int)
 				if times == 0 {
 					times = 1
@@ -964,7 +967,13 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				if maxRetries == 0 {
 					maxRetries = 1
 				}
-				body, warns := c.convertNestedSteps(m["commands"])
+				commands := m["commands"]
+				if file, ok := m["file"].(string); ok {
+					if _, hasCommands := m["commands"]; !hasCommands {
+						commands = []interface{}{map[string]interface{}{"runFlow": file}}
+					}
+				}
+				body, warns := c.convertNestedSteps(commands)
 				line := fmt.Sprintf("retry %d times", maxRetries)
 				if body != "" {
 					line += "\n" + body
