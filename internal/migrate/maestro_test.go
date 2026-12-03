@@ -864,6 +864,12 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 			if tc.warn && len(warnings) == 0 {
 				t.Error("expected a warning naming the dropped selector keys")
 			}
+			if tc.warn && !strings.Contains(strings.Join(warnings, "; "), "selector key(s)") {
+				t.Errorf("the warning must name the dropped selector keys, got %v", warnings)
+			}
+			if tc.warn && !strings.Contains(strings.Join(warnings, "; "), " dropped") {
+				t.Errorf("the warning must say the keys were dropped, got %v", warnings)
+			}
 		})
 	}
 }
