@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `probe migrate maestro` (and the `migrate_maestro` MCP tool) no longer drops selector keys without a word. A `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible` or `assertNotVisible` selector map that carries `index`, `enabled`, `checked`, `focused`, `selected`, `below`, `above`, `leftOf`, `rightOf`, `childOf`, `containsChild`, `containsDescendants`, `traits`, `width`, `height`, `tolerance` or `css` next to its `text` or `id` still converts using only the text or id, but now has a `# TODO` line naming the dropped keys and a warning.
 - The CI pages (GitHub Actions and Codemagic) pinned 0.28.1; their examples and download URLs now use 0.30.0.
 - `probe migrate maestro` (and the `migrate_maestro` MCP tool) no longer drops or mis-converts app lifecycle steps. `launchApp` with `clearState: true` now gives `clear app data` before `open the app`; its `permissions` option converts (`all: allow` to `grant all permissions`, `all: deny` to `revoke all permissions`, a named permission to `allow permission "<name>"` or `deny permission "<name>"`); any other `launchApp` option (such as `arguments`) becomes a `# TODO` line with a warning. `clearState` in every form is `clear app data` (it was `clear "<id>"`, which cleared a text field, or `clear "map[...]"`). `killApp` and `stopApp` on the flow's own app are `kill the app` (`stopApp` was `close the app`, which is not a force stop); on another app they become a `# TODO`.
 

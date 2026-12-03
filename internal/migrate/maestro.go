@@ -384,6 +384,16 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 	}
 	line, warn := c.convertStepInner(step)
 	line = applyOptional(step, line)
+	if keys := droppedSelectorKeys(step); len(keys) > 0 {
+		joined := strings.Join(keys, ", ")
+		note := fmt.Sprintf("# TODO: selector key(s) %s not converted: the step uses only its text or id", joined)
+		line = note + "\n" + line
+		w := fmt.Sprintf("selector key(s) %s dropped", joined)
+		if warn != "" {
+			w = warn + "; " + w
+		}
+		warn = w
+	}
 	if pat := regexSelector(step); pat != "" && !isPlainWaitAlternation(step) {
 		note := fmt.Sprintf("# TODO: Maestro matches %q as a regular expression; ProbeScript matches text literally here — rewrite it to one literal text (or use `see ... matching`)", pat)
 		line = note + "\n" + line
@@ -544,6 +554,39 @@ func unsupportedSelectorTODO(step MaestroStep) (string, string) {
 			fmt.Sprintf("%s selector (%s) has no ProbeScript equivalent", key, strings.Join(parts, ", "))
 	}
 	return "", ""
+}
+
+// droppedSelectorKeys lists selector keys that are silently lost when a step
+// converts using only its text or id. It returns nil when there is nothing to
+// report.
+func droppedSelectorKeys(step MaestroStep) []string {
+	dropped := map[string]bool{}
+	for _, key := range []string{"tapOn", "longPressOn", "doubleTapOn", "assertVisible", "assertNotVisible"} {
+		m, ok := step[key].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		_, hasID := m["id"].(string)
+		_, hasText := m["text"].(string)
+		if !hasID && !hasText {
+			continue
+		}
+		for k := range m {
+			switch k {
+			case "index", "enabled", "checked", "focused", "selected", "below", "above", "leftOf", "rightOf", "childOf", "containsChild", "containsDescendants", "traits", "width", "height", "tolerance", "css":
+				dropped[k] = true
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(dropped))
+	for k := range dropped {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // applyOptional carries Maestro's `optional: true` over: a tap/long press/double
