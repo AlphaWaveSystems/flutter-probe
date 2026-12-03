@@ -93,3 +93,25 @@ func TestRunScriptRefusesConsentFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildTestArgsPassesTagAndExcludeTags(t *testing.T) {
+	args, err := buildTestArgs(map[string]string{"paths": "tests/", "tag": "smoke,@Payments", "exclude_tags": "wip,slow"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"test", "tests/", "--tag", "smoke,@Payments", "--exclude-tags", "wip,slow"}
+	if len(args) != len(want) {
+		t.Fatalf("got %v, want %v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("got %v, want %v", args, want)
+		}
+	}
+	if _, err := buildTestArgs(map[string]string{"exclude_tags": "-y"}); err == nil {
+		t.Error("a consent flag smuggled through exclude_tags must be refused")
+	}
+	if _, ok := testRunProps["exclude_tags"]; !ok {
+		t.Error("the exclude_tags parameter must be in the tool schema")
+	}
+}

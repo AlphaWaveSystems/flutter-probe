@@ -29,7 +29,7 @@ test "critical login flow"
   see "Dashboard"
 ```
 
-Run tagged tests with `probe test tests/ --tag smoke`.
+Run tagged tests with `probe test tests/ --tag smoke`, and skip tagged tests with `--exclude-tags wip`. Tag matching ignores case and a leading `@`.
 
 ## Selectors
 

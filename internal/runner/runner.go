@@ -125,6 +125,7 @@ type RunOptions struct {
 
 	Files        []string // .probe files to run
 	Tags         []string // filter by tag
+	ExcludeTags  []string // skip tests carrying any of these tags
 	TestNames    []string // run only the tests with these names (composite tests too); nil runs every test
 	Timeout      time.Duration
 	DryRun       bool   // parse only
@@ -845,6 +846,21 @@ func (r *Runner) missingUsesNote() string {
 	return " — note: these `use` targets do not exist: " + strings.Join(r.missingUses, "; ")
 }
 
+func normalizeTag(s string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
+}
+
+func hasAnyTag(testTags, wanted []string) bool {
+	for _, t := range testTags {
+		for _, w := range wanted {
+			if normalizeTag(t) == normalizeTag(w) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // filterTests keeps the tests the run selects: those named in TestNames when it is set, then those carrying a tag from Tags.
 func (r *Runner) filterTests(tests []parser.TestDef) []parser.TestDef {
 	if r.opts.TestNames != nil {
@@ -856,18 +872,14 @@ func (r *Runner) filterTests(tests []parser.TestDef) []parser.TestDef {
 		}
 		tests = named
 	}
-	if len(r.opts.Tags) == 0 {
+	if len(r.opts.Tags) == 0 && len(r.opts.ExcludeTags) == 0 {
 		return tests
 	}
 	var filtered []parser.TestDef
 	for _, t := range tests {
-		for _, tag := range r.opts.Tags {
-			for _, tt := range t.Tags {
-				if tt == tag {
-					filtered = append(filtered, t)
-					break
-				}
-			}
+		keep := (len(r.opts.Tags) == 0 || hasAnyTag(t.Tags, r.opts.Tags)) && !hasAnyTag(t.Tags, r.opts.ExcludeTags)
+		if keep {
+			filtered = append(filtered, t)
 		}
 	}
 	return filtered

@@ -89,3 +89,35 @@ func TestSelectedNameFollowsTestNames(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterTestsExcludeAndNormalise(t *testing.T) {
+	tests := []parser.TestDef{
+		{Name: "login", Tags: []string{"smoke"}},
+		{Name: "checkout", Tags: []string{"smoke", "payments"}},
+		{Name: "settings"},
+	}
+	cases := []struct {
+		name string
+		opts RunOptions
+		want []string
+	}{
+		{"@smoke selects login and checkout", RunOptions{Tags: []string{"@smoke"}}, []string{"login", "checkout"}},
+		{"SMOKE selects login and checkout", RunOptions{Tags: []string{"SMOKE"}}, []string{"login", "checkout"}},
+		{"smoke,payments selects login and checkout once", RunOptions{Tags: []string{"smoke", "payments"}}, []string{"login", "checkout"}},
+		{"exclude payments selects login and settings", RunOptions{ExcludeTags: []string{"payments"}}, []string{"login", "settings"}},
+		{"smoke exclude payments selects login", RunOptions{Tags: []string{"smoke"}, ExcludeTags: []string{"payments"}}, []string{"login"}},
+		{"exclude @Payments selects login and settings", RunOptions{ExcludeTags: []string{"@Payments"}}, []string{"login", "settings"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := &Runner{opts: c.opts}
+			var got []string
+			for _, def := range r.filterTests(tests) {
+				got = append(got, def.Name)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("selected %v, want %v", got, c.want)
+			}
+		})
+	}
+}

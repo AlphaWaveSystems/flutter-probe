@@ -111,6 +111,7 @@ func init() {
 
 	// Test selection & output
 	f.StringP("tag", "t", "", "run only tests matching this tag (e.g. @smoke, @critical)")
+	f.String("exclude-tags", "", "skip tests carrying any of these tags (comma-separated, e.g. wip,slow)")
 	f.BoolP("watch", "w", false, "not implemented: probe test refuses it (it used to be accepted and ignored)")
 	_ = f.MarkHidden("watch")
 	f.String("shard", "", `run a subset of test files, format: N/M (e.g. "1/3" runs shard 1 of 3)`)
@@ -353,6 +354,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	format, _ := cmd.Flags().GetString("format")
 	outFile, _ := cmd.Flags().GetString("output")
 	tag, _ := cmd.Flags().GetString("tag")
+	excludeTag, _ := cmd.Flags().GetString("exclude-tags")
 
 	// Validate --format value early
 	switch runner.Format(format) {
@@ -643,15 +645,13 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			}
 		}
 
-		var tags []string
-		if tag != "" {
-			tags = strings.Split(tag, ",")
-		}
+		tags := splitTags(tag)
 
 		opts := runner.RunOptions{
 			NewRecorder: newRecorder,
 			Files:       files,
 			Tags:        tags,
+			ExcludeTags: splitTags(excludeTag),
 			Timeout:     timeout,
 			Verbose:     verbose,
 			Grant:       grantPerms,
@@ -1287,10 +1287,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 	// Tags
-	var tags []string
-	if tag != "" {
-		tags = []string{tag}
-	}
+	tags := splitTags(tag)
 
 	// Build device context for platform-level operations (restart, clear data).
 	// Only available for local devices — cloud mode has no ADB/simctl access.
@@ -1360,6 +1357,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		PerfKeyBase:   perfKeyBase,
 		Files:         files,
 		Tags:          tags,
+		ExcludeTags:   splitTags(excludeTag),
 		Timeout:       timeout,
 		DryRun:        dryRun,
 		Verbose:       verbose,
@@ -1829,4 +1827,21 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 		return "", platform, fmt.Errorf("invalid --device %q for an iOS device: use the UDID of a simulator or of a device, as `probe device list` shows it", serial)
 	}
 	return serial, platform, nil
+}
+
+func splitTags(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var tags []string
+	for _, t := range strings.Split(s, ",") {
+		t = strings.TrimSpace(t)
+		if t != "" {
+			tags = append(tags, t)
+		}
+	}
+	if len(tags) == 0 {
+		return nil
+	}
+	return tags
 }
