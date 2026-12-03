@@ -1,9 +1,6 @@
 name: flutter_probe_gen
 description: >-
-  build_runner code generator for FlutterProbe — reads
-  flutter_probe_annotation decorators on Flutter classes and emits .probe
-  test files into tests/generated/. Pair with flutter_probe_agent and the
-  probe CLI to run the generated end-to-end tests.
+  build_runner generator for FlutterProbe — reads flutter_probe_annotation decorators on Flutter classes and writes .probe test files into tests/generated/.
 version: 0.9.9
 homepage: https://flutterprobe.dev
 repository: https://github.com/AlphaWaveSystems/flutter-probe

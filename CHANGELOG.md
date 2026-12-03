@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The pubspec descriptions of `flutter_probe_annotation` and `flutter_probe_gen` are shorter (173 and 154 characters; pub.dev asks for at most 180), part of lifting both packages' pub.dev score.
 - The flutterprobe.dev home page has a Studio section (the pairing walk-through video, what Studio does, links to the Studio page and the download) and a Studio card under "Everything you need". Website only; no change to the tool.
 
 ### Fixed
