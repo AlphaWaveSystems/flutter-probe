@@ -604,7 +604,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe validate` | Check `probe.yaml` and the `probe_version` pin without connecting to a device; exits non-zero when a check fails |
 | `probe doctor` | Check that this project and machine are ready for `probe test`, and say how to fix what is missing |
 | `probe test [path]` | Run tests (file, directory, or glob) |
-| `probe test --tag smoke` | Run tests by tag |
+| `probe test --tag smoke` | Run tests by tag (`--exclude-tags wip,slow` skips tagged tests) |
 | `probe test --format json -o results.json` | Output JSON results |
 | `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters) |
 | `probe record` | Record interactions → generate ProbeScript |
@@ -634,7 +634,8 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--record` | off | Write a step-by-step recording of each test attempt under `reports_folder/recordings` (steps, screenshots, widget trees, the app's Dart HTTP calls with credentials redacted, and an offline viewer). Local only; never uploaded |
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |
-| `--tag <tag>` | — | Run only tests with this tag |
+| `--tag <tags>` | — | Run only tests with one of these tags (comma-separated; case and a leading `@` ignored) |
+| `--exclude-tags <tags>` | — | Skip tests with any of these tags |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |
 | `--agent-port <n>` | `48686` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators can't collide. A failed dial names the process holding the port |

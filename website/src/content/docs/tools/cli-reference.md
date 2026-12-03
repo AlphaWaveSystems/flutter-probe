@@ -49,7 +49,8 @@ probe test [path] [flags]
 | `--token <string>` | — | Agent auth token (skip auto-detection; for WiFi testing) |
 | `--parallel` | `false` | Run tests in parallel across all connected devices |
 | `--devices <serials>` | — | Comma-separated device serials for parallel execution. Each serial must be a connected device (otherwise the run is refused at start), and takes the platform that device reports. The devices must be listable: if the device listing fails (adb not found, say), the run stops at start with that error. The devices must be of one platform: a list that mixes Android and iOS is refused at start, so run one `probe test` per platform |
-| `--tag <tag>` | — | Run only tests matching this tag |
+| `--tag <tags>` | — | Run only tests carrying one of these tags (comma-separated). Case and a leading `@` are ignored, so `--tag @Smoke` matches `smoke`. A test that carries several of the tags runs once |
+| `--exclude-tags <tags>` | — | Skip tests carrying any of these tags (comma-separated, same matching). Applied together with `--tag`: a test must match `--tag` (when given) and no excluded tag |
 | `--timeout <duration>` | `30s` | Per-step timeout |
 | `--format <fmt>` | `terminal` | Output format: `terminal`, `junit`, `json` |
 | `--junit-attempts` | `false` | With `--format junit`: one `<testcase>` per attempt of a test that was re-run (failed attempts as `<failure>`/`<error>`), so flaky tests are visible to tools that track them. See [Results in other tools](/ci-cd/analytics-tools/) |
