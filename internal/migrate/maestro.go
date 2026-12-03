@@ -776,26 +776,71 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			if !ok {
 				break
 			}
-			if visible, ok := m["visible"].(string); ok {
-				var warnParts []string
-				if _, hasTimeout := m["timeout"]; hasTimeout {
-					warnParts = append(warnParts, "custom timeout not preserved (uses the default step timeout)")
-				}
-				if opt, _ := m["optional"].(bool); opt {
-					warnParts = append(warnParts, "'optional: true' not preserved — `wait until` has no optional variant, this step will now fail the test if the target never appears")
-				}
-				if alts := plainAlternation(visible); len(alts) > 1 {
-					quoted := make([]string, len(alts))
-					for i, a := range alts {
-						quoted[i] = fmt.Sprintf("%q", a)
+			// helper to compute timeout clause
+			timeoutSec := ""
+			if tval, hasTimeout := m["timeout"]; hasTimeout {
+				if tnum, ok := toFloat64(tval); ok && tnum > 0 {
+					sec := int(tnum / 1000.0)
+					if float64(sec)*1000 < tnum {
+						sec++
 					}
-					return "wait until any of " + strings.Join(quoted, ", ") + " appears", strings.Join(warnParts, "; ")
+					if sec < 1 {
+						sec = 1
+					}
+					timeoutSec = fmt.Sprintf(" within %d seconds", sec)
 				}
-				return fmt.Sprintf("wait until %q appears", visible), strings.Join(warnParts, "; ")
 			}
-			if notVisible, ok := m["notVisible"].(string); ok {
-				return fmt.Sprintf("wait until %q disappears", notVisible), ""
+			var warnParts []string
+			if opt, _ := m["optional"].(bool); opt {
+				warnParts = append(warnParts, "'optional: true' not preserved — `wait until` has no optional variant, this step will now fail the test if the target never appears")
 			}
+			// visible forms
+			if v, ok := m["visible"]; ok {
+				switch vv := v.(type) {
+				case string:
+					if alts := plainAlternation(vv); len(alts) > 1 {
+						quoted := make([]string, len(alts))
+						for i, a := range alts {
+							quoted[i] = fmt.Sprintf("%q", a)
+						}
+						return "wait until any of " + strings.Join(quoted, ", ") + " appears" + timeoutSec, strings.Join(warnParts, "; ")
+					}
+					return fmt.Sprintf("wait until %q appears%s", vv, timeoutSec), strings.Join(warnParts, "; ")
+				case map[string]interface{}:
+					if id, ok := vv["id"].(string); ok && id != "" {
+						return fmt.Sprintf("wait until #%s appears%s", id, timeoutSec), strings.Join(warnParts, "; ")
+					}
+					if txt, ok := vv["text"].(string); ok && txt != "" {
+						if alts := plainAlternation(txt); len(alts) > 1 {
+							quoted := make([]string, len(alts))
+							for i, a := range alts {
+								quoted[i] = fmt.Sprintf("%q", a)
+							}
+							return "wait until any of " + strings.Join(quoted, ", ") + " appears" + timeoutSec, strings.Join(warnParts, "; ")
+						}
+						return fmt.Sprintf("wait until %q appears%s", txt, timeoutSec), strings.Join(warnParts, "; ")
+					}
+					// selector not supported
+					return "# TODO: extendedWaitUntil selector not converted", "extendedWaitUntil selector not converted"
+				}
+			}
+			// notVisible forms
+			if nv, ok := m["notVisible"]; ok {
+				switch vv := nv.(type) {
+				case string:
+					return fmt.Sprintf("wait until %q disappears%s", vv, timeoutSec), strings.Join(warnParts, "; ")
+				case map[string]interface{}:
+					if id, ok := vv["id"].(string); ok && id != "" {
+						return fmt.Sprintf("wait until #%s disappears%s", id, timeoutSec), strings.Join(warnParts, "; ")
+					}
+					if txt, ok := vv["text"].(string); ok && txt != "" {
+						return fmt.Sprintf("wait until %q disappears%s", txt, timeoutSec), strings.Join(warnParts, "; ")
+					}
+					return "# TODO: extendedWaitUntil selector not converted", "extendedWaitUntil selector not converted"
+				}
+			}
+			// no recognizable selector
+			return "# TODO: extendedWaitUntil selector not converted", "extendedWaitUntil selector not converted"
 
 		case "swipe":
 			if m, ok := val.(map[string]interface{}); ok {
@@ -1085,6 +1130,21 @@ func extractAppID(val interface{}) string {
 		return id
 	}
 	return ""
+}
+
+// toFloat64 reads a YAML number (an int or a float) as a float64; ok is false for anything else.
+func toFloat64(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case float64:
+		return n, true
+	}
+	return 0, false
 }
 
 func convertStringStep(cmd string) (string, string) {

@@ -265,9 +265,9 @@ func TestConvertYAML_ExtendedWaitUntil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
-	assertContains(t, probe, `wait until "ACCOUNT" appears`)
-	if len(warnings) == 0 {
-		t.Error("expected a warning about the dropped custom timeout")
+	assertContains(t, probe, `wait until "ACCOUNT" appears within 10 seconds`)
+	if len(warnings) != 0 {
+		t.Errorf("the timeout is converted now, so there is nothing to warn about: %v", warnings)
 	}
 	mustParseProbe(t, probe)
 }
@@ -864,6 +864,37 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 			if tc.warn && len(warnings) == 0 {
 				t.Error("expected a warning naming the dropped selector keys")
 			}
+		})
+	}
+}
+
+func TestConvertYAML_ExtendedWaitUntilForms(t *testing.T) {
+	cases := []struct {
+		name, src, want string
+	}{
+		{"visible text with timeout", "- extendedWaitUntil:\n    visible: \"Save\"\n    timeout: 10000\n", `wait until "Save" appears within 10 seconds`},
+		{"visible text map, timeout rounded up", "- extendedWaitUntil:\n    visible:\n      text: \"Save\"\n    timeout: 2500\n", `wait until "Save" appears within 3 seconds`},
+		{"visible id map", "- extendedWaitUntil:\n    visible:\n      id: save_btn\n    timeout: 5000\n", `wait until #save_btn appears within 5 seconds`},
+		{"notVisible text", "- extendedWaitUntil:\n    notVisible: \"Loading\"\n    timeout: 5000\n", `wait until "Loading" disappears within 5 seconds`},
+		{"notVisible id map, no timeout", "- extendedWaitUntil:\n    notVisible:\n      id: spinner\n", `wait until #spinner disappears`},
+		{"visible text, no timeout", "- extendedWaitUntil:\n    visible: \"Save\"\n", `wait until "Save" appears`},
+		{"timeout under a second is one second", "- extendedWaitUntil:\n    visible: \"Save\"\n    timeout: 200\n", `wait until "Save" appears within 1 seconds`},
+		{"selector with neither text nor id", "- extendedWaitUntil:\n    visible:\n      enabled: true\n", `# TODO: extendedWaitUntil selector not converted`},
+		{"plain alternation still becomes any-of", "- extendedWaitUntil:\n    visible: \"A|B\"\n", `wait until any of "A", "B" appears`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, warns, err := migrate.ConvertYAML(c.src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(got, c.want) {
+				t.Fatalf("output %q does not contain %q", got, c.want)
+			}
+			if strings.Contains(c.want, "# TODO") && len(warns) == 0 {
+				t.Error("a TODO line must come with a warning")
+			}
+			mustParseProbe(t, got)
 		})
 	}
 }
