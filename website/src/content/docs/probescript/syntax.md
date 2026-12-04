@@ -322,7 +322,7 @@ go back                            # pop the current route (no-op + warning at t
 rotate landscape                   # rotate the device (Android, iOS simulator; a physical iPhone warns and skips)
 press home                         # the Home button: the app goes to the background
 background the app for 3 seconds   # Home, wait, then the app returns to the front
-shake                              # simulate device shake gesture
+shake                              # shake the device (Android emulator, iOS simulator; fails on a physical device)
 log "checkpoint reached"           # print to test output
 pause                              # 1-second pause
 ```

@@ -5,7 +5,7 @@ description: Android emulator setup, ADB integration, and platform-specific conf
 
 ## Home, background and rotate
 
-`press home` sends `input keyevent KEYCODE_HOME`, `background the app for 3 seconds` does that, waits, and starts the app's launcher activity again so it returns to the front, and `rotate landscape` sets `accelerometer_rotation 0` and `user_rotation` (portrait, landscape, reverse-portrait, reverse-landscape). Emulators and physical devices take all three. Not yet checked on a device.
+`press home` sends `input keyevent KEYCODE_HOME`, `background the app for 3 seconds` does that, waits, and starts the app's launcher activity again so it returns to the front, and `rotate landscape` sets `accelerometer_rotation 0` and `user_rotation` (portrait, landscape, reverse-portrait, reverse-landscape). Emulators and physical devices take all three. `shake` works on an emulator only: it sets the accelerometer through the emulator console (`adb -s emulator-NNNN emu sensor set acceleration x:y:z`), ten swings of 30 m/s² that alternate sides, then the resting value; a physical Android device has no such command, so the step fails and says so. Not yet checked on a physical device.
 
 ## Requirements
 

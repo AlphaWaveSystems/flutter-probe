@@ -27,9 +27,9 @@ Commands that interact with the app's UI.
 | `open` | `open the app` | Launch the app (CLI-side) and reconnect |
 | `close` | `close the app` | Close the app |
 | `close` | `close keyboard` | Dismiss the on-screen keyboard |
-| `rotate` | `rotate landscape` or `rotate portrait` | Rotate the device orientation |
+| `rotate` | `rotate landscape` or `rotate portrait` | Rotate the device orientation (Android, iOS simulator; a physical iPhone warns and skips; fails without a local device) |
 | `toggle` | `toggle "Dark Mode"` or `toggle #unit_toggle` | Toggle a switch or checkbox — accepts any selector (text, `#id`, ordinal) and dispatches it as a tap on the target |
-| `shake` | `shake` | Simulate a device shake gesture |
+| `shake` | `shake` | Shake the device: an Android emulator gets accelerometer swings, an iOS simulator gets Device > Shake; a physical device fails, never a silent pass |
 | `pause` | `pause` | Pause for 1 second |
 | `open link` | `open link "https://example.com"` | Open a URL in the external browser via `url_launcher` |
 | `open link ... in the app` | `open link "myapp://item/42" in the app` | Route a URL to the app itself via the OS's intent/URL handling (`adb`/`simctl`), not the external browser. Also accepts `into the app` / `in app`. CLI-side only — skipped in cloud mode. On iOS Simulator this reliably works only when the app is already running (see the CHANGELOG for the cold-launch caveat) |

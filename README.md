@@ -498,7 +498,7 @@ Change the app language from a test or per run: `set language "de"`, `probe test
 
 Set the device's light or dark mode from a test with `set appearance dark` (or `light`; `auto` on Android). The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 
-`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission).
+`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission). `shake` shakes an Android emulator or an iOS simulator and fails on a physical device.
 
 Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off.
 
