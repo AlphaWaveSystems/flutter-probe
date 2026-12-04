@@ -790,7 +790,16 @@ var grammarProductionExamples = []productionExample{
 	{production: "system-sandbox-step", src: testBody(`sign in sandbox tester`), want: []string{"system_dialog:sandbox"}},
 
 	// lifecycle, device, utilities
-	{production: "open-app-step", src: testBody(`open the app`, `open app`), want: repeat("action:open", 2)},
+	{production: "open-app-step", src: testBody(`open the app`, `open app`, `open the app with "-flag" "value"`, `open the app "com.example.other"`, `open the app "com.example.other" with "k=v"`), want: repeat("action:open", 5),
+		check: func(t *testing.T, p *parser.Program) {
+			b := p.Tests[0].Body
+			if a := b[2].(parser.ActionStep); a.AppID != "" || len(a.Args) != 2 {
+				t.Fatalf("open with arguments wrong: %+v", a)
+			}
+			if a := b[4].(parser.ActionStep); a.AppID != "com.example.other" || len(a.Args) != 1 {
+				t.Fatalf("open another app with arguments wrong: %+v", a)
+			}
+		}},
 	{production: "open-link-step", src: testBody(`open link "https://x.com"`, `open link "myapp://x" in the app`,
 		`open link "myapp://x" into the app`, `open link "myapp://x" in app`), want: repeat("action:open_link", 4),
 		check: func(t *testing.T, p *parser.Program) {
@@ -801,8 +810,19 @@ var grammarProductionExamples = []productionExample{
 		}},
 	{production: "close-step", src: testBody(`close the app`, `close keyboard`, `close "Dialog"`, `close`), want: repeat("action:close", 4)},
 	{production: "restart-step", src: testBody(`restart the app`, `restart`), want: repeat("action:restart", 2)},
-	{production: "kill-step", src: testBody(`kill the app`, `kill`), want: repeat("action:kill", 2)},
-	{production: "clear-data-step", src: testBody(`clear app data`), want: []string{"action:clear_app_data"}},
+	{production: "kill-step", src: testBody(`kill the app`, `kill`, `kill the app "com.example.other"`), want: repeat("action:kill", 3),
+		check: func(t *testing.T, p *parser.Program) {
+			if p.Tests[0].Body[2].(parser.ActionStep).AppID != "com.example.other" {
+				t.Fatal("kill app id wrong")
+			}
+		}},
+	{production: "clear-data-step", src: testBody(`clear app data`, `clear app data "com.example.other"`), want: repeat("action:clear_app_data", 2),
+		check: func(t *testing.T, p *parser.Program) {
+			if p.Tests[0].Body[1].(parser.ActionStep).AppID != "com.example.other" {
+				t.Fatal("clear app data app id wrong")
+			}
+		}},
+	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
 	{production: "go-back-step", src: testBody(`go back`), want: []string{"action:go_back"}},
 	{production: "press-key-step", src: testBody(`press tab`, `press backspace`, `press enter`), want: []string{"action:press_key", "action:press_key", "action:press_enter"},
 		check: func(t *testing.T, p *parser.Program) {

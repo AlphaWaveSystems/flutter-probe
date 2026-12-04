@@ -132,6 +132,20 @@
     ],
     "description": "Loop while (or until) a text is visible, with an upper bound"
   },
+  "Open app with arguments": {
+    "prefix": "openwith",
+    "body": [
+      "open the app with \"${1:-ui_test}\" \"${2:mode=fast}\""
+    ],
+    "description": "Restart the app with launch arguments"
+  },
+  "Clear keychain": {
+    "prefix": "clearkeychain",
+    "body": [
+      "clear keychain"
+    ],
+    "description": "Reset the iOS simulator keychain only (app data stays)"
+  },
   "If platform": {
     "prefix": "ifplatform",
     "body": [

@@ -11,6 +11,7 @@ FlutterProbe is configured via `probe.yaml` in your project root. All settings f
 project:
   name: "My App"
   app: com.example.myapp
+  launch_arguments: []           # passed to every launch of the app: iOS process arguments, Android extras ("key=value" string, bare "key" true boolean)
 
 probe_version: 0.28.x          # pin the FlutterProbe CLI release; probe test stops before any test on another one
 

@@ -21,6 +21,7 @@ func populatedConfig() *config.Config {
 	cfg.Agent.TokenReadTimeout = 4 * time.Second
 	cfg.Agent.DialTimeout = 5 * time.Second
 	cfg.Device.RestartDelay = 6 * time.Second
+	cfg.Project.LaunchArguments = []string{"-ui_test"}
 	cfg.Defaults.CrashEvidence = true
 	cfg.Defaults.GrantPermissionsOnClear = true
 	return cfg

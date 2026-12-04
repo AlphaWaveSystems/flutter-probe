@@ -82,6 +82,7 @@ type DeviceContext struct {
 	DialTimeout             time.Duration // max time to establish WebSocket connection (default 30s)
 	DriverPort              int           // iOS system-dialog driver port (0 = derived from the simulator UDID)
 	CLIVersion              string        // running probe binary's version, sent during the reconnect handshake
+	LaunchArgs              []string      // launch_arguments of probe.yaml: passed to every launch of the app (iOS: process arguments; Android: intent extras)
 	Language                string        // app language set by `set language` / --locale ("" = device default)
 
 	// CrashEvidence turns on crash evidence for this run (defaults.crash_evidence, --crash-evidence): see crash_evidence.go. CrashADB runs its adb commands (nil uses
@@ -150,6 +151,7 @@ func NewConfiguredDeviceContext(ctx context.Context, m *device.Manager, cfg *con
 	dc.UseHTTP = dc.IsPhysical // physical devices use the HTTP fallback
 	dc.DriverPort = cfg.Agent.DriverPort
 	dc.AppID = cfg.Project.App
+	dc.LaunchArgs = cfg.Project.LaunchArguments
 	dc.Port = cfg.Agent.Port
 	if f.Port != 0 {
 		dc.Port = f.Port
@@ -295,42 +297,7 @@ func (dc *DeviceContext) dialTimeoutVal() time.Duration {
 
 // RestartApp force-stops the app and relaunches it. This preserves app data.
 func (dc *DeviceContext) RestartApp(ctx context.Context) error {
-	fmt.Printf("    \033[33m↻\033[0m  Force-stopping %s on %s...\n", dc.appShown(), dc.serialShown())
-
-	switch dc.Platform {
-	case device.PlatformAndroid:
-		if _, err := dc.Manager.ADB().ShellQ(ctx, dc.Serial,
-			"am", "force-stop", dc.AppID); err != nil {
-			return fmt.Errorf("restart: force-stop: %w", err)
-		}
-		time.Sleep(dc.restartDelay())
-		fmt.Printf("    \033[33m↻\033[0m  Relaunching %s...\n", dc.appShown())
-		// Launch via am start with the standard Flutter MainActivity
-		if _, err := dc.Manager.ADB().ShellQ(ctx, dc.Serial,
-			"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)); err != nil {
-			return fmt.Errorf("restart: launch: %w", err)
-		}
-
-	case device.PlatformIOS:
-		if dc.IsPhysical {
-			dctl := dc.Manager.DeviceCtl()
-			_ = dctl.Terminate(ctx, dc.Serial, dc.AppID)
-			time.Sleep(dc.restartDelay())
-			fmt.Printf("    \033[33m↻\033[0m  Relaunching %s...\n", dc.appShown())
-			if err := dctl.Launch(ctx, dc.Serial, dc.AppID); err != nil {
-				return fmt.Errorf("restart: launch: %w", err)
-			}
-		} else {
-			simctl := dc.Manager.SimCtl()
-			_ = simctl.Terminate(ctx, dc.Serial, dc.AppID)
-			time.Sleep(dc.restartDelay())
-			fmt.Printf("    \033[33m↻\033[0m  Relaunching %s...\n", dc.appShown())
-			if err := simctl.Launch(ctx, dc.Serial, dc.AppID); err != nil {
-				return fmt.Errorf("restart: launch: %w", err)
-			}
-		}
-	}
-	return nil
+	return dc.RestartAppWith(ctx, nil)
 }
 
 // iosKeychainSentence is said of an iOS simulator's clear. `simctl keychain reset` clears the keychain items of every app on the
@@ -447,8 +414,7 @@ func (dc *DeviceContext) clearAppData(ctx context.Context) error {
 		}
 		time.Sleep(dc.restartDelay())
 		fmt.Printf("    \033[33m↻\033[0m  Relaunching %s...\n", dc.appShown())
-		if _, err := dc.Manager.ADB().ShellQ(ctx, dc.Serial,
-			"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)); err != nil {
+		if err := dc.startApp(ctx, nil); err != nil {
 			return fmt.Errorf("clear data: relaunch: %w", err)
 		}
 
@@ -485,7 +451,7 @@ func (dc *DeviceContext) clearAppData(ctx context.Context) error {
 		}
 		time.Sleep(dc.restartDelay())
 		fmt.Printf("    \033[33m↻\033[0m  Relaunching %s...\n", dc.appShown())
-		if err := simctl.Launch(ctx, dc.Serial, dc.AppID); err != nil {
+		if err := dc.startApp(ctx, nil); err != nil {
 			return fmt.Errorf("clear data: relaunch: %w", err)
 		}
 	}
@@ -952,25 +918,7 @@ func (dc *DeviceContext) KillApp(ctx context.Context) error {
 
 // LaunchApp launches the app without force-stopping first.
 func (dc *DeviceContext) LaunchApp(ctx context.Context) error {
-	fmt.Printf("    \033[32m▶\033[0m  Launching %s on %s\n", dc.appShown(), dc.serialShown())
-	switch dc.Platform {
-	case device.PlatformAndroid:
-		if _, err := dc.Manager.ADB().ShellQ(ctx, dc.Serial,
-			"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)); err != nil {
-			return fmt.Errorf("launch app: %w", err)
-		}
-	case device.PlatformIOS:
-		if dc.IsPhysical {
-			if err := dc.Manager.DeviceCtl().Launch(ctx, dc.Serial, dc.AppID); err != nil {
-				return fmt.Errorf("launch app: %w", err)
-			}
-		} else {
-			if err := dc.Manager.SimCtl().Launch(ctx, dc.Serial, dc.AppID); err != nil {
-				return fmt.Errorf("launch app: %w", err)
-			}
-		}
-	}
-	return nil
+	return dc.LaunchAppWith(ctx, nil)
 }
 
 // SetLocation sets the device's GPS location.

@@ -193,6 +193,10 @@ you no longer have to remove the request from your app. If you prefer to skip it
 request with `bool.fromEnvironment('PROBE_AGENT')`.
 :::
 
+## Launch arguments and the keychain
+
+`project.launch_arguments` and `open the app with "-flag" "value"` pass process arguments to the app (simulator and physical device, via `simctl launch` / `devicectl device process launch`). `clear keychain` resets the keychain of ALL apps on a simulator and keeps the app data; it is skipped with a warning on a physical device. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another app on the same device.
+
 ## App language
 
 ```

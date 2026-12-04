@@ -272,6 +272,9 @@ func (e *Executor) noteAppState(step parser.Step, err error) {
 	}
 	switch a.Verb {
 	case parser.VerbKill:
+		if a.AppID != "" && (e.deviceCtx == nil || a.AppID != e.deviceCtx.AppID) {
+			return // another app was stopped, not the one under test
+		}
 		e.appStopped = true
 	case parser.VerbRestart, parser.VerbClearAppData, parser.VerbOpen, parser.VerbOpenLink:
 		e.appStopped = false

@@ -1325,7 +1325,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
 
 		case "clearState":
-			return "clear app data", ""
+			return c.convertClearState(val)
 
 		case "assertVisible":
 			return fmt.Sprintf("see %s", selectorVal(val)), ""
@@ -1874,52 +1874,83 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	return lines, warns
 }
 
-// convertLaunchApp converts `launchApp` (bare, a string appId, or a map of options)
-// to `open the app`, preceded by `clear app data` when clearState is true and by
-// any permissions lines; any other option (arguments, ...) becomes a TODO line.
+// otherAppID is the app id a step names when it is another app than the flow's own (appId), "" when it is the flow's app, names none, or is not
+// an id the runner would accept (FP-178).
+func (c *converter) otherAppID(val interface{}) string {
+	id := extractAppID(val)
+	if id == "" || id == c.appID || !maestroAppIDPattern.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+var maestroAppIDPattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.]*$`)
+
+// withAppID appends a quoted app id to a step when there is one.
+func withAppID(step, id string) string {
+	if id == "" {
+		return step
+	}
+	return fmt.Sprintf("%s %q", step, id)
+}
+
+// convertClearState converts `clearState` (bare, a string appId, or a map with appId): another app than the flow's own keeps its id.
+func (c *converter) convertClearState(val interface{}) (string, string) {
+	return withAppID("clear app data", c.otherAppID(val)), ""
+}
+
+// convertLaunchApp converts `launchApp` (bare, a string appId, or a map of options) to `open the app` (with the app id when it is another
+// app than the flow's own), preceded by `clear app data` when clearState is true, `clear keychain` when clearKeychain is true and by any
+// permissions lines; any other option (arguments, ...) becomes a TODO line.
 func (c *converter) convertLaunchApp(val interface{}) (string, string) {
 	m, ok := val.(map[string]interface{})
 	if !ok {
-		return "open the app", ""
+		return withAppID("open the app", c.otherAppID(val)), ""
 	}
 	var lines []string
 	var warns []string
+	other := c.otherAppID(m)
 	if clear, _ := m["clearState"].(bool); clear {
-		lines = append(lines, "clear app data")
+		lines = append(lines, withAppID("clear app data", other))
+	}
+	if kc, _ := m["clearKeychain"].(bool); kc {
+		lines = append(lines, "clear keychain")
 	}
 	if perms, ok := m["permissions"].(map[string]interface{}); ok {
 		pLines, pWarns := convertPermissions(perms)
 		lines = append(lines, pLines...)
 		warns = append(warns, pWarns...)
 	}
-	lines = append(lines, "open the app")
+	lines = append(lines, withAppID("open the app", other))
 	keys := make([]string, 0, len(m))
 	for key := range m {
 		switch key {
-		case "appId", "clearState", "permissions":
+		case "appId", "clearState", "clearKeychain", "permissions":
 			continue
 		}
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
+		if key == "arguments" {
+			lines = append(lines, "# TODO: launchApp arguments: write them as `open the app with \"-flag\" \"value\"` (iOS process arguments) or \"key=value\" (Android extras), or set project.launch_arguments in probe.yaml")
+			warns = append(warns, "launchApp arguments were not converted (their form differs per platform)")
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("# TODO: launchApp %s is not supported", key))
 		warns = append(warns, fmt.Sprintf("launchApp %s was not converted", key))
 	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
 }
 
-// convertKillOrStop converts `killApp`/`stopApp` (bare, a string appId, or a map
-// with appId) to `kill the app` when it targets no app or the flow's own app
-// (appId); a different app id has no ProbeScript equivalent (only the running
-// app under test can be killed), so it becomes a TODO instead.
+// convertKillOrStop converts `killApp`/`stopApp` (bare, a string appId, or a map with appId) to `kill the app`, with the app id when it is
+// another app than the flow's own (appId).
 func (c *converter) convertKillOrStop(key string, val interface{}) (string, string) {
-	appID := extractAppID(val)
-	if appID == "" || appID == c.appID {
-		return "kill the app", ""
+	if id := extractAppID(val); id != "" && id != c.appID && !maestroAppIDPattern.MatchString(id) {
+		return fmt.Sprintf("# TODO: %s %q is not a bundle id or package name", key, id),
+			fmt.Sprintf("%s for %q was not converted", key, id)
 	}
-	return fmt.Sprintf("# TODO: %s %q is not supported — only the app under test can be killed", key, appID),
-		fmt.Sprintf("%s for a different app (%s) was not converted", key, appID)
+	return withAppID("kill the app", c.otherAppID(val)), ""
 }
 
 // extractAppID returns the app id named by a killApp/stopApp value: "" for bare
@@ -1958,6 +1989,8 @@ func convertStringStep(cmd string) (string, string) {
 		return "kill the app", ""
 	case "clearState":
 		return "clear app data", ""
+	case "clearKeychain":
+		return "clear keychain", ""
 	case "back":
 		return "go back", ""
 	case "hideKeyboard":

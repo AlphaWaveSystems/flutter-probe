@@ -83,6 +83,10 @@ tools:
 
 The path must be absolute, to a file called `adb` outside every repository the `probe.yaml` sits in (with no `.git`, outside its own folder); otherwise `probe test` stops and says why (see [Configuration](/advanced/configuration/#tools)). `--adb` is used as given.
 
+## Launch arguments
+
+`project.launch_arguments` and `open the app with "key=value" "flag"` become intent extras of `am start`: `key=value` is a string extra (`--es`), a bare `flag` a true boolean extra (`--ez`). An argument that is not a valid extra key (such as an iOS-style `-flag`) is skipped with a warning. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another package; `clear keychain` is skipped on Android.
+
 ## Permissions
 
 Android runtime permissions are granted via `adb shell pm grant`:

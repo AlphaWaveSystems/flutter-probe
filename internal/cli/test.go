@@ -267,6 +267,7 @@ func singleDeviceContext(ctx context.Context, dm *device.Manager, cfg *config.Co
 func localeDeviceContext(ctx context.Context, dm *device.Manager, cfg *config.Config, platform device.Platform, serial string) *runner.DeviceContext {
 	lc := runner.NewDeviceContext(ctx, dm, platform, serial)
 	lc.AppID = cfg.Project.App
+	lc.LaunchArgs = cfg.Project.LaunchArguments
 	lc.RestartDelay = cfg.Device.RestartDelay
 	return lc
 }

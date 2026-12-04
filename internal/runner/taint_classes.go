@@ -94,6 +94,7 @@ var taintClasses = map[string]taintClass{
 	"VerbGrantAllPerms":    classNoString,
 	"VerbRevokeAllPerms":   classNoString,
 	"VerbKill":             classNoString,
+	"VerbClearKeychain":    classNoString,
 	"VerbVerifyBrowser":    classNoString,
 	"VerbEnrollBiometric":  classNoString,
 	"VerbBiometricMatch":   classNoString,

@@ -20,7 +20,7 @@ var allowedVerbConsts = []string{"VerbTap", "VerbType", "VerbLongPress", "VerbDo
 var deniedVerbConsts = []string{
 	"VerbOpen", "VerbSwipe", "VerbScroll", "VerbGoBack", "VerbPressEnter", "VerbClear", "VerbClose", "VerbDrag", "VerbPinch", "VerbRotate", "VerbToggle",
 	"VerbShake", "VerbPress", "VerbPressKey", "VerbTakeShot", "VerbCompareShot", "VerbDumpTree", "VerbSaveLogs", "VerbPause", "VerbLog", "VerbRestart",
-	"VerbClearAppData", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbKill", "VerbCopyClipboard",
+	"VerbClearAppData", "VerbClearKeychain", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbKill", "VerbCopyClipboard",
 	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbOpenLink", "VerbStore", "VerbStoreText",
 	"VerbEnrollBiometric", "VerbBiometricMatch", "VerbBiometricNoMatch", "VerbDeliverSignal", "VerbReadWithAI", "VerbAddMedia", "VerbTapNative",
 	"VerbTypeNative", "VerbTapWebView", "VerbTypeWebView", "VerbStoreWebView",

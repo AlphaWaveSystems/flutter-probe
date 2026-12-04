@@ -347,7 +347,16 @@ clear app data                     # wipe data and relaunch
 restart the app                    # force-stop and relaunch (preserves data)
 kill the app                       # force-stop only (no relaunch)
 open the app                       # launch the app (CLI-side) and reconnect
+open the app with "-ui_test" "mode=fast"   # restart with launch arguments (added to project.launch_arguments)
+kill the app "com.example.other"   # force-stop another app on the device
+clear app data "com.example.other" # wipe another app's data
+open the app "com.example.other"   # launch another app
+clear keychain                     # iOS simulator: reset the keychain only, keep the app data
 ```
+
+Launch arguments only take effect on a launch, so `open the app with ...` force-stops the app under test and starts it again with them, as `restart the app` does. On iOS they are process arguments, passed as written (`"-ui_test"` `"mode"` `"fast"` reach the app as `-ui_test mode fast`); on Android each one is an intent extra: `"key=value"` is a string extra and a bare `"key"` a true boolean one (an argument that is not a valid extra key is skipped with a warning). `project.launch_arguments` in `probe.yaml` gives arguments for every launch of the app, including `restart the app` and `clear app data`. The arguments are literal text: no variable is substituted into them.
+
+A quoted app id after `kill the app`, `clear app data` or `open the app` names another app on the same device (a bundle id or package name; anything else is refused). The agent is connected to the app under test only, so these three steps are the only ones that work on the other app; after `open the app "id"` the test keeps talking to the app under test. `clear keychain` resets the keychain of ALL apps on an iOS simulator and leaves the app data alone (`clear app data` also resets it, together with the data). It asks for confirmation like `clear app data` does, and is skipped with a warning on Android and on a physical iOS device.
 
 ## Clipboard
 

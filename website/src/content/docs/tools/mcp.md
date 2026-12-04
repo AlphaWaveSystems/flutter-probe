@@ -105,6 +105,16 @@ test "allow tracking"
     tap "While using the app"
 ```
 
+`write_test` also writes launch arguments and steps for a second app (`open the app` is a restart with the arguments; they are added to `project.launch_arguments` of `probe.yaml`), and the keychain-only reset of an iOS simulator:
+
+```probe
+test "second app and keychain"
+  open the app with "-ui_test" "mode=fast"
+  kill the app "com.example.other"
+  clear app data "com.example.other"
+  clear keychain
+```
+
 It also writes loops that run while, or until, a text is visible. The bound is optional and defaults to 10, so a test cannot hang:
 
 ```probe

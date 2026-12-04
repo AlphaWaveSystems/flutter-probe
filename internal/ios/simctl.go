@@ -199,6 +199,13 @@ func (s *SimCtl) SetAppLanguage(udid, bundleID, bcp47, posix string) {
 	s.launchArgs[key] = []string{"-AppleLanguages", "(" + bcp47 + ")", "-AppleLocale", posix}
 }
 
+// LaunchWithArgs launches an installed app and passes args to it as process arguments, after the language override (if any).
+func (s *SimCtl) LaunchWithArgs(ctx context.Context, udid, bundleID string, args ...string) error {
+	all := append([]string{"launch", udid, bundleID}, s.extraLaunchArgs(udid, bundleID)...)
+	_, err := s.run(ctx, append(all, args...)...)
+	return err
+}
+
 func (s *SimCtl) extraLaunchArgs(udid, bundleID string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -35,6 +35,19 @@ func (d *DeviceCtl) Launch(ctx context.Context, udid, bundleID string) error {
 	return nil
 }
 
+// LaunchWithArgs launches an app on a physical device and passes args to it as process arguments.
+func (d *DeviceCtl) LaunchWithArgs(ctx context.Context, udid, bundleID string, args ...string) error {
+	if len(args) == 0 {
+		return d.Launch(ctx, udid, bundleID)
+	}
+	cmdArgs := append([]string{"devicectl", "device", "process", "launch", "--device", udid, bundleID}, args...)
+	out, err := exec.CommandContext(ctx, "xcrun", cmdArgs...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("devicectl launch: %s: %w", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
 // Terminate stops an app on a physical device by resolving its PID first.
 // Returns nil if the app is not running.
 func (d *DeviceCtl) Terminate(ctx context.Context, udid, bundleID string) error {

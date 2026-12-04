@@ -89,6 +89,7 @@ func compositeAndroidContext(ctx context.Context, cfg *config.Config, dm *device
 	dc := runner.NewDeviceContext(ctx, dm, device.PlatformAndroid, spec)
 	dc.ApplyClearGate(clearGate)
 	dc.AppID = cfg.Project.App
+	dc.LaunchArgs = cfg.Project.LaunchArguments
 	dc.Port = cfg.Agent.Port
 	dc.DevicePort = cfg.Agent.AgentDevicePort()
 	dc.ReconnectDelay = cfg.Agent.ReconnectDelay
