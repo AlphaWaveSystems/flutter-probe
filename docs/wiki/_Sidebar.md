@@ -6,6 +6,7 @@
 - [iOS Integration Guide](iOS-Integration-Guide)
 - [Composite Tests](Composite-Tests)
 - [Annotation-driven Tests](Annotations)
+- [Switching from Maestro](Switching-From-Maestro)
 - [Troubleshooting](Troubleshooting)
 
 ### Resources

@@ -5,6 +5,8 @@ description: Convert tests from Maestro, Gherkin, Robot Framework, Detox, and Ap
 
 `probe-convert` is a standalone multi-format test converter that translates tests from 7 source formats into ProbeScript with **100% construct coverage** across all supported languages.
 
+Coming from Maestro? The [Switching from Maestro](/comparisons/switching-from-maestro/) guide has the command map, the id rules, the agent setup and what the converter leaves for you to finish. `probe migrate maestro` (in the main CLI) and the `migrate_maestro` MCP tool run the same Maestro conversion with a lint verdict per file.
+
 ## Supported Formats
 
 | Source Framework | Extensions | Constructs | Full | Partial |

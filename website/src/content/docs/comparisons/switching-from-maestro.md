@@ -1,0 +1,211 @@
+---
+title: "Switching from Maestro to FlutterProbe: Command Map, ids, Setup and CI"
+description: "A practical guide for a team moving Maestro YAML flows to FlutterProbe: the command and selector map, how a Maestro id becomes a #id, the one-time agent setup, implicit waiting, what the converter cannot do, and the CI equivalents."
+---
+
+This guide is for a team that already has Maestro flows and wants to run them as ProbeScript. It says what converts by itself, what you fix by hand, and what changes in the app build and in CI. Every conversion shown on this page is the real output of `probe migrate maestro` from the current release; the commands that are not converted are listed as they are, not rounded up. For the broader trade-offs between the tools see [Why FlutterProbe](/comparisons/why-flutterprobe/).
+
+## The three differences to know first
+
+1. **The agent is built into the app.** Maestro tests the unmodified, compiled app. FlutterProbe talks to a small Dart package, `flutter_probe_agent`, that you add to the app and switch on with `--dart-define=PROBE_AGENT=true`. A release build without the define carries no agent. See [installation](/getting-started/installation/) and the [on-device agent](/tools/agent/).
+2. **Selectors read the widget tree, not the screen.** A text selector matches a visible `Text`, and `#id` matches a widget key or a `Semantics` identifier. There is no coordinate guessing unless you write a point yourself.
+3. **Steps do not wait unless you ask.** Maestro waits for an element before it acts. ProbeScript steps fail at once when the target is not there yet, unless you turn on implicit waiting (below).
+
+## Convert your flows
+
+```bash
+probe migrate maestro .maestro/ --output tests/
+```
+
+The command converts every flow it finds (or, in a folder with a Maestro `config.yaml`, the flows its `flows` globs select, with `tags`, `onFlowStart` and `onFlowComplete` carried over), lints each output file with the real linter and prints a verdict per file: converted, converted with N TODOs, or failed. It exits non-zero when any file fails, so a CI job notices. `--report <file>` writes the same result as JSON. A `runFlow` helper becomes a recipe file that the flows `use`; convert the folder that holds both, not a single flow, or the helper is missing. The same conversion is available to an AI agent as the `migrate_maestro` [MCP tool](/tools/mcp/) (`yaml` converts inline YAML, `dry_run` writes nothing). The separate `probe-convert` tool handles other formats too; see [probe-convert](/tools/probe-convert/).
+
+Read each `# TODO` line afterwards: it marks a step the converter could not turn into a ProbeScript step, and the summary at the end counts them by category.
+
+### A worked example
+
+This flow, written for Maestro:
+
+```yaml
+appId: com.example.shop
+name: Checkout
+tags: [smoke, pull-request]
+---
+- launchApp:
+    clearState: true
+- tapOn: "Sign In"
+- tapOn:
+    id: email_field
+- inputText: "user@test.com"
+- assertVisible:
+    id: save_button
+    enabled: true
+- extendedWaitUntil:
+    visible: "Order placed"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Checkout"
+    direction: DOWN
+- tapOn:
+    text: "Buy"
+    below: "Header"
+- tapOn:
+    point: "50%,50%"
+- pressKey: home
+- repeat:
+    while:
+      visible: "Load more"
+    times: 5
+    commands:
+      - tapOn: "Load more"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Allow"
+- takeScreenshot: cart
+```
+
+converts to:
+
+```
+# Converted from Maestro — app: com.example.shop
+
+test "Checkout"
+  @smoke @pull-request
+  clear app data
+  open the app
+  tap on "Sign In"
+  tap on #email_field
+  type "user@test.com" into #email_field
+  see #save_button is enabled
+  wait until "Order placed" appears within 10 seconds
+  scroll down until "Checkout" appears
+  tap on "Buy" below "Header"
+  tap at 50%,50%
+  press home
+  repeat while "Load more" appears up to 5 times
+    tap on "Load more"
+  if platform is ios
+    tap on "Allow"
+  take screenshot "cart"
+```
+
+Note that the converter aims a text entry at the field tapped just before it (`type "..." into #email_field`), because a plain `type` goes to whatever has focus. When text entry is followed by an action on something else, it also adds `close keyboard`, since the soft keyboard can cover the next button.
+
+## Command map
+
+The left column is the Maestro command, the right one is what the converter writes. A command not in the table converts to a `# TODO: migrate '<name>'` line and a warning.
+
+| Maestro | ProbeScript | Notes |
+|---|---|---|
+| `launchApp` | `open the app` | `clearState: true` adds `clear app data` first. `launchApp` `arguments` are not converted yet (see the gap list) |
+| `stopApp`, `killApp` | `kill the app` | on the flow's own app; another app id becomes a TODO |
+| `clearState` | `clear app data` | |
+| `tapOn: "Text"` | `tap on "Text"` | |
+| `tapOn: {id: x}` | `tap on #x` | see [ids](#ids) |
+| `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs `flutter_probe_agent` 0.31.0 or later |
+| `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
+| `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
+| `eraseText` | `clear` | the whole field, not N characters; the converter warns |
+| `assertVisible` | `see "..."` | `enabled`, `checked`, `focused` and `selected` filters become `see ... is enabled`, `is checked`, `is focused`, `is selected` (and `is disabled`, `don't see ... is checked`) |
+| `assertNotVisible` | `don't see "..."` | |
+| `extendedWaitUntil` | `wait until "..." appears within N seconds` | `notVisible` becomes `disappears`; `A\|B` of plain texts becomes `wait until any of "A", "B" appears`; `optional: true` is not kept |
+| `scroll`, `scrollDown`, `scrollUp` | `scroll down`, `scroll up` | |
+| `scrollUntilVisible` | `scroll down until "X" appears` | direction is kept; `timeout`, `speed` and `visibilityPercentage` are not |
+| `swipe` (direction) | `swipe left` | `from: {text|id}` becomes `swipe left on "X"`; `start`/`end` points become `swipe from 50%,80% to 50%,20%` |
+| `back` | `go back` | |
+| `pressKey` | `go back`, `press enter`, `press home` | `Tab`, `Escape`, `Backspace`, `Space` and arrows become `press <key>`; any other key is a TODO |
+| `hideKeyboard` | `close keyboard` | |
+| `waitForAnimationToEnd` | `wait for idle` | |
+| `wait` | `wait N seconds` | |
+| `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s |
+| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android` |
+| `repeat: {times}` | `repeat N times` | |
+| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so) |
+| `retry` | `retry N times` | |
+| `takeScreenshot` | `take screenshot "name"` | `cropOn` and `label` are not kept |
+| `assertScreenshot` | `compare screenshot "name"` | a per-assertion threshold moves to `visual.threshold` in `probe.yaml` |
+| `openLink` | `open link "..."` | |
+| `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
+| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
+| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
+| `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
+| `inputRandomText` and its siblings | a `type` of a generated value | |
+| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |
+| `assertTrue` | `assert "<a>" equals "<b>"` | only for a simple comparison of names; a JavaScript condition is a TODO |
+
+Selectors that scope one widget to another convert: `below`, `above`, `leftOf` and `rightOf` become `below`, `above`, `left of`, `right of`; `childOf`, `containsChild` and `containsDescendants` (one entry) become `in` and `containing`, for example `tap on "Edit" in #card_b` and `tap on #card_a containing "Alpha"`. Note that `childOf` in Maestro means a direct child and `in` matches at any depth.
+
+The ProbeScript steps you will use that have no Maestro command to convert from are `store text of #total as amount`, `assert ... equals`, `fail "message"` and `see "Home" is selected`; the [syntax guide](/probescript/syntax/) lists them all.
+
+## Ids
+
+A Maestro `id:` becomes `#id`. The agent matches `#id` against a widget's **exact string key** (`ValueKey('email_field')`) or a `Semantics(identifier: 'email_field')`. On Android, Maestro's `package:id/` prefix is removed first. Nothing else is used: the match is the whole string, not a part of it, and not a regular expression.
+
+Two things to check in the app:
+
+- The widget must carry that key or identifier. A Maestro flow that found a widget by its text or its `semanticLabel` still works with a text selector in ProbeScript; an `id:` only works when the identifier exists in the app, so search the app code for the string before you trust a converted `#id`.
+- A key that is not a string (`GlobalKey`, `ObjectKey`) cannot be matched by `#id`.
+
+An id that holds `-`, `.` or `:` is a valid ProbeScript `#id` since 0.31.0 (`#submit-btn`, `#user.name`, `#screen:login` are one token), but **the converter does not write them yet**: a step like `tapOn: {id: submit-btn}` comes out as a TODO that says the id cannot be written, and you type `tap on #submit-btn` yourself. A regular-expression id is a TODO as well. A Maestro text that contains a regular expression, such as `"Order [0-9]+"`, is written as a literal text with a TODO telling you to rewrite it, because ProbeScript matches the text literally (use `see ... matching` where a pattern is what you mean).
+
+## Set up the agent
+
+Maestro needs nothing in the app. For FlutterProbe, once per app:
+
+1. Add `flutter_probe_agent` to the app (`flutter pub add dev:flutter_probe_agent`) and start it as the [installation](/getting-started/installation/) page shows.
+2. Build the test build with `--dart-define=PROBE_AGENT=true`. A build without it has no agent, so a store build is not affected.
+3. Install the CLI (`brew install alphawavesystems/tap/probe`) and create `probe.yaml`; the converter does not write one, except for a Maestro workspace, where it writes the tag filters it found.
+4. On a physical iPhone use a profile-mode build with the flavor; a debug build cannot be launched from the home screen. The [iOS](/platform/ios/) and [Android](/platform/android/) pages have the details.
+
+Because the agent lives inside the app, tests need the instrumented build. Keep the Maestro flows working against the release build as long as you still need them; both tools can run side by side.
+
+## Waiting
+
+Maestro waits for an element to appear before it acts. FlutterProbe steps fail at once. The converter says so at the end of every run, and the fix is one flag:
+
+```bash
+probe test tests/ --implicit-wait 7s     # or defaults.implicit_wait: 7s in probe.yaml
+```
+
+With it, `tap`, `type`, `see` and the other target steps retry a missing target for up to 7 seconds. A single slow step takes `within 90 seconds`, a test that may skip a step takes `optional`, and `see "Save" is enabled within 10 seconds` retries a state check, which is how Maestro's `enabled: true` on `assertVisible` behaves. The converter does not add `within` itself. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/).
+
+## What the converter cannot do
+
+Left as a `# TODO` line (and counted in the summary) rather than converted:
+
+- **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`.
+- **`copyTextFrom`**: read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
+- **`launchApp` `arguments`**: ProbeScript can pass launch arguments (`open the app with "-ui_test" "mode=fast"`, or `project.launch_arguments` in `probe.yaml`), but the converter does not write them yet, and iOS and Android take them in different forms.
+- **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
+- **Regular-expression selectors** (above) and **ids with a regular expression**.
+- **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
+- **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.
+- **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so export the variable before `probe test`. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets.
+- **Maestro Cloud**: it runs Maestro flows only; it is not a FlutterProbe provider. See [cloud device farms](/tools/cloud-farms/).
+
+A file with an unresolved helper, or one that fails lint, is reported as failed and sets the exit code; a file with only TODO lines is reported as "converted with N TODOs" and the TODOs are yours to finish. Nothing is dropped without a warning, with one exception to watch for: a regular expression that is really a literal (`"Item .*"`) is reduced to its literal text (`"Item "`) without a TODO.
+
+## CI equivalents
+
+| Task | Maestro side | FlutterProbe |
+|---|---|---|
+| Run a folder | `maestro test .maestro/` | `probe test tests/` |
+| One report format for CI | JUnit output | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`) |
+| Tags | tag include and exclude filters | `--tag smoke`, `--exclude-tags slow` (several comma-separated; case and a leading `@` are ignored) |
+| Waiting for slow screens | built in | `--implicit-wait 7s` |
+| Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |
+| Split a suite over jobs | sharding options of the CLI | `--shard 2/4` (the same file always lands in the same shard) |
+| Several devices on one runner | one run per device | `--parallel` or `--devices <serials>` |
+| Secrets and values | `-e NAME=value` | export `NAME`, use `${NAME}` in a step |
+
+The app needs a build with the agent in the CI job before `probe test` starts; the [GitHub Actions](/ci-cd/github-actions/) page has complete iOS and Android workflows and a ready-made composite action, and [Codemagic](/ci-cd/codemagic/) is covered too. Pin the CLI with `probe_version` in `probe.yaml` so a runner on another release fails before it touches a device.
+
+## A migration order that works
+
+1. Run `probe migrate maestro` on the whole folder and read the summary.
+2. Add the agent to a build of the app and run one converted flow with `--implicit-wait 7s`.
+3. Fix the TODO lines of that flow, starting with ids and `copyTextFrom`.
+4. Convert the rest, fix by category, and keep the Maestro flows until the converted suite is green in CI.
+
+When something differs from what this page says, open a [GitHub issue](https://github.com/AlphaWaveSystems/flutter-probe/issues) with the flow; the converter is tested against a corpus of real flows, and each report makes it better.

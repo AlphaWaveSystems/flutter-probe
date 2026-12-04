@@ -29,7 +29,7 @@ Sources: [Maestro Flutter docs](https://docs.maestro.dev/get-started/supported-p
 - **Plain-English tests that live outside the app.** A `.probe` file reads like a manual test script, so people who do not write Dart can read and review it. Tests are not compiled into your app.
 - **It reads the Flutter widget tree, not only the accessibility tree.** Tapping by widget key works without adding Semantics labels just for tests. This is the main reason the agent exists.
 - **One CLI for the whole loop.** Device handling for Android and iOS (simulators, emulators, physical devices), a lint step, JUnit and JSON reports, retries, and performance baselines.
-- **A path in from other tools.** `probe-convert` translates Maestro, Gherkin, Robot Framework, Detox and Appium (Python, Java/Kotlin and JavaScript) suites into ProbeScript. It has no converter for `integration_test` or Patrol tests. See [probe-convert](/tools/probe-convert/).
+- **A path in from other tools.** `probe-convert` translates Maestro, Gherkin, Robot Framework, Detox and Appium (Python, Java/Kotlin and JavaScript) suites into ProbeScript. It has no converter for `integration_test` or Patrol tests. See [probe-convert](/tools/probe-convert/), and [Switching from Maestro](/comparisons/switching-from-maestro/) for the command map, ids, agent setup and CI.
 - **Local first.** The CLI and agent run on your machine and in your CI. Uploading reports to Probe Cloud is optional and still a [preview](/probe-cloud/).
 
 ## What it costs you

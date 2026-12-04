@@ -116,6 +116,7 @@ export default defineConfig({
             { label: 'Flutter Testing Frameworks', slug: 'comparisons/flutter-testing-framework' },
             { label: 'integration_test Alternative', slug: 'comparisons/integration-test-alternative' },
             { label: 'Patrol Alternative', slug: 'comparisons/patrol-alternative' },
+            { label: 'Switching from Maestro', slug: 'comparisons/switching-from-maestro' },
             { label: 'Flutter UI Testing', slug: 'comparisons/flutter-ui-testing' },
             { label: 'Flutter Test Automation', slug: 'comparisons/flutter-test-automation' },
             { label: 'FlutterProbe vs Patrol vs integration_test', slug: 'comparisons/flutterprobe-vs-patrol-vs-integration-test' },

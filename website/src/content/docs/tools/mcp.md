@@ -592,6 +592,8 @@ To pull a specific piece of text off the screen into a variable — an OTP code,
 
 ### Migrating a Maestro flow
 
+The full guide to the command map, ids, agent setup and CI is [Switching from Maestro](/comparisons/switching-from-maestro/).
+
 > "Convert this Maestro flow and tell me what is left to fix."
 
 1. `migrate_maestro` with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings
