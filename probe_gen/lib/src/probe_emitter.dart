@@ -36,6 +36,9 @@ class ProbeEmitter {
   final Set<String> _uses = {};
   bool _hasContent = false;
 
+  /// The hook headers already written to this file.
+  final Set<String> _hooksWritten = {};
+
   /// The step type being emitted, so a validation message names it.
   String _curStep = '';
 
@@ -149,6 +152,13 @@ class ProbeEmitter {
 
   void _emitHook(String header, List<DartObject> steps) {
     _scoped('the "$header" hook', () {
+      // Two suites in one file would write the same hook twice, and the
+      // runner would then run both copies around every test of the file.
+      if (!_hooksWritten.add(header)) {
+        throw _bad('it is already written by an earlier @ProbeSuite in this '
+            'file, so it would run twice around every test. Keep one suite '
+            'per file, or move the steps into a single suite');
+      }
       _buf.writeln(header);
       for (final s in steps) {
         _emitStep(s, 1);
@@ -473,7 +483,13 @@ class ProbeEmitter {
         final cond = _str(step, 'condition') ?? '';
         final thenBody = _stepList(step, 'then');
         final elseBody = _stepList(step, 'otherwise');
-        _buf.writeln('${indent}if "${_escape(cond)}" appears');
+        // A condition that starts with # is a widget id, as everywhere else
+        // in ProbeScript: written as `if #id appears` (the form the runner
+        // reads as an id), and checked like any other id.
+        final condition = cond.startsWith('#')
+            ? '#${_checkId(cond.substring(1))}'
+            : '"${_escape(cond)}"';
+        _buf.writeln('${indent}if $condition appears');
         for (final s in thenBody) {
           _emitStep(s, depth + 1);
         }

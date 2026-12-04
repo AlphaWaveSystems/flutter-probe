@@ -167,7 +167,7 @@ There are 98 step classes, each a `const` Dart class. Common ones:
 | `WaitUntil.appears('X')` / `.disappears('X')` | `wait until "X" appears` etc. |
 | `WaitUntil.idAppears('x')` (v0.9.6+) | `wait until #x appears` |
 | `WaitForPageLoad()` / `WaitForNetworkIdle()` / `WaitForAnimations()` | as named |
-| `If('cond', then: [...], otherwise: [...])` | `if "cond" appears` block |
+| `If('cond', then: [...], otherwise: [...])` | `if "cond" appears` block; `If('#id', ...)` gives `if #id appears` |
 | `Repeat(N, body: [...])` | `repeat N times` block |
 | `RunDart('print("hi");')` | `run dart:` block |
 | `Mock(method: HttpMethod.get, path: '/x', status: 200, body: '{…}')` | `when the app calls GET "/x"` block |
@@ -263,6 +263,15 @@ The generated file must always parse with the ProbeScript parser, so the builder
 | Response steps (`WaitForResponse`, `SeeResponse`, `StoreResponse`, `SeeRequests`) | A non-empty path; method one of get, post, put, delete, patch, head or options; status 100 to 599; `belowMs` above 0. |
 | `SeeMetric`, `SeeAppearance`, `BackgroundApp` | Limit 0 or more; appearance `light` or `dark` (not `auto`); background seconds 0 to 600. |
 | `ProbeSuite(uses:)`, `L10nSel`, `SetLanguage` | Non-empty paths, keys and language codes. |
+| `If(condition)` | A condition that starts with `#` is a widget id and is written `if #id appears` (same id rules as above, so `If('#a b')` fails). Any other condition is text, written `if "text" appears`. |
+| Suite hooks | Each hook (`beforeAll`, `beforeEach`, `afterEach`, `afterAll`, `onFailure`) may come from one `@ProbeSuite` per file. A second suite in the same file that sets the same hook fails the build, because the runner would run both copies around every test of the file. |
+
+### Warnings: annotations the generator ignores
+
+The generator reads annotations on top-level classes, functions and variables, in the order they are written in the source file (the generated tests follow that order). It never drops an annotation without a word: the build prints a **warning** (the build still succeeds) that names the annotation and the element when
+
+- a `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe` or `@ProbeCompositeTest` is on a **member** of a class (a method, field, getter or constructor), for example `@ProbeTest on "Screen.check" in lib/screen.dart is ignored`: move it to the class or to a top-level function;
+- a **step** is used as an annotation (`@Tap(text: 'x')`): steps belong inside the `steps` of a test, suite or recipe.
 
 ## Output layout
 

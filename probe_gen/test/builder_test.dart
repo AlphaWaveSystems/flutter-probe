@@ -99,6 +99,8 @@ void main() {
 
   test('l10n selector, use imports, language and device settings',
       () => runGolden('l10n_and_settings'));
+  test('If("#id") writes an id condition; tests keep the source order',
+      () => runGolden('source_order_and_id_conditions'));
 
   test('skips files with no FlutterProbe annotations', () async {
     final annotation = await annotationPackageAssets();
@@ -159,6 +161,116 @@ class S {}
     expect(logs, isNotEmpty);
   });
 
+  Future<List<String>> warnings(String source) async {
+    final annotation = await annotationPackageAssets();
+    final warned = <String>[];
+    final result = await testBuilder(
+      probeBuilder(BuilderOptions.empty),
+      {...annotation, 'pkg|lib/warn.dart': source},
+      rootPackage: 'pkg',
+      onLog: (r) {
+        if (r.level.value >= 900 && r.level.value < 1000) {
+          warned.add(r.message);
+        }
+      },
+    );
+    expect(result.succeeded, isTrue);
+    return warned;
+  }
+
+  const warnImp =
+      "import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';\n";
+
+  test('a @ProbeTest on a method is ignored with a warning that names it',
+      () async {
+    final logs = await warnings('''
+${warnImp}class Screen {
+  @ProbeTest('on a method', steps: [Open()])
+  void check() {}
+}
+
+@ProbeTest('top level', steps: [Open()])
+void ok() {}
+''');
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('@ProbeTest'));
+    expect(logs.single, contains('Screen.check'));
+    expect(logs.single, contains('ignored'));
+    expect(logs.single, contains('lib/warn.dart'));
+  });
+
+  test('a @ProbeSuite on a field and a constructor warns for each', () async {
+    final logs = await warnings('''
+${warnImp}class Screen {
+  @ProbeSuite(tests: [])
+  Screen();
+
+  @ProbeRecipe('r', steps: [Open()])
+  final int field = 1;
+}
+''');
+    expect(logs, hasLength(2));
+    expect(logs.join('\n'), contains('@ProbeSuite'));
+    expect(logs.join('\n'), contains('@ProbeRecipe'));
+  });
+
+  test('a step used as an annotation is ignored with a warning', () async {
+    final logs = await warnings('''
+${warnImp}@Tap(text: 'x')
+@ProbeTest('real', steps: [Open()])
+class Screen {}
+''');
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('@Tap'));
+    expect(logs.single, contains('Screen'));
+    expect(logs.single, contains('step, not a test'));
+  });
+
+  test('annotations the generator uses and other annotations do not warn',
+      () async {
+    final logs = await warnings('''
+${warnImp}@ProbeTest('real', steps: [Open()])
+@deprecated
+class Screen {
+  @override
+  String toString() => 'x';
+}
+''');
+    expect(logs, isEmpty);
+  });
+
+  test('a hook written by two suites in one file fails the build', () async {
+    final logs = (await severeLogs('''
+${warnImp}@ProbeSuite(beforeEach: [Open()], tests: [ProbeTest('a', steps: [Open()])])
+class A {}
+
+@ProbeSuite(beforeEach: [Open()], tests: [ProbeTest('b', steps: [Open()])])
+class B {}
+''')).join('\n');
+    expect(logs, contains('ProbeSuite'));
+    expect(logs, contains('"before each test" hook'));
+    expect(logs, contains('already written'));
+  });
+
+  test('two suites with different hooks in one file are accepted', () async {
+    final annotation = await annotationPackageAssets();
+    final result = await testBuilder(
+      probeBuilder(BuilderOptions.empty),
+      {
+        ...annotation,
+        'pkg|lib/two.dart': '''
+${warnImp}@ProbeSuite(beforeEach: [Open()], tests: [ProbeTest('a', steps: [Open()])])
+class A {}
+
+@ProbeSuite(afterEach: [Close()], tests: [ProbeTest('b', steps: [Open()])])
+class B {}
+''',
+      },
+      rootPackage: 'pkg',
+    );
+    expect(result.succeeded, isTrue);
+  });
+
   // Values the grammar cannot express fail the build with a message that names the annotation, the block, the step and the value.
   const imp =
       "import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';\n";
@@ -168,6 +280,10 @@ class S {}
     // Repeat counts
     stepTest('Repeat(-1, body: [Open()])'): ['ProbeTest', 'Repeat', 'times is -1'],
     stepTest('Repeat(0)'): ['Repeat', 'times is 0'],
+    // An If condition that starts with # is an id
+    stepTest("If('#has space')"): ['If', 'id "has space"'],
+    stepTest("If('#')"): ['If', 'id ""'],
+    stepTest("If('#1abc')"): ['If', 'id "1abc"'],
     // Ids with spaces, empty ids, ids the lexer reads as a comment or splits
     stepTest("Tap(id: 'has space')"): ['Tap', 'id "has space"'],
     stepTest("Tap(id: '')"): ['Tap', 'id ""'],
