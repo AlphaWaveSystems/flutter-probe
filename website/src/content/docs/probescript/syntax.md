@@ -202,6 +202,20 @@ repeat 3 times
   wait 1 second
 ```
 
+`repeat while` and `repeat until` check a text (or `#id`) before every iteration. They always have an
+upper bound, 10 iterations unless you write `up to N times`, so a test cannot hang:
+
+```
+repeat while "Load more" appears up to 5 times
+  tap "Load more"
+
+repeat until "Done" appears
+  swipe up
+```
+
+`repeat until` fails when the text is still not visible after the last iteration; `repeat while` simply
+ends at the bound.
+
 ## Retry Blocks
 
 `retry N times` re-runs its whole block from the top on failure, up to N total attempts,

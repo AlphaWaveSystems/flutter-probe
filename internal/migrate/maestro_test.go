@@ -1015,7 +1015,10 @@ func TestConvertYAML_RepeatWhileAndRetryFile(t *testing.T) {
 		wantNotContains string
 		minWarnings     int
 	}{
-		{"repeat while is not supported", "- repeat:\n    while:\n      visible: \"X\"\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while is not supported"}, "repeat 1 times", 1},
+		{"repeat while visible converts with the default bound", "- repeat:\n    while:\n      visible: \"X\"\n    commands:\n      - tapOn: \"Next\"\n", []string{`repeat while "X" appears`, `tap on "Next"`}, "up to", 1},
+		{"repeat while notVisible is repeat until", "- repeat:\n    while:\n      notVisible: \"X\"\n    times: 4\n    commands:\n      - tapOn: \"Next\"\n", []string{`repeat until "X" appears up to 4 times`}, "# TODO", 0},
+		{"repeat while regex stays a TODO", "- repeat:\n    while:\n      visible: \"Item [0-9]+ (a|b)\"\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while visible"}, "repeat while \"", 1},
+		{"repeat while script stays a TODO", "- repeat:\n    while:\n      true: ${x}\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while with a script"}, "repeat while \"", 1},
 		{"repeat with times converts as today", "- repeat:\n    times: 3\n    commands:\n      - tapOn: \"A\"\n", []string{"repeat 3 times", `tap on "A"`}, "# TODO", 0},
 		{"retry with file converts runFlow", "- retry:\n    maxRetries: 2\n    file: sub.yaml\n", []string{"retry 2 times", "runFlow sub.yaml"}, "", 0},
 		{"retry with commands behaves as today", "- retry:\n    maxRetries: 2\n    commands:\n      - tapOn: \"A\"\n", []string{"retry 2 times", `tap on "A"`}, "", 0},

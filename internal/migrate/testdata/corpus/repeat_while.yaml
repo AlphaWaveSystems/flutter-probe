@@ -1,0 +1,15 @@
+appId: com.example.shop
+---
+- launchApp
+- repeat:
+    while:
+      visible: "Load more"
+    times: 5
+    commands:
+      - tapOn: "Load more"
+- repeat:
+    while:
+      notVisible: "Done"
+    commands:
+      - swipe:
+          direction: UP

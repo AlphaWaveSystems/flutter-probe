@@ -105,6 +105,16 @@ test "allow tracking"
     tap "While using the app"
 ```
 
+It also writes loops that run while, or until, a text is visible. The bound is optional and defaults to 10, so a test cannot hang:
+
+```probe
+test "load everything"
+  repeat while "Load more" appears up to 5 times
+    tap "Load more"
+  repeat until "Done" appears
+    swipe up
+```
+
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):
 
 ```probe

@@ -124,6 +124,14 @@
     ],
     "description": "Assert on the newest recorded response"
   },
+  "Repeat while": {
+    "prefix": "repeatwhile",
+    "body": [
+      "repeat ${1|while,until|} \"${2:Load more}\" appears up to ${3:10} times",
+      "  $0"
+    ],
+    "description": "Loop while (or until) a text is visible, with an upper bound"
+  },
   "If platform": {
     "prefix": "ifplatform",
     "body": [

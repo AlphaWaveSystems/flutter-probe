@@ -144,6 +144,16 @@
     "body": "read \"${1:the 6-digit OTP code}\" with ai into otp",
     "description": "Extract text off the current screen into a variable"
   },
+  "repeat until": {
+    "prefix": "repeat until \"Done\" appears up to 5 times",
+    "body": "repeat until \"${1:Done}\" appears up to ${2:5} times",
+    "description": "Loop until the text is visible, at most N times (default 10); fails at the bound"
+  },
+  "repeat while": {
+    "prefix": "repeat while \"Load more\" appears up to 5 times",
+    "body": "repeat while \"${1:Load more}\" appears up to ${2:5} times",
+    "description": "Loop while the text is visible, at most N times (default 10)"
+  },
   "retry N times": {
     "prefix": "retry 3 times",
     "body": "retry ${1:3} times",

@@ -830,6 +830,48 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 	return line, warn
 }
 
+// defaultRepeatWhileBound mirrors parser.DefaultLoopMax, the bound of a conditional loop that does not write one.
+const defaultRepeatWhileBound = 10
+
+// convertRepeatWhile converts `repeat: {while: {visible|notVisible: "X"}, times: N, commands: [...]}` into
+// `repeat while "X" appears` / `repeat until "X" appears` with an upper bound (`times`, or ProbeScript's default
+// when Maestro gave none, which is said in a warning). Regex and script conditions stay TODOs.
+func (c *converter) convertRepeatWhile(m map[string]interface{}) (string, string) {
+	cond, _ := m["while"].(map[string]interface{})
+	var word, raw, key string
+	for _, k := range []string{"visible", "notVisible"} {
+		if v, ok := cond[k].(string); ok && len(cond) == 1 {
+			key, raw = k, v
+		}
+	}
+	if key == "" {
+		return "# TODO: repeat while with a script or combined condition is not converted: rewrite it with \"repeat while \\\"X\\\" appears\" or \"repeat N times\"",
+			"repeat while was not converted (unsupported condition)"
+	}
+	text, lit := literalText(raw)
+	if !lit {
+		return fmt.Sprintf("# TODO: repeat while %s %q uses a regular expression: rewrite the condition by hand", key, raw),
+			"repeat while with a regex condition was not converted"
+	}
+	word = "while"
+	if key == "notVisible" {
+		word = "until"
+	}
+	var warns []string
+	line := fmt.Sprintf("repeat %s %q appears", word, text)
+	if times, _ := m["times"].(int); times > 0 {
+		line += fmt.Sprintf(" up to %d times", times)
+	} else {
+		warns = append(warns, fmt.Sprintf("repeat while has no times limit in Maestro; bounded to %d iterations", defaultRepeatWhileBound))
+	}
+	body, ws := c.convertNestedSteps(m["commands"])
+	warns = append(warns, ws...)
+	if body != "" {
+		line += "\n" + body
+	}
+	return line, strings.Join(warns, "; ")
+}
+
 // convertConditionalRunFlow converts `runFlow: {when: {visible|notVisible: "X"},
 // commands: [...]}` (or `file:` instead of `commands:`) into an `if "X" appears`
 // block (`otherwise` for notVisible), and `when: {platform: iOS|Android}` into `if platform is ios|android`.
@@ -1563,7 +1605,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "repeat":
 			if m, ok := val.(map[string]interface{}); ok {
 				if _, hasWhile := m["while"]; hasWhile {
-					return "# TODO: repeat while is not supported: ProbeScript has no while loop, rewrite it with \"repeat N times\" or a wait until", "repeat while was not converted (ProbeScript has no while loop)"
+					return c.convertRepeatWhile(m)
 				}
 				times, _ := m["times"].(int)
 				if times == 0 {

@@ -1620,6 +1620,9 @@ func (p *Parser) parseConditional() (Step, error) {
 func (p *Parser) parseLoop() (Step, error) {
 	line := p.peek().Line
 	p.advance() // repeat
+	if p.peek().Type == TOKEN_UNTIL || (p.peek().Type != TOKEN_STRING && p.peekLiteral("while")) {
+		return p.parseConditionalLoop(line)
+	}
 	count := 1
 	if p.peek().Type == TOKEN_INT {
 		count, _ = strconv.Atoi(p.advance().Literal)
@@ -1634,6 +1637,56 @@ func (p *Parser) parseLoop() (Step, error) {
 		return nil, err
 	}
 	return LoopStep{Count: count, Body: body, Line: line}, nil
+}
+
+// parseConditionalLoop parses the rest of `repeat while "X" [appears] [up to N times]`
+// and `repeat until "X" [appears] [up to N times]` (the repeat keyword is consumed).
+// The bound is always set: DefaultLoopMax when it is not written.
+func (p *Parser) parseConditionalLoop(line int) (Step, error) {
+	until := p.advance().Type == TOKEN_UNTIL
+	word := "while"
+	if until {
+		word = "until"
+	}
+	p.skipFillers()
+	switch p.peek().Type {
+	case TOKEN_STRING, TOKEN_ID:
+	default:
+		return nil, fmt.Errorf("line %d: \"repeat %s\" expects a quoted text or #id condition", line, word)
+	}
+	cond := p.advance().Literal
+	p.skipFillers()
+	if p.peek().Type == TOKEN_APPEARS {
+		p.advance()
+	}
+	max := DefaultLoopMax
+	if p.peek().Type != TOKEN_STRING && p.peekLiteral("up") {
+		p.advance()
+		if p.peek().Type != TOKEN_TO {
+			return nil, fmt.Errorf("line %d: expected \"up to N times\"", line)
+		}
+		p.advance()
+		if p.peek().Type != TOKEN_INT {
+			return nil, fmt.Errorf("line %d: \"up to\" expects a number of times", line)
+		}
+		max, _ = strconv.Atoi(p.advance().Literal)
+		if max < 1 {
+			return nil, fmt.Errorf("line %d: \"up to %d times\": the bound must be at least 1", line, max)
+		}
+		p.skipFillers()
+		if p.peek().Type == TOKEN_TIMES {
+			p.advance()
+		}
+	}
+	if t := p.peek(); t.Type != TOKEN_NEWLINE && t.Type != TOKEN_EOF {
+		return nil, fmt.Errorf("line %d: unexpected %q after the \"repeat %s\" condition", line, t.Literal, word)
+	}
+	p.consumeNewline()
+	body, err := p.parseBody()
+	if err != nil {
+		return nil, err
+	}
+	return LoopStep{Condition: cond, Until: until, Max: max, Body: body, Line: line}, nil
 }
 
 // ---- Retry ----

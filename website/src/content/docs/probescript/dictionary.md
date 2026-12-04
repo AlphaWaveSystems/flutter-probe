@@ -193,6 +193,8 @@ Commands that control test execution flow.
 | `if appears` | `if "Dialog" appears` | Execute indented block only if widget is visible |
 | `otherwise` | `otherwise` | Else branch for `if` block |
 | `repeat N times` | `repeat 5 times` | Loop an indented block N times |
+| `repeat while` | `repeat while "Load more" appears up to 5 times` | Loop while the text is visible, at most N times (default 10) |
+| `repeat until` | `repeat until "Done" appears up to 5 times` | Loop until the text is visible, at most N times (default 10); fails at the bound |
 | `retry N times` | `retry 3 times` | Re-run an indented block from the top on failure, up to N attempts, stopping at the first success |
 
 ## Conditional Actions (if visible)
