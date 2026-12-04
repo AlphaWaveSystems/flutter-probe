@@ -15,12 +15,25 @@ var migrateCmd = &cobra.Command{
 var migrateMaestroCmd = &cobra.Command{
 	Use:   "maestro [dir|file]...",
 	Short: "Convert Maestro YAML flows to ProbeScript .probe files",
+	Long: `Convert Maestro YAML flows to ProbeScript .probe files.
+
+With --format annotations (experimental) each flow is written instead as an annotated Dart file for flutter_probe_annotation: a
+@ProbeSuite on a class, with the flow's tests, recipes and hooks as annotation steps. Put the output under lib/ of a Flutter package
+that depends on flutter_probe_annotation and flutter_probe_gen, then run 'dart run build_runner build' to write the .probe files.
+A step the annotations have no form for yet stays in the Dart as a clearly marked TODO(migrate) comment, with a warning. The
+ProbeScript the converter makes is still linted, and its TODOs are counted in the report.`,
 	Example: `  probe migrate maestro tests/maestro/
   probe migrate maestro flows/login.yaml --output tests/probe/
-  probe migrate maestro .maestro/ --output tests/`,
+  probe migrate maestro .maestro/ --output tests/
+  probe migrate maestro .maestro/ --format annotations --output lib/probe_tests/   # experimental`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		outputDir, _ := cmd.Flags().GetString("output")
 		reportPath, _ := cmd.Flags().GetString("report")
+		format, _ := cmd.Flags().GetString("format")
+		if !migrate.ValidFormat(format) {
+			return fmt.Errorf("unknown --format %q: use probe (the default) or annotations (experimental)", format)
+		}
+		annotations := format == migrate.FormatAnnotations
 
 		if len(args) == 0 {
 			args = []string{".maestro"}
@@ -40,13 +53,17 @@ var migrateMaestroCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		rep := migrate.Migrate(yamlFiles, outputDir, cfg)
+		rep := migrate.MigrateFormat(yamlFiles, outputDir, cfg, false, format)
 		fmt.Print(rep.Summary())
 		if reportPath != "" {
 			if err := rep.WriteJSON(reportPath); err != nil {
 				return fmt.Errorf("writing report: %w", err)
 			}
 			fmt.Printf("\n  Report written to %s\n", reportPath)
+		}
+		if annotations && rep.Converted+rep.WithTODOs > 0 {
+			fmt.Println("  Note: annotations output is experimental. Put the .dart files under lib/ of a package that depends on")
+			fmt.Println("        flutter_probe_annotation and flutter_probe_gen, then run `dart run build_runner build` to write the .probe files.")
 		}
 		if rep.Converted+rep.WithTODOs > 0 {
 			fmt.Println("  Note: Maestro waits implicitly for elements to appear; ProbeScript steps fail at once.")
@@ -61,7 +78,8 @@ var migrateMaestroCmd = &cobra.Command{
 
 func init() {
 	migrateMaestroCmd.Flags().String("report", "", "write the migration report (per-file verdicts and a summary by category) as JSON to this file")
-	migrateMaestroCmd.Flags().StringP("output", "o", "", "output directory for .probe files")
+	migrateMaestroCmd.Flags().StringP("output", "o", "", "output directory for .probe files (or .dart files with --format annotations)")
+	migrateMaestroCmd.Flags().String("format", "probe", "output format: probe (ProbeScript .probe files) or annotations (annotated Dart for flutter_probe_annotation; experimental)")
 	migrateCmd.AddCommand(migrateMaestroCmd)
 	rootCmd.AddCommand(migrateCmd)
 }

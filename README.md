@@ -622,7 +622,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe ios-driver install\|status\|stop` | Manage the iOS system-dialog driver (XCUITest runner) |
 | `probe ai doctor` | Optional: check the configured `ai:` provider |
 | `probe triage --input results.json` | Optional: explain failures with the configured model (advisory) |
-| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
+| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
 | `probe version` | Print CLI version |
 | `probe license activate <key>` / `probe license status` | Store and verify an offline-verified (Ed25519) license key for hosted features (local use never needs one) |
 | `probe-convert` | Convert tests from other frameworks |
@@ -994,7 +994,7 @@ probe test tests/ \
 
 Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
 
-Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Runbook](https://flutterprobe.dev/ci-cd/self-hosted-device-lab/) covers the Mac host, USB hub power, WiFi mode for iPhones, device naming and a self-hosted runner, and marks each step as verified or untested.
+Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Runbook](https://flutterprobe.dev/ci-cd/self-hosted-device-lab/) covers the Mac host, USB hub power, WiFi mode for iPhones, device naming and a self-hosted runner, and marks each step as verified or untested. For an Android device that adb reaches over the network, see the [Genymotion SaaS and Docker-Android recipes](https://flutterprobe.dev/ci-cd/genymotion-and-docker-android/) (checked against the vendors' documentation, not yet run end to end).
 
 Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
