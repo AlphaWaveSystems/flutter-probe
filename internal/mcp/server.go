@@ -258,6 +258,8 @@ Supports the full ProbeScript syntax:
   Airplane mode:   set airplane mode on|off turns an Android emulator's airplane mode on or off. Nothing
                      turns it back, so a test that turns it on must turn it off. Only an emulator (serial
                      emulator-NNNN) takes it; iOS simulators, physical and network devices are refused.
+  Home and rotate: press home presses the Home button (the app goes to the background); background the app for 3 seconds does that, waits (default 1, at most 600) and brings the app back without a restart;
+                     rotate portrait|landscape|reverse-portrait|reverse-landscape|left|right turns an Android device (an iOS simulator skips rotate with a warning; a physical iOS device skips the Home steps).
   Keyboard:        press enter — the keyboard action key on the focused text field.
   Keys:            press tab, escape, backspace, space, up, down, left or right acts on the focused field or moves the focus (press enter stays separate). With nothing focused, tab moves the focus to the first focusable widget and escape does nothing; backspace and space warn; an arrow moves the focus into a field in its direction when one exists. Android and iOS.
   Password fields: the value of an obscured (password) field is never matched by see, wait, tap or any selector; find the field by its id, label or hint and assert

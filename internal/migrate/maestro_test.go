@@ -518,8 +518,8 @@ func TestConvertYAML_PressKey(t *testing.T) {
 	if strings.Contains(probe, "press key") || strings.Contains(probe, "press the home") {
 		t.Errorf("no made-up steps may remain:\n%s", probe)
 	}
-	if !strings.Contains(probe, "# TODO: pressKey Home") {
-		t.Errorf("unsupported keys need a TODO:\n%s", probe)
+	if !strings.Contains(probe, "press home") || strings.Contains(probe, "# TODO") {
+		t.Errorf("Home converts to press home (FP-179):\n%s", probe)
 	}
 }
 
@@ -1159,16 +1159,18 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"pressKey arrows", "- pressKey: Arrow Up\n- pressKey: down\n- pressKey: LEFT\n- pressKey: right\n", []string{"press up", "press down", "press left", "press right"}, nil, false},
 		{"pressKey return", "- pressKey: Return\n", []string{"press enter"}, []string{"TODO"}, false},
 		{"pressKey esc", "- pressKey: Esc\n", []string{"press escape"}, nil, false},
-		{"pressKey home", "- pressKey: Home\n", []string{"# TODO: pressKey Home"}, []string{"press home"}, true},
+		{"pressKey home", "- pressKey: Home\n", []string{"press home"}, []string{"# TODO"}, false},
 		{"setClipboard", "- setClipboard: hello\n", []string{`copy "hello" to clipboard`}, nil, false},
 		{"pasteText", "- pasteText\n", []string{"paste from clipboard"}, nil, false},
 		{"setDarkMode on", "- setDarkMode: enabled\n", []string{"set appearance dark"}, nil, false},
 		{"setDarkMode bool off", "- setDarkMode: false\n", []string{"set appearance light"}, nil, false},
 		{"setDarkMode bad", "- setDarkMode: maybe\n", []string{"# TODO: setDarkMode"}, nil, true},
 		{"setOrientation portrait", "- setOrientation: PORTRAIT\n", []string{"rotate portrait"}, nil, false},
-		{"setOrientation landscape", "- setOrientation: LANDSCAPE_LEFT\n", []string{"rotate landscape"}, nil, true},
+		{"setOrientation landscape", "- setOrientation: LANDSCAPE_LEFT\n", []string{"rotate landscape"}, nil, false},
+		{"setOrientation landscape right", "- setOrientation: LANDSCAPE_RIGHT\n", []string{"rotate reverse-landscape"}, nil, false},
 		{"setOrientation map", "- setOrientation:\n    orientation: PORTRAIT\n", []string{"rotate portrait"}, nil, false},
-		{"setOrientation upside", "- setOrientation: UPSIDE_DOWN\n", []string{"# TODO: setOrientation"}, nil, true},
+		{"setOrientation upside", "- setOrientation: UPSIDE_DOWN\n", []string{"rotate reverse-portrait"}, nil, false},
+		{"setOrientation unknown", "- setOrientation: SIDEWAYS\n", []string{"# TODO: setOrientation"}, nil, true},
 		{"travel", "- travel:\n    points:\n      - 37.7749,-122.4194\n      - -33.8, 151.2\n", []string{"travel to", "37.7749, -122.4194", "-33.8, 151.2"}, nil, false},
 		{"travel speed", "- travel:\n    points:\n      - 1,2\n    speed: 5\n", []string{"travel to"}, nil, true},
 		{"travel bad", "- travel:\n    points:\n      - nope\n", []string{"# TODO: travel"}, nil, true},

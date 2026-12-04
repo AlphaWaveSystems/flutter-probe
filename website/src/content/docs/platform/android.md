@@ -3,6 +3,10 @@ title: Android
 description: Android emulator setup, ADB integration, and platform-specific configuration.
 ---
 
+## Home, background and rotate
+
+`press home` sends `input keyevent KEYCODE_HOME`, `background the app for 3 seconds` does that, waits, and starts the app's launcher activity again so it returns to the front, and `rotate landscape` sets `accelerometer_rotation 0` and `user_rotation` (portrait, landscape, reverse-portrait, reverse-landscape). Emulators and physical devices take all three. Not yet checked on a device.
+
 ## Requirements
 
 - Android SDK with platform tools (ADB)

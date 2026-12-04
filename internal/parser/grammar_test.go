@@ -822,6 +822,8 @@ var grammarProductionExamples = []productionExample{
 				t.Fatal("clear app data app id wrong")
 			}
 		}},
+	{production: "press-home-step", src: testBody(`press home`), want: []string{"action:press_home"}},
+	{production: "background-app-step", src: testBody(`background the app`, `background app for 3 seconds`), want: repeat("action:background_app", 2)},
 	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
 	{production: "go-back-step", src: testBody(`go back`), want: []string{"action:go_back"}},
 	{production: "press-key-step", src: testBody(`press tab`, `press backspace`, `press enter`), want: []string{"action:press_key", "action:press_key", "action:press_enter"},
@@ -834,7 +836,7 @@ var grammarProductionExamples = []productionExample{
 	{production: "shake-step", src: testBody(`shake`), want: []string{"action:shake"}},
 	{production: "pause-step", src: testBody(`pause`), want: []string{"action:pause"}},
 	{production: "log-step", src: testBody(`log "checkpoint"`, `log`), want: repeat("action:log", 2)},
-	{production: "rotate-step", src: testBody(`rotate landscape`, `rotate portrait`, `rotate`), want: repeat("action:rotate", 3)},
+	{production: "rotate-step", src: testBody(`rotate landscape`, `rotate portrait`, `rotate`, `rotate reverse-landscape`), want: repeat("action:rotate", 4)},
 	{production: "permission-step", src: testBody(`allow permission "camera"`, `deny permission "camera"`, `allow "camera"`, `deny "camera"`),
 		want: []string{"action:allow_permission", "action:deny_permission", "action:allow_permission", "action:deny_permission"}},
 	{production: "grant-revoke-step", src: testBody(`grant all permissions`, `revoke all permissions`, `grant permissions`),
