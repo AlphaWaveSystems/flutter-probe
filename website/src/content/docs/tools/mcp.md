@@ -900,6 +900,18 @@ To change the mode once without a test, use `set_device_setting` with `setting: 
 
 If a run ends before `set airplane mode off`, the emulator stays offline until it is turned back on from the harness.
 
+`toggle airplane mode` and `toggle appearance` flip the state instead of setting it, so a test can be written without knowing the state it starts in. To keep a clip of part of a
+run, `write_test` can use `start recording "offline"` and `stop recording`; the file lands in the run's video folder and is listed with the test's artifacts:
+
+```
+test "offline message, recorded"
+  start recording "offline"
+  toggle airplane mode
+  see "You are offline"
+  toggle airplane mode
+  stop recording
+```
+
 ### Composite (multi-device) test authoring
 
 > "Write a test that verifies push notifications are delivered between two simulators."

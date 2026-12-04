@@ -578,6 +578,14 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseActionSetAppearance()
 	case TOKEN_SET_AIRPLANE:
 		return p.parseActionSetAirplaneMode()
+	case TOKEN_TOGGLE_APPEARANCE:
+		return p.parseActionBareDevice(VerbToggleAppearance)
+	case TOKEN_TOGGLE_AIRPLANE:
+		return p.parseActionBareDevice(VerbToggleAirplaneMode)
+	case TOKEN_START_RECORDING:
+		return p.parseActionStartRecording()
+	case TOKEN_STOP_RECORDING:
+		return p.parseActionBareDevice(VerbStopRecording)
 	case TOKEN_TRAVEL:
 		return p.parseTravel()
 	case TOKEN_VERIFY_BROWSER:
@@ -2503,6 +2511,35 @@ func (p *Parser) parseActionSetAirplaneMode() (Step, error) {
 	p.advance()
 	p.consumeNewline()
 	return ActionStep{Verb: VerbSetAirplaneMode, Name: tok.Literal, Line: line}, nil
+}
+
+// parseActionBareDevice handles the device steps that take no argument: toggle appearance, toggle airplane mode and
+// stop recording. Anything after the words is an error, so a typo such as `toggle appearance dark` is not dropped.
+func (p *Parser) parseActionBareDevice(verb ActionVerb) (Step, error) {
+	tok := p.peek()
+	p.advance() // the compound words
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: %s takes no argument, found %q", tok.Line, tok.Literal, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: verb, Line: tok.Line}, nil
+}
+
+// parseActionStartRecording handles: start recording / start recording "login-flow". The optional name is the stem of the
+// video file; without one the file is named after the test.
+func (p *Parser) parseActionStartRecording() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "start recording"
+	name := ""
+	if p.peek().Type == TOKEN_STRING {
+		name = p.peek().Literal
+		p.advance()
+	}
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: expected an optional quoted name after start recording, found %q", line, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbStartRecording, Name: name, Line: line}, nil
 }
 
 // parseCoordinateLine consumes all remaining tokens up to the next NEWLINE

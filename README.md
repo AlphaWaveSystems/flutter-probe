@@ -500,7 +500,9 @@ Set the device's light or dark mode from a test with `set appearance dark` (or `
 
 `press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission).
 
-Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off.
+Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off. `toggle airplane mode` and `toggle appearance` flip the current state instead of setting it.
+
+Record part of a test with `start recording "checkout"` and `stop recording`: the screen goes to the run's video folder and the file is kept as an artifact (Android, iOS simulator).
 
 One suite for every language. Select by `#key` (language-independent); use `--match-loose` (or `defaults.match: loose`) to fold
 case, accents, typographic apostrophes and whitespace in text selectors (`anderungen SPEICHERN` matches `Änderungen speichern`);

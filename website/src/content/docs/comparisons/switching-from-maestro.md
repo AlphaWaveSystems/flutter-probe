@@ -131,6 +131,10 @@ The left column is the Maestro command, the right one is what the converter writ
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
 | `setPermissions`, `launchApp` `permissions` | allow / deny permission lines, `grant all permissions`, `revoke all permissions` | `all` is the grant or revoke all step; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
 | `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO |
+| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
+| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
+| `toggleAirplaneMode`, `toggleDarkMode` | `toggle airplane mode`, `toggle appearance` | |
+| `startRecording: name`, `stopRecording` | `start recording "name"`, `stop recording` | the file name is kept without its extension; a folder in the path is dropped (a warning says so) and the video goes to the run's video folder |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
 | `inputRandomText` and its siblings | a `type` of a generated value | |
 | `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |

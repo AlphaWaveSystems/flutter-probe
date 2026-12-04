@@ -1855,8 +1855,17 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			}
 			return "travel to\n" + strings.Join(lines, "\n"), warn
 
-		case "startRecording", "stopRecording":
-			return recordingTODO(key)
+		case "startRecording":
+			return startRecordingStep(val)
+
+		case "stopRecording":
+			return "stop recording", ""
+
+		case "toggleDarkMode":
+			return "toggle appearance", ""
+
+		case "toggleAirplaneMode":
+			return "toggle airplane mode", ""
 
 		default:
 			return fmt.Sprintf("# TODO: migrate '%s' — not automatically convertible", key),
@@ -2248,15 +2257,18 @@ func convertStringStep(cmd string) (string, string) {
 		return "assert no defects with ai", ""
 	case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName":
 		return randomTypeStep(cmd, nil)
-	case "startRecording", "stopRecording":
-		return recordingTODO(cmd)
+	case "startRecording":
+		return startRecordingStep(nil)
+	case "stopRecording":
+		return "stop recording", ""
 	case "assertDarkMode":
 		return "see appearance dark", ""
 	case "assertLightMode":
 		return "see appearance light", ""
-	case "toggleDarkMode", "toggleAirplaneMode":
-		return fmt.Sprintf("# TODO: %s flips the current state and ProbeScript only sets it — use `%s`", cmd, map[string]string{"toggleDarkMode": "set appearance dark|light", "toggleAirplaneMode": "set airplane mode on|off"}[cmd]),
-			cmd + " was not converted (no toggle step; set the state explicitly)"
+	case "toggleDarkMode":
+		return "toggle appearance", ""
+	case "toggleAirplaneMode":
+		return "toggle airplane mode", ""
 	default:
 		return fmt.Sprintf("# TODO: migrate '%s' — not automatically convertible", cmd), "unknown string command: " + cmd
 	}
@@ -2428,11 +2440,31 @@ func pressKeyName(key string) string {
 	return k
 }
 
-// recordingTODO is the line for startRecording and stopRecording: ProbeScript has no recording step (video is recorded by
-// the `--video` flag of `probe test`), so a call would fail as an unknown recipe at run time.
-func recordingTODO(cmd string) (string, string) {
-	return fmt.Sprintf("# TODO: %s has no ProbeScript step — record a run with `probe test --video`", cmd),
-		cmd + " was not converted (ProbeScript has no recording step)"
+// startRecordingStep converts Maestro's startRecording, which takes the path of the video file (a string, or a map with a
+// path key), to `start recording "<name>"`. ProbeScript keeps the file name without its extension and writes the video to
+// the run's video folder (reports/videos, or --video-dir), so a folder in the Maestro path is dropped and warned about.
+func startRecordingStep(val interface{}) (string, string) {
+	path := ""
+	switch v := val.(type) {
+	case string:
+		path = v
+	case map[string]interface{}:
+		path, _ = v["path"].(string)
+	}
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "start recording", ""
+	}
+	base := filepath.Base(filepath.FromSlash(path))
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	if stem == "" || stem == "." || stem == string(filepath.Separator) {
+		return "start recording", ""
+	}
+	warn := ""
+	if strings.ContainsAny(path, "/\\") {
+		warn = "startRecording path: the folder was not carried over; the video is written to the run's video folder as " + stem
+	}
+	return fmt.Sprintf("start recording %q", stem), warn
 }
 
 // randomTypeStep converts inputRandomText, inputRandomNumber, inputRandomEmail and inputRandomPersonName to a `type` of the

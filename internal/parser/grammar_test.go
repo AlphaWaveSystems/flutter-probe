@@ -545,7 +545,7 @@ func TestGrammarPage_SetStepsAreLineSteps(t *testing.T) {
 	for _, alt := range strings.Split(prods["line-step"], "|") {
 		members[strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(alt), ";"))] = true
 	}
-	for _, name := range []string{"set-location-step", "set-language-step", "set-appearance-step", "set-airplane-step"} {
+	for _, name := range []string{"set-location-step", "set-language-step", "set-appearance-step", "set-airplane-step", "toggle-appearance-step", "toggle-airplane-step", "start-recording-step", "stop-recording-step"} {
 		if !members[name] {
 			t.Errorf("%s is a set statement but line-step does not name it", name)
 		}
@@ -893,6 +893,20 @@ var grammarProductionExamples = []productionExample{
 				t.Errorf("airplane states = %v", got)
 			}
 		}},
+	{production: "toggle-appearance-step", src: testBody(`toggle appearance`), want: []string{"action:toggle_appearance"}},
+	{production: "toggle-airplane-step", src: testBody(`toggle airplane mode`), want: []string{"action:toggle_airplane_mode"}},
+	{production: "start-recording-step", src: testBody(`start recording`, `start recording "login-flow"`, `stop recording`),
+		want: []string{"action:start_recording", "action:start_recording", "action:stop_recording"},
+		check: func(t *testing.T, p *parser.Program) {
+			var got []string
+			for _, s := range p.Tests[0].Body {
+				got = append(got, s.(parser.ActionStep).Name)
+			}
+			if strings.Join(got, ",") != ",login-flow," {
+				t.Errorf("recording names = %q", got)
+			}
+		}},
+	{production: "stop-recording-step", src: testBody(`start recording`, `stop recording`), want: []string{"action:start_recording", "action:stop_recording"}},
 	{production: "set-location-step", src: testBody(`set location 37.7749, -122.4194`, `set location -33.8, 151.2`, `set location 37 122`),
 		want: repeat("action:set_location", 3),
 		check: func(t *testing.T, p *parser.Program) {
