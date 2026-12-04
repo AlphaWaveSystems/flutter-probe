@@ -47,7 +47,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `test_result` | The full retained output and exit code of a finished background run |
 | `cancel_tests` | Stop a background run (its whole process group is terminated) |
 | `list_files` | List all `.probe` files in a directory |
-| `lint` | Validate `.probe` file syntax without running (warns on a recipe declared with a name that a call cannot reach: one that starts with a ProbeScript keyword such as `log in as` or with a filler word such as `on`, or has capital letters) |
+| `lint` | Validate `.probe` file syntax without running (warns on a recipe declared with a name that a call cannot reach: one that starts with a ProbeScript keyword such as `log in as` or with a filler word such as `on`, or has capital letters; `contract: "true"` also checks each `when ... respond` mock against the OpenAPI files in `contracts.openapi` of `probe.yaml`, the same as `probe lint --contract`) |
 | `record` | Record user interactions and generate a `.probe` test file (runs for `timeout` duration, default 30s) |
 
 `get_widget_tree`, `take_screenshot`, `run_script`, and `run_tests` accept an optional `device` argument (serial or UDID) to pin a specific target.
