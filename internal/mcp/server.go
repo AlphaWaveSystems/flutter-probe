@@ -446,7 +446,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC.`,
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"source"},
@@ -785,12 +785,17 @@ func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
 			base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
 			outPath = filepath.Join(output, f.RelDir, base+".probe")
 		}
-		result, err := migrate.ConvertFile(f.Path, outPath)
+		// Warnings are collected into the result: nothing may be written to stdout, which carries
+		// the JSON-RPC stream.
+		result, warns, err := migrate.ConvertFileCollect(f.Path, outPath, migrate.Options{})
 		if err != nil {
 			fmt.Fprintf(&b, "FAILED %s: %v\n", f.Path, err)
 			continue
 		}
 		fmt.Fprintf(&b, "%s -> %s\n", f.Path, result)
+		for _, w := range warns {
+			fmt.Fprintf(&b, "  warning: %s: %s\n", filepath.Base(f.Path), w)
+		}
 		converted++
 	}
 	fmt.Fprintf(&b, "\nConverted %d/%d file(s)\n", converted, len(files))

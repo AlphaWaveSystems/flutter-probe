@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -479,4 +480,40 @@ func TestSystemDialogToolDoesNotExposeTyping(t *testing.T) {
 		return
 	}
 	t.Fatal("system_dialog tool not found")
+}
+
+// A conversion warning must reach the agent in the tool result, and nothing may be written to
+// the process stdout, which carries the JSON-RPC stream.
+func TestMigrateMaestro_WarningsInResultNotOnStdout(t *testing.T) {
+	src := t.TempDir()
+	out := t.TempDir()
+	flow := "appId: com.example.app\n---\n- launchApp\n- evalScript: ${output.x = 1}\n"
+	if err := os.WriteFile(filepath.Join(src, "w.yaml"), []byte(flow), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	oldStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	resp := roundTrip(t, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "migrate_maestro", "arguments": map[string]any{"source": src, "output": out}},
+	})
+	w.Close()
+	os.Stdout = oldStdout
+	stray, _ := io.ReadAll(r)
+
+	if len(stray) != 0 {
+		t.Errorf("migrate_maestro wrote %q to stdout; only JSON-RPC may go there", stray)
+	}
+	text := resp["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(text, "warning: w.yaml: evalScript requires manual conversion") {
+		t.Errorf("the warning must be in the tool result, got: %s", text)
+	}
+	if strings.Contains(text, "\x1b[") {
+		t.Errorf("the result must not carry ANSI escapes: %q", text)
+	}
 }
