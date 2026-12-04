@@ -71,6 +71,7 @@ probe test [path] [flags]
 | `--record-dir DIR` | `reports_folder/recordings` | Recording base directory; used with `--record` (usually `reports/recordings`) |
 | `--upload-local` | `false` | Send this run as a local run (Probe Cloud, preview; needs a `probe_cloud` license and a team that enabled local uploads). Git facts instead of CI facts; unverified evidence that never counts toward a pull request's verdict. Never implied by `--upload-report`, and `hosted.upload_report` does not apply to it. See [Probe Cloud (preview)](/tools/probe-cloud-preview/) |
 | `--measure-all` | `false` | Measure every test: open a performance window named after the test around its body (also `perf.measure_all` in probe.yaml). Tests that use `start measuring` themselves are left alone. See [Performance testing](/advanced/performance/) |
+| `--contracts-out DIR` | — | Write a Pact v3 contract per provider (one JSON file each) into `DIR` from the app's real, non-mocked HTTP exchanges in the tests that passed. Credentials are redacted and response values are synthetic examples checked by type. See [Writing a Pact contract from a run](#writing-a-pact-contract-from-a-run) |
 | `--perf-baseline FILE` | — | Compare every `start measuring` window with this baseline; a test whose numbers got worse than the tolerance fails. See [Performance testing](/advanced/performance/) |
 | `--perf-metrics LIST` | memory,cpu,slow_frames,frame_time,data on physical devices; memory,cpu,data on emulators and simulators | Metrics a baseline comparison fails on (comma separated, or `all`). `memory_growth`, `cpu_peak` and `frame_max` are single-sample extremes and only gate when listed; `cpu` only for windows of 5 s or more |
 | `--perf-ignore LIST` | — | Metrics to leave out of the comparison |
@@ -220,6 +221,26 @@ Known limits. A follow-up will address these:
 #### Checking recorded responses
 
 `see response GET "/api/orders" matches contract` applies the same check to a response the app really received (`dart:io` traffic recorded by the agent, agent 0.22+) instead of a mock: the newest matching exchange, against `contracts.openapi`. It fails with the same messages (operation, contract file, place in the body) and also when it cannot check: no `contracts.openapi`, a url the contract does not declare, a failed request with no response, or a body the agent cut at 64 KiB. `if response ... matches contract` is false in those cases. See [Backend responses](/probescript/grammar/#backend-responses).
+
+### Writing a Pact contract from a run
+
+`probe test --contracts-out pacts/` writes a [Pact](https://docs.pact.io/) v3 consumer contract from what the app really sent and received. A pact is plain JSON, so there is no Dart library to add: hand the files to the `pact-broker` CLI to publish them, or to a provider verifier to check the backend against them.
+
+```bash
+probe test tests/ --contracts-out pacts/
+# pact (v3.0.0) written: pacts/my_app-api.example.com.json (6 interaction(s), provider api.example.com)
+pact-broker publish pacts/ --consumer-app-version "$GIT_SHA" --broker-base-url "$BROKER_URL"
+```
+
+What goes in:
+
+- One file per provider, named `<consumer>-<provider>.json`. The provider is the host the app called; the consumer is `project.name` (or `project.app`) of `probe.yaml`.
+- Only exchanges that went out and got an answer, taken from the tests that **passed**. A mocked exchange (`when the app calls ... respond`), a failed request and the traffic of a failed attempt are left out. The run prints how many it left out.
+- The request: method, path, query, the `Content-Type` and `Accept` headers, and the body. No other request header is written, so an `Authorization` header, a cookie or an API key never reaches the file. A credential in a URL, a query parameter or a body is replaced by `<redacted>` with the same redactor as `--record`; set the real credentials in the verifier (for example its request filter or custom header option).
+- The response: the status, the media type and, for a JSON body, its shape. Every value is a synthetic example (`"string"`, `1`, `1.5`, `true`) with a matcher by type (`type`, `integer`, `decimal`, `null`; an array is `type` with `min` 1 and one example element). A value is exact (no matcher) only where the test compared it with `see response ... json "data.plan" equals "pro"` and it is not inside an array. A body that is not JSON, or that the agent cut at 64 KiB, is written without a body and not checked.
+- The same request answered the same way is written once; interactions are sorted, so two runs of one suite give one file.
+
+Limits: the traffic of an app process that was restarted during a test is not read (the agent's log starts over), and a composite (multi-device) test does not write a pact. With `--locales` each language runs on its own and the last one writes the files. The request path is the path the app called, so a path with an id is one interaction per id.
 
 ## probe record
 

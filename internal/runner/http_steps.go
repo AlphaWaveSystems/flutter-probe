@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/alphawavesystems/flutter-probe/internal/pact"
+	"github.com/alphawavesystems/flutter-probe/internal/record"
 	"strconv"
 	"strings"
 	"time"
@@ -16,9 +18,10 @@ import (
 
 // httpState is what an executor knows about the app's recorded backend traffic.
 type httpState struct {
-	epoch    string               // the agent process whose sequence numbers `consumed` refers to
-	consumed map[int]bool         // exchanges already taken by a `wait for response`
+	epoch    string                // the agent process whose sequence numbers `consumed` refers to
+	consumed map[int]bool          // exchanges already taken by a `wait for response`
 	mocks    []probelink.MockParam // active mocks, re-sent after the app restarts
+	asserted map[string][]string   // "METHOD url" -> the JSON paths `see response ... json "p" equals ...` compared (kept exact in a pact)
 }
 
 // beginHTTP resets the agent's recording and mocks for a new test. Older agents
@@ -84,6 +87,7 @@ func (e *Executor) runHTTPStep(ctx context.Context, s parser.HTTPStep) error {
 			return fmt.Errorf("got %s (%s %s -> %d)%s", actual,
 				entry.Method, entry.URL, entry.Status, bodyHint(*entry))
 		}
+		e.noteAsserted(*entry, check)
 		return nil
 
 	case parser.HTTPStoreResponse:
@@ -351,4 +355,36 @@ func splitJSONPath(path string) []string {
 		}
 	}
 	return segs
+}
+
+// noteAsserted remembers the JSON path a passed `json "path" equals "value"` check compared, so a contract written from this run keeps
+// that value exact (probe test --contracts-out).
+func (e *Executor) noteAsserted(en probelink.HTTPEntry, c parser.ResponseCheck) {
+	if c.Kind != parser.CheckJSONEquals || c.Text == "" {
+		return
+	}
+	if e.http.asserted == nil {
+		e.http.asserted = map[string][]string{}
+	}
+	k := assertedKey(en)
+	e.http.asserted[k] = append(e.http.asserted[k], c.Text)
+}
+
+func assertedKey(en probelink.HTTPEntry) string { return strings.ToUpper(en.Method) + " " + en.URL }
+
+// collectContracts hands every finished exchange of the attempt to the pact builder. It reads the whole recording of the attempt in one
+// go, so an exchange of an app process that was restarted during the test is no longer there. It is best effort: a failed read adds nothing.
+func (e *Executor) collectContracts(ctx context.Context, b *pact.Builder) {
+	if e.client == nil || b == nil {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	read, err := record.NewCursor().Next(cctx, e.client)
+	if err != nil {
+		return
+	}
+	for _, en := range read.Exchanges {
+		b.Add(en, e.http.asserted[assertedKey(en)])
+	}
 }

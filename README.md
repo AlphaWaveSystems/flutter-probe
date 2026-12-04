@@ -483,7 +483,7 @@ One system for "not there yet": the step timeout (`--timeout`), `--implicit-wait
 
 ### Testing against backend data
 
-React to what your backend or BFF returns: `wait for response GET "/api/orders" status 200`, `see response "/api/me" json "data.plan" equals "pro"`, `if response ... otherwise`, `store response ... as plan`, `see exactly 2 requests ...`, `see response GET "/api/orders" matches contract` (checks the real response against the OpenAPI file in `contracts.openapi`), and real mocks (`when the app calls GET "/api/orders"` / `respond with 503 after 3 seconds` / `respond with network failure`). Needs agent 0.22+; records `dart:io` traffic (not WebViews or native SDKs). Guide: [Testing against backend data](https://flutterprobe.dev/advanced/backend-data/).
+React to what your backend or BFF returns: `wait for response GET "/api/orders" status 200`, `see response "/api/me" json "data.plan" equals "pro"`, `if response ... otherwise`, `store response ... as plan`, `see exactly 2 requests ...`, `see response GET "/api/orders" matches contract` (checks the real response against the OpenAPI file in `contracts.openapi`), and real mocks (`when the app calls GET "/api/orders"` / `respond with 503 after 3 seconds` / `respond with network failure`). Needs agent 0.22+; records `dart:io` traffic (not WebViews or native SDKs). Guide: [Testing against backend data](https://flutterprobe.dev/advanced/backend-data/). `probe test --contracts-out pacts/` writes a Pact v3 contract per backend host from the real, non-mocked exchanges of the tests that passed (credentials redacted, response values synthetic and checked by type) for the `pact-broker` CLI or a provider verifier.
 
 ### Named devices
 

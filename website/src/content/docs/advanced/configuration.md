@@ -288,7 +288,7 @@ contracts:
     - api/payments.json
 ```
 
-`contracts` is read by `probe lint --contract` and by the step `see response ... matches contract`; nothing else reads it. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
+`contracts` is read by `probe lint --contract` and by the step `see response ... matches contract`; nothing else reads it. (`probe test --contracts-out DIR` writes Pact files from a run and does not use it: the consumer name is `project.name`.) See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
 
 ### environment
 
