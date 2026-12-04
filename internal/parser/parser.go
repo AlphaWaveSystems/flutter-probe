@@ -1165,6 +1165,22 @@ func (p *Parser) parseAssertSee(negated bool) (Step, error) {
 		return AssertStep{Negated: negated, Native: true, Sel: Selector{Kind: SelectorText, Text: query}, Line: line}, nil
 	}
 
+	// see appearance dark|light / don't see appearance dark: the platform brightness (FP-175). "appearance" is a word only here, right after
+	// see, and only when dark or light follows, so `see appearance` of a recipe or a quoted "appearance" keeps its meaning.
+	if p.peekLiteral("appearance") && p.peek().Type != TOKEN_STRING && p.peekAt(1).Type != TOKEN_STRING {
+		mode := strings.ToLower(p.peekAt(1).Literal)
+		switch mode {
+		case "auto":
+			return nil, fmt.Errorf("line %d: see appearance takes dark or light: the device reports one of the two (auto is only a setting for set appearance)", line)
+		case "dark", "light":
+			p.advance() // appearance
+			p.advance() // dark | light
+			optional := p.checkOptional()
+			p.consumeNewline()
+			return AssertStep{Negated: negated, Appearance: mode, Optional: optional, Line: line}, nil
+		}
+	}
+
 	// see "text" in webview / don't see css:"..." in webview ["page"]
 	if t, err := p.tryWebViewTarget(false, line); err != nil {
 		return nil, err
@@ -1267,7 +1283,10 @@ func (p *Parser) parseAssertSee(negated bool) (Step, error) {
 	default:
 		// "filled" and "empty" are words only here, right after the selector: they are not reserved, so a variable or a
 		// recipe called `empty` keeps its meaning everywhere else (`store "" as empty`).
-		if p.peekLiteral("filled") {
+		if p.peekLiteral("selected") && p.peek().Type != TOKEN_STRING {
+			p.advance()
+			check = StateSelected
+		} else if p.peekLiteral("filled") {
 			p.advance()
 			check = StateFilled
 		} else if p.peekLiteral("empty") {

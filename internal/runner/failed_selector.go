@@ -71,7 +71,7 @@ func (e *Executor) noteSelectorFailure(step parser.Step, desc string, err error)
 	case parser.ActionStep:
 		sel = s.Sel
 	case parser.AssertStep:
-		if !s.Negated && !s.WithAI && !s.Native && len(s.Any) == 0 {
+		if !s.Negated && !s.WithAI && !s.Native && len(s.Any) == 0 && s.Appearance == "" {
 			sel = &s.Sel
 		}
 	}

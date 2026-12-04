@@ -68,6 +68,16 @@ test "show the total"
   see "Total: <amount>"
 ```
 
+`write_test` also asserts which tab, navigation destination, chip or list tile is selected, and whether the device is in dark or light mode (needs a `probe_agent` that reports `see_selected`; an older agent is refused with an update message):
+
+```probe
+test "second tab is open"
+  tap "Search"
+  see "Search" is selected               # a tab, navigation destination, chip or list tile
+  don't see "Home" is selected
+  see appearance dark                    # the platform brightness; also: see appearance light
+```
+
 `write_test` also scopes a selector to a container, an anchor or a widget's content, with a text or an `#id` as the operand (needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused with an update message):
 
 ```probe
@@ -446,7 +456,7 @@ echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | probe-mcp
 
 3. `run_tests` with `{device: "<serial>"}` — `auto` is Android only, and an iOS simulator takes `light` or `dark`
 
-To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`.
+To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`. To check the mode a device is in, write `see appearance dark` (or `light`) in the test.
 
 ### Offline check in a test
 

@@ -1,0 +1,10 @@
+appId: com.example.shop
+---
+- launchApp
+- setDarkMode: true
+- assertDarkMode
+- setDarkMode: false
+- assertLightMode
+- assertVisible:
+    text: "Home"
+    selected: true

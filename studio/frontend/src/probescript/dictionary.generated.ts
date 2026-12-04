@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "99c64b63eaa4426abc35db90c903d3351a23288b9f8903240f167f175aea13ab";
+export const SOURCE_SHA256 = "a14c924b58fb885bfcc709e875fcf51a26baf8b7f250cba5c6137d8712770e03";
 
 export const COMMANDS = [
   {
@@ -145,13 +145,13 @@ export const COMMANDS = [
   },
   {
     "command": "store text of",
-    "syntax": "store text of #total as amount / store text of \"Balance\" as bal",
+    "syntax": "store text of #total as amount or store text of \"Balance\" as bal",
     "description": "Read the text a widget of the app shows into a variable, used later as `<amount>`. A container reads as the texts below it, joined by a space; an obscured field is refused. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
     "category": "Actions"
   },
   {
     "command": "assert \"...\" equals",
-    "syntax": "assert \"<a>\" equals \"<b>\" / assert \"<a>\" does not contain \"x\" / assert \"<a>\" is not empty",
+    "syntax": "assert \"<a>\" equals \"<b>\" or assert \"<a>\" does not contain \"x\" or assert \"<a>\" is not empty",
     "description": "Compare text the script holds (a variable, a literal; both sides expand `<name>`), not the screen. Forms: `equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`. A failure names the line and shows the values masked",
     "category": "Actions"
   },
@@ -249,6 +249,18 @@ export const COMMANDS = [
     "command": "see focused",
     "syntax": "see \"Email\" is focused",
     "description": "Assert the widget currently holds keyboard focus",
+    "category": "Assertions"
+  },
+  {
+    "command": "see selected",
+    "syntax": "see \"Home\" is selected",
+    "description": "Assert that a tab, a navigation or bottom navigation destination, a choice, filter or input chip, or a list tile is the selected one; \"not a selectable control\" for anything else. `don't see \"Home\" is selected` asserts it is not. Needs a `probe_agent` that reports `see_selected`",
+    "category": "Assertions"
+  },
+  {
+    "command": "see appearance dark",
+    "syntax": "see appearance dark",
+    "description": "Assert that the device is in dark (or `light`) mode: the platform brightness `set appearance` changes, not the theme the app draws with. `don't see appearance dark` asserts the other mode. Needs a `probe_agent` that reports `see_selected`",
     "category": "Assertions"
   },
   {

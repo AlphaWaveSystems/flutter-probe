@@ -20,6 +20,7 @@ const List<String> probeAgentCapabilities = [
   'read_text',
   'scoped_selectors',
   'see_filled',
+  'see_selected',
   'swipe_from',
   'waits_for_view_size',
 ];

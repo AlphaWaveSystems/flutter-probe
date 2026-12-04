@@ -650,6 +650,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		if len(s.Any) > 0 {
 			return fmt.Sprintf("%ssee any of %q", neg, s.Any)
 		}
+		if s.Appearance != "" {
+			return fmt.Sprintf("%ssee appearance %s", neg, s.Appearance)
+		}
 		if s.WebView != nil {
 			return fmt.Sprintf("%ssee %s", neg, e.webViewShown(s.WebView).String())
 		}
@@ -1359,6 +1362,11 @@ func (e *Executor) runAssert(ctx context.Context, a parser.AssertStep) error {
 		return e.runAssertWithAI(ctx, a)
 	}
 
+	if a.Appearance != "" {
+		// The platform brightness is a fact about the device, so there is no selector; the agent reads it.
+		return e.client.See(ctx, probelink.SeeParams{Negated: a.Negated, Check: "appearance", CheckVal: a.Appearance})
+	}
+
 	checkStr := ""
 	switch a.Check {
 	case parser.StateEnabled:
@@ -1375,6 +1383,8 @@ func (e *Executor) runAssert(ctx context.Context, a parser.AssertStep) error {
 		checkStr = "filled"
 	case parser.StateEmpty:
 		checkStr = "empty"
+	case parser.StateSelected:
+		checkStr = "selected"
 	}
 	// Resolve variables in selector text (for data-driven tests)
 	sel := e.resolveSelector(a.Sel)

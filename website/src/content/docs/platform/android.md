@@ -179,6 +179,7 @@ set appearance dark      # cmd uimode night yes (also light, and auto, which And
 
 Changes the device's light or dark mode for the device, not one app. The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 The change stays until a later step sets it back, so end a test that changes it with `set appearance light` (or `auto`).
+`see appearance dark` (or `light`) asserts the mode the device is in.
 
 ## Airplane mode
 

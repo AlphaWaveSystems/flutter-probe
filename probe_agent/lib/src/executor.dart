@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch;
-import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
+import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/services.dart';
@@ -1173,12 +1173,18 @@ class ProbeExecutor {
   // ---- Assertions ----
 
   Future<void> _see(Map<String, dynamic> params) async {
-    final sel = params['selector'] as Map<String, dynamic>;
     final negated = params['negated'] as bool? ?? false;
     final count = (params['count'] as num?)?.toInt() ?? 0;
     final check = params['check'] as String? ?? '';
     final checkVal = params['check_val'] as String? ?? '';
     final pattern = params['pattern'] as String? ?? '';
+
+    // `see appearance dark|light`: the platform brightness, a fact about the device and not about a widget, so there is no selector.
+    if (check == 'appearance') {
+      _seeAppearance(checkVal, negated);
+      return;
+    }
+    final sel = params['selector'] as Map<String, dynamic>;
 
     final elements = _finder.findElements(sel);
 
@@ -1288,6 +1294,23 @@ class ProbeExecutor {
     }
   }
 
+  /// `see appearance dark|light`: whether the platform brightness (what the OS is set to, which `set appearance` changes) is [mode]. It is the
+  /// platform's setting, not the theme the app draws with: an app that forces its own theme still answers with what the device is set to.
+  void _seeAppearance(String mode, bool negated) {
+    if (mode != 'dark' && mode != 'light') {
+      throw ProbeError(ProbeError.invalidParams, 'see appearance takes dark or light, not "$mode"');
+    }
+    final actual =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark ? 'dark' : 'light';
+    final matches = actual == mode;
+    if (negated && matches) {
+      throw ProbeError(ProbeError.assertFailed, 'Expected NOT to see appearance $mode but the device is in $actual mode');
+    }
+    if (!negated && !matches) {
+      throw ProbeError(ProbeError.assertFailed, 'Expected appearance $mode but the device is in $actual mode');
+    }
+  }
+
   /// The text fields that [e] is or builds: [e] itself when it is an EditableText, else the EditableTexts below it. Only [e] and what is
   /// below it are looked at, never an ancestor or a sibling, so a label that sits next to a field is not mistaken for it.
   List<EditableText> _editablesAtOrBelow(Element e) {
@@ -1360,6 +1383,13 @@ class ProbeExecutor {
           return 'is not a checkable control (Switch, Checkbox, Radio, their ListTile variants, FilterChip or ChoiceChip)';
         }
         return checked ? null : 'is not checked';
+      case 'selected':
+        final selected = _selectedState(element);
+        if (selected == null) {
+          return 'is not a selectable control (a tab, a navigation destination or rail item, a bottom navigation item, a choice, filter or input chip, '
+              'or a list tile with a selected state)';
+        }
+        return selected ? null : 'is not selected';
       case 'focused':
         final focused = WidgetsBinding.instance.focusManager.primaryFocus;
         if (focused == null || !element.renderObject!.attached) {
@@ -2118,6 +2148,74 @@ class ProbeExecutor {
         return false;
       }
       return ++depth < 40;
+    });
+    return above;
+  }
+
+  /// Whether the selectable control a selector matched is selected: tabs, navigation destinations and bottom navigation items (which the framework
+  /// wraps in a [Semantics] that says whether they are the selected one), choice, filter and input chips, and list tiles. null = not a selectable control.
+  ///
+  /// The order is the checked reader's: the target, then what it holds, then what holds it.
+  bool? _selectedState(Element e) {
+    bool? own(Element el) {
+      final w = el.widget;
+      if (w is ChoiceChip) return w.selected;
+      if (w is FilterChip) return w.selected;
+      if (w is InputChip) return w.selected;
+      if (w is ListTile) return w.selected;
+      if (w is Semantics) return w.properties.selected;
+      return null;
+    }
+
+    final self = own(e);
+    if (self != null) return self;
+    bool? below;
+    void visit(Element c) {
+      if (below != null) return;
+      final v = own(c);
+      if (v != null) {
+        below = v;
+        return;
+      }
+      c.visitChildren(visit);
+    }
+
+    e.visitChildren(visit);
+    if (below != null) return below;
+
+    // What holds it. A navigation destination sits deep inside the Semantics that says it is selected (40 levels is not enough for a Material 3
+    // NavigationBar), so the climb is longer than the checked reader's. A Tab does not sit inside it: the framework puts the selected Semantics next
+    // to the tab, in the same wrapper. So the first sixteen ancestors are also searched below, and used only when the Semantics they hold is the one.
+    bool? above;
+    var depth = 0;
+    var siblingSearch = true;
+    e.visitAncestorElements((a) {
+      final v = own(a);
+      if (v != null) {
+        above = v;
+        return false;
+      }
+      if (siblingSearch && depth < 16) {
+        final found = <bool>[];
+        void scan(Element c) {
+          if (found.length > 1) return;
+          final w = c.widget;
+          if (w is Semantics && w.properties.selected != null) {
+            found.add(w.properties.selected!);
+            return;
+          }
+          c.visitChildren(scan);
+        }
+
+        a.visitChildren(scan);
+        if (found.length == 1) {
+          above = found.single;
+          return false;
+        }
+        // Two or more at this level: the climb has reached the bar that holds all the tabs, which cannot say which one is this.
+        if (found.length > 1) siblingSearch = false;
+      }
+      return ++depth < 60;
     });
     return above;
   }

@@ -370,7 +370,7 @@ func fixProfile(s parser.Step) (string, bool) {
 		// selector may change, never what is typed, and `type "bob" into "Email"` is neither `type "bob"` nor `type "pw" into "Email"`.
 		return fmt.Sprintf("action:%s:optional=%t:ifvisible=%t:target=%t:typed=%q", st.Verb, st.Optional, st.IfVisible, st.Sel != nil, st.Text), true
 	case parser.AssertStep:
-		if st.WithAI || st.Native || st.WebView != nil {
+		if st.WithAI || st.Native || st.WebView != nil || st.Appearance != "" {
 			return "", false
 		}
 		return fmt.Sprintf("assert:negated=%t:count=%t:check=%d:checkval=%q:pattern=%t:optional=%t:any=%t",

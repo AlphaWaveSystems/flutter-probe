@@ -220,6 +220,14 @@ func (c *HTTPClient) See(ctx context.Context, params SeeParams) error {
 			return err
 		}
 	}
+	if seeNeedsSelectedCapability(params.Check) {
+		c.mu.Lock()
+		h := c.handshake
+		c.mu.Unlock()
+		if err := checkSeeSelected(h); err != nil {
+			return err
+		}
+	}
 	_, err := c.Call(ctx, MethodSee, params)
 	return err
 }

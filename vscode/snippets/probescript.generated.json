@@ -239,6 +239,11 @@
     "body": "see response \"${1:/api/x}\" below ${2:800} ms",
     "description": "Response time"
   },
+  "see selected": {
+    "prefix": "see \"Home\" is selected",
+    "body": "see \"${1:Home}\" is selected",
+    "description": "Assert that a tab, a navigation or bottom navigation destination, a choice, filter or input chip, or a list tile is the selected one; \"not a selectable control\" for anything else. don't see \"Home\" is selected asserts it is not. Needs a probe_agent that reports see_selected"
+  },
   "see slow frames below": {
     "prefix": "see slow frames below 5 percent",
     "body": "see slow frames below ${1:5} percent",
@@ -268,6 +273,11 @@
     "prefix": "store response \"/api/me\" json \"data.plan\" as plan",
     "body": "store response \"${1:/api/me}\" json \"${2:data.plan}\" as plan",
     "description": "Keep a value from the body in <plan>"
+  },
+  "store text of": {
+    "prefix": "store text of #total as amount",
+    "body": "store text of #${1:total} as amount",
+    "description": "Read the text a widget of the app shows into a variable, used later as <amount>. A container reads as the texts below it, joined by a space; an obscured field is refused. Needs a probe_agent that reports read_text; an older agent is refused with an update message"
   },
   "store text of ... in webview": {
     "prefix": "store text of css:\"#total\" in webview as total",

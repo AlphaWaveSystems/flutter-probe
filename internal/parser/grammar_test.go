@@ -197,6 +197,8 @@ func describe(s parser.Step) string {
 			kind = "assert:ai"
 		case len(v.Any) > 0:
 			kind = "assert:any"
+		case v.Appearance != "":
+			kind = "assert:appearance"
 		}
 		if v.Negated {
 			kind += ":negated"
@@ -711,13 +713,16 @@ var grammarProductionExamples = []productionExample{
 	{production: "see-step", src: testBody(`see "A"`, `see "A" is enabled`, `see "A" is disabled`, `see "A" is checked`,
 		`see "A" is focused`, `see "A" contains "b"`, `see "A" matching "^a"`, `see "A" contains "b" matching "c"`,
 		`see exactly 3 "A"`, `see #a`, `see 2nd "A"`, `see "A" in "B"`, `see "A" optional`,
-		`see #pw is filled`, `see #pw is empty`, `see #pw is filled optional`),
-		want: repeat("assert", 16)},
+		`see #pw is filled`, `see #pw is empty`, `see #pw is filled optional`,
+		`see "Home" is selected`, `see #tab_home selected`, `see "Home" is selected optional`),
+		want: repeat("assert", 19)},
 	{production: "see-step", src: testBody(`see "looks right" with ai`, `see "looks right" with ai optional`),
 		want: repeat("assert:ai", 2)},
 	{production: "dont-see-step", src: testBody(`don't see "A"`, `dont see #a`, `don't see exactly 3 "A"`, `don't see "A" optional`,
-		`don't see #pw is filled`, `dont see #pw is empty`),
-		want: repeat("assert:negated", 6)},
+		`don't see #pw is filled`, `dont see #pw is empty`, `don't see "Home" is selected`),
+		want: repeat("assert:negated", 7)},
+	{production: "see-appearance-step", src: testBody(`see appearance dark`, `see appearance light`, `see appearance dark optional`, `don't see appearance dark`, `dont see appearance light`),
+		want: []string{"assert:appearance", "assert:appearance", "assert:appearance", "assert:appearance:negated", "assert:appearance:negated"}},
 	{production: "see-any-tail", src: testBody(`see any of "A", "B"`, `see any of "A" or "B" or "C" optional`, `don't see any of "A", "B"`),
 		want: []string{"assert:any", "assert:any", "assert:any:negated"}},
 	{production: "tap-webview-step", src: testBody(`tap "Contact support" in webview`, `tap css:"#submit" in webview`, `tap "Pay" in webview "checkout"`, `tap "x" in "Container"`),

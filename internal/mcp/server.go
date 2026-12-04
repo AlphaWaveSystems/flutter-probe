@@ -249,6 +249,10 @@ Supports the full ProbeScript syntax:
                      to any language.
   Appearance:      set appearance dark (or light; auto on Android) sets the device's light or
                      dark mode. The app is not relaunched. A physical iOS device is refused.
+                     see appearance dark (or light; don't see appearance dark too) asserts the platform brightness the device is set to, not the theme the
+                     app draws with; it needs a probe_agent that reports see_selected.
+  Selected:        see "Home" is selected (or see #tab_home is selected; don't see ... is selected) says whether a tab, a navigation or bottom navigation
+                     destination, a choice, filter or input chip, or a list tile is the selected one; it needs a probe_agent that reports see_selected.
   Airplane mode:   set airplane mode on|off turns an Android emulator's airplane mode on or off. Nothing
                      turns it back, so a test that turns it on must turn it off. Only an emulator (serial
                      emulator-NNNN) takes it; iOS simulators, physical and network devices are refused.
