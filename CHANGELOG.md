@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`see response ... json "path" is <type>`: check the JSON type of a response value (FP-215)**: `see response "/api/me" json "data.items" is array`, `json "data.total" is number` and `json "data.plan" is not null` (also `if response ... json "path" is [not] <type>`). Types are `number`, `string`, `boolean`, `array`, `object` and `null`; `is not <type>` negates the check. A path that does not exist fails both the positive and the negated form with "no such path", and an unknown type is a parse error that lists the six types. The existing `equals`/`exists` checks are unchanged. EBNF, conformance test, VS Code snippets, Studio dictionary, MCP `write_test` description and docs updated.
 - MCP protocol hygiene (FP-195): `notifications/cancelled` for an in-flight `tools/call` cancels that call (the probe CLI it started is killed) and the stdio server sends no response for it; a `tools/call` now runs on its own goroutine, so responses can arrive out of order (allowed by JSON-RPC). A guard test runs every tool in `tools/list` with no device, no CLI and no Studio and fails if anything but JSON-RPC lines reaches stdout.
 - Progress notifications are not implemented; poll `test_status` for a background run.
 

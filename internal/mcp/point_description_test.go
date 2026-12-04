@@ -174,3 +174,20 @@ func TestWriteTestDescriptionShowsMatchesContract(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description names the JSON type checks `json "path" is <type>` (FP-215).
+func TestWriteTestDescriptionShowsJSONTypeChecks(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		flat := strings.Join(strings.Fields(tool.Description), " ") // the description is wrapped
+		for _, want := range []string{`json "data.items" is array`, "is not null", "number, string, boolean, array, object, null"} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

@@ -246,6 +246,11 @@ func describeCheck(c parser.ResponseCheck) string {
 		return fmt.Sprintf("json %q equals %q", c.Text, c.Equals)
 	case parser.CheckJSONExists:
 		return fmt.Sprintf("json %q exists", c.Text)
+	case parser.CheckJSONType:
+		if c.Not {
+			return fmt.Sprintf("json %q is not %s", c.Text, c.Equals)
+		}
+		return fmt.Sprintf("json %q is %s", c.Text, c.Equals)
 	case parser.CheckTime:
 		return fmt.Sprintf("below %d ms", c.Status)
 	case parser.CheckContract:
@@ -266,6 +271,12 @@ func checkResponse(en probelink.HTTPEntry, c parser.ResponseCheck) (bool, string
 	case parser.CheckJSONExists:
 		_, ok := jsonLookup(en.ResponseBody, c.Text)
 		return ok, "no such path"
+	case parser.CheckJSONType:
+		got, ok := jsonTypeAt(en.ResponseBody, c.Text)
+		if !ok {
+			return false, "no such path"
+		}
+		return (got == c.Equals) != c.Not, "type " + got
 	case parser.CheckJSONEquals:
 		v, ok := jsonLookup(en.ResponseBody, c.Text)
 		if !ok {
@@ -280,29 +291,9 @@ func checkResponse(en probelink.HTTPEntry, c parser.ResponseCheck) (bool, string
 // in a JSON document and returns the value as text (numbers and booleans as
 // written, null as "null", objects and arrays as compact JSON).
 func jsonLookup(doc, path string) (string, bool) {
-	dec := json.NewDecoder(strings.NewReader(doc))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
+	v, ok := jsonValueAt(doc, path)
+	if !ok {
 		return "", false
-	}
-	for _, seg := range splitJSONPath(path) {
-		switch cur := v.(type) {
-		case map[string]any:
-			next, ok := cur[seg]
-			if !ok {
-				return "", false
-			}
-			v = next
-		case []any:
-			i, err := strconv.Atoi(seg)
-			if err != nil || i < 0 || i >= len(cur) {
-				return "", false
-			}
-			v = cur[i]
-		default:
-			return "", false
-		}
 	}
 	switch t := v.(type) {
 	case string:
@@ -322,6 +313,60 @@ func jsonLookup(doc, path string) (string, bool) {
 		}
 		return strings.TrimSpace(buf.String()), true
 	}
+}
+
+// jsonValueAt decodes doc and walks path; numbers stay json.Number.
+func jsonValueAt(doc, path string) (any, bool) {
+	dec := json.NewDecoder(strings.NewReader(doc))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, false
+	}
+	for _, seg := range splitJSONPath(path) {
+		switch cur := v.(type) {
+		case map[string]any:
+			next, ok := cur[seg]
+			if !ok {
+				return nil, false
+			}
+			v = next
+		case []any:
+			i, err := strconv.Atoi(seg)
+			if err != nil || i < 0 || i >= len(cur) {
+				return nil, false
+			}
+			v = cur[i]
+		default:
+			return nil, false
+		}
+	}
+	return v, true
+}
+
+// jsonTypeAt names the JSON type of the value at path: number, string, boolean,
+// array, object or null (FP-215). ok is false when the document is not JSON or
+// the path does not exist.
+func jsonTypeAt(doc, path string) (string, bool) {
+	v, ok := jsonValueAt(doc, path)
+	if !ok {
+		return "", false
+	}
+	switch v.(type) {
+	case json.Number:
+		return "number", true
+	case string:
+		return "string", true
+	case bool:
+		return "boolean", true
+	case []any:
+		return "array", true
+	case map[string]any:
+		return "object", true
+	case nil:
+		return "null", true
+	}
+	return "", false
 }
 
 func splitJSONPath(path string) []string {

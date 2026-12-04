@@ -557,6 +557,7 @@ const (
 	CheckJSONEquals ResponseCheckKind = "json"     // json "data.plan" equals "pro"
 	CheckJSONExists ResponseCheckKind = "exists"   // json "data.plan" exists
 	CheckTime       ResponseCheckKind = "time"     // below 800 ms (Status holds the limit)
+	CheckJSONType   ResponseCheckKind = "jsontype" // json "data.items" is array / is not null (FP-215): Equals holds the type, Not negates
 	CheckContract   ResponseCheckKind = "contract" // matches contract: status, content type and body against contracts.openapi (FP-211)
 )
 
@@ -565,8 +566,12 @@ type ResponseCheck struct {
 	Kind   ResponseCheckKind
 	Status int    // CheckStatus
 	Text   string // CheckContains: the text; CheckJSON*: the path
-	Equals string // CheckJSONEquals: the expected value
+	Equals string // CheckJSONEquals: the expected value; CheckJSONType: number, string, boolean, array, object or null
+	Not    bool   `json:",omitempty"` // CheckJSONType: `is not <type>` (omitted from JSON so existing AST snapshots stay identical)
 }
+
+// ResponseJSONTypes are the JSON types `json "path" is <type>` can name (FP-215).
+var ResponseJSONTypes = []string{"number", "string", "boolean", "array", "object", "null"}
 
 // ResponseCond is the condition of `if response <ref> <check>`.
 type ResponseCond struct {
