@@ -5,7 +5,7 @@
   "display_name": "FlutterProbe",
   "version": "@@VERSION@@",
   "description": "End-to-end testing for Flutter apps. Manage devices, author and run ProbeScript tests, capture screenshots, generate reports — directly from Claude Desktop.",
-  "long_description": "FlutterProbe is a high-performance E2E testing framework for Flutter mobile apps. This extension exposes 46 tools to Claude:\n\n- **Device lifecycle** — list, start, and shut down iOS simulators and Android emulators.\n- **Test authoring** — read and write `.probe` files, dump the live widget tree, take screenshots.\n- **Execution** — run tests on a single device, in parallel, or as multi-device composite tests.\n- **Reporting** — read JSON results, generate HTML reports.\n- **Performance** — trends and baseline comparisons of measured CPU, memory, frames and network.\n- **Probe Studio** — drive a running Studio (started with PROBE_STUDIO_AUTOMATION=1): open a workspace, connect, run a file, read step-by-step progress.\n- **Performance** — trends and baseline comparisons of measured CPU, memory, frames and network.\n- **Probe Studio** — drive a running Studio (started with PROBE_STUDIO_AUTOMATION=1): open a workspace, connect, run a file, read step-by-step progress.\n- **Project management** — initialize a new project, record interactions, AI-generate tests from a prompt.\n\nAfter install, Claude can read your widget tree and write tests that target real selectors — no manual JSON config or PATH setup required: the bundle carries the `probe` CLI next to the MCP server.",
+  "long_description": "FlutterProbe is a high-performance E2E testing framework for Flutter mobile apps. This extension exposes 51 tools to Claude:\n\n- **Device lifecycle** — list, start, and shut down iOS simulators and Android emulators.\n- **Test authoring** — read and write `.probe` files, dump the live widget tree, take screenshots.\n- **Execution** — run tests on a single device, in parallel, or as multi-device composite tests.\n- **Reporting** — read JSON results, generate HTML reports.\n- **Performance** — trends and baseline comparisons of measured CPU, memory, frames and network.\n- **Probe Studio** — drive a running Studio (started with PROBE_STUDIO_AUTOMATION=1): open a workspace, connect, run a file, read step-by-step progress.\n- **Performance** — trends and baseline comparisons of measured CPU, memory, frames and network.\n- **Probe Studio** — drive a running Studio (started with PROBE_STUDIO_AUTOMATION=1): open a workspace, connect, run a file, read step-by-step progress.\n- **Project management** — initialize a new project, record interactions, AI-generate tests from a prompt.\n\nAfter install, Claude can read your widget tree and write tests that target real selectors — no manual JSON config or PATH setup required: the bundle carries the `probe` CLI next to the MCP server.",
   "author": {
     "name": "Alpha Wave Systems",
     "url": "https://alphawavesystems.com"
@@ -50,6 +50,8 @@
     {"name": "start_device", "description": "Boot an Android emulator (by AVD name) or iOS simulator (by UDID)."},
     {"name": "shutdown_device", "description": "Shut down an iOS simulator (provide udid) or an Android emulator (provide serial)."},
     {"name": "set_device_setting", "description": "Change dark mode, font scale, app language, orientation or open a deep link on one named emulator or simulator."},
+    {"name": "device_logs", "description": "Read the bounded, redacted system log of one named device (adb logcat or simctl log show)."},
+    {"name": "set_permissions", "description": "Grant, deny or reset one runtime permission of an app on one named emulator or simulator."},
     {"name": "get_widget_tree", "description": "Dump the live widget tree from the running Flutter app."},
     {"name": "take_screenshot", "description": "Capture the current screen of the running Flutter app and return the image."},
     {"name": "read_test", "description": "Read the contents of a .probe test file."},
@@ -86,6 +88,9 @@
     {"name": "studio_results", "description": "The test results of the current or last run in Studio (name, passed, error, duration, performance measurements), plus whether the run is still going."},
     {"name": "studio_screenshot", "description": "A screenshot of the device Studio is connected to (what Studio shows in its device view)."},
     {"name": "studio_widget_tree", "description": "The widget tree of the app on the device Studio is connected to, as text (read-only)."},
-    {"name": "studio_ui_state", "description": "The connection and run state Studio shows right now, in one read-only call."}
+    {"name": "studio_ui_state", "description": "The connection and run state Studio shows right now, in one read-only call."},
+    {"name": "studio_list_dir", "description": "List a folder of the open Studio workspace (read-only)."},
+    {"name": "studio_read_file", "description": "Read a .probe file of the open Studio workspace (read-only)."},
+    {"name": "studio_disconnect", "description": "Disconnect Studio from its device."}
   ]
 }

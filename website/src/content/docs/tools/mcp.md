@@ -9,7 +9,7 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 
 ## What the MCP server exposes
 
-### Device lifecycle (6 tools)
+### Device lifecycle (8 tools)
 
 | Tool | Description |
 |---|---|
@@ -19,6 +19,17 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. Devices are always named so results are tied to a device |
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
 | `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
+| `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
+| `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` (Android), `photos` (iOS) or `all`; values are checked before anything runs |
+
+`device_logs` and `set_permissions` take a named device and never `booted`. Example calls:
+
+```json
+{ "name": "device_logs", "arguments": { "device": "emulator-5554", "lines": 100, "level": "W", "filter": "flutter" } }
+{ "name": "set_permissions", "arguments": { "device": "emulator-5554", "app": "com.example.app", "permission": "camera", "action": "grant" } }
+```
+
+The log text is cut to the newest lines within about 48 KB, and home paths, tokens, keys and passwords are masked before it is returned. On an iOS simulator `simctl privacy` closes the app when a permission changes, so start it again afterwards; iOS cannot grant `notifications` this way (answer the alert with `system_dialog`), and physical iOS devices are not supported. Android has no unset state, so `reset` revokes.
 
 ### Authoring & execution (14 tools)
 
@@ -60,11 +71,11 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 |---|---|
 | `session_open` (`host`, `port`, `token`), `session_step` (`session_id`, `step`), `session_close` | A held live session for step-by-step work, like Maestro's MCP: `session_open` connects once to an agent (a phone on the network, or a forwarded port on `127.0.0.1`), `session_step` runs one ProbeScript step (or a few lines, strictly parsed) and answers at once with what it printed and whether it passed, `session_close` hangs up. One session per agent address, closed after `idle_seconds` (default 600) without a step or when the server stops. The token is never echoed and is masked in every output. Not yet: connecting by device id, and steps that need device control (restart the app, clear app data, system dialogs). Example: `session_open` with `host: "192.168.1.20"`, `token: "..."`, then `session_step` with `step: tap on "Login"`, then `session_step` with `step: see "Welcome"` |
 
-### Probe Studio automation (11 tools)
+### Probe Studio automation (14 tools)
 
 | Tool | Description |
 |---|---|
-| `studio_open_workspace`, `studio_list_devices`, `studio_connect` (a device id, or `host`/`port`/`token` of a phone on the network), `studio_run_file`, `studio_run_script`, `studio_cancel`, `studio_run_state`, `studio_results`, `studio_screenshot`, `studio_widget_tree`, `studio_ui_state` | Drive a running Probe Studio (started with `PROBE_STUDIO_AUTOMATION=1`) without a window: open a workspace, connect to a device, run a `.probe` file inside the open workspace (other paths are refused), or part of one with `line` (the test that contains a line), `tag` or `failed_only`, and read step-by-step progress (`studio_run_script` runs inline ProbeScript through the same path, saved under `.probe-agent/` in the workspace, and Studio shows its steps as it runs); a failed `see` or `tap` step in `studio_run_state` carries a `triage` with a suggested fix and a reason (rule-based, no AI) |
+| `studio_open_workspace`, `studio_list_devices`, `studio_connect` (a device id, or `host`/`port`/`token` of a phone on the network), `studio_run_file`, `studio_run_script`, `studio_cancel`, `studio_run_state`, `studio_results`, `studio_screenshot`, `studio_widget_tree`, `studio_ui_state`, `studio_list_dir`, `studio_read_file`, `studio_disconnect` | Drive a running Probe Studio (started with `PROBE_STUDIO_AUTOMATION=1`) without a window: open a workspace, connect to a device, run a `.probe` file inside the open workspace (other paths are refused), or part of one with `line` (the test that contains a line), `tag` or `failed_only`, read the workspace (`studio_list_dir` lists a folder of it, `studio_read_file` reads a `.probe` file of it, both read-only and confined to the workspace), let go of the device with `studio_disconnect`, and read step-by-step progress (`studio_run_script` runs inline ProbeScript through the same path, saved under `.probe-agent/` in the workspace, and Studio shows its steps as it runs); a failed `see` or `tap` step in `studio_run_state` carries a `triage` with a suggested fix and a reason (rule-based, no AI) |
 
 Studio's Send request, Network tab and Explain failures methods are deliberately not in the automation endpoint's method list, so no `studio_*` tool can send a request, read the request log or ask an AI provider for advice.
 
@@ -226,6 +237,8 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `device_logs` | Read the recent system log of one named emulator, simulator or Android device: Android runs adb logcat -d, an iOS simulator runs simctl spawn log show. |
+| `set_permissions` | Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. |
 | `session_open` | Open a held live session to a FlutterProbe agent and keep the connection, so you can run steps one at a time with session_step and look at the result before the next one (like Maestro's MCP). |
 | `session_step` | Run ProbeScript on the held session from session_open and return what it printed and whether it passed. |
 | `session_close` | Close a held session from session_open and free its agent address. |
@@ -239,6 +252,9 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `studio_results` | The test results of the current or last run in Studio (name, passed, error, duration, performance measurements), plus whether the run is still going. |
 | `studio_screenshot` | A screenshot of the device Studio is connected to (what Studio shows in its device view). |
 | `studio_widget_tree` | The widget tree of the app on the device Studio is connected to, as text (what Studio's inspector shows). |
+| `studio_list_dir` | List a folder of the open Studio workspace (or an automation folder): its .probe files and subfolders, as Studio's file tree shows them. |
+| `studio_read_file` | Read a .probe file of the open Studio workspace (or an automation folder) through Studio, so a client sees the file as Studio has it. |
+| `studio_disconnect` | Disconnect Studio from the device it is connected to and release the port forward. |
 | `studio_ui_state` | What Studio shows right now, in one read-only call: the connection (connected or not, which device, platform, agent version) and the state of the current or last run (running, finished, the plan and the results so far). |
 <!-- tools-table:end -->
 
@@ -381,7 +397,7 @@ As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bun
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions** and click **Install Extension**.
 3. Pick the downloaded `.mcpb` file. When prompted, select your **Flutter project directory** (the folder containing `probe.yaml` and `tests/`).
-4. Done — all 46 tools are immediately available in any new Claude conversation.
+4. Done — all 51 tools are immediately available in any new Claude conversation.
 
 Auto-updates and lifecycle are handled by Claude Desktop. To update, just install a newer `.mcpb` over the older one.
 

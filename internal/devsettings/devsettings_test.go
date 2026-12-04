@@ -247,3 +247,24 @@ func TestOpenURLQuotesTheURLAndTheAppForTheDeviceShell(t *testing.T) {
 		t.Fatalf("the device shell reads %q, want %q", got, want)
 	}
 }
+
+func TestCheckDeviceAndApp(t *testing.T) {
+	for _, d := range []string{"emulator-5554", "0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9", "192.168.1.5:5555"} {
+		if err := CheckDevice(d); err != nil {
+			t.Errorf("CheckDevice(%q) = %v", d, err)
+		}
+	}
+	for _, d := range []string{"", "booted", "BOOTED", "-e", "a b", "a;b"} {
+		if CheckDevice(d) == nil {
+			t.Errorf("CheckDevice(%q) must refuse", d)
+		}
+	}
+	if err := CheckApp("com.example.app"); err != nil {
+		t.Errorf("CheckApp: %v", err)
+	}
+	for _, a := range []string{"", "app", "com.example.app; reboot", "-x.y"} {
+		if CheckApp(a) == nil {
+			t.Errorf("CheckApp(%q) must refuse", a)
+		}
+	}
+}

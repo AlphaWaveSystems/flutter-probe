@@ -85,6 +85,22 @@ var (
 	maxURLLen = 2000
 )
 
+// CheckDevice refuses a device name that is not one specific serial or UDID ("booted" and empty are refused), by the rule Plan uses.
+func CheckDevice(device string) error {
+	if device == "" || strings.EqualFold(device, "booted") || !deviceRe.MatchString(device) {
+		return fmt.Errorf("name one specific device (a serial or UDID); %q is not accepted", device)
+	}
+	return nil
+}
+
+// CheckApp refuses an application id or bundle id that is not of the form com.example.app, by the rule Plan uses.
+func CheckApp(app string) error {
+	if !appRe.MatchString(app) {
+		return fmt.Errorf("%q is not an application id such as com.example.app", app)
+	}
+	return nil
+}
+
 // Command is one host command of a plan.
 type Command struct {
 	Name string

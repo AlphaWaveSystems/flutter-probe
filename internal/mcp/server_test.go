@@ -76,7 +76,7 @@ func TestToolsList(t *testing.T) {
 
 	want := []string{
 		// device lifecycle
-		"list_devices", "list_simulators", "list_avds", "start_device", "shutdown_device", "set_device_setting",
+		"list_devices", "list_simulators", "list_avds", "start_device", "shutdown_device", "set_device_setting", "device_logs", "set_permissions",
 		// authoring & execution
 		"get_widget_tree", "read_test", "write_test", "run_script", "run_tests",
 		"start_tests", "test_status", "test_result", "cancel_tests",
@@ -90,6 +90,7 @@ func TestToolsList(t *testing.T) {
 		// Probe Studio automation
 		"studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
+		"studio_list_dir", "studio_read_file", "studio_disconnect",
 		// held device session
 		"session_open", "session_step", "session_close",
 		// syntax
