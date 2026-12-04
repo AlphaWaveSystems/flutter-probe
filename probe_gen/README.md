@@ -52,6 +52,15 @@ A step that cannot be resolved (for example a misspelled `Tapp(...)` or a missin
 import) fails the build with an error naming the annotation; no file is written
 for it. Fix the annotation and rebuild.
 
+A value the grammar cannot express fails the same way: an id with a space
+(`Tap(id: 'a b')`), `Repeat(-1)`, a tag with a space, a carriage return in a
+text, an unknown `Press` key, an out-of-range `SetLocation`, a recipe name that
+cannot be called, an `Examples` row with the wrong number of cells, a `RunDart`
+line the lexer rejects, or a step other than `OnDevice` and `Sync` in a composite
+body. A newline or tab in a text is written as `\n` or `\t`, and every
+`Examples` cell is written quoted. The full list is under "What the generator
+checks" at <https://flutterprobe.dev/probescript/annotations/>.
+
 Run them with the FlutterProbe CLI:
 
 ```bash
