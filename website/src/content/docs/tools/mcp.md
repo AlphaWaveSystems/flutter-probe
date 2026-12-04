@@ -244,11 +244,11 @@ For agents authoring tests in this style:
 
 - Flutter app running with `--dart-define=PROBE_AGENT=true` (for live tools like `get_widget_tree`, `take_screenshot`, `run_tests`)
 - An MCP-compatible client (Claude Desktop, Cursor, etc.)
-- For Option 2 below: `probe-mcp` binary v0.9.0+ installed and in `PATH`
+- For Option 2 below: the `probe-mcp` binary v0.9.0+ and the `probe` CLI installed (`probe-mcp` looks for `probe` next to itself, then in `PATH`; `brew install` puts both on `PATH`)
 
 ## Install — Option 1: one-click Claude Desktop Extension (recommended)
 
-As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bundles the `probe-mcp` binary. Installation is one click — no `brew`, no JSON config, no `PATH` setup.
+As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bundles the `probe-mcp` binary. Installation is one click — no `brew`, no JSON config, no `PATH` setup. The bundle carries both `probe-mcp` and the `probe` CLI it runs (they sit side by side, and `probe-mcp` looks there before `PATH`), so most tools work on a clean machine. Device tools still need the platform tools they always need (`adb`, Xcode command line tools).
 
 1. Open the [latest GitHub release](https://github.com/AlphaWaveSystems/flutter-probe/releases/latest) and download the bundle for your platform:
    - `flutter-probe-darwin-arm64.mcpb` — Apple Silicon Macs

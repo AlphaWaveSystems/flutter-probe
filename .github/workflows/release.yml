@@ -200,7 +200,8 @@ jobs:
           BINARY="bin/probe-mcp-${GOOS}-${GOARCH}${EXT}"
           chmod +x "$BINARY" || true
           mkdir -p mcpb-out
-          scripts/build-mcpb.sh "$BINARY" "$PLATFORM" "$VERSION" mcpb-out
+          chmod +x "bin/probe-${GOOS}-${GOARCH}${EXT}" || true
+          scripts/build-mcpb.sh "$BINARY" "$PLATFORM" "$VERSION" mcpb-out "bin/probe-${GOOS}-${GOARCH}${EXT}"
         shell: bash
 
       - uses: actions/upload-artifact@v7

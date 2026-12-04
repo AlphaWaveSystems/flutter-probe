@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -1488,15 +1490,49 @@ func extractBlock(s, open, close string) string {
 	return strings.TrimSpace(s[start : start+end])
 }
 
+// probeBin finds the probe CLI the tools run. The .mcpb bundle ships it next
+// to probe-mcp, so that copy wins (Claude Desktop does not inherit the shell
+// PATH); otherwise PATH is used. When neither exists it returns the bare name,
+// and runProbeError explains where probe was looked for.
 func probeBin() string {
+	if p := probeBinNextTo(os.Executable); p != "" {
+		return p
+	}
 	if p, err := exec.LookPath("probe"); err == nil {
 		return p
 	}
 	return "probe"
 }
 
+// probeBinNextTo returns the probe binary in the directory of the running
+// probe-mcp, or "" when there is none.
+func probeBinNextTo(executable func() (string, error)) string {
+	exe, err := executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	name := "probe"
+	if runtime.GOOS == "windows" {
+		name = "probe.exe"
+	}
+	p := filepath.Join(filepath.Dir(exe), name)
+	if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		return p
+	}
+	return ""
+}
+
+// probeNotFoundHint is appended to an error when the probe CLI cannot be started.
+const probeNotFoundHint = "the probe CLI was not found next to probe-mcp or on PATH; install it (brew install AlphaWaveSystems/tap/probe, or the release archive) or use the .mcpb bundle, which ships it"
+
 func textResp(id any, text string, err error) *mcpResponse {
 	isError := err != nil
+	if errors.Is(err, exec.ErrNotFound) {
+		text = strings.TrimRight(text+"\n"+err.Error(), "\n") + "\n" + probeNotFoundHint
+	}
 	return &mcpResponse{
 		JSONRPC: "2.0",
 		ID:      id,
