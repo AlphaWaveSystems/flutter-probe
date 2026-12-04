@@ -413,7 +413,7 @@ statement  = fillers , ( system-dialog-step | line-step ) , NEWLINE
 line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step | type-native-step | type-step
            | long-press-step | double-tap-step | clear-step | toggle-step | drag-step
            | point-step | swipe-point-step | swipe-step | scroll-step
-           | see-webview-step | see-native-step | see-step | dont-see-step | assert-defects-step
+           | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
            | wait-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step
            | go-back-step | press-enter-step | press-key-step | shake-step | pause-step | log-step | rotate-step
@@ -454,7 +454,9 @@ The first matching row wins.
 | `type` followed by the word `native` | `type-native-step`; otherwise `type-step` |
 | a line ending in `within N seconds` (or `s`, `ms`, `milliseconds`) | the step before it, as `timed-step` (not for recipe calls or block steps) |
 | `see` / `don't see` / `dont see` followed by the word `native` | `see-native-step`; otherwise `see-step` / `dont-see-step` |
-| `assert` | `assert-defects-step` |
+| `assert` followed by a quoted text | `assert-value-step` |
+| `assert` otherwise | `assert-defects-step` |
+| `fail` followed by one quoted text and the end of the line | `fail-step` (any other line starting with `fail` is a recipe call) |
 | `wait` | `wait-step` (see below for its order) |
 | `swipe`, `scroll`, `long press`, `double tap`, `drag`, `toggle` | the step of the same name |
 | `clear` followed by a bare `WORD` | `recipe-call-step` (a recipe whose name starts with "clear") |
@@ -712,6 +714,12 @@ test "webview steps"
 ```ebnf
 assert-defects-step = "assert" , fillers , "no" , fillers , [ "visual" , fillers ] ,
                       "defects" , "with" , "ai" ;                   (* "no", "visual", "defects", "ai": lower case *)
+assert-value-step   = "assert" , fillers , STRING , fillers , value-check ;   (* FP-171: compares text the script holds, never the screen; both sides expand <variable> placeholders *)
+value-check         = ( "equals" | "equal" ) , fillers , STRING
+                    | ( "does" , "not" , ( "equal" | "contain" | "contains" ) | "not" , ( "equals" | "equal" | "contains" ) ) , fillers , STRING
+                    | "contains" , fillers , STRING
+                    | [ "not" , fillers ] , "empty" ;                   (* "is" is a filler, so `is empty` and `is not empty` read as written *)
+fail-step           = "fail" , STRING ;                                 (* FP-171: the test fails at once with the message, which expands placeholders *)
 read-ai-step        = "read" , fillers , text-operand , fillers , "with" , "ai" , "into" , fillers ,
                       ( WORD | STRING ) ;
 ```

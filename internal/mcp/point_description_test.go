@@ -36,3 +36,19 @@ func TestWriteTestDescriptionShowsStoreText(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows the value assertions and fail (FP-171).
+func TestWriteTestDescriptionShowsValueAssertions(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{`assert "<amount>" equals "42"`, "is not empty", `fail "message"`} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

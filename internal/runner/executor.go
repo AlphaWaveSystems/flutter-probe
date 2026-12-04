@@ -222,6 +222,10 @@ func (e *Executor) dispatchStep(ctx, stepCtx context.Context, step parser.Step) 
 		return e.runAssert(stepCtx, s)
 	case parser.AssertNoDefectsStep:
 		return e.runAssertNoDefects(stepCtx, s)
+	case parser.AssertValueStep:
+		return e.runAssertValue(s)
+	case parser.FailStep:
+		return e.runFail(s)
 	case parser.SystemDialogStep:
 		return e.runSystemDialog(stepCtx, s)
 	case parser.WaitStep:
@@ -655,6 +659,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		return fmt.Sprintf("%ssee %q", neg, s.Sel.Text)
 	case parser.AssertNoDefectsStep:
 		return "assert no visual defects with ai"
+	case parser.AssertValueStep:
+		return describeAssertValue(s)
+	case parser.FailStep:
+		return "fail"
 	case parser.WaitStep:
 		switch s.Kind {
 		case parser.WaitDuration:
