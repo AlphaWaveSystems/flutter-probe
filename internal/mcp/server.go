@@ -226,7 +226,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name: "write_test",
-		Description: `Create or overwrite a .probe test file. Content is validated (parsed) before writing — a syntax error is returned without creating the file.
+		Description: `Create or overwrite a .probe test file. Content is validated (parsed) before writing — a syntax error is returned without creating the file. A path inside tests/generated is refused: flutter_probe_gen overwrites that folder on every build, so edit the annotated Dart source and call generate_annotated_tests instead (list_annotated_tests shows which source writes which file).
 
 Supports the full ProbeScript syntax:
   Regular tests:   test "name" with tap, see, wait, swipe, type, scroll, etc.
@@ -790,6 +790,10 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
 		return s.writeTest(req.ID, args["path"], args["content"])
+	case "list_annotated_tests":
+		return s.listAnnotatedTests(req.ID, args)
+	case "generate_annotated_tests":
+		return s.generateAnnotatedTests(req.ID, args)
 	case "run_script":
 		format, err := resultFormat(args["format"])
 		if err != nil {
@@ -969,6 +973,10 @@ func (s *Server) writeTest(id any, path, content string) *mcpResponse {
 	}
 	if content == "" {
 		return errResp(id, -32602, "content is required")
+	}
+	if isGeneratedPath(path) {
+		msg := generatedRefusal(path)
+		return textResp(id, msg, errors.New(msg))
 	}
 	// Validate ProbeScript syntax before touching the filesystem. A parse error
 	// is returned without creating the file so agents get immediate feedback.

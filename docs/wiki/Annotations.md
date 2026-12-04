@@ -18,7 +18,9 @@ tests. Annotations:
   argument name, or an argument of the wrong type, fails at
   `flutter analyze`, not at runtime. The strings are not checked: an id,
   label or field name is a plain string, not bound to your widgets' keys
-  or text, so a wrong one still fails when the test runs.
+  or text, so a wrong one still fails when the test runs. An id written as a shared
+  `const` that the widget also uses is the exception: renaming it breaks
+  the build (see "Bind ids to your widget keys" on the website page).
 - Emit a `#id` selector for every `id:` you write, which the test runner
   already prefers.
 - Don't change the rest of the FlutterProbe pipeline — the generated
@@ -279,6 +281,17 @@ The line is that of the `@ProbeTest` (or `@ProbeRecipe`, `@ProbeCompositeTest`) 
 `probe test` reads these comments. A failed generated test then shows the Dart place under its error in the terminal (`at lib/screens/login.dart:12`), carries `source_file` and `source_line` in the JSON report and the `--stream` events, a `source` property and an `at ...` line in its JUnit `<failure>`, the same line in the HTML report, a `source` entry in the structured result of the MCP tools (`format: "json"`), and a "Generated from lib/screens/login.dart:12" note under the failed test in Studio. A hand-written `.probe` file has no such comments and nothing changes for it.
 
 The map has the granularity of a block: it names the test, not the step. A failing step is still named by the step text and the line of the `.probe` file; there is no per-step Dart line yet, because the steps of an annotation are constants and carry no position.
+## From an AI agent (MCP)
+
+The MCP server (`probe-mcp`) has two tools for this workflow:
+`list_annotated_tests` lists the annotated Dart files, the `tests/generated/`
+file each one writes and whether it is `missing`, `stale` or `current`;
+`generate_annotated_tests` runs `dart run build_runner build` and parse-checks
+every generated file. `write_test` refuses a path inside `tests/generated/`,
+because the next build overwrites it: an agent edits the annotated Dart source
+and generates again. See the MCP guide on flutterprobe.dev.
+
+---
 
 ## Should I commit `tests/generated/`?
 

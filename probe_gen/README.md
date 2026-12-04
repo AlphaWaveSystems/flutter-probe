@@ -54,7 +54,9 @@ for it. Fix the annotation and rebuild.
 
 The analyzer checks the shape of a step (class and argument names, argument types).
 It does not check ids, labels or field names: they are plain strings, not bound to
-your widgets' keys or text, so a wrong id fails when the test runs.
+your widgets' keys or text, so a wrong id fails when the test runs, unless the id is a shared `const` that the
+widget also uses: an id read from a constant is written as its value, and a renamed or
+misspelled constant fails the analyzer and the build (see `test/fixtures/shared_keys.dart`).
 A value the grammar cannot express fails the same way: an id with a space
 (`Tap(id: 'a b')`), `Repeat(-1)`, a tag with a space, a carriage return in a
 text, an unknown `Press` key, an out-of-range `SetLocation`, a recipe name that
