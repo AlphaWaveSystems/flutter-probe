@@ -91,6 +91,11 @@ If your change affects the ProbeScript language (new syntax, modified parsing):
 3. Add `.probe` test files in `tests/` demonstrating the new feature
 4. Update golden files if converter output changes (`make update-golden`)
 5. Run `make lint` to verify all `.probe` files still parse correctly
+6. Give every new statement production (a `-step` production in the grammar page) an annotation form: add the step class to
+   `probe_annotation/lib/src/steps.dart`, write it in `probe_gen/lib/src/probe_emitter.dart`, and map the production to the class in
+   `probe_gen/test/grammar_annotation_map.txt` (`production | StepClass`). A form you do not annotate goes in
+   `probe_gen/test/grammar_exclusions.txt` with the reason (`production | reason`). `go test ./scripts/` fails when a production has neither, when an
+   entry names a class or production that no longer exists, or when a production is in both files
 
 ## API Stability & Deprecation Policy
 

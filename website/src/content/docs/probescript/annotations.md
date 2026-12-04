@@ -196,7 +196,9 @@ There are 98 step classes, each a `const` Dart class. Common ones:
 The steps above marked as added after 0.9.9 are unreleased. A few ProbeScript forms still have no annotation (point taps, `swipe from ... to`,
 `scroll ... until`, `if response` / `if platform`, `repeat while` / `until`, `travel`, mock `network failure` / `after`, `containing` selectors,
 other-app ids on `open` / `kill` / `clear app data`, `compare screenshot ... of`); they are listed one per line, with the reason, in
-`probe_gen/test/grammar_exclusions.txt`. Use `RunDart` or a hand-written `.probe` file for those.
+`probe_gen/test/grammar_exclusions.txt`. Use `RunDart` or a hand-written `.probe` file for those. A test keeps that list honest: every statement
+production of the [grammar](/probescript/grammar/) is mapped to its step class in `probe_gen/test/grammar_annotation_map.txt` or listed in the
+exclusions file, so a new ProbeScript form cannot ship without an annotation or a recorded reason.
 
 ### Selectors
 
@@ -362,7 +364,6 @@ Every fixture in `flutter_probe_gen`'s test suite is round-tripped through the G
 
 A few step types are exposed in the DSL but currently **not supported** by the runtime — using them in your tests will produce a "command not implemented" error at runtime:
 
-- `Press('home')` / `Press('back')` — marked `@Deprecated` in v0.9.6. Will be enabled once the Go parser and Dart agent support platform key presses.
-- `Pinch(zoomIn: true)` — same status.
+- `Pinch(zoomIn: true)` — marked `@Deprecated` in v0.9.6. It will be enabled once the Go parser and Dart agent support pinch gestures.
 
-Use `GoBack()` (which is fully supported) in place of `Press('back')`.
+`Press(key)` is supported for `tab`, `escape`, `backspace`, `space`, `up`, `down`, `left`, `right`, `enter` and `home`. There is no `press back`: use `GoBack()` for the platform back gesture.

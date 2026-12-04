@@ -92,7 +92,7 @@ There are 98 step classes. Common ones:
 | `SeeResponse.status('/api/me', 200)` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `see response "/api/me" status 200` / `see memory below 300 MB` |
 | `SetLanguage('de')` / `Tap(selector: L10nSel('key'))` / `ProbeSuite(uses: [...])` | `set language "de"` / `tap l10n "key"` / `use "..."` |
 
-See the full step reference in the package source under `lib/src/steps.dart`. ProbeScript forms with no annotation yet are listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` in the repository.
+See the full step reference in the package source under `lib/src/steps.dart`. ProbeScript forms with no annotation yet are listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` in the repository; a repository test fails when a grammar production has neither a step class (`probe_gen/test/grammar_annotation_map.txt`) nor a line in that file.
 
 ## License
 

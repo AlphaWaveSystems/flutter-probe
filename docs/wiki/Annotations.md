@@ -149,6 +149,8 @@ constructible.
 | `Tap(id: 'x')` / `Tap(text: 'X')` | `tap #x` / `tap "X"` |
 | `Tap(id: 'x', ifVisible: true)` | `tap #x if visible` |
 | `DoubleTap` / `LongPress` | `double tap "..."` / `long press "..."` |
+| `Press('enter')` | `press enter` |
+| `Press('tab')` (also `escape`, `backspace`, `space`, `up`, `down`, `left`, `right`) | `press tab` |
 | `Press('home')` | `press home` |
 | `GoBack()` | `go back` |
 | `Type('text', into: Field(id: 'x'))` | `type "text" into #x` |

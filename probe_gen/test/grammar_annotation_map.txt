@@ -1,0 +1,87 @@
+# Which annotation step class writes which ProbeScript grammar production (FP-225).
+# <production name in website/src/content/docs/probescript/grammar.md> | <StepClass>[, <StepClass>...]
+# The classes are in probe_annotation/lib/src/steps.dart. Every "-step" production of the grammar must be a line here
+# or in grammar_exclusions.txt (a form with no class, or one covered only in part), never in both.
+# scripts/grammar_annotation_coverage_test.go checks the three files against each other. A line here means the production
+# is written by the class in its common form; a part of it that has no field yet is in grammar_exclusions.txt as its
+# own entry.
+sync-step | Sync
+timed-step | Within
+wait-optional-step | Optional
+tap-step | Tap
+tap-native-step | TapNative
+long-press-step | LongPress
+double-tap-step | DoubleTap
+clear-step | Clear
+toggle-step | Toggle
+drag-step | Drag
+swipe-step | Swipe
+type-step | Type
+type-native-step | TypeNative
+see-step | See, SeeAnyOf, SeeWithAi
+dont-see-step | DontSee, DontSeeAnyOf
+see-appearance-step | SeeAppearance
+see-native-step | SeeNative, DontSeeNative
+tap-webview-step | TapInWebView
+type-webview-step | TypeInWebView
+see-webview-step | SeeInWebView, DontSeeInWebView
+wait-webview-step | WaitUntilInWebView
+store-webview-step | StoreWebViewText
+store-text-step | StoreText
+assert-defects-step | AssertNoDefects
+assert-value-step | AssertValue
+fail-step | Fail
+read-ai-step | ReadWithAi
+wait-duration-step | WaitFor
+wait-any-step | WaitUntilAnyOf
+wait-animations-step | WaitForAnimations
+wait-network-step | WaitForNetworkIdle
+wait-id-step | WaitUntil
+wait-page-step | WaitForPageLoad
+system-tap-step | TapSystemDialog
+system-type-step | TypeSystemField
+system-see-step | SeeSystemDialog, DontSeeSystemDialog
+system-wait-step | WaitSystemDialog
+system-dismiss-step | DismissSystemDialog
+system-sandbox-step | SignInSandboxTester
+close-step | Close
+restart-step | Restart
+clear-keychain-step | ClearKeychain
+go-back-step | GoBack
+press-key-step | Press
+press-enter-step | Press
+press-home-step | Press
+shake-step | Shake
+pause-step | Pause
+log-step | Log
+background-app-step | BackgroundApp
+rotate-step | Rotate
+permission-step | AllowPermission, DenyPermission
+grant-revoke-step | GrantAllPermissions, RevokeAllPermissions
+copy-step | CopyToClipboard
+paste-step | PasteFromClipboard
+set-location-step | SetLocation
+set-language-step | SetLanguage
+set-appearance-step | SetAppearance
+set-airplane-step | SetAirplaneMode
+verify-browser-step | VerifyExternalBrowser
+add-media-step | AddMedia
+take-screenshot-step | TakeScreenshot
+dump-tree-step | DumpWidgetTree
+save-logs-step | SaveLogs
+store-step | Store
+deliver-signal-step | DeliverSignal
+biometric-step | BiometricMatch, BiometricNoMatch
+enroll-biometric-step | EnrollBiometric
+http-call-step | CallHttp
+retry-step | Retry
+dart-step | RunDart
+start-measuring-step | StartMeasuring
+stop-measuring-step | StopMeasuring
+see-metric-step | SeeMetric
+wait-response-step | WaitForResponse
+see-response-step | SeeResponse
+store-response-step | StoreResponse
+see-requests-step | SeeRequests
+clear-requests-step | ClearRecordedRequests
+recipe-call-step | RecipeStep
