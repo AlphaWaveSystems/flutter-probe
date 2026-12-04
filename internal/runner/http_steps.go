@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/alphawavesystems/flutter-probe/internal/pact"
+	"github.com/alphawavesystems/flutter-probe/internal/record"
 	"strconv"
 	"strings"
 	"time"
@@ -16,9 +18,10 @@ import (
 
 // httpState is what an executor knows about the app's recorded backend traffic.
 type httpState struct {
-	epoch    string               // the agent process whose sequence numbers `consumed` refers to
-	consumed map[int]bool         // exchanges already taken by a `wait for response`
+	epoch    string                // the agent process whose sequence numbers `consumed` refers to
+	consumed map[int]bool          // exchanges already taken by a `wait for response`
 	mocks    []probelink.MockParam // active mocks, re-sent after the app restarts
+	asserted map[string][]string   // "METHOD url" -> the JSON paths `see response ... json "p" equals ...` compared (kept exact in a pact)
 }
 
 // beginHTTP resets the agent's recording and mocks for a new test. Older agents
@@ -84,6 +87,7 @@ func (e *Executor) runHTTPStep(ctx context.Context, s parser.HTTPStep) error {
 			return fmt.Errorf("got %s (%s %s -> %d)%s", actual,
 				entry.Method, entry.URL, entry.Status, bodyHint(*entry))
 		}
+		e.noteAsserted(*entry, check)
 		return nil
 
 	case parser.HTTPStoreResponse:
@@ -246,6 +250,11 @@ func describeCheck(c parser.ResponseCheck) string {
 		return fmt.Sprintf("json %q equals %q", c.Text, c.Equals)
 	case parser.CheckJSONExists:
 		return fmt.Sprintf("json %q exists", c.Text)
+	case parser.CheckJSONType:
+		if c.Not {
+			return fmt.Sprintf("json %q is not %s", c.Text, c.Equals)
+		}
+		return fmt.Sprintf("json %q is %s", c.Text, c.Equals)
 	case parser.CheckTime:
 		return fmt.Sprintf("below %d ms", c.Status)
 	case parser.CheckContract:
@@ -266,6 +275,12 @@ func checkResponse(en probelink.HTTPEntry, c parser.ResponseCheck) (bool, string
 	case parser.CheckJSONExists:
 		_, ok := jsonLookup(en.ResponseBody, c.Text)
 		return ok, "no such path"
+	case parser.CheckJSONType:
+		got, ok := jsonTypeAt(en.ResponseBody, c.Text)
+		if !ok {
+			return false, "no such path"
+		}
+		return (got == c.Equals) != c.Not, "type " + got
 	case parser.CheckJSONEquals:
 		v, ok := jsonLookup(en.ResponseBody, c.Text)
 		if !ok {
@@ -280,29 +295,9 @@ func checkResponse(en probelink.HTTPEntry, c parser.ResponseCheck) (bool, string
 // in a JSON document and returns the value as text (numbers and booleans as
 // written, null as "null", objects and arrays as compact JSON).
 func jsonLookup(doc, path string) (string, bool) {
-	dec := json.NewDecoder(strings.NewReader(doc))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
+	v, ok := jsonValueAt(doc, path)
+	if !ok {
 		return "", false
-	}
-	for _, seg := range splitJSONPath(path) {
-		switch cur := v.(type) {
-		case map[string]any:
-			next, ok := cur[seg]
-			if !ok {
-				return "", false
-			}
-			v = next
-		case []any:
-			i, err := strconv.Atoi(seg)
-			if err != nil || i < 0 || i >= len(cur) {
-				return "", false
-			}
-			v = cur[i]
-		default:
-			return "", false
-		}
 	}
 	switch t := v.(type) {
 	case string:
@@ -322,6 +317,60 @@ func jsonLookup(doc, path string) (string, bool) {
 		}
 		return strings.TrimSpace(buf.String()), true
 	}
+}
+
+// jsonValueAt decodes doc and walks path; numbers stay json.Number.
+func jsonValueAt(doc, path string) (any, bool) {
+	dec := json.NewDecoder(strings.NewReader(doc))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, false
+	}
+	for _, seg := range splitJSONPath(path) {
+		switch cur := v.(type) {
+		case map[string]any:
+			next, ok := cur[seg]
+			if !ok {
+				return nil, false
+			}
+			v = next
+		case []any:
+			i, err := strconv.Atoi(seg)
+			if err != nil || i < 0 || i >= len(cur) {
+				return nil, false
+			}
+			v = cur[i]
+		default:
+			return nil, false
+		}
+	}
+	return v, true
+}
+
+// jsonTypeAt names the JSON type of the value at path: number, string, boolean,
+// array, object or null (FP-215). ok is false when the document is not JSON or
+// the path does not exist.
+func jsonTypeAt(doc, path string) (string, bool) {
+	v, ok := jsonValueAt(doc, path)
+	if !ok {
+		return "", false
+	}
+	switch v.(type) {
+	case json.Number:
+		return "number", true
+	case string:
+		return "string", true
+	case bool:
+		return "boolean", true
+	case []any:
+		return "array", true
+	case map[string]any:
+		return "object", true
+	case nil:
+		return "null", true
+	}
+	return "", false
 }
 
 func splitJSONPath(path string) []string {
@@ -351,4 +400,36 @@ func splitJSONPath(path string) []string {
 		}
 	}
 	return segs
+}
+
+// noteAsserted remembers the JSON path a passed `json "path" equals "value"` check compared, so a contract written from this run keeps
+// that value exact (probe test --contracts-out).
+func (e *Executor) noteAsserted(en probelink.HTTPEntry, c parser.ResponseCheck) {
+	if c.Kind != parser.CheckJSONEquals || c.Text == "" {
+		return
+	}
+	if e.http.asserted == nil {
+		e.http.asserted = map[string][]string{}
+	}
+	k := assertedKey(en)
+	e.http.asserted[k] = append(e.http.asserted[k], c.Text)
+}
+
+func assertedKey(en probelink.HTTPEntry) string { return strings.ToUpper(en.Method) + " " + en.URL }
+
+// collectContracts hands every finished exchange of the attempt to the pact builder. It reads the whole recording of the attempt in one
+// go, so an exchange of an app process that was restarted during the test is no longer there. It is best effort: a failed read adds nothing.
+func (e *Executor) collectContracts(ctx context.Context, b *pact.Builder) {
+	if e.client == nil || b == nil {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	read, err := record.NewCursor().Next(cctx, e.client)
+	if err != nil {
+		return
+	}
+	for _, en := range read.Exchanges {
+		b.Add(en, e.http.asserted[assertedKey(en)])
+	}
 }
