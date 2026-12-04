@@ -5,7 +5,7 @@ test "every wait variant"
   open the app
   wait 1.5 seconds
   wait for the page to load
-  wait until network is idle
+  wait for network idle
   wait for animations to end
   wait until "Dashboard" appears
   wait until "Loading" disappears
