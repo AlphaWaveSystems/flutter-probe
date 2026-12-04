@@ -324,7 +324,7 @@ probe device set appearance dark --device <id>             # dark mode, font sca
 | `appearance <light\|dark\|auto>` | `cmd uimode night` (`auto` is Android only) | `simctl ui appearance` |
 | `font_scale <value>` | a factor from 0.5 to 3.0, such as `1.3` (`settings put system font_scale`) | a content size category, such as `accessibility-large` (`simctl ui content_size`) |
 | `locale <tag> --app <id>` | `cmd locale set-app-locales` (Android 13 or later; the app under test) | relaunches the app with `-AppleLanguages` and `-AppleLocale` (the app restarts) |
-| `orientation <name>` | `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape` (turns auto-rotate off) | not available: `simctl` has no rotate command |
+| `orientation <name>` | `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape` (turns auto-rotate off) | the same four names, simulator only: `simctl` has no rotate command, so probe presses Rotate Left or Rotate Right in the Simulator app (it needs the Simulator app open with that device's window and the macOS Accessibility permission) and reads the orientation back |
 | `open_url <link> [--app <id>]` | `am start -a VIEW`, restricted to `--app` when given | `simctl openurl` |
 
 Physical iOS devices are refused (these settings use `simctl`). The settings persist on the device until you change them back, so set `appearance light`, `font_scale 1.0` or `medium`, and `orientation portrait` when you are done. The same operations are the `set_device_setting` MCP tool.

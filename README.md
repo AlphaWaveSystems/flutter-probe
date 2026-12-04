@@ -498,7 +498,7 @@ Change the app language from a test or per run: `set language "de"`, `probe test
 
 Set the device's light or dark mode from a test with `set appearance dark` (or `light`; `auto` on Android). The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 
-`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device (an iOS simulator skips it with a warning).
+`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission).
 
 Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off.
 
@@ -676,7 +676,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `list_avds` | List Android Virtual Device (AVD) names available on the host. |
 | `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID). |
 | `shutdown_device` | Shut down an iOS simulator (provide udid) or an Android emulator (provide serial). |
-| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android only) or open_url (a deep link). |
+| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or open_url (a deep link). |
 | `get_widget_tree` | Dump the live widget tree from the running Flutter app. |
 | `read_test` | Read the contents of a .probe test file. |
 | `write_test` | Create or overwrite a .probe test file. |

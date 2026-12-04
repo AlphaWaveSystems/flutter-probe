@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`rotate` turns an iOS simulator (FP-238)**: on a simulator the step no longer warns and skips. `simctl` has no rotate command, so probe reads the orientation the Simulator app holds for that one device, presses Rotate Left or Rotate Right (Command+Left or Command+Right) on that device's window through System Events, and reads the orientation back; the step fails if the simulator did not reach it. `landscape` is the Rotate Left side, the same side as Android. `probe device set orientation <name>`, the `set_device_setting` MCP tool and Studio's device settings panel now offer orientation on a simulator too. It needs the Simulator app open with a window for the device and the macOS Accessibility permission for the program that runs probe; without either the step fails and says which. A physical iPhone still skips `rotate` with a warning. Android is unchanged. The Maestro converter already wrote `rotate ...` for `setOrientation`, and it now runs on iOS. Checked on an iOS 26.5 simulator; `FLUTTERPROBE_ROTATE_UDID=<udid> go test ./internal/devsettings -run RealSimulator` repeats it.
+
 ## [0.33.0] - 2026-12-04
 
 0.33.0 adds contract testing, a larger MCP server and a Dart-annotation authoring path.
