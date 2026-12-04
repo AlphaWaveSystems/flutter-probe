@@ -1220,7 +1220,9 @@ response-check = "status" , INT
                | "below" , number , [ "ms" | "milliseconds" | "s" | "seconds" ]       (* the response took less *)
                | "contains" , STRING
                | "json" , STRING , ( "equals" , ( STRING | number ) | "exists" )
+               | "json" , STRING , fillers , [ "not" , fillers ] , json-type           (* the value at the path is / is not of that JSON type *)
                | "matches" , "contract" ;                                              (* status, content type and body against contracts.openapi *)
+json-type      = "number" | "string" | "boolean" | "array" | "object" | "null" ;
 
 wait-response-step  = "wait" , fillers , "response" , response-ref , [ "status" , INT ] , [ optional-mod ] ;
 see-response-step   = "see" , fillers , "response" , response-ref , response-check , [ optional-mod ] ;
@@ -1233,7 +1235,13 @@ clear-requests-step = "clear" , "recorded" , ( "request" | "requests" ) ;
 The `STRING` of a reference is a path with `*` wildcards that must match the whole path (`"/api/orders"` does not match
 `/api/orders/42`; use `"/api/orders/*"`), or a full URL when it contains `://`; the query is ignored unless the pattern
 contains `?`. The method is optional. `response`, `request`, `requests`, `status`, `json`, `equals`, `exists`, `recorded` and
-`no`, `matches` and `contract` are plain words recognised only in these positions.
+`no`, `matches`, `contract`, `not` and the six JSON type names are plain words recognised only in these positions.
+
+`see response <ref> json "path" is <type>` checks the JSON type of the value at the path (`is` and `a`/`an` are fillers, so `is an array`
+reads naturally): `number` (integers and decimals), `string` (also `""`), `boolean`, `array`, `object` or `null` (the key is present with
+the value `null`). `is not <type>` negates it, so `json "data.plan" is not null` holds for any present, non-null value. A path that does not
+exist, or a body that is not JSON, fails both forms as "no such path": a missing key is neither null nor not-null. The type must be a bare word;
+a quoted type or any other word is a parse error. `if response <ref> json "path" is <type>` is false in the same cases.
 
 `see response <ref> matches contract` checks the newest matching exchange against the OpenAPI 3.x file(s) named by `contracts.openapi`
 in `probe.yaml` (the same check as [`probe lint --contract`](/tools/cli-reference/#checking-mocks-against-an-openapi-contract), applied to
@@ -1254,6 +1262,8 @@ test "premium users see the premium badge"
   wait for response GET "/api/me" status 200
   store response "/api/me" json "data.plan" as plan
   see exactly 1 request GET "/api/me"
+  see response GET "/api/orders" json "items" is array
+  see response "/api/me" json "data.plan" is not null
   see response GET "/api/orders" matches contract    # needs contracts.openapi in probe.yaml
   if response "/api/me" json "data.plan" equals "pro"
     see "Premium"

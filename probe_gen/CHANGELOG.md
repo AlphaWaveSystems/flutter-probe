@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed:** values the grammar cannot express fail the build with an error naming the annotation, the block, the step and the value, instead of writing a line the parser rejects or misreads: an `#id` with a space, an empty id or a leading digit; `Repeat(-1)` and `Repeat(0)`; a tag with a space, empty or with a second `@`; a carriage return or other control character in a text; an unknown `Press` key; a non-finite or out-of-range `WaitFor`, `SetLocation` or `Mock` status; a `Store` variable, recipe parameter, device alias or `Examples` column that is not a name; a recipe name that cannot be called; an empty test name; a `RunDart` line with a `<` outside a string or an unterminated string; a `Field` or `Tap`-family step with no target (was `"<unknown>"`); an `Examples` row with the wrong number of cells.
+- **Fixed:** a newline in a text is written as `\n` and a tab as `\t` (a raw newline split the line and broke the file).
+- **Fixed:** every `Examples` cell is written quoted. Unquoted, a cell with a space (`Invalid credentials`), an `@` (`a@b.com`) or no text split into several cells or vanished when the parser read the row.
+- **Fixed:** a composite test body holding a step other than `OnDevice` or `Sync`, or an `OnDevice` with an empty alias, is an error; it was dropped without a word.
+- A single leading `@` on a tag is accepted and dropped (`'@smoke'` gives `@smoke`, not `@@smoke`).
 - **Fixed:** an unresolved step (for example `Tapp(...)`), an unknown step type or selector, or a missing import fails the build with an error naming the annotation and element; no empty or partial `.probe` file is written for it.
 - **Fixed:** `See` with a state and `containing` emits two assertions (state, then `contains`); `WaitForNetworkIdle` emits `wait for network idle`. Both lines were rejected by the parser.
 - **Fixed:** `Examples` (inline table and CSV `source:`) is emitted as `with examples:` at column 0 after the test body. Indented, the parser read the rows as steps and `probe lint` failed.

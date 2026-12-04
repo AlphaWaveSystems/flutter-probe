@@ -297,6 +297,8 @@ wait for response "/api/export" status 200 within 120 seconds
 wait for response GET "/api/orders" status 200
 see response "/api/me" json "data.plan" equals "pro"
 see response "/api/me" contains "premium"
+see response "/api/me" json "data.items" is array     # number, string, boolean, array, object, null
+see response "/api/me" json "data.plan" is not null
 store response "/api/me" json "data.plan" as plan      # then <plan>
 if response "/api/me" json "data.plan" equals "pro"
   see "Premium"

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/alphawavesystems/flutter-probe/internal/pact"
 	"math/rand/v2"
 	"os"
 	"path"
@@ -137,6 +138,8 @@ type RunOptions struct {
 	DeviceName   string    // human-readable device name
 	Grant        []string  // permissions to pre-grant before the first test (--grant)
 	ClearGate    ClearGate // how `clear app data` is answered on the lanes of a parallel or composite run (see ClearGate)
+
+	Contracts *pact.Builder // when set, the non-mocked HTTP exchanges of every passed test attempt are added to it (probe test --contracts-out, FP-212)
 
 	MeasureAll    bool           // open a measuring window around every test that does not measure itself
 	PerfBaseline  *perf.Baseline // compare measurements with this baseline (nil = off)
@@ -613,6 +616,9 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 	// step is read now, before the cleanup starts its own steps.
 	expired := limit > 0 && runErr != nil && attemptCtx.Err() != nil && ctx.Err() == nil
 	cancelAttempt()
+	if runErr == nil && r.opts.Contracts != nil {
+		exec.collectContracts(ctx, r.opts.Contracts)
+	}
 	var te *testTimeoutError
 	if expired {
 		te = &testTimeoutError{limit: limit, step: stepText(current), cause: runErr}

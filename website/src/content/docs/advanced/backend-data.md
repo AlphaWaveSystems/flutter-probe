@@ -45,6 +45,8 @@ store response "/api/me" json "data.plan" as plan  # then use <plan> in later st
   `--implicit-wait` a missing response is retried for that long.
 - JSON paths are dotted with `[n]` indexes: `data.plan`, `items[0].id`, `items.0.id`. `equals` compares the value as text
   (`42`, `true`, `null`; strings without quotes).
+  `json "path" is number|string|boolean|array|object|null` checks the JSON type instead of the value, and `is not <type>` negates it
+  (`is not null`); a path that does not exist fails both forms.
 
 ## Branching on server data
 
@@ -54,6 +56,9 @@ if response "/api/me" json "data.plan" equals "pro"
 otherwise
   see "Upgrade"
 ```
+
+Check the shape of a value without pinning it: `see response "/api/me" json "data.items" is array`, `json "data.total" is number` or
+`json "data.plan" is not null` (types: number, string, boolean, array, object, null). A path that does not exist fails these checks.
 
 The condition is false when no such response was recorded (it does not wait).
 
@@ -87,6 +92,10 @@ test needs.
 A mock can drift from the real API without any check noticing. Name your OpenAPI file in `contracts.openapi` of `probe.yaml` and run `probe lint --contract`: it fails a mock whose status, content type or JSON body the contract does not allow. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
 
 The same contract also checks what the app really sent and received: `see response GET "/api/orders" matches contract` takes the newest recorded exchange for that url and fails when its status, content type or JSON body is not what the OpenAPI operation allows. It fails as "not checked", and never passes, when it cannot decide: no `contracts.openapi`, a url the contract does not declare, a request that failed with no response, or a body the agent recorded only in part (it keeps the first 64 KiB; the status and the content type are still checked).
+
+## Writing a Pact contract from a run
+
+`probe test --contracts-out pacts/` writes a Pact v3 consumer contract per backend host from the real, non-mocked exchanges of the tests that passed, so the backend team can verify its API against what the app relies on. Credentials are redacted and response values are synthetic examples checked by type; a value is exact only where your test asserted it with `json "path" equals "..."`. See [Writing a Pact contract from a run](/tools/cli-reference/#writing-a-pact-contract-from-a-run).
 
 ## Putting it together
 

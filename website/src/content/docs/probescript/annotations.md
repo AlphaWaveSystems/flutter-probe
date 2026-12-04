@@ -214,6 +214,25 @@ See.selector(Below('Subtitle', anchor: 'Title'))
 
 Same factories exist for `DontSee`.
 
+## What the generator checks
+
+The generated file must always parse with the ProbeScript parser, so the builder checks every value and **fails the build** (an error that names the annotation, the test or recipe, the step and the value, with the source location of the annotated element; no `.probe` file is written) when a value cannot be written:
+
+| Value | Rule |
+|---|---|
+| Text (`Type`, `Tap(text:)`, `See`, names, labels) | A newline is written as `\n`, a tab as `\t`, `"` and `\` are escaped. Any other control character (for example a carriage return) fails. |
+| `#id` (`Tap(id:)`, `IdSel`, `Field(id:)`, `See.id`, `WaitUntil.idAppears`) | Starts with a letter or `_`; letters, digits and `_`, with a single `-`, `.` or `:` between them. A space, an empty id or a leading digit fails. |
+| Tags | One word (letters, digits, `_`, `-` between them). A single leading `@` is dropped; a space or an empty tag fails. |
+| `Repeat(times)` | 1 or more. `Repeat(-1)` and `Repeat(0)` fail. |
+| `WaitFor.duration`, `SetLocation` | Finite numbers; seconds 0 or more; latitude -90 to 90, longitude -180 to 180. |
+| `Mock(status:)` | 100 to 599. |
+| `Press(key)` | `tab`, `escape`, `backspace`, `space`, `up`, `down`, `left`, `right`, `home` or `enter`. |
+| `Store(as:)`, recipe parameters, device aliases, column names | A name: letters, digits and `_`, starting with a letter or `_`. |
+| Recipe names (`@ProbeRecipe`, `RecipeStep`) | Words of letters, digits, `_` and `-` separated by one space, starting with a letter, because a recipe is called by writing its name. |
+| `Examples` | Each row has as many cells as the table has columns. Every cell is written quoted, so a space, an `@`, a `\|` or an empty cell stays one cell. |
+| `RunDart` | A line with an unterminated `"` string, or a `<` outside a string, fails (the ProbeScript lexer reads the block before it reaches the app). |
+| Composite test body | Only `OnDevice` and `Sync`; any other step fails instead of being dropped. |
+
 ## Output layout
 
 Each annotated source file produces a single `.probe` in `tests/generated/`, preserving directory structure:

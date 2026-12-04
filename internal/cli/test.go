@@ -146,6 +146,7 @@ func init() {
 	f.String("record-dir", "", "recording base directory (default: recordings under reports_folder, usually reports/recordings)")
 	f.Bool("upload-local", false, "upload this run as a local run (Probe Cloud, preview): git facts instead of CI facts; unverified evidence, shown beside the CI result, that never counts toward a pull request's verdict. Opt-in: needs a probe_cloud license and a team that enabled local uploads. Never implied by --upload-report, and hosted.upload_report does not apply to it")
 	f.Bool("measure-all", false, "measure every test: open a performance window named after the test around its body (memory, CPU, frames, network), so an existing suite gets baselines with no script edits; also perf.measure_all in probe.yaml. Tests that use `start measuring` themselves are left alone")
+	f.String("contracts-out", "", "write a Pact v3 contract per provider (one JSON file each) into DIR from the app's non-mocked HTTP exchanges in the tests that passed; credentials are redacted, response values are synthetic examples checked by type (exact only where a test compared them with json \"path\" equals). Feed the files to the pact-broker CLI or a provider verifier")
 	f.Bool("crash-evidence", false, "when a step loses its connection and the Android app died, print why (exit reason and crash text, masked) for the failed test; also defaults.crash_evidence")
 	f.Bool("no-grant-on-clear", false, "after `clear app data`, keep runtime permissions revoked even with --yes (to test first-run permission dialogs); applies to parallel and composite runs too")
 	f.Bool("fail-on-warning", false, "treat agent warnings (a tap that did nothing, press enter with no focus, go back at the root) as step failures")
@@ -648,7 +649,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 		tags := splitTags(tag)
 
+		pactOut := newContractsOut(cmd, cfg)
 		opts := runner.RunOptions{
+			Contracts:   pactOut.Builder(),
 			NewRecorder: newRecorder,
 			Files:       files,
 			Tags:        tags,
@@ -670,6 +673,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		results, orchErr := orch.Run(ctx)
 
 		orch.PrintSummary()
+		if err := pactOut.Write(statusW); err != nil {
+			statusWarn(statusW, "%v", err)
+		}
 
 		if orchErr != nil {
 			fmt.Fprintf(statusW, "  \033[33m⚠\033[0m  %v\n", orchErr)
@@ -1349,7 +1355,12 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	measureAll, _ := cmd.Flags().GetBool("measure-all")
 
 	// Build and run
+	pactOut := newContractsOut(cmd, cfg)
+	if dryRun {
+		pactOut = nil // nothing runs, so nothing is recorded
+	}
 	opts := runner.RunOptions{
+		Contracts:     pactOut.Builder(),
 		NewRecorder:   newRecorder,
 		MeasureAll:    measureAll || cfg.Perf.MeasureAll,
 		PerfBaseline:  perfBaseline,
@@ -1423,6 +1434,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 	statusInfo(statusW, "Running %d test file(s)...", len(files))
 	results, err := r.Run(ctx)
+	if werr := pactOut.Write(statusW); werr != nil {
+		statusWarn(statusW, "%v", werr)
+	}
 	if err != nil {
 		return err
 	}
