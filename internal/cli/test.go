@@ -51,7 +51,8 @@ flags (override everything), probe.yaml (project defaults), or built-in defaults
 Resolution order: CLI flag > probe.yaml > built-in default.`,
 	Example: `  probe test                                # run all tests in ./tests/
   probe test tests/login.probe              # run one file
-  probe test --tag smoke                    # run tests tagged @smoke
+  probe test --include-tags smoke           # run tests tagged @smoke (--tag is the same)
+  probe test --exclude-tags wip,slow        # skip tests tagged @wip or @slow
   probe test --format junit -o results.xml  # JUnit output
   probe test --port 9999                    # custom agent port
   probe test --token-timeout 60s            # longer token wait (slow CI)
@@ -110,8 +111,7 @@ func init() {
 	f := testCmd.Flags()
 
 	// Test selection & output
-	f.StringP("tag", "t", "", "run only tests matching this tag (e.g. @smoke, @critical)")
-	f.String("exclude-tags", "", "skip tests carrying any of these tags (comma-separated, e.g. wip,slow)")
+	registerTagFlags(f)
 	f.BoolP("watch", "w", false, "not implemented: probe test refuses it (it used to be accepted and ignored)")
 	_ = f.MarkHidden("watch")
 	f.String("shard", "", `run a subset of test files, format: N/M (e.g. "1/3" runs shard 1 of 3)`)
@@ -355,8 +355,6 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	format, _ := cmd.Flags().GetString("format")
 	outFile, _ := cmd.Flags().GetString("output")
-	tag, _ := cmd.Flags().GetString("tag")
-	excludeTag, _ := cmd.Flags().GetString("exclude-tags")
 
 	// Validate --format value early
 	switch runner.Format(format) {
@@ -647,7 +645,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			}
 		}
 
-		tags := splitTags(tag)
+		tags, excludeTags := resolveTagFilters(cmd, cfg)
 
 		pactOut := newContractsOut(cmd, cfg)
 		opts := runner.RunOptions{
@@ -655,7 +653,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			NewRecorder: newRecorder,
 			Files:       files,
 			Tags:        tags,
-			ExcludeTags: splitTags(excludeTag),
+			ExcludeTags: excludeTags,
 			Timeout:     timeout,
 			Verbose:     verbose,
 			Grant:       grantPerms,
@@ -1294,7 +1292,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 	// Tags
-	tags := splitTags(tag)
+	tags, excludeTags := resolveTagFilters(cmd, cfg)
 
 	// Build device context for platform-level operations (restart, clear data).
 	// Only available for local devices — cloud mode has no ADB/simctl access.
@@ -1369,7 +1367,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		PerfKeyBase:   perfKeyBase,
 		Files:         files,
 		Tags:          tags,
-		ExcludeTags:   splitTags(excludeTag),
+		ExcludeTags:   excludeTags,
 		Timeout:       timeout,
 		DryRun:        dryRun,
 		Verbose:       verbose,
@@ -1844,19 +1842,3 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 	return serial, platform, nil
 }
 
-func splitTags(s string) []string {
-	if s == "" {
-		return nil
-	}
-	var tags []string
-	for _, t := range strings.Split(s, ",") {
-		t = strings.TrimSpace(t)
-		if t != "" {
-			tags = append(tags, t)
-		}
-	}
-	if len(tags) == 0 {
-		return nil
-	}
-	return tags
-}
