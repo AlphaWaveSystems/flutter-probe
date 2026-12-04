@@ -415,7 +415,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | point-step | swipe-point-step | swipe-step | scroll-step
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
            | wait-step
-           | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step
+           | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
            | go-back-step | press-enter-step | press-key-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
            | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
@@ -460,6 +460,7 @@ The first matching row wins.
 | `wait` | `wait-step` (see below for its order) |
 | `swipe`, `scroll`, `long press`, `double tap`, `drag`, `toggle` | the step of the same name |
 | `clear` followed by a bare `WORD` | `recipe-call-step` (a recipe whose name starts with "clear") |
+| `clear` followed by the word `keychain` | `clear-keychain-step` |
 | `clear` otherwise | `clear-step` |
 | `clear app data` | `clear-data-step` |
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
@@ -843,12 +844,13 @@ test "system dialogs"
 ### App lifecycle, device actions and utilities
 
 ```ebnf
-open-app-step   = "open" , fillers , "app" ;
+open-app-step   = "open" , fillers , "app" , [ STRING ] , [ "with" , STRING , { STRING } ] ;   (* STRING = another app's id; the strings after "with" are launch arguments *)
 open-link-step  = "open" , fillers , "link" , fillers , text-operand , [ fillers , "app" ] ;
 close-step      = "close" , fillers , [ "app" | WORD | STRING ] ;
 restart-step    = "restart" , fillers , [ "app" ] ;
-kill-step       = "kill" , fillers , [ "app" ] ;
-clear-data-step = "clear app data" ;
+kill-step       = "kill" , fillers , [ "app" ] , [ STRING ] ;   (* STRING = another app's id *)
+clear-data-step = "clear app data" , [ STRING ] ;           (* STRING = another app's id *)
+clear-keychain-step = "clear keychain" ;                    (* iOS simulator only: resets the keychain, keeps the app data *)
 go-back-step    = "go back" ;   (* takes no arguments: words after it on the same line are a separate step *)
 press-key-step = "press" , key-name ;   (* a key the agent presses, ending the line: the list below; no fillers, so "press the tab" is a recipe call *)
 key-name = "tab" | "escape" | "backspace" | "space" | "up" | "down" | "left" | "right" ;   (* the eight keys; a line that is press and another word is a recipe call *)
@@ -893,7 +895,12 @@ test "app lifecycle"
   restart
   kill the app
   kill
+  kill the app "com.example.other"
   clear app data
+  clear app data "com.example.other"
+  clear keychain
+  open the app with "-ui_test" "key=value"
+  open the app "com.example.other"
   close the app
   close keyboard
   close "Dialog"

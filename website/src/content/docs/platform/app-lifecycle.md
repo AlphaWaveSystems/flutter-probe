@@ -62,6 +62,18 @@ This is a **destructive operation** and requires either:
 
 When `-y` is used, all permissions are automatically re-granted after clearing to prevent permission dialogs from blocking tests.
 
+## Launch arguments, another app and the keychain
+
+```
+open the app with "-ui_test" "mode=fast"   # force-stop and relaunch with these launch arguments
+kill the app "com.example.other"           # another app on the same device
+clear app data "com.example.other"
+open the app "com.example.other"
+clear keychain                             # iOS simulator: keychain only, app data stays
+```
+
+`project.launch_arguments` in `probe.yaml` lists arguments for every launch of the app. On iOS they are process arguments (simulator and physical device); on Android each is an intent extra of `am start`: `key=value` a string extra, a bare `key` a true boolean one. The agent stays connected to the app under test, so the steps naming another app are limited to launch, kill and clear data. `clear keychain` only works on an iOS simulator and resets the keychain of all apps there; Android and physical iOS devices skip it with a warning.
+
 ## Permission Management
 
 OS-level permission dialogs (notifications, camera, location) are outside the Flutter widget tree, so the Dart agent cannot interact with them. FlutterProbe handles these at the platform level.

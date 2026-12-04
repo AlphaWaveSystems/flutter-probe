@@ -244,6 +244,7 @@ func (po *ParallelOrchestrator) deviceContext(ctx context.Context, dr *DeviceRun
 func NewLaneContext(ctx context.Context, m *device.Manager, cfg *config.Config, gate ClearGate, platform device.Platform, serial, appID string, port int, tokenTimeout, dialTimeout time.Duration) *DeviceContext {
 	dc := NewDeviceContext(ctx, m, platform, serial)
 	dc.AppID = appID
+	dc.LaunchArgs = cfg.Project.LaunchArguments
 	dc.Port = port
 	dc.DevicePort = cfg.Agent.AgentDevicePort()
 	dc.ApplyClearGate(gate)

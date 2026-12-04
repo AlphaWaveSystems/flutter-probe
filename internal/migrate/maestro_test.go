@@ -794,9 +794,19 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 			want: []string{`allow permission "camera"`, `deny permission "location"`, "open the app"},
 		},
 		{
+			name: "another app and the keychain",
+			yaml: "appId: com.example.app\n---\n- launchApp:\n    appId: com.other.app\n    clearState: true\n    clearKeychain: true\n",
+			want: []string{`clear app data "com.other.app"`, "clear keychain", `open the app "com.other.app"`},
+		},
+		{
+			name: "the flow's own app id adds no target",
+			yaml: "appId: com.example.app\n---\n- launchApp:\n    appId: com.example.app\n",
+			want: []string{"open the app"},
+		},
+		{
 			name: "unsupported key becomes TODO",
 			yaml: "---\n- launchApp:\n    arguments:\n      foo: bar\n",
-			want: []string{"# TODO: launchApp arguments is not supported", "open the app"},
+			want: []string{"# TODO: launchApp arguments:", "open the app"},
 		},
 	}
 	for _, tc := range cases {
@@ -845,6 +855,27 @@ func TestConvertYAML_ClearStateForms(t *testing.T) {
 	}
 }
 
+func TestConvertYAML_ClearKeychainAndAppTargets(t *testing.T) {
+	for _, tc := range []struct{ name, yaml, want string }{
+		{"clearKeychain", "---\n- clearKeychain\n", "clear keychain"},
+		{"clearState of another app", "appId: com.example.app\n---\n- clearState: com.other.app\n", `clear app data "com.other.app"`},
+		{"clearState of the flow's app", "appId: com.example.app\n---\n- clearState: com.example.app\n", "clear app data"},
+		{"launchApp string id", "appId: com.example.app\n---\n- launchApp: com.other.app\n", `open the app "com.other.app"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, _, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			assertContains(t, probe, tc.want)
+			if tc.name == "clearState of the flow's app" && strings.Contains(probe, `app data "`) {
+				t.Errorf("the flow's own app needs no id:\n%s", probe)
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
+
 func TestConvertYAML_KillAppAndStopAppForms(t *testing.T) {
 	cases := []struct {
 		name string
@@ -858,8 +889,9 @@ func TestConvertYAML_KillAppAndStopAppForms(t *testing.T) {
 		{"stopApp no argument", "appId: com.example.app\n---\n- stopApp\n", "kill the app", false},
 		{"killApp flow's own app id", "appId: com.example.app\n---\n- killApp: com.example.app\n", "kill the app", false},
 		{"stopApp flow's own app id", "appId: com.example.app\n---\n- stopApp:\n    appId: com.example.app\n", "kill the app", false},
-		{"killApp different app id", "appId: com.example.app\n---\n- killApp: com.other.app\n", "# TODO", true},
-		{"stopApp different app id", "appId: com.example.app\n---\n- stopApp: com.other.app\n", "# TODO", true},
+		{"killApp different app id", "appId: com.example.app\n---\n- killApp: com.other.app\n", `kill the app "com.other.app"`, false},
+		{"stopApp different app id", "appId: com.example.app\n---\n- stopApp: com.other.app\n", `kill the app "com.other.app"`, false},
+		{"killApp id that is no bundle id", "appId: com.example.app\n---\n- killApp: \"a b\"\n", "# TODO", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

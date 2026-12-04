@@ -267,11 +267,11 @@ func (e *Executor) runStep(ctx context.Context, step parser.Step) error {
 	stepTimeout := e.timeout
 	isLifecycleAction := false
 	if a, ok := step.(parser.ActionStep); ok {
-		if a.Verb == parser.VerbRestart || a.Verb == parser.VerbClearAppData {
+		if a.Verb == parser.VerbRestart || a.Verb == parser.VerbClearAppData || (a.Verb == parser.VerbOpen && len(a.Args) > 0) {
 			stepTimeout = e.launchTimeoutOrDefault()
 		}
 		// Don't auto-reconnect for actions that intentionally close the connection
-		if a.Verb == parser.VerbRestart || a.Verb == parser.VerbClearAppData || a.Verb == parser.VerbKill {
+		if a.Verb == parser.VerbRestart || a.Verb == parser.VerbClearAppData || a.Verb == parser.VerbKill || (a.Verb == parser.VerbOpen && len(a.Args) > 0) {
 			isLifecycleAction = true
 		}
 	}
@@ -538,7 +538,7 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			}
 			return fmt.Sprintf("scroll %s", s.Direction)
 		case parser.VerbOpen:
-			return "open the app"
+			return openAppShown(s)
 		case parser.VerbClose:
 			// Campaign finding: `close keyboard` used to print "close the
 			// app" in progress output — Name distinguishes the two forms.
@@ -568,7 +568,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		case parser.VerbRestart:
 			return "restart the app"
 		case parser.VerbClearAppData:
+			if s.AppID != "" {
+				return fmt.Sprintf("clear app data %q", s.AppID)
+			}
 			return "clear app data"
+		case parser.VerbClearKeychain:
+			return "clear keychain"
 		case parser.VerbAllowPermission:
 			return fmt.Sprintf("allow permission %q", s.Name)
 		case parser.VerbDenyPermission:
@@ -590,6 +595,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			}
 			return fmt.Sprintf("toggle %q", s.Name)
 		case parser.VerbKill:
+			if s.AppID != "" {
+				return fmt.Sprintf("kill the app %q", s.AppID)
+			}
 			return "kill the app"
 		case parser.VerbCopyClipboard:
 			return fmt.Sprintf("copy %q to clipboard", s.Text)
@@ -774,6 +782,11 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 
 	switch a.Verb {
 	case parser.VerbOpen:
+		if a.AppID != "" || len(a.Args) > 0 {
+			if handled, err := e.openAppStep(ctx, a); handled {
+				return err
+			}
+		}
 		screen := ""
 		if a.Sel != nil {
 			screen = a.Sel.Text
@@ -998,44 +1011,20 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return nil
 
 	case parser.VerbRestart:
-		if e.deviceCtx == nil {
-			fmt.Println("    \033[33m⚠\033[0m  Skipping restart (cloud mode — not supported without ADB/simctl)")
-			return nil
-		}
-		// Pre-share a token before restart so we can reconnect without
-		// reading device logs (critical for WiFi mode where idevicesyslog
-		// is unavailable). The agent persists it and uses it after restart.
-		nextToken := generateToken()
-		if err := e.client.SetNextToken(ctx, nextToken); err != nil {
-			// Non-fatal: fall back to normal token reading
-			fmt.Printf("    \033[33m⚠\033[0m  pre-share token: %v (will read from logs)\n", err)
-			nextToken = ""
-		}
-		e.client.Close()
-		e.noteRestart()
-		if err := e.deviceCtx.RestartApp(ctx); err != nil {
-			return err
-		}
-		var newClient probelink.ProbeClient
-		var reconnErr error
-		if nextToken != "" {
-			newClient, reconnErr = e.deviceCtx.ReconnectWithToken(ctx, nextToken)
-		} else {
-			newClient, reconnErr = e.deviceCtx.Reconnect(ctx)
-		}
-		if reconnErr != nil {
-			return fmt.Errorf("restart the app: %w", reconnErr)
-		}
-		e.client = newClient
-		e.reapplyMocks(ctx)
-		e.reapplyPerf(ctx)
-		if e.onReconnect != nil {
-			e.onReconnect(newClient)
-		}
-		return nil
+		return e.restartApp(ctx, nil)
 
 	case parser.VerbClearAppData:
+		if handled, err := e.otherAppStep(ctx, a); handled {
+			return err
+		}
 		return e.clearAppData(ctx, false)
+
+	case parser.VerbClearKeychain:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping clear keychain (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.ClearKeychain(ctx)
 
 	case parser.VerbAllowPermission:
 		if e.deviceCtx == nil {
@@ -1078,6 +1067,9 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		if e.deviceCtx == nil {
 			fmt.Println("    \033[33m⚠\033[0m  Skipping kill (cloud mode)")
 			return nil
+		}
+		if handled, err := e.otherAppStep(ctx, a); handled {
+			return err
 		}
 		e.client.Close()
 		return e.deviceCtx.KillApp(ctx)
@@ -2351,6 +2343,46 @@ func (e *Executor) clearAppData(ctx context.Context, confirmed bool) error {
 	newClient, err := e.deviceCtx.Reconnect(ctx)
 	if err != nil {
 		return fmt.Errorf("clear app data: %w", err)
+	}
+	e.client = newClient
+	e.reapplyMocks(ctx)
+	e.reapplyPerf(ctx)
+	if e.onReconnect != nil {
+		e.onReconnect(newClient)
+	}
+	return nil
+}
+
+// restartApp force-stops the app and launches it again with args (as well as launch_arguments of probe.yaml), then reconnects the agent. It is
+// `restart the app`, and `open the app with ...`.
+func (e *Executor) restartApp(ctx context.Context, args []string) error {
+	if e.deviceCtx == nil {
+		fmt.Println("    \033[33m⚠\033[0m  Skipping restart (cloud mode — not supported without ADB/simctl)")
+		return nil
+	}
+	// Pre-share a token before restart so we can reconnect without
+	// reading device logs (critical for WiFi mode where idevicesyslog
+	// is unavailable). The agent persists it and uses it after restart.
+	nextToken := generateToken()
+	if err := e.client.SetNextToken(ctx, nextToken); err != nil {
+		// Non-fatal: fall back to normal token reading
+		fmt.Printf("    \033[33m⚠\033[0m  pre-share token: %v (will read from logs)\n", err)
+		nextToken = ""
+	}
+	e.client.Close()
+	e.noteRestart()
+	if err := e.deviceCtx.RestartAppWith(ctx, args); err != nil {
+		return err
+	}
+	var newClient probelink.ProbeClient
+	var reconnErr error
+	if nextToken != "" {
+		newClient, reconnErr = e.deviceCtx.ReconnectWithToken(ctx, nextToken)
+	} else {
+		newClient, reconnErr = e.deviceCtx.Reconnect(ctx)
+	}
+	if reconnErr != nil {
+		return fmt.Errorf("restart the app: %w", reconnErr)
 	}
 	e.client = newClient
 	e.reapplyMocks(ctx)

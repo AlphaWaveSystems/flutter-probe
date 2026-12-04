@@ -171,6 +171,8 @@ type ToolsConfig struct {
 type ProjectConfig struct {
 	Name string `yaml:"name"`
 	App  string `yaml:"app"` // bundle id / package name
+	// LaunchArguments are passed to every launch of the app: process arguments on iOS, intent extras on Android ("key=value" is a string extra, a bare "key" a true boolean one).
+	LaunchArguments []string `yaml:"launch_arguments"`
 }
 
 type DefaultsConfig struct {
@@ -335,6 +337,13 @@ func loadFile(path string) (*Config, *IOSDeviceIDError, error) {
 	// Validate security-sensitive fields
 	if cfg.Project.App != "" && !validAppID.MatchString(cfg.Project.App) {
 		return nil, nil, fmt.Errorf("invalid project.app %q: must be alphanumeric with dots/underscores (e.g. com.example.myapp)", cfg.Project.App)
+	}
+
+	// project.launch_arguments end up in device launch commands: none may be empty or hold a control character.
+	for i, a := range cfg.Project.LaunchArguments {
+		if a == "" || strings.IndexFunc(a, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+			return nil, nil, fmt.Errorf("invalid project.launch_arguments[%d]: must be non-empty text without control characters", i)
+		}
 	}
 
 	// device.ios_device_id becomes a simulator or device id, and a simulator id shapes host paths: only a UDID is accepted.

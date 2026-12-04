@@ -109,3 +109,19 @@ func TestWriteTestDescriptionShowsConditionalLoops(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows launch arguments, another app as a target and the keychain-only reset (FP-178).
+func TestWriteTestDescriptionShowsLaunchArgumentsAndAppTargets(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{`open the app with "-ui_test" "mode=fast"`, `kill the app "com.other.app"`, `clear app data "com.other.app"`, "clear keychain", "project.launch_arguments"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not mention %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "a9e50722a93f34e5b241544a435b6901bfea30862aedaab00632e6c2b7ce77fb";
+export const SOURCE_SHA256 = "3d5f9a5b9dbd220239d4c20c2e96cd6fe0b0e65cec62575d2a4d1f61ce8e42d0";
 
 export const COMMANDS = [
   {
@@ -410,7 +410,7 @@ export const COMMANDS = [
   {
     "command": "kill the app",
     "syntax": "kill the app",
-    "description": "Force-stop without relaunching",
+    "description": "Force-stop without relaunching; `kill the app \"com.other.app\"` stops another app on the device",
     "category": "App Lifecycle"
   },
   {
@@ -420,9 +420,21 @@ export const COMMANDS = [
     "category": "App Lifecycle"
   },
   {
+    "command": "open the app with",
+    "syntax": "open the app with \"-ui_test\" \"mode=fast\"",
+    "description": "Restart the app with launch arguments (iOS: process arguments; Android: `key=value` string extras, a bare `key` is a true boolean extra). `open the app \"com.other.app\"` launches another app",
+    "category": "App Lifecycle"
+  },
+  {
+    "command": "clear keychain",
+    "syntax": "clear keychain",
+    "description": "iOS simulator only: reset the keychain of ALL apps on the simulator and keep the app data. Asks for confirmation like `clear app data`; skipped with a warning on Android and physical iOS",
+    "category": "App Lifecycle"
+  },
+  {
     "command": "clear app data",
     "syntax": "clear app data",
-    "description": "Wipe all app data and relaunch (skipped on physical iOS). On an iOS simulator it also resets the keychain of ALL apps on that simulator. On iOS `--yes` cannot answer the notification alert (simctl cannot grant notifications): use `--grant notifications` for that. Asks for confirmation on a terminal; without one (CI, scripts) pass `probe test --yes` or the step fails",
+    "description": "Wipe all app data and relaunch (skipped on physical iOS); `clear app data \"com.other.app\"` wipes another app's data. On an iOS simulator it also resets the keychain of ALL apps on that simulator. On iOS `--yes` cannot answer the notification alert (simctl cannot grant notifications): use `--grant notifications` for that. Asks for confirmation on a terminal; without one (CI, scripts) pass `probe test --yes` or the step fails",
     "category": "App Lifecycle"
   },
   {

@@ -35,6 +35,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "clear",
   "clear app data",
   "clear if visible",
+  "clear keychain",
   "clear optional",
   "clear recorded requests",
   "clipboard",
@@ -103,6 +104,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "open",
   "open link",
   "open the app",
+  "open the app with",
   "optional",
   "otherwise",
   "over",
@@ -240,6 +242,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "clear", insert: "clear \"${1:Field}\"" },
   { label: "clear app data", insert: "clear app data" },
   { label: "clear if visible", insert: "clear \"${1:Field}\" if visible" },
+  { label: "clear keychain", insert: "clear keychain" },
   { label: "clear optional", insert: "clear \"${1:Field}\" optional" },
   { label: "clear recorded requests", insert: "clear recorded requests" },
   { label: "close", insert: "close" },
@@ -288,6 +291,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "open link", insert: "open link \"${1:https://example.com}\"" },
   { label: "open link ... in the app", insert: "open link \"${1:myapp://item/42}\" in the app" },
   { label: "open the app", insert: "open the app" },
+  { label: "open the app with", insert: "open the app with \"${1:-ui_test}\" \"${2:mode=fast}\"" },
   { label: "otherwise", insert: "otherwise" },
   { label: "paste from clipboard", insert: "paste from clipboard" },
   { label: "pause", insert: "pause" },
@@ -399,4 +403,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "a9e50722a93f34e5b241544a435b6901bfea30862aedaab00632e6c2b7ce77fb";
+export const SOURCE_SHA256 = "3d5f9a5b9dbd220239d4c20c2e96cd6fe0b0e65cec62575d2a4d1f61ce8e42d0";

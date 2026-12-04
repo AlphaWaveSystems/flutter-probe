@@ -102,9 +102,11 @@ Commands that control the app process.
 | Command | Syntax | Description |
 |---|---|---|
 | `restart the app` | `restart the app` | Force-stop and relaunch (preserves data) |
-| `kill the app` | `kill the app` | Force-stop without relaunching |
+| `kill the app` | `kill the app` | Force-stop without relaunching; `kill the app "com.other.app"` stops another app on the device |
 | `open the app` | `open the app` | Launch the app and reconnect |
-| `clear app data` | `clear app data` | Wipe all app data and relaunch (skipped on physical iOS). On an iOS simulator it also resets the keychain of ALL apps on that simulator. On iOS `--yes` cannot answer the notification alert (simctl cannot grant notifications): use `--grant notifications` for that. Asks for confirmation on a terminal; without one (CI, scripts) pass `probe test --yes` or the step fails |
+| `open the app with` | `open the app with "-ui_test" "mode=fast"` | Restart the app with launch arguments (iOS: process arguments; Android: `key=value` string extras, a bare `key` is a true boolean extra). `open the app "com.other.app"` launches another app |
+| `clear keychain` | `clear keychain` | iOS simulator only: reset the keychain of ALL apps on the simulator and keep the app data. Asks for confirmation like `clear app data`; skipped with a warning on Android and physical iOS |
+| `clear app data` | `clear app data` | Wipe all app data and relaunch (skipped on physical iOS); `clear app data "com.other.app"` wipes another app's data. On an iOS simulator it also resets the keychain of ALL apps on that simulator. On iOS `--yes` cannot answer the notification alert (simctl cannot grant notifications): use `--grant notifications` for that. Asks for confirmation on a terminal; without one (CI, scripts) pass `probe test --yes` or the step fails |
 
 ## Permissions
 

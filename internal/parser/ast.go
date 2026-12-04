@@ -176,6 +176,7 @@ const (
 	VerbLog             ActionVerb = "log"
 	VerbRestart         ActionVerb = "restart"
 	VerbClearAppData    ActionVerb = "clear_app_data"
+	VerbClearKeychain   ActionVerb = "clear_keychain" // FP-178: reset the iOS simulator keychain only, leaving the app data alone
 	VerbAllowPermission ActionVerb = "allow_permission"
 	VerbDenyPermission  ActionVerb = "deny_permission"
 	VerbGrantAllPerms   ActionVerb = "grant_all_permissions"
@@ -249,7 +250,11 @@ type ActionStep struct {
 	Until         *Selector // for scroll: keep scrolling until this target is visible
 	IfVisible     bool      // if true, skip silently when selector is not found
 	Optional      bool      // if true, attempt the step but don't fail the test if it errors
-	DeepLink      bool      // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
+	// FP-178: for kill / clear app data / open the app: the id of another app than the one in probe.yaml ("" = the app under test). For open the app,
+	// Args are the launch arguments of that launch, added to launch_arguments of probe.yaml. Both are literal text: no variable is substituted into them.
+	AppID    string   `json:",omitempty"`
+	Args     []string `json:",omitempty"`
+	DeepLink bool     // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
 	// FP-169: a point. With no Sel it is a place on the screen (tap/double tap/long press at P; swipe from At to EndAt); with a Sel it is a
 	// percent point inside that element. DurationMs is the swipe time of a point swipe (0 = the agent's default).
 	At         *Point         `json:",omitempty"`

@@ -458,6 +458,13 @@ func (p *Parser) parseStepInner() (Step, error) {
 			p.consumeNewline()
 			return HTTPStep{Kind: HTTPClearRequests, Line: tok.Line}, nil
 		}
+		// FP-178: `clear keychain` resets only the keychain (iOS simulator); `clear app data` stays the full wipe.
+		if p.peekAt(1).Type != TOKEN_STRING && strings.EqualFold(p.peekAt(1).Literal, "keychain") {
+			p.advance()
+			p.advance()
+			p.consumeNewline()
+			return ActionStep{Verb: VerbClearKeychain, Line: tok.Line}, nil
+		}
 		// FP-20: "clear" followed by a bare word (not a quoted text, #id or
 		// ordinal) is a recipe whose name starts with "clear" (e.g. "clear
 		// search"), the same collision "open" and "add" guard against.
@@ -505,8 +512,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseActionRestart()
 	case TOKEN_CLEAR_DATA:
 		p.advance()
+		appID := p.optionalAppID()
 		p.consumeNewline()
-		return ActionStep{Verb: VerbClearAppData, Line: tok.Line}, nil
+		return ActionStep{Verb: VerbClearAppData, AppID: appID, Line: tok.Line}, nil
 	case TOKEN_ALLOW:
 		return p.parsePermissionAction(VerbAllowPermission)
 	case TOKEN_DENY:
@@ -636,14 +644,35 @@ func (p *Parser) clearTakesBareWord() bool {
 
 // ---- Action parsers ----
 
+// optionalAppID reads an optional quoted app id after kill / clear app data / open the app (FP-178). "" when there is none.
+func (p *Parser) optionalAppID() string {
+	p.skipFillers()
+	if p.peek().Type == TOKEN_STRING {
+		return p.advance().Literal
+	}
+	return ""
+}
+
 func (p *Parser) parseActionOpen() (Step, error) {
 	line := p.peek().Line
 	p.advance() // open
 	p.skipFillers()
 	if p.peek().Type == TOKEN_APP || p.peekLiteral("app") {
 		p.advance()
+		// FP-178: `open the app "com.other.app" with "-flag" "value"`: another app's id and the launch arguments.
+		appID := p.optionalAppID()
+		var args []string
+		if p.peek().Type == TOKEN_WITH {
+			p.advance()
+			for p.peek().Type == TOKEN_STRING {
+				args = append(args, p.advance().Literal)
+			}
+			if len(args) == 0 {
+				return nil, fmt.Errorf("line %d: open the app with needs at least one quoted launch argument, for example: open the app with \"-flag\" \"value\"", line)
+			}
+		}
 		p.consumeNewline()
-		return ActionStep{Verb: VerbOpen, Line: line}, nil
+		return ActionStep{Verb: VerbOpen, AppID: appID, Args: args, Line: line}, nil
 	}
 	if p.peek().Type == TOKEN_LINK {
 		p.advance()
@@ -2282,8 +2311,9 @@ func (p *Parser) parseActionKill() (Step, error) {
 	if p.peek().Type == TOKEN_APP {
 		p.advance()
 	}
+	appID := p.optionalAppID() // FP-178: `kill the app "com.other.app"`
 	p.consumeNewline()
-	return ActionStep{Verb: VerbKill, Line: line}, nil
+	return ActionStep{Verb: VerbKill, AppID: appID, Line: line}, nil
 }
 
 func (p *Parser) parseActionCopy() (Step, error) {
