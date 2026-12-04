@@ -20,6 +20,7 @@ Cells: *find* (select by text, id or type), *tap*, *type* (enter text), *scroll*
 | Layout and containers | `Container`, `Row`, `Column`, `Stack`, `Card`, `Opacity`, `Visibility`, `Offstage`, `IgnorePointer`, `AbsorbPointer` | see below (`Opacity`, `Visibility`, `Offstage`, `IgnorePointer`, `AbsorbPointer`, a covered `Stack` child; the others not assessed) | see below | n/a | not assessed | see below | `layout` screen | `probe-tests/widgets/layout.probe` |
 | Gestures | `GestureDetector`, `Dismissible`, `Draggable`, `InkWell` | see below (`GestureDetector`, `InkWell`; `Dismissible`, `Draggable` not assessed) | see below | n/a | not assessed | see below | `gestures` screen | `probe-tests/widgets/gestures.probe` |
 | WebView content | an embedded web page (`webview_flutter`) | see below | see below | see below | not assessed | see below | `native-test-apps/flutter-webview` | `native-test-apps/flutter-webview/probe-tests/webview.probe` |
+| Backend responses (recorded `dart:io` exchanges; no widget) | `see response ... status`, `contains`, `json`, `matches contract` | n/a (matched by method and path pattern) | n/a | n/a | n/a | pass for `matches contract`: status, content type and JSON body against `contracts.openapi`; a body cut at 64 KiB, a failed request and an undeclared url report "not checked" and fail | `internal/runner/contract_steps_test.go` (recorded exchanges, no screen) | not assessed |
 
 ## Assessed widgets
 

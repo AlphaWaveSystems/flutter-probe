@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Sample Pantry API
+  version: 1.0.0
+servers:
+  - url: https://pantry.example.test/v1
+paths:
+  /items:
+    get:
+      summary: List the items
+      responses:
+        200:
+          description: The items
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  total:
+                    type: integer
+                    minimum: 0
+                  items:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/Item'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: Add an item
+      responses:
+        201:
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        400:
+          $ref: '#/components/responses/Problem'
+  /items/{id}:
+    get:
+      summary: One item
+      responses:
+        200:
+          description: The item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        404:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: Remove an item
+      responses:
+        204:
+          description: Removed
+  /items/search:
+    get:
+      summary: Search, a literal path next to the template above
+      responses:
+        2XX:
+          description: Hits
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Item'
+  /status:
+    get:
+      summary: A schema with oneOf, which is not checked
+      responses:
+        200:
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    oneOf:
+                      - type: string
+                      - type: integer
+                  note:
+                    type: string
+                    nullable: true
+                additionalProperties: false
+components:
+  responses:
+    Problem:
+      description: A problem
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                type: string
+                enum: [not_found, invalid, conflict]
+              message:
+                type: string
+  schemas:
+    Item:
+      type: object
+      required: [id, name, quantity]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+        quantity:
+          type: integer
+          minimum: 0
+        unit:
+          type: string
+          enum: [piece, kg, liter]
+        price:
+          type: number
+        tags:
+          type: array
+          items:
+            type: string
+        shelf:
+          type: object
+          nullable: true
+          required: [row]
+          properties:
+            row:
+              type: integer
+        sku:
+          type: string
+          pattern: '^[A-Z]{3}-[0-9]{4}$'

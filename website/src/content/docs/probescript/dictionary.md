@@ -311,7 +311,7 @@ React to what the backend returned (the app's `dart:io` HTTP traffic; agent 0.22
 | Command | Syntax | Description |
 |---|---|---|
 | `wait for response` | `wait for response GET "/api/orders" status 200` | Wait for a new matching response |
-| `see response` | `see response "/api/me" status 200` · `contains "x"` · `json "data.plan" equals "pro"` · `json "a.b" exists` | Check the newest matching response |
+| `see response` | `see response "/api/me" status 200` · `contains "x"` · `json "data.plan" equals "pro"` · `json "a.b" exists` · `matches contract` | Check the newest matching response; `matches contract` checks status, content type and body against `contracts.openapi` (a body cut at 64 KiB or a url the contract does not declare is "not checked" and fails) |
 | `store response` | `store response "/api/me" json "data.plan" as plan` | Keep a value from the body in `<plan>` |
 | `if platform` | `if platform is android` · `if platform is ios` (with `otherwise`) | Branch on the connected device's platform |
 | `if response` | `if response "/api/me" json "data.plan" equals "pro"` | Branch on the newest matching response |

@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/contract"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 	"github.com/spf13/cobra"
@@ -14,7 +16,8 @@ var lintCmd = &cobra.Command{
 	Use:   "lint [file|dir]...",
 	Short: "Validate .probe files without running them",
 	Example: `  probe lint tests/
-  probe lint tests/login.probe`,
+  probe lint tests/login.probe
+  probe lint --contract tests/        # also check each mock against contracts.openapi of probe.yaml`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := loadConfig(cmd)
 		if err != nil {
@@ -23,6 +26,15 @@ var lintCmd = &cobra.Command{
 		searchPaths := args
 		if len(searchPaths) == 0 {
 			searchPaths = []string{"tests"}
+		}
+
+		// --contract: each `when ... respond` mock is checked against the OpenAPI files of contracts.openapi (FP-210).
+		var spec *contract.Spec
+		if useContract, _ := cmd.Flags().GetBool("contract"); useContract {
+			spec, err = loadContractSpec(cfg)
+			if err != nil {
+				return err
+			}
 		}
 
 		files, err := runner.CollectFiles(searchPaths)
@@ -62,6 +74,16 @@ var lintCmd = &cobra.Command{
 					problems = append(problems, line)
 				}
 			}
+			if spec != nil {
+				for _, f := range runner.LintContract(spec, prog) {
+					line := fmt.Sprintf("line %d: %s", f.Line, f.Message)
+					if f.Warning {
+						warnings = append(warnings, line)
+					} else {
+						problems = append(problems, line)
+					}
+				}
+			}
 			var program []string
 			for _, p := range report.Program {
 				program = append(program, programFindingText(p))
@@ -92,6 +114,26 @@ var lintCmd = &cobra.Command{
 		fmt.Println("  All files valid.")
 		return nil
 	},
+}
+
+func init() {
+	lintCmd.Flags().Bool("contract", false, "check every when/respond mock against the OpenAPI files in contracts.openapi of probe.yaml")
+}
+
+// loadContractSpec reads the OpenAPI files that contracts.openapi names. It is an error to ask for a contract check when none is configured.
+func loadContractSpec(cfg *config.Config) (*contract.Spec, error) {
+	paths := cfg.ContractPaths()
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("--contract needs contracts.openapi in probe.yaml: one OpenAPI 3.x file or a list of them")
+	}
+	spec, err := contract.Load(paths)
+	if err != nil {
+		return nil, err
+	}
+	if spec.Empty() {
+		return nil, fmt.Errorf("contracts.openapi: %s declares no operations, so there is nothing to check a mock against", strings.Join(spec.Files(), ", "))
+	}
+	return spec, nil
 }
 
 // programFindingText is how `probe lint` prints a finding from the program checks: with a `line N:` prefix, so a script that

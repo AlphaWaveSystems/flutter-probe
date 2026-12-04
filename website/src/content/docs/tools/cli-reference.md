@@ -11,7 +11,7 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe validate` | Check `probe.yaml` and the `probe_version` pin without connecting to a device. Exits non-zero when a check fails; `--format json` prints the report. Run it in CI before `probe test` |
 | `probe doctor` | Check that `probe.yaml`, the `tests/` folder, the Flutter SDK, the platform tools (`adb`, `xcrun`) and the visible devices are ready for `probe test`. Says how to fix what is missing and changes nothing. Exits non-zero only when `probe.yaml` or `tests/` is missing. `--format json` prints the report. When the update check has an answer, it adds an update line (see [Update check](#update-check)) |
 | `probe test [path]` | Run `.probe` test files |
-| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn |
+| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn. `--contract` also checks each mock against the OpenAPI files of `contracts.openapi` |
 | `probe perf trend` / `probe perf compare` | Show a measured number over past runs, or compare two baseline files. See [Performance testing](/advanced/performance/) |
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
@@ -159,6 +159,7 @@ Validate `.probe` files without executing them.
 ```bash
 probe lint tests/
 probe lint tests/smoke/login.probe
+probe lint --contract tests/          # also check the mocks against contracts.openapi
 ```
 
 Lint checks the references a run would resolve, without running a step, and fails the command (exit status 1) for an error:
@@ -177,12 +178,48 @@ Lint also checks the bodies of hooks (`before each test`, `before all` and their
 
 Environment variables (`${NAME}`) are not checked, because lint does not know the environment that will run the tests.
 
+### Checking mocks against an OpenAPI contract
+
+A `when the app calls ... respond with ...` mock can drift from the API it stands in for. `probe lint --contract` checks every mock in the linted files (tests, hooks, recipes and composite tests) against the OpenAPI 3.x files named by `contracts.openapi` in `probe.yaml` ([configuration](/advanced/configuration/#contracts)). It is an error to pass `--contract` with no `contracts.openapi`, or with a file that cannot be read or is not OpenAPI 3.x.
+
+```yaml
+# probe.yaml
+contracts:
+  openapi: api/openapi.yaml      # or a list of files
+```
+
+```
+$ probe lint --contract tests/
+  ✗  tests/cart.probe
+     line 12: mock GET "/items/7": GET /items/{id} (api/openapi.yaml) at $.quantity: expected integer, got string "2"
+     line 18: mock GET "/items/7": GET /items/{id} (api/openapi.yaml): status 503 is not declared (declared: 200, 404)
+```
+
+For each mock the lint finds the operation by HTTP method and path template (the servers' base path is ignored; `*` or a `<placeholder>` in the mock path stands for a path parameter; the more literal template wins), and fails when:
+
+- the contract declares the path but not that method;
+- the status is not declared: neither the exact code, nor a range such as `2XX`, nor `default`;
+- the mock has a body and the status declares none, or the content type is not declared (a mock with a body answers `application/json`);
+- the JSON body does not match the response schema: a wrong type, a missing `required` property, a value outside `enum` or `const`, a property that `additionalProperties: false` does not allow, an array or text outside its size bounds, a number outside `minimum` and `maximum`, or a text that does not match `pattern`. `nullable` and a `type` list are understood, and a `$ref` is followed inside its file.
+
+It warns, without failing, when:
+
+- no operation of the contract matches the mock's method and url (it may belong to another service);
+- a schema uses `oneOf`, `anyOf`, `allOf` or `not`, or a `$ref` that points into another file. That part is not checked and the rest of the schema is;
+- the body holds a `<placeholder>` that makes it invalid JSON until a test fills it in. A string value that holds a placeholder is not checked against its type.
+
+A mock that answers with `network failure` has no response and is not checked, and a mock with no body is checked for its status only. Each message names the mock, the contract operation, the contract file and the place in the body (`$.items[2].price`). The `lint` MCP tool does the same with the argument `contract: "true"`.
+
 Known limits. A follow-up will address these:
 
 - Placeholders, recipe parameters and stored names are collected across the whole file and every recipe it can call, not per test, so a name defined in one test counts for the others.
 - The body of a recipe that comes from a `use` file is not checked. That file's recipes only define their names here.
 - A `use` line inside a used file is not checked for a missing file. Only the `use` lines of the file given to lint are.
 - A `#` followed by a space starts a comment, as it does elsewhere in ProbeScript, so `tap #` reads as `tap` with no target. Lint does not report it.
+
+#### Checking recorded responses
+
+`see response GET "/api/orders" matches contract` applies the same check to a response the app really received (`dart:io` traffic recorded by the agent, agent 0.22+) instead of a mock: the newest matching exchange, against `contracts.openapi`. It fails with the same messages (operation, contract file, place in the body) and also when it cannot check: no `contracts.openapi`, a url the contract does not declare, a failed request with no response, or a body the agent cut at 64 KiB. `if response ... matches contract` is false in those cases. See [Backend responses](/probescript/grammar/#backend-responses).
 
 ## probe record
 

@@ -289,6 +289,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "long press", insert: "long press \"${1:Label}\"" },
   { label: "long press if visible", insert: "long press \"${1:Item}\" if visible" },
   { label: "long press optional", insert: "long press \"${1:Item}\" optional" },
+  { label: "matches contract", insert: "matches contract" },
   { label: "off", insert: "off" },
   { label: "on failure", insert: "on failure" },
   { label: "open", insert: "open" },
@@ -408,4 +409,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "1bf9c17db7ef0d98abae93634e1c0206da6ab32e0ea426236a07f6aa6298844f";
+export const SOURCE_SHA256 = "4b0035004d938b68ed1c842b908ea7a8509eb607544dd7e422211449f529179a";

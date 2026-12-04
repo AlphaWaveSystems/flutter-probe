@@ -19,6 +19,7 @@ import (
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
+	"github.com/alphawavesystems/flutter-probe/internal/devsettings"
 	"github.com/alphawavesystems/flutter-probe/internal/ios"
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
@@ -53,6 +54,8 @@ type Server struct {
 	outMu sync.Mutex
 	base  *Server
 	ctx   context.Context
+	// hostRunner runs the host commands of device_logs and set_permissions; nil runs the real adb and xcrun. A test replaces it.
+	hostRunner devsettings.Runner
 }
 
 // NewServer creates a Server reading from os.Stdin and writing to os.Stdout.
@@ -201,11 +204,12 @@ var tools = []mcpTool{
 	// ---- Widget tree & file I/O ----
 	{
 		Name:        "get_widget_tree",
-		Description: "Dump the live widget tree from the running Flutter app. Use this to understand the UI structure and discover correct selectors before writing tests.",
+		Description: "Dump the live widget tree from the running Flutter app. Use this to understand the UI structure and discover correct selectors before writing tests. The full tree lists every framework widget and is large; pass compact \"true\" for a much smaller tree of keyed widgets and controls.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"device":  {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"compact": {Type: "string", Description: "\"true\" returns only the widgets with a key and the controls and text widgets (Text, TextField, buttons, AppBar, Scaffold, ...), one per line as Type or Type key=<key>, nested by the kept widgets; a widget without a key prints no key. Default: the full tree"},
 			},
 		},
 	},
@@ -258,7 +262,11 @@ Supports the full ProbeScript syntax:
                      PROBE_STUDIO_AUTOMATION=1: studio_open_workspace -> studio_list_devices ->
                      studio_connect -> studio_run_file (or studio_run_script for inline steps) -> poll studio_run_state (current step) ->
                      studio_results; studio_cancel stops a run; studio_screenshot shows the device;
-                     studio_widget_tree and studio_ui_state read what Studio shows (read-only).
+                     studio_widget_tree and studio_ui_state read what Studio shows (read-only);
+                     studio_list_dir and studio_read_file read the workspace; studio_disconnect lets go of the device.
+  Device log and permissions: device_logs reads the bounded, redacted system log of one named
+                     device (adb logcat / simctl log show); set_permissions grants, denies or
+                     resets one runtime permission of an app on a named device (pm / simctl privacy).
   Performance:     start measuring "checkout" ... stop measuring records memory + frames (agent
                      0.23+), CPU (Android, iOS simulator) and the HTTP traffic of those steps; then
                      see memory below 300 MB | see memory growth below 20 MB | see cpu below 60
@@ -277,7 +285,9 @@ Supports the full ProbeScript syntax:
                      times re-runs a block; defaults.retry_failed_tests re-runs a failing test.
   Backend data:    the agent records the app's dart:io HTTP traffic: wait for response GET
                      "/api/orders" status 200 | see response "/api/me" json "data.plan" equals
-                     "pro" | store response ... json "path" as var | if response ... otherwise |
+                     "pro" | see response GET "/api/orders" matches contract (status, content type
+                     and body against contracts.openapi of probe.yaml; a body cut at 64 KiB is "not
+                     checked" and fails) | store response ... json "path" as var | if response ... otherwise |
                      see exactly N requests GET "/x" | clear recorded requests. Mocks are real:
                      when the app calls GET "/x" / respond with 503 and body "{}" after 2 seconds |
                      respond with network failure. Agent 0.22+.
@@ -387,7 +397,7 @@ Supports the full ProbeScript syntax:
 	},
 	{
 		Name:        "run_script",
-		Description: "Execute an ad-hoc inline ProbeScript without creating a file. Use this to interactively probe the app, check widget visibility, or execute one-off steps.",
+		Description: "Execute an ad-hoc inline ProbeScript without creating a file. Use this to interactively probe the app, check widget visibility, or execute one-off steps. Pass format \"json\" for a structured result (success, counts, one entry per test with its error) instead of terminal text.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"script"},
@@ -395,6 +405,7 @@ Supports the full ProbeScript syntax:
 				"script": {Type: "string", Description: "Full ProbeScript content to run (e.g. 'test \"check\"\n  see \"Welcome\"')"},
 				"flags":  {Type: "string", Description: "Extra probe test flags (e.g. --timeout 10s)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"format": {Type: "string", Description: formatPropDescription},
 			},
 		},
 	},
@@ -438,6 +449,8 @@ Key flags for the flags parameter:
 
 For composite multi-device tests use the composite_devices parameter.
 
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, artifacts}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
 This call blocks until the run ends. For multi-device runs (--parallel, composite_devices, several devices) or any run that may outlast your tool timeout, use start_tests instead: it returns a job_id at once and you poll test_status.`,
@@ -470,12 +483,13 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "test_result",
-		Description: "The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). Errors while the run is still going: poll test_status first. For machine-readable results pass --format json in start_tests's flags, then call get_report.",
+		Description: "The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). Errors while the run is still going: poll test_status first. For machine-readable results start the run with format \"json\" (or --format json in flags) and pass format \"json\" here for a compact structured result instead of the raw output, or call get_report.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"job_id"},
 			Properties: map[string]mcpProp{
 				"job_id": {Type: "string", Description: "The job_id returned by start_tests"},
+				"format": {Type: "string", Description: "\"json\" returns job_id, state, duration_s and the structured run result (as run_tests format json) built from the run's JSON report, without the raw output; needs a run started with format json. Default: text, the full retained output"},
 			},
 		},
 	},
@@ -515,11 +529,12 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "lint",
-		Description: "Validate .probe files without running them. Fails on a step or recipe call that resolves to nothing and on a selector that can never match; warns on unresolved placeholders, unknown use files, count or zero-state text checks, and a recipe declared with a name that a call cannot reach (it starts with a ProbeScript keyword or a filler word the parser drops, or has capital letters). It also checks hook and composite test bodies, which `probe test --dry-run` does not.",
+		Description: "Validate .probe files without running them. Fails on a step or recipe call that resolves to nothing and on a selector that can never match; warns on unresolved placeholders, unknown use files, count or zero-state text checks, and a recipe declared with a name that a call cannot reach (it starts with a ProbeScript keyword or a filler word the parser drops, or has capital letters). It also checks hook and composite test bodies, which `probe test --dry-run` does not. With contract \"true\" every `when ... respond` mock is also checked against the OpenAPI 3.x files named by contracts.openapi in probe.yaml: the status and content type must be declared and the JSON body must match the response schema (a mock that drifted from the API fails, with its line; a url the contract does not declare, and a schema part that is not checked such as oneOf, only warn).",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"paths": {Type: "string", Description: "Space-separated paths to lint (default: tests/)"},
+				"paths":    {Type: "string", Description: "Space-separated paths to lint (default: tests/)"},
+				"contract": {Type: "string", Description: "\"true\" also checks each mock against the OpenAPI files in contracts.openapi of probe.yaml (the same as probe lint --contract); fails when none is configured"},
 			},
 		},
 	},
@@ -759,13 +774,24 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.shutdownDevice(req.ID, args["udid"], args["serial"])
 	case "set_device_setting":
 		return s.runProbeArgs(req.ID, setDeviceSettingArgs(args)...)
+	case "device_logs":
+		return s.deviceLogs(req.ID, params.Arguments)
+	case "set_permissions":
+		return s.setPermissions(req.ID, params.Arguments)
 	case "get_widget_tree":
-		return s.getWidgetTree(req.ID, args["device"])
+		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true")
 	case "read_test":
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
 		return s.writeTest(req.ID, args["path"], args["content"])
 	case "run_script":
+		format, err := resultFormat(args["format"])
+		if err != nil {
+			return errResp(req.ID, -32602, err.Error())
+		}
+		if format == formatJSON {
+			return s.runScriptStructured(req.ID, args["script"], args["flags"], args["device"])
+		}
 		return s.runScript(req.ID, args["script"], args["flags"], args["device"])
 	case "run_tests":
 		return s.runTests(req.ID, args)
@@ -789,12 +815,17 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "migrate_maestro":
 		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["dry_run"] == "true")
 	case "lint":
-		out, err := s.runProbe("lint", args["paths"], "", "", "")
+		extra := ""
+		if args["contract"] == "true" {
+			extra = "--contract"
+		}
+		out, err := s.runProbe("lint", args["paths"], "", extra, "")
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
 		return s.takeScreenshot(req.ID, args["name"], args["device"])
 	case "studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
-		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state":
+		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
+		"studio_list_dir", "studio_read_file", "studio_disconnect":
 		return s.studioTool(req.ID, params.Name, args, params.Arguments)
 	case "get_report":
 		return s.getReport(req.ID, args["path"])
@@ -885,7 +916,8 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML string, dryRu
 	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
 }
 
-func (s *Server) getWidgetTree(id any, deviceID string) *mcpResponse {
+// getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
+func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpResponse {
 	script := "test \"mcp_widget_tree\"\n  dump widget tree\n"
 	out, err := s.runInlineScript(script, "", deviceID)
 	if err != nil {
@@ -894,6 +926,9 @@ func (s *Server) getWidgetTree(id any, deviceID string) *mcpResponse {
 	tree := extractBlock(out, "[widget_tree]", "[/widget_tree]")
 	if tree == "" {
 		return textResp(id, "Widget tree not available. Ensure the app is running and connected.\n"+out, fmt.Errorf("no tree"))
+	}
+	if compact {
+		tree = compactWidgetTree(tree)
 	}
 	return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
 		"content": []map[string]any{{"type": "text", "text": tree}},
@@ -992,6 +1027,9 @@ func (s *Server) runScript(id any, script, flags, deviceID string) *mcpResponse 
 	return textResp(id, out, err)
 }
 
+// formatPropDescription documents the format argument of the run tools.
+const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device). The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
+
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{
 	"paths":             {Type: "string", Description: "Space-separated .probe file paths or directories (default: tests/)"},
@@ -999,6 +1037,7 @@ var testRunProps = map[string]mcpProp{
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after tag"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
+	"format":            {Type: "string", Description: formatPropDescription},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
 }
 
@@ -1006,6 +1045,10 @@ var testRunProps = map[string]mcpProp{
 // command line. Both tools go through it, so the hosted-upload refusal applies
 // to a background run exactly as it does to a blocking one.
 func buildTestArgs(args map[string]string) ([]string, error) {
+	format, err := resultFormat(args["format"])
+	if err != nil {
+		return nil, err
+	}
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
@@ -1033,6 +1076,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	for _, spec := range strings.Fields(args["composite_devices"]) {
 		cmdArgs = append(cmdArgs, "--composite-device", spec)
 	}
+	if format == formatJSON {
+		return withJSONFormat(cmdArgs)
+	}
 	return cmdArgs, nil
 }
 
@@ -1042,6 +1088,10 @@ func (s *Server) runTests(id any, args map[string]string) *mcpResponse {
 		return textResp(id, err.Error(), err)
 	}
 	cmd := s.command(cmdArgs...)
+	if f, _ := resultFormat(args["format"]); f == formatJSON {
+		return s.runTestsStructured(id, cmdArgs)
+	}
+	cmd := exec.Command(probeBin(), cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)

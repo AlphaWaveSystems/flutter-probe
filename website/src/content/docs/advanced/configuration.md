@@ -85,6 +85,9 @@ l10n:
   dir: lib/l10n             # folder with your .arb files, for l10n "key" in tests
   default: en               # fallback language / language before any set language
 
+contracts:
+  openapi: api/openapi.yaml # OpenAPI 3.x file(s) that `probe lint --contract` checks the mocks against
+
 environment:
   TEST_USER: "admin@test.com"
   API_BASE: "http://localhost:8080"
@@ -271,6 +274,21 @@ The context switches are off unless set. While either is on, Studio shows a line
 | `default` | string | — | Language used before any `set language` / `--locale`, and the fallback for keys missing from a translation |
 
 See [Testing localized apps](/advanced/multi-language/#your-arb-files-l10n-key).
+
+### contracts
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `openapi` | string or list | — | OpenAPI 3.x documents (JSON or YAML) that `probe lint --contract` checks every `when ... respond` mock against. A relative path is relative to the folder of this `probe.yaml` |
+
+```yaml
+contracts:
+  openapi:
+    - api/openapi.yaml
+    - api/payments.json
+```
+
+`contracts` is read by `probe lint --contract` and by the step `see response ... matches contract`; nothing else reads it. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
 
 ### environment
 

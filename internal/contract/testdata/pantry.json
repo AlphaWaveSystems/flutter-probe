@@ -1,0 +1,16 @@
+{
+	"openapi": "3.1.0",
+	"info": {"title": "Sample Pantry API, JSON", "version": "1"},
+	"paths": {
+		"/ping": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "pong",
+						"content": {"application/json": {"schema": {"type": "object", "required": ["ok"], "properties": {"ok": {"type": "boolean"}, "note": {"type": ["string", "null"]}, "ratio": {"type": "number", "exclusiveMinimum": 0}}}}}
+					}
+				}
+			}
+		}
+	}
+}

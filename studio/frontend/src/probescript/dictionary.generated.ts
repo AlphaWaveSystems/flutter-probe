@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "1bf9c17db7ef0d98abae93634e1c0206da6ab32e0ea426236a07f6aa6298844f";
+export const SOURCE_SHA256 = "4b0035004d938b68ed1c842b908ea7a8509eb607544dd7e422211449f529179a";
 
 export const COMMANDS = [
   {
@@ -823,8 +823,8 @@ export const COMMANDS = [
   },
   {
     "command": "see response",
-    "syntax": "see response \"/api/me\" status 200 · contains \"x\" · json \"data.plan\" equals \"pro\" · json \"a.b\" exists",
-    "description": "Check the newest matching response",
+    "syntax": "see response \"/api/me\" status 200 · contains \"x\" · json \"data.plan\" equals \"pro\" · json \"a.b\" exists · matches contract",
+    "description": "Check the newest matching response; `matches contract` checks status, content type and body against `contracts.openapi` (a body cut at 64 KiB or a url the contract does not declare is \"not checked\" and fails)",
     "category": "Backend Responses"
   },
   {
