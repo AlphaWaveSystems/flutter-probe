@@ -831,6 +831,14 @@ List all available tools:
 echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | probe-mcp
 ```
 
+## How each tool is verified
+
+Every MCP tool is called through the JSON-RPC entry point (`tools/call`) by an automated test that needs no device: once with valid arguments, and again with arguments of the wrong shape (missing, `null`, an array, a number, a very long or a hostile value). Each tool answers a well-formed result or a `-32602` error and never panics. The test puts nothing but a stand-in `probe` script on the `PATH`, so it cannot reach `adb`, `xcrun`, an emulator or a simulator.
+
+What that proves depends on the tool. Some run their own logic on files in a temp folder. Most of the others run against a stand-in for what they wrap (the `probe` CLI, the agent, Probe Studio, the device manager), which checks the argument building and the shape of the answer, not the real peer. A few are only checked as far as their arguments and error path, because the host tool they need is absent from the test.
+
+**A run of the tools that need a device, on a fixture app on a named emulator and simulator, is not done yet.** The list of each tool with its class, and which ones need a device, is [`docs/compat/MCP-TOOLS.md`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/compat/MCP-TOOLS.md). It is generated from the server's tool list, and the build fails when a tool is added without a row.
+
 ## Example AI sessions
 
 ### Single-device test authoring
