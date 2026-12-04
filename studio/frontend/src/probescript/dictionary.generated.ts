@@ -2,6 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
+export const SOURCE_SHA256 = "d55c9c5592d1c77c97e4cb5e0f91dd41b96d11d191d405b73722d5b31ca1078e";
 export const SOURCE_SHA256 = "8ae7c91b4677307a64f45103e0e689102ecfae19b1e6f57c2e8ca018d5a58ffa";
 
 export const COMMANDS = [
@@ -98,7 +99,7 @@ export const COMMANDS = [
   {
     "command": "rotate",
     "syntax": "rotate landscape or rotate portrait",
-    "description": "Rotate the device orientation",
+    "description": "Rotate the device orientation (Android, iOS simulator; a physical iPhone warns and skips; fails without a local device)",
     "category": "Actions"
   },
   {
@@ -110,7 +111,7 @@ export const COMMANDS = [
   {
     "command": "shake",
     "syntax": "shake",
-    "description": "Simulate a device shake gesture",
+    "description": "Shake the device: an Android emulator gets accelerometer swings, an iOS simulator gets Device > Shake; a physical device fails, never a silent pass",
     "category": "Actions"
   },
   {

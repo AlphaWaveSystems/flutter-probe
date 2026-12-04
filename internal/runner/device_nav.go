@@ -82,3 +82,27 @@ func (dc *DeviceContext) Rotate(ctx context.Context, orientation string) error {
 	}
 	return nil
 }
+
+// Shake shakes the device (FP-248). An Android emulator gets a run of accelerometer swings through the emulator console and an
+// iOS simulator gets the Simulator app's Device > Shake shortcut. A physical device, Android or iOS, cannot be shaken from the
+// host, and the Dart agent cannot shake it from inside the app, so the step fails and says so: it never passes without a shake.
+func (dc *DeviceContext) Shake(ctx context.Context) error {
+	if dc.Platform == device.PlatformIOS {
+		if dc.IsPhysical {
+			return fmt.Errorf("shake: not supported on a physical iOS device (%s): only a simulator can be shaken from the host", dc.serialShown())
+		}
+		fmt.Printf("    \033[36m≈\033[0m  Shaking %s\n", dc.serialShown())
+		if err := devsettings.ShakeIOS(ctx, dc.SettingsRun, dc.Serial); err != nil {
+			return fmt.Errorf("shake: %w", err)
+		}
+		return nil
+	}
+	if _, err := settingsPlatform(dc.Platform); err != nil {
+		return fmt.Errorf("shake: %w", err)
+	}
+	fmt.Printf("    \033[36m≈\033[0m  Shaking %s\n", dc.serialShown())
+	if err := devsettings.ShakeAndroid(ctx, dc.SettingsRun, dc.Serial); err != nil {
+		return fmt.Errorf("shake: %w", err)
+	}
+	return nil
+}
