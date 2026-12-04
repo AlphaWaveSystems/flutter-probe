@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "long_press"
-  open the app
+  restart the app
   long press on "Photo"

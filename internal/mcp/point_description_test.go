@@ -213,3 +213,20 @@ func TestRotateDescriptionsSayAnIOSSimulatorTurns(t *testing.T) {
 		}
 	}
 }
+
+// shake is sent from the host (FP-248), so the write_test description must say where it works and that it fails elsewhere
+// instead of passing.
+func TestShakeDescriptionSaysWhereItWorksAndFails(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, w := range []string{"shake shakes an Android emulator", "iOS simulator", "fails on a physical device", "never a silent pass"} {
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("write_test description does not mention %q", w)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

@@ -3,4 +3,4 @@
 test "launch_permissions"
   allow permission "camera"
   deny permission "location"
-  open the app
+  restart the app

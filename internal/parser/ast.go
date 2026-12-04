@@ -191,8 +191,13 @@ const (
 	VerbSetAppearance   ActionVerb = "set_appearance" // set appearance light|dark|auto
 	VerbVerifyBrowser   ActionVerb = "verify_browser"
 	VerbSetAirplaneMode ActionVerb = "set_airplane_mode"
-	VerbOpenLink        ActionVerb = "open_link" // open link "url"
-	VerbStore           ActionVerb = "store"     // store "value" as varName
+	// FP-240: flip the current state instead of setting it, and record the screen between two steps of a test.
+	VerbToggleAppearance   ActionVerb = "toggle_appearance"    // toggle appearance: light becomes dark, dark becomes light
+	VerbToggleAirplaneMode ActionVerb = "toggle_airplane_mode" // toggle airplane mode: on becomes off, off becomes on
+	VerbStartRecording     ActionVerb = "start_recording"      // start recording ["name"]; Name = the file name stem ("" = the test name)
+	VerbStopRecording      ActionVerb = "stop_recording"
+	VerbOpenLink           ActionVerb = "open_link" // open link "url"
+	VerbStore              ActionVerb = "store"     // store "value" as varName
 	// Biometric (Face ID / Touch ID / fingerprint) — simulator/emulator only.
 	VerbEnrollBiometric  ActionVerb = "enroll_biometric"
 	VerbBiometricMatch   ActionVerb = "biometric_match"

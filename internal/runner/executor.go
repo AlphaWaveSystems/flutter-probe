@@ -85,6 +85,11 @@ type Executor struct {
 	stepFile    string          // attribution for StepEvents
 	stepTest    string
 	stepAttempt int
+
+	// `start recording` / `stop recording` (FP-240): the recorder factory, whether the whole test is already recorded, and the state.
+	newStepRecorder func() videoRecorder
+	wholeTestVideo  bool
+	stepRec         stepRecording
 }
 
 // NewExecutor creates an Executor.
@@ -632,6 +637,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("set appearance %s", s.Name)
 		case parser.VerbSetAirplaneMode:
 			return fmt.Sprintf("set airplane mode %s", s.Name)
+		case parser.VerbToggleAppearance:
+			return "toggle appearance"
+		case parser.VerbToggleAirplaneMode:
+			return "toggle airplane mode"
+		case parser.VerbStartRecording, parser.VerbStopRecording:
+			return stepRecordingText(s)
 		case parser.VerbVerifyBrowser:
 			return "verify external browser opened"
 		case parser.VerbEnrollBiometric:
@@ -932,11 +943,12 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return err
 
 	case parser.VerbRotate:
-		// FP-179: the agent's rotate is a no-op, so on a device the step goes through the device layer.
+		// FP-179: the step goes through the device layer. FP-248: without a device (cloud mode) there is nothing to turn,
+		// and the agent refuses rotate rather than answer ok, so the step fails here with the same reason on any agent version.
 		if e.deviceCtx != nil {
 			return e.deviceCtx.Rotate(ctx, a.Name)
 		}
-		return e.client.DeviceAction(ctx, "rotate", a.Name)
+		return fmt.Errorf("rotate: not supported without a local device (cloud mode): the screen is turned from the host with adb or the Simulator app")
 
 	case parser.VerbPressHome:
 		if e.deviceCtx == nil {
@@ -968,7 +980,11 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return fmt.Errorf("toggle: missing selector at line %d", a.Line)
 
 	case parser.VerbShake:
-		return e.client.DeviceAction(ctx, "shake", "")
+		// FP-248: the agent cannot shake the device from inside the app (it used to answer ok and do nothing), so the host does.
+		if e.deviceCtx != nil {
+			return e.deviceCtx.Shake(ctx)
+		}
+		return fmt.Errorf("shake: not supported without a local device (cloud mode): a shake is sent from the host (emulator sensor, Simulator app)")
 
 	case parser.VerbTakeShot:
 		name, err := e.shotName("take screenshot", a.Name, true)
@@ -1155,6 +1171,26 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.SetAirplaneMode(ctx, a.Name == "on")
+
+	case parser.VerbToggleAppearance:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping toggle appearance (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.ToggleAppearance(ctx)
+
+	case parser.VerbToggleAirplaneMode:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping toggle airplane mode (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.ToggleAirplaneMode(ctx)
+
+	case parser.VerbStartRecording:
+		return e.startRecording(ctx, a.Name)
+
+	case parser.VerbStopRecording:
+		return e.stopRecording(ctx)
 
 	case parser.VerbSetLocation:
 		if e.deviceCtx == nil {

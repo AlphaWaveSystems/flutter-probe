@@ -170,7 +170,7 @@ test "second app and keychain"
   clear keychain
 ```
 
-`write_test` also writes the Home button, a stay in the background and a rotation (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning):
+`write_test` also writes the Home button, a stay in the background, a rotation and a shake (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning, and `shake` fails on a physical device of either platform):
 
 ```probe
 test "state survives the background"
@@ -179,6 +179,7 @@ test "state survives the background"
   press home
   open the app
   rotate portrait
+  shake
 ```
 
 It also writes loops that run while, or until, a text is visible. The bound is optional and defaults to 10, so a test cannot hang:
@@ -904,6 +905,18 @@ To change the mode once without a test, use `set_device_setting` with `setting: 
 
 If a run ends before `set airplane mode off`, the emulator stays offline until it is turned back on from the harness.
 
+`toggle airplane mode` and `toggle appearance` flip the state instead of setting it, so a test can be written without knowing the state it starts in. To keep a clip of part of a
+run, `write_test` can use `start recording "offline"` and `stop recording`; the file lands in the run's video folder and is listed with the test's artifacts:
+
+```
+test "offline message, recorded"
+  start recording "offline"
+  toggle airplane mode
+  see "You are offline"
+  toggle airplane mode
+  stop recording
+```
+
 ### Composite (multi-device) test authoring
 
 > "Write a test that verifies push notifications are delivered between two simulators."
@@ -1014,7 +1027,7 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 
 > "Convert this Maestro flow and tell me what is left to fix."
 
-1. `migrate_maestro` with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
+1. `migrate_maestro` with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. A plain `launchApp` becomes `restart the app` (Maestro stops a running app first) and `retry` with `maxRetries: N` becomes `retry N+1 times` (Maestro counts the repeats after the first run). Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
 2. Fix the TODO lines, then `write_test` the result, or call `migrate_maestro` again with `source` and `output` to write the files
 3. For a whole Maestro workspace (a folder with `config.yaml`), pass the folder as `source`: only the flows the config selects convert, and the result carries the `probe_yaml` text and notes for the tag filters
 4. For annotated Dart instead of `.probe` files (**experimental**), pass `format: "annotations"` (the same as `probe migrate maestro --format annotations`). Each flow becomes a `@ProbeSuite` class of annotation steps (`Tap(text: 'Sign In')`, `See('Home')`, ...) that you put under `lib/` of a package with `flutter_probe_annotation` and `flutter_probe_gen`; `dart run build_runner build` then writes the `.probe` files. A step the annotations have no form for yet (for example a tap at a screen point, or `scroll until`) stays in the Dart as a `// TODO(migrate)` comment, with a warning and a count under `annotation-gap` in the summary. With `yaml` or `dry_run: "true"` each file's `dart` field holds the Dart and `probe` the ProbeScript it was made from

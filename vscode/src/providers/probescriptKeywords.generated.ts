@@ -174,7 +174,9 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "sign in sandbox tester",
   "signal",
   "start measuring",
+  "start recording",
   "stop measuring",
+  "stop recording",
   "store",
   "store response",
   "store text of",
@@ -190,6 +192,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "test",
   "times",
   "toggle",
+  "toggle airplane mode",
+  "toggle appearance",
   "travel",
   "travel to",
   "tree",
@@ -358,7 +362,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "shake", insert: "shake" },
   { label: "sign in sandbox tester", insert: "sign in sandbox tester" },
   { label: "start measuring", insert: "start measuring \"${1:checkout}\"" },
+  { label: "start recording", insert: "start recording" },
   { label: "stop measuring", insert: "stop measuring" },
+  { label: "stop recording", insert: "stop recording" },
   { label: "store", insert: "store \"${1:value}\" as myVar" },
   { label: "store response", insert: "store response \"${1:/api/me}\" json \"${2:data.plan}\" as plan" },
   { label: "store text of", insert: "store text of #${1:total} as amount" },
@@ -377,6 +383,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "tap optional", insert: "tap \"${1:Maybe There}\" optional" },
   { label: "test", insert: "test \"${1:name}\"" },
   { label: "toggle", insert: "toggle \"${1:Dark Mode}\"" },
+  { label: "toggle airplane mode", insert: "toggle airplane mode" },
+  { label: "toggle appearance", insert: "toggle appearance" },
   { label: "toggle wifi", insert: "toggle wifi" },
   { label: "travel to", insert: "travel to" },
   { label: "type", insert: "type \"${1:text}\" into \"${2:Field}\"" },
@@ -409,4 +417,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "700db728adeace108d66b3c8108e8a3b994b17be0e17e796df0fe487304eb8e3";
+export const SOURCE_SHA256 = "8ae7c91b4677307a64f45103e0e689102ecfae19b1e6f57c2e8ca018d5a58ffa";

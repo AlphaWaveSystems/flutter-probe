@@ -81,7 +81,9 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `set-location-step` | yes (1 example) | `SetLocation` | yes | yes | yes |
 | `shake-step` | yes (1 example) | `Shake` | no | yes | yes |
 | `start-measuring-step` | yes (1 example) | `StartMeasuring` | yes | yes | yes |
+| `start-recording-step` | yes (1 example) | none: start recording: no step class yet (FP-240) | yes | yes | yes |
 | `stop-measuring-step` | yes (1 example) | `StopMeasuring` | no | yes | yes |
+| `stop-recording-step` | yes (1 example) | none: stop recording: no step class yet (FP-240) | no | yes | yes |
 | `store-response-step` | yes (1 example) | `StoreResponse` | yes | yes | yes |
 | `store-step` | yes (1 example) | `Store` | yes | yes | yes |
 | `store-text-step` | yes (1 example) | `StoreText` | yes | yes | no |
@@ -102,6 +104,8 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `tap-step` | yes (1 example) | `Tap` | yes | yes | yes |
 | `tap-webview-step` | yes (1 example) | `TapInWebView` | yes | yes | yes |
 | `timed-step` | yes (1 example) | `Within` | yes | yes | yes |
+| `toggle-airplane-step` | yes (1 example) | none: toggle airplane mode: no step class yet (FP-240) | yes | yes | yes |
+| `toggle-appearance-step` | yes (1 example) | none: toggle appearance: no step class yet (FP-240) | yes | yes | yes |
 | `toggle-step` | yes (1 example) | `Toggle` | yes | yes | yes |
 | `travel-step` | yes (1 example) | none: GPS route with waypoints and "over N seconds": no step class yet | no | yes | yes |
 | `type-native-step` | yes (1 example) | `TypeNative` | yes | yes | yes |
@@ -124,5 +128,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-101 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+105 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

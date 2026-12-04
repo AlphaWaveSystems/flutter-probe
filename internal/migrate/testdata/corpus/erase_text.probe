@@ -1,6 +1,6 @@
 # Converted from Maestro — app: com.example.shop
 
 test "erase_text"
-  open the app
+  restart the app
   tap on "Search"
   clear "Search"

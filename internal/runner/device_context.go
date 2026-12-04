@@ -598,6 +598,58 @@ func (dc *DeviceContext) SetAirplaneMode(ctx context.Context, on bool) error {
 	return nil
 }
 
+// ToggleAppearance flips the device's light or dark mode: it reads the current appearance and sets the other one. It is
+// refused where `set appearance` is (a physical iOS device), and on an Android device whose night mode is auto, which has
+// no current state to flip.
+func (dc *DeviceContext) ToggleAppearance(ctx context.Context) error {
+	// The request of the change is checked first, so a refusal does not depend on what the device prints.
+	if _, err := appearanceRequest(dc.Platform, dc.Serial, dc.IsPhysical, "light"); err != nil {
+		return fmt.Errorf("toggle appearance: %w", err)
+	}
+	p, err := settingsPlatform(dc.Platform)
+	if err != nil {
+		return fmt.Errorf("toggle appearance: %w", err)
+	}
+	read, err := devsettings.PlanReadAppearance(p, dc.Serial)
+	if err != nil {
+		return fmt.Errorf("toggle appearance: %w", err)
+	}
+	out, err := devsettings.Read(ctx, dc.SettingsRun, read)
+	if err != nil {
+		return fmt.Errorf("toggle appearance: %w", err)
+	}
+	current, err := devsettings.ParseAppearance(p, out)
+	if err != nil {
+		return fmt.Errorf("toggle appearance: %w", err)
+	}
+	return dc.SetAppearance(ctx, devsettings.OppositeAppearance(current))
+}
+
+// ToggleAirplaneMode flips the airplane mode of an Android emulator: it reads the current state and sets the other one.
+// It is refused wherever `set airplane mode` is.
+func (dc *DeviceContext) ToggleAirplaneMode(ctx context.Context) error {
+	if dc.IsPhysical {
+		return fmt.Errorf("toggle airplane mode: runs on an emulator only; a physical device is not supported, so change its airplane mode in the device's settings")
+	}
+	p, err := settingsPlatform(dc.Platform)
+	if err != nil {
+		return fmt.Errorf("toggle airplane mode: %w", err)
+	}
+	read, err := devsettings.PlanReadAirplaneMode(p, dc.Serial)
+	if err != nil {
+		return fmt.Errorf("toggle airplane mode: %w", err)
+	}
+	out, err := devsettings.Read(ctx, dc.SettingsRun, read)
+	if err != nil {
+		return fmt.Errorf("toggle airplane mode: %w", err)
+	}
+	on, err := devsettings.ParseAirplaneMode(out)
+	if err != nil {
+		return fmt.Errorf("toggle airplane mode: %w", err)
+	}
+	return dc.SetAirplaneMode(ctx, !on)
+}
+
 // settingsPlatform maps a device platform to the one devsettings names.
 func settingsPlatform(p device.Platform) (devsettings.Platform, error) {
 	switch p {

@@ -535,6 +535,16 @@ func TestMigrateMaestro_LaunchAppOptionsFP239(t *testing.T) {
 	}
 }
 
+// FP-244: the MCP tool returns the corrected conversions (a plain launchApp restarts, retry counts its attempts, openLink is `open link`).
+func TestMigrateMaestro_CorrectnessFP244(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "appId: com.example.app\n---\n- launchApp\n- openLink: https://example.com\n- retry:\n    maxRetries: 3\n    commands:\n      - tapOn: Go\n- assertScreenshot:\n    path: home.png\n"})
+	for _, want := range []string{`restart the app`, `open link \"https://example.com\"`, `retry 4 times`, `compare screenshot \"home\"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
 func TestMigrateMaestro_RequiresSource(t *testing.T) {
 	resp := roundTrip(t, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
