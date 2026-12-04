@@ -540,6 +540,7 @@ test "premium users see the premium badge"
   wait for response GET "/api/me" status 200
   store response "/api/me" json "data.plan" as plan
   see exactly 1 request GET "/api/me"
+  see response GET "/api/orders" matches contract    # needs contracts.openapi in probe.yaml
   if response "/api/me" json "data.plan" equals "pro"
     see "Premium"
   otherwise

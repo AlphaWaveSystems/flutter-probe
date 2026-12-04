@@ -74,6 +74,12 @@ func (e *Executor) runHTTPStep(ctx context.Context, s parser.HTTPStep) error {
 			return fmt.Errorf("no such response recorded%s", e.recentRequests(ctx))
 		}
 		check := e.resolveCheck(s.Check)
+		if check.Kind == parser.CheckContract {
+			if ok, text := e.contractVerdict(*entry); !ok {
+				return fmt.Errorf("%s %s -> %d %s", entry.Method, sysdialog.ScrubKnown(entry.URL), entry.Status, text)
+			}
+			return nil
+		}
 		if ok, actual := checkResponse(*entry, check); !ok {
 			return fmt.Errorf("got %s (%s %s -> %d)%s", actual,
 				entry.Method, entry.URL, entry.Status, bodyHint(*entry))
@@ -182,7 +188,12 @@ func (e *Executor) evalResponseCond(ctx context.Context, c parser.ResponseCond) 
 	if err != nil || entry == nil {
 		return false, err
 	}
-	ok, _ := checkResponse(*entry, e.resolveCheck(c.Check))
+	check := e.resolveCheck(c.Check)
+	if check.Kind == parser.CheckContract {
+		ok, _ := e.contractVerdict(*entry)
+		return ok, nil
+	}
+	ok, _ := checkResponse(*entry, check)
 	return ok, nil
 }
 
@@ -237,6 +248,8 @@ func describeCheck(c parser.ResponseCheck) string {
 		return fmt.Sprintf("json %q exists", c.Text)
 	case parser.CheckTime:
 		return fmt.Sprintf("below %d ms", c.Status)
+	case parser.CheckContract:
+		return "matches contract"
 	}
 	return ""
 }

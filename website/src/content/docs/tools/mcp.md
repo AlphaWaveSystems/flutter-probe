@@ -132,6 +132,15 @@ test "optional waits"
   see "Save" is enabled within 10 seconds     # retried until the button is enabled
 ```
 
+`write_test` also checks what the app really sent and received against the OpenAPI contract named by `contracts.openapi` in `probe.yaml` (status, content type and JSON body; a body cut at 64 KiB, a failed request or a url the contract does not declare is "not checked" and fails):
+
+```probe
+test "orders match the contract"
+  open the app
+  wait for response GET "/api/orders" status 200
+  see response GET "/api/orders" matches contract
+```
+
 `write_test` also branches on the platform of the connected device (`android` or `ios`; `otherwise` is optional):
 
 ```probe

@@ -157,3 +157,20 @@ func TestWriteTestDescriptionShowsOptionalAndStateRetry(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description names `see response ... matches contract`, which checks recorded traffic against contracts.openapi (FP-211).
+func TestWriteTestDescriptionShowsMatchesContract(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		flat := strings.Join(strings.Fields(tool.Description), " ") // the description is wrapped
+		for _, want := range []string{`see response GET "/api/orders" matches contract`, "contracts.openapi", `"not checked"`} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

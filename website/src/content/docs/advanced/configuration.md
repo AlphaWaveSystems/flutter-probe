@@ -288,7 +288,7 @@ contracts:
     - api/payments.json
 ```
 
-Nothing reads `contracts` unless `--contract` is passed. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
+`contracts` is read by `probe lint --contract` and by the step `see response ... matches contract`; nothing else reads it. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
 
 ### environment
 

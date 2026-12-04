@@ -557,6 +557,7 @@ const (
 	CheckJSONEquals ResponseCheckKind = "json"     // json "data.plan" equals "pro"
 	CheckJSONExists ResponseCheckKind = "exists"   // json "data.plan" exists
 	CheckTime       ResponseCheckKind = "time"     // below 800 ms (Status holds the limit)
+	CheckContract   ResponseCheckKind = "contract" // matches contract: status, content type and body against contracts.openapi (FP-211)
 )
 
 // ResponseCheck is the condition part of a response statement.

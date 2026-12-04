@@ -210,6 +210,7 @@ func (cr *CompositeRunner) RunCompositeTest(ctx context.Context, test parser.Com
 			exec.SetReconnectPolicy(cr.cfg.Agent.ReconnectAttempts, cr.cfg.Agent.ReconnectBackoff)
 			exec.SetLaunchTimeout(cr.cfg.Agent.LaunchTimeout)
 			exec.SetAI(cr.cfg.AI)
+			exec.SetContractFiles(cr.cfg.ContractPaths())
 			exec.OnStep(cr.onStep)
 			exec.recorder = recorder
 			exec.SetStepContext(file, test.Name, 1)

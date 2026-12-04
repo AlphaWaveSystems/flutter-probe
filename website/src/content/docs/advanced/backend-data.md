@@ -86,6 +86,8 @@ test needs.
 
 A mock can drift from the real API without any check noticing. Name your OpenAPI file in `contracts.openapi` of `probe.yaml` and run `probe lint --contract`: it fails a mock whose status, content type or JSON body the contract does not allow. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
 
+The same contract also checks what the app really sent and received: `see response GET "/api/orders" matches contract` takes the newest recorded exchange for that url and fails when its status, content type or JSON body is not what the OpenAPI operation allows. It fails as "not checked", and never passes, when it cannot decide: no `contracts.openapi`, a url the contract does not declare, a request that failed with no response, or a body the agent recorded only in part (it keeps the first 64 KiB; the status and the content type are still checked).
+
 ## Putting it together
 
 ```
