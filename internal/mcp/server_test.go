@@ -497,6 +497,28 @@ func TestMigrateMaestro_InlineYAML(t *testing.T) {
 	}
 }
 
+// FP-239: a launchApp option converts through the MCP tool (the inline yaml form), or is flagged, never dropped.
+func TestMigrateMaestro_LaunchAppOptionsFP239(t *testing.T) {
+	for _, tc := range []struct {
+		name, yaml string
+		want       []string
+	}{
+		{"arguments", "appId: com.example.app\n---\n- launchApp:\n    arguments:\n      foo: bar\n", []string{`open the app with \"-foo\" \"bar\"`, `open the app with \"foo=bar\"`, "if platform is ios"}},
+		{"clearState and clearKeychain", "appId: com.example.app\n---\n- launchApp:\n    clearState: true\n    clearKeychain: true\n", []string{"clear app data", "clear keychain"}},
+		{"permissions", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      all: deny\n", []string{"revoke all permissions"}},
+		{"unset permission is flagged", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      camera: unset\n", []string{"# TODO: permission", "converted_with_todos"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text := migrateText(t, map[string]any{"yaml": tc.yaml})
+			for _, want := range tc.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("missing %q in:\n%s", want, text)
+				}
+			}
+		})
+	}
+}
+
 func TestMigrateMaestro_RequiresSource(t *testing.T) {
 	resp := roundTrip(t, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

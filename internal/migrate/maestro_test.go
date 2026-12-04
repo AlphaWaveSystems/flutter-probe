@@ -804,14 +804,14 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 			want: []string{"open the app"},
 		},
 		{
-			name: "unsupported key becomes TODO",
+			name: "arguments convert to launch arguments (FP-239)",
 			yaml: "---\n- launchApp:\n    arguments:\n      foo: bar\n",
-			want: []string{"# TODO: launchApp arguments:", "open the app"},
+			want: []string{`open the app with "-foo" "bar"`, `open the app with "foo=bar"`},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			probe, warnings, err := migrate.ConvertYAML(tc.yaml)
+			probe, _, err := migrate.ConvertYAML(tc.yaml)
 			if err != nil {
 				t.Fatalf("convert: %v", err)
 			}
@@ -821,9 +821,6 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 			assertNoBareClearQuote(t, probe)
 			if strings.Contains(probe, "map[") {
 				t.Errorf("a Go map must never leak into the output:\n%s", probe)
-			}
-			if tc.name == "unsupported key becomes TODO" && len(warnings) == 0 {
-				t.Error("expected a warning naming the unsupported key")
 			}
 			mustParseProbe(t, probe)
 		})
