@@ -4,6 +4,11 @@
     "body": "add media \"${1:path/to/photo.jpg}\"",
     "description": "Seed a local file into the device's camera roll/gallery (adb push + media scan on Android, simctl addmedia on iOS). CLI-side only — skipped in cloud mode. Makes a photo available to pick, but does not drive the app's own native image-picker UI to select it"
   },
+  "ai optional": {
+    "prefix": "read \"the code\" with ai into otp optional",
+    "body": "read \"${1:the code}\" with ai into otp optional",
+    "description": "The AI step is attempted; a failure is a warning"
+  },
   "allow permission": {
     "prefix": "allow permission \"camera\"",
     "body": "allow permission \"${1:camera}\"",
@@ -348,6 +353,11 @@
     "prefix": "wait 5 seconds",
     "body": "wait ${1:5} seconds",
     "description": "Wait for a fixed duration"
+  },
+  "wait optional": {
+    "prefix": "wait until \"Banner\" appears optional within 5 seconds",
+    "body": "wait until \"${1:Banner}\" appears optional within ${2:5} seconds",
+    "description": "A wait (any wait ... form, wait for response, see response) that times out is a warning and the test goes on"
   },
   "wait until ... appears in webview": {
     "prefix": "wait until \"Message sent\" appears in webview",

@@ -1,5 +1,6 @@
 {
   "add media": "test",
+  "ai optional": "test",
   "allow permission": "test",
   "call DELETE": "test",
   "call GET": "test",
@@ -69,6 +70,7 @@
   "type native": "test",
   "type optional": "test",
   "wait N seconds": "test",
+  "wait optional": "test",
   "wait until ... appears in webview": "test",
   "wait until appears matching": "test",
   "with examples from": "file"
