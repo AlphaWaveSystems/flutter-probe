@@ -1016,6 +1016,8 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"pressKey backspace", "- pressKey: Backspace\n", []string{"press backspace"}, nil, false},
 		{"pressKey space", "- pressKey: Space\n", []string{"press space"}, nil, false},
 		{"pressKey arrows", "- pressKey: Arrow Up\n- pressKey: down\n- pressKey: LEFT\n- pressKey: right\n", []string{"press up", "press down", "press left", "press right"}, nil, false},
+		{"pressKey return", "- pressKey: Return\n", []string{"press enter"}, []string{"TODO"}, false},
+		{"pressKey esc", "- pressKey: Esc\n", []string{"press escape"}, nil, false},
 		{"pressKey home", "- pressKey: Home\n", []string{"# TODO: pressKey Home"}, []string{"press home"}, true},
 		{"setClipboard", "- setClipboard: hello\n", []string{`copy "hello" to clipboard`}, nil, false},
 		{"pasteText", "- pasteText\n", []string{"paste from clipboard"}, nil, false},
