@@ -9,11 +9,11 @@ and emits matching `.probe` test files into `tests/generated/`.
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.3
-  flutter_probe_agent: ^0.28.1
+  flutter_probe_annotation: ^0.9.9
+  flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.3
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -51,6 +51,10 @@ lib/screens/login_screen.dart   →  tests/generated/screens/login_screen.probe
 A step that cannot be resolved (for example a misspelled `Tapp(...)` or a missing
 import) fails the build with an error naming the annotation; no file is written
 for it. Fix the annotation and rebuild.
+
+The analyzer checks the shape of a step (class and argument names, argument types).
+It does not check ids, labels or field names: they are plain strings, not bound to
+your widgets' keys or text, so a wrong id fails when the test runs.
 
 Run them with the FlutterProbe CLI:
 

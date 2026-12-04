@@ -14,9 +14,13 @@ from widget code. A renamed button or translated label silently breaks
 tests. Annotations:
 
 - Co-locate test intent with the widget that owns it.
-- Are **type-checked by Dart** — a misspelt step name fails at
-  `flutter analyze`, not at runtime.
-- Generate stable `#id` selectors that the test runner already prefers.
+- Have their shape **checked by the Dart analyzer** — a misspelt step or
+  argument name, or an argument of the wrong type, fails at
+  `flutter analyze`, not at runtime. The strings are not checked: an id,
+  label or field name is a plain string, not bound to your widgets' keys
+  or text, so a wrong one still fails when the test runs.
+- Emit a `#id` selector for every `id:` you write, which the test runner
+  already prefers.
 - Don't change the rest of the FlutterProbe pipeline — the generated
   `.probe` file goes through the same parser, the same agent, the same
   reporter.
@@ -28,11 +32,11 @@ tests. Annotations:
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.6
+  flutter_probe_annotation: ^0.9.9
   flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.6
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -131,7 +135,7 @@ Invoke from a test with `RecipeStep('sign in', args: ['a@b.com', 'pw'])`.
 
 ## Step DSL — full reference
 
-All 31 ProbeScript verbs are covered. Every step class is `const`
+There are 54 step classes, and every one is `const`
 constructible.
 
 | Class | Emits |

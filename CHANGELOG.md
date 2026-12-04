@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - MCP: `migrate_maestro` failures (discovery or scratch-file errors) are now `isError` results, not JSON-RPC `-32603` errors. JSON-RPC errors remain only for protocol faults (`-32700`, `-32601`, and `-32602` for an unknown tool or an invalid or missing argument).
+- Annotation docs (FP-231): the claim that the compiler type-checks annotation tests is replaced by what the Dart analyzer does check (step and argument names, argument types) and what it does not (ids, labels and field names are plain strings, not yet bound to widget keys or text, so a wrong id fails when the test runs). The step count is corrected from 31 to the 54 step classes in `flutter_probe_annotation` (10 selector classes), and the install snippets in the READMEs, wiki and website page follow the package pubspecs. `scripts/docs_annotations_test.go` derives the counts and pins from the Dart sources and fails when a doc drifts.
 
 ### Deprecated
 

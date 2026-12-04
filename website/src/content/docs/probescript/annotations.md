@@ -1,25 +1,25 @@
 ---
 title: Annotation-driven Tests
-description: Declare ProbeScript tests as Dart annotations on your Flutter widget classes — type-checked by the compiler, generated to .probe at build time.
+description: Declare ProbeScript tests as Dart annotations on your Flutter widget classes — checked by the Dart analyzer, generated to .probe at build time.
 ---
 
 Annotations let you keep test definitions next to the widget code they exercise. Two Dart packages handle the loop:
 
-- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a fully type-checked step DSL.
+- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 54 step classes and 10 selector classes.
 - **[`flutter_probe_gen`](https://pub.dev/packages/flutter_probe_gen)** — `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
-A renamed button or translated label no longer silently breaks tests — selectors live in the same file as the widget that owns them, and every step is type-checked by `flutter analyze` before it ever runs.
+Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs. The generator also fails the build for a step it cannot resolve.
 
 ## Install
 
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.6
+  flutter_probe_annotation: ^0.9.9
   flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.6
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -137,7 +137,7 @@ The emitted `.probe` block uses the standard `composite test` / `devices` / `syn
 
 ## Step DSL — full coverage
 
-All 31 ProbeScript actions have a matching `const` Dart class. Common ones:
+There are 54 step classes, each a `const` Dart class. Common ones:
 
 | Class | Emits |
 |---|---|
