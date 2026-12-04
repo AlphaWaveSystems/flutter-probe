@@ -7,8 +7,9 @@ test "login with <email>"
   type "<password>" into #password
   tap "Sign In"
   see "<result>"
-  with examples:
-    | email | password | result |
-    | alice@test.com | hunter2 | Dashboard |
-    | bob@test.com | wrong | Invalid credentials |
+
+with examples:
+  | email | password | result |
+  | alice@test.com | hunter2 | Dashboard |
+  | bob@test.com | wrong | Invalid credentials |
 
