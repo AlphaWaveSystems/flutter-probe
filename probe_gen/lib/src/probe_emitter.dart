@@ -336,7 +336,7 @@ class ProbeEmitter {
         _buf.writeln('${indent}wait for the page to load');
         break;
       case 'WaitForNetworkIdle':
-        _buf.writeln('${indent}wait until network is idle');
+        _buf.writeln('${indent}wait for network idle');
         break;
       case 'WaitForAnimations':
         _buf.writeln('${indent}wait for animations to end');
@@ -487,18 +487,25 @@ class ProbeEmitter {
         : 'exactly ${exactly.toIntValue()} ';
     final verb = negated ? "don't see" : 'see';
 
-    // Compose suffixes additively — state, contains, and matching can ALL
-    // appear in a single assertion. The Go parser at parser.go:728-769
-    // parses them sequentially after the selector, so we emit in the same
-    // canonical order: <state> contains <X> matching <Y>.
-    final parts = <String>['$verb $countStr$target'.replaceAll('  ', ' ')];
+    // The Go parser (parseAssertSee) reads ONE state word after the selector (enabled, checked, focused, contains "x", ...),
+    // then an optional `matching "re"`. `contains` is itself a state, so a state together with `containing` cannot sit on one
+    // line: emit two assertions on the same target (the state first, then contains [matching]).
+    final head = '$verb $countStr$target'.replaceAll('  ', ' ');
+    final hasContaining = containing != null && containing.isNotEmpty;
+    final hasMatching = matching != null && matching.isNotEmpty;
+    if (stateName != null && hasContaining) {
+      _buf.writeln('$indent$head is $stateName');
+      final second = <String>[
+        '$head contains "${_escape(containing)}"',
+        if (hasMatching) 'matching "${_escape(matching)}"',
+      ];
+      _buf.writeln('$indent${second.join(' ')}');
+      return;
+    }
+    final parts = <String>[head];
     if (stateName != null) parts.add('is $stateName');
-    if (containing != null && containing.isNotEmpty) {
-      parts.add('contains "${_escape(containing)}"');
-    }
-    if (matching != null && matching.isNotEmpty) {
-      parts.add('matching "${_escape(matching)}"');
-    }
+    if (hasContaining) parts.add('contains "${_escape(containing)}"');
+    if (hasMatching) parts.add('matching "${_escape(matching)}"');
     _buf.writeln('$indent${parts.join(' ')}');
   }
 

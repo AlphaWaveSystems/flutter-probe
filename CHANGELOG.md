@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The flutterprobe.dev home page has a Studio section (the pairing walk-through video, what Studio does, links to the Studio page and the download) and a Studio card under "Everything you need". Website only; no change to the tool.
 
 ### Fixed
+- **`probe_gen` emitters**: `See` with both a state and `containing` is emitted as two assertions (the grammar reads one state word per line), and `WaitForNetworkIdle` emits `wait for network idle`. A new test lints every probe_gen golden with the real linter. (FP-219)
 
 - Test only: the `toggleDarkMode` and `toggleAirplaneMode` conversion notes are now checked for the ProbeScript step they point to.
 - `probe migrate maestro` (and the `migrate_maestro` MCP tool) now handles ids that ProbeScript cannot hold as `#id`. A leading Android `pkg:id/` prefix is stripped (`com.example:id/show_name` gives `#show_name`). An id with `-`, `.` or `:` left in it, or a regular expression (`.*fab.*`), no longer produces a line that fails lint or never matches: the step becomes a `# TODO` line and a warning that names the id, telling you to rename the widget's Semantics identifier or select it by text. Applies to `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible`, `assertNotVisible`, `extendedWaitUntil` and `scrollUntilVisible`.

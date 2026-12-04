@@ -9,7 +9,8 @@ test "exhaustive see assertions"
   see "email" is focused
   see "Logout" contains "out"
   see "123-456-7890" matching "^\\d{3}-\\d{3}-\\d{4}$"
-  see "email field" is enabled contains "email"
+  see "email field" is enabled
+  see "email field" contains "email"
   see exactly 5 "Item"
   don't see "Error"
   don't see #error_banner
