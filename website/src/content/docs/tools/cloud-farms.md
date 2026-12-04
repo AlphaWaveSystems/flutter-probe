@@ -61,7 +61,7 @@ Google's page says: "Firebase Test Lab is deprecated and will be fully shut down
 
 ## Maestro Cloud
 
-Maestro Cloud runs **Maestro flows**: its documentation describes uploading "your Maestro tests" with an app build (an Android APK, or an iOS simulator `.app`) and the flow files. [Maestro Cloud](https://docs.maestro.dev/maestro-cloud/run-tests-on-maestro-cloud.md) ProbeScript tests cannot run there, and FlutterProbe has no Maestro Cloud provider. If you use Maestro Cloud, keep your Maestro flows for it. If you want your suite in ProbeScript, `probe-convert` translates Maestro tests (see [probe-convert](/tools/probe-convert/)) so you can run them with FlutterProbe on your own devices and CI.
+Maestro Cloud runs **Maestro flows**: its documentation describes uploading "your Maestro tests" with an app build (an Android APK, or an iOS simulator `.app`) and the flow files. [Maestro Cloud](https://docs.maestro.dev/maestro-cloud/run-tests-on-maestro-cloud.md) ProbeScript tests cannot run there, and FlutterProbe has no Maestro Cloud provider. If you use Maestro Cloud, keep your Maestro flows for it. If you want your suite in ProbeScript, `probe-convert` translates Maestro tests (see [probe-convert](/tools/probe-convert/)) so you can run them with FlutterProbe on your own devices and CI. What replaces each Maestro Cloud feature, and which parts are gaps, is on [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
 ## Where this goes next
 

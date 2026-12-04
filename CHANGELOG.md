@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Docs: "Switching from Maestro Cloud" page (FP-203)**: a new page, `comparisons/switching-from-maestro-cloud`, and a wiki page say that FlutterProbe has no hosted run service and map what a Maestro Cloud setup does (pull request runs and checks, test summaries, reports, parallel runs, devices you own, rented devices) to the paths that exist today, each marked tested, documented but not re-run, implemented but not verified, or a gap (no run-history dashboard, no built-in notifications, no verified farm provider, relay not in the repository). It gives no prices. Linked from the sidebar, the README, `llms.txt`, the GitHub Actions page, the cloud device farms page and the Switching from Maestro guide; `scripts/docs_maestro_cloud_test.go` checks the links, the honesty statements and that every flag the page names exists in the CLI reference.
 - MCP protocol hygiene (FP-195): `notifications/cancelled` for an in-flight `tools/call` cancels that call (the probe CLI it started is killed) and the stdio server sends no response for it; a `tools/call` now runs on its own goroutine, so responses can arrive out of order (allowed by JSON-RPC). A guard test runs every tool in `tools/list` with no device, no CLI and no Studio and fails if anything but JSON-RPC lines reaches stdout.
 - Progress notifications are not implemented; poll `test_status` for a background run.
 
