@@ -77,6 +77,8 @@ type structuredResult struct {
 	DeviceName string   `json:"device_name"`
 	Attempts   int      `json:"attempts"`
 	TimedOut   bool     `json:"timed_out"`
+	SourceFile string   `json:"source_file"`
+	SourceLine int      `json:"source_line"`
 	Artifacts  []string `json:"artifacts"`
 }
 
@@ -151,6 +153,9 @@ func structuredRun(out string, exitCode int, runErr error) map[string]any {
 		}
 		if r.TimedOut {
 			e["timed_out"] = true
+		}
+		if r.SourceFile != "" && r.SourceLine > 0 {
+			e["source"] = fmt.Sprintf("%s:%d", r.SourceFile, r.SourceLine)
 		}
 		if len(r.Artifacts) > 0 {
 			e["artifacts"] = r.Artifacts

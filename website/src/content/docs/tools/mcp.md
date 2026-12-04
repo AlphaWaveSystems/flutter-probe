@@ -302,7 +302,7 @@ This table is generated from the server's own `tools/list`, so it always matches
     {"name": "sign in", "file": "tests/a.probe", "status": "passed", "duration_ms": 1000},
     {"name": "checkout", "file": "tests/b.probe", "status": "failed", "duration_ms": 5000,
      "error": "step 3: see \"Done\" timed out", "device": "emulator-5554", "attempts": 2, "timed_out": true,
-     "artifacts": ["shots/checkout.png"]},
+     "source": "lib/checkout.dart:42", "artifacts": ["shots/checkout.png"]},
     {"name": "legacy", "file": "tests/c.probe", "status": "skipped", "duration_ms": 0}
   ]
 }
@@ -313,7 +313,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `success` | `true` when the CLI exited 0 and no test failed |
 | `exit_code` | The CLI's exit code (`-1` when it could not be started) |
 | `total`, `passed`, `failed`, `skipped`, `duration_ms` | Counts and the summed test duration |
-| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out` and `artifacts` appear only when they apply |
+| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out`, `source` (the Dart `file:line` a generated test comes from) and `artifacts` appear only when they apply |
 | `job_id`, `state`, `duration_s` | Added by `test_result` |
 
 When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.

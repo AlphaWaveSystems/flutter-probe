@@ -90,6 +90,16 @@ For each annotated class, the builder reads the constant value of the
 annotation, walks the nested `Step`/`Selector` graph, and emits one block
 of ProbeScript per test, recipe, or hook list.
 
+## Source map
+
+Each generated block (test, recipe, hook, composite test) is preceded by a
+`# Source: lib/screen.dart:12` comment with the line of the Dart annotation it
+comes from (for a test written inside a `@ProbeSuite` list, the line of that
+`ProbeTest(...)`). `probe test` reads it and names the Dart line of a failed
+test in the terminal, the JSON, JUnit and HTML reports, the MCP structured
+result and Studio. It is per block, not per step. See the
+[annotations page](https://flutterprobe.dev/probescript/annotations/).
+
 ## License
 
 MIT — © 2026 Alpha Wave Systems S.A. de C.V.

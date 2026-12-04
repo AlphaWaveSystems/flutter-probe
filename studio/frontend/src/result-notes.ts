@@ -8,12 +8,13 @@ export interface NoteInput {
   timedOut?: boolean;
   timeLimitSeconds?: number;
   crashHint?: boolean;
+  source?: string; // "lib/screen.dart:12": the Dart line a generated test comes from
   attempts?: number; // how many times the test ran, set when a retry ran it more than once
   earlierFailures?: { attempt: number; error: string }[];
 }
 
 export interface ResultNote {
-  kind: "crash" | "timeout" | "hint" | "retry" | "attempt";
+  kind: "crash" | "timeout" | "hint" | "retry" | "attempt" | "source";
   text: string;
 }
 
@@ -47,6 +48,7 @@ export function resultNotes(r: NoteInput): ResultNote[] {
   if (r.skipped) return [];
   if (r.passed) return retryNotes(r);
   const out: ResultNote[] = [];
+  if (r.source) out.push({ kind: "source", text: `Generated from ${r.source}` });
   if (r.timedOut) {
     const limit = formatLimit(r.timeLimitSeconds ?? 0);
     out.push({ kind: "timeout", text: limit ? `Timed out: the test ran past its ${limit} limit (defaults.test_timeout in probe.yaml).` : "Timed out: the test ran past its time limit (defaults.test_timeout in probe.yaml)." });

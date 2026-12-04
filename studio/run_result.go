@@ -20,6 +20,10 @@ func (a *App) runResultFor(res runner.TestResult, conn *connection) RunResult {
 		rr.TimedOut = true
 		rr.TimeLimitSeconds = res.TimeLimit.Seconds()
 	}
+	if res.SourceFile != "" {
+		// The path is the one the generator wrote (relative to the Dart package); it passes the same last guard as other engine text.
+		rr.Source = oneLine(withoutPaths(res.SourceRef(), ws))
+	}
 	if res.Attempts > 1 {
 		rr.Attempts = res.Attempts
 		rr.EarlierFailures = earlierFailures(res, ws)
