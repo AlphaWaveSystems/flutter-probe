@@ -20,8 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A language change that came with it: **ids now accept `-` `.` `:` (`#submit-btn`) and tags accept `-` (`@pull-request`)**, so converted selectors stay one token. A hyphenated tag used to end at the hyphen and the test lost its body.
 - `probe test --exclude-tags` skips tests by tag, `--tag` takes several tags, and tag matching ignores case and a leading `@`.
 - `probe_gen` fails the build on an unresolved step and emits valid ProbeScript for `See ... containing`, `WaitForNetworkIdle` and `Examples`.
-
-No agent protocol change; `flutter_probe_agent` 0.31.0 is a version alignment only.
+- ProbeScript can tap, long press and swipe at a point (`tap at 50%,50%`, `swipe from 50%,80% to 50%,20%`), and the converter turns Maestro's `point` and `start`/`end` into them. This needs `flutter_probe_agent` 0.31.0: the agent reports a new `point_input` capability, and a step that needs it is refused on an older agent.
 
 ### Added
 - **Gestures at a point (FP-169)**: `tap at 50%,50%`, `tap at 120,300` (logical pixels), `double tap at ...`, `long press at ...`, a point inside an element in percent (`long press "Item" at 90%,50%`), and `swipe from 50%,80% to 50%,20% [over 500 ms]`. `probe migrate maestro` now converts `tapOn`/`longPressOn`/`doubleTapOn` with a `point` and `swipe` with `start`/`end` (and `duration`) instead of leaving a TODO; a point it cannot read (mixed units, over 100 percent) is still a TODO with a warning. Needs an agent that reports the `point_input` capability ( an older agent is refused with an update message). The MCP `write_test` description and `docs/compat/MATRIX.md` list the forms.
