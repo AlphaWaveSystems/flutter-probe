@@ -300,6 +300,22 @@ func TestNewToolsPresent(t *testing.T) {
 type fakeManager struct {
 	devices []device.Device
 	listErr error
+	// lastOpts and lastAVD record what start_device passed on when it was given a model, OS, locale or force_create.
+	lastOpts *device.StartOptions
+	lastAVD  string
+}
+
+func (f *fakeManager) StartAndroidWith(ctx context.Context, avd string, o device.StartOptions, _ time.Duration) (*device.Device, error) {
+	f.lastOpts, f.lastAVD = &o, avd
+	name := avd
+	if name == "" {
+		name = "probe-fake"
+	}
+	return &device.Device{ID: "emulator-5556", Name: name, Platform: device.PlatformAndroid, State: "online"}, nil
+}
+func (f *fakeManager) StartIOSWith(ctx context.Context, udid string, o device.StartOptions) (*device.Device, error) {
+	f.lastOpts = &o
+	return &device.Device{ID: "NEW-UDID", Name: o.Name, Platform: device.PlatformIOS, State: "booted"}, nil
 }
 
 func (f *fakeManager) List(ctx context.Context) ([]device.Device, error) {

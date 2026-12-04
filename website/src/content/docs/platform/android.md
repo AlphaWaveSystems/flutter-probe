@@ -25,6 +25,7 @@ probe device list
 
 ```bash
 probe device start --platform android --avd my-avd   # emulators are identified by AVD name in results
+probe device start --platform android --device-model pixel_6 --device-os android-35 --device-locale de_DE   # creates probe-pixel_6-android-35 when missing
 ```
 
 Or start manually:

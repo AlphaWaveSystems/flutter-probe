@@ -16,7 +16,7 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `list_devices` | List booted/connected simulators, emulators, and physical devices (id, name, platform, state, OS version) |
 | `list_simulators` | List all iOS simulators (booted + shutdown) so the agent can pick one to boot |
 | `list_avds` | List Android Virtual Device names available to launch |
-| `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. Devices are always named so results are tied to a device |
+| `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. `device_model`, `device_os`, `device_locale` and `force_create` create the device on demand, as `maestro start-device`. Devices are always named so results are tied to a device |
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
 | `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
 | `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
@@ -317,6 +317,10 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `job_id`, `state`, `duration_s` | Added by `test_result` |
 
 When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
+
+`start_device` creates a missing device when it is given `device_model`, `device_os`, `device_locale` or `force_create` (strings, like every argument): `{platform: "android", device_model: "pixel_6", device_os: "android-35", device_locale: "de_DE"}` creates the AVD `probe-pixel_6-android-35` when it is missing and starts it in German; `{platform: "ios", device_model: "iPhone-17", name: "probe-checkout", force_create: "true"}` recreates that simulator. See `probe device start` in the CLI reference for the rules.
+
+`get_widget_tree` takes `format: "json"` for `{"widgets":[{"type","key","children"}]}` instead of text (the same as `probe hierarchy --format json`); it combines with `compact`.
 
 `get_widget_tree` returns every widget the framework builds, mostly wrappers with no key, and is large. Pass `compact: "true"` (a string, like every argument) for only the widgets with a key and the controls and text widgets (`Text`, `TextField`, the button classes, `AppBar`, `Scaffold` and similar), one per line as `Type` or `Type key=<key>`, nested by the kept widgets only:
 
