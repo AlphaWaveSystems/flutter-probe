@@ -124,6 +124,16 @@
     ],
     "description": "Assert on the newest recorded response"
   },
+  "If platform": {
+    "prefix": "ifplatform",
+    "body": [
+      "if platform is ${1|android,ios|}",
+      "  $0",
+      "otherwise",
+      "  "
+    ],
+    "description": "Branch on the platform of the connected device"
+  },
   "If response": {
     "prefix": "ifresponse",
     "body": [

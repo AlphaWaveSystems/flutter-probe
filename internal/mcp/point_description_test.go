@@ -79,3 +79,17 @@ func TestWriteTestDescriptionShowsScopedSelectors(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows the platform branch (FP-174).
+func TestWriteTestDescriptionShowsPlatformBranch(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		if !strings.Contains(tool.Description, "if platform is ios") {
+			t.Error("write_test description does not show `if platform is ios`")
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

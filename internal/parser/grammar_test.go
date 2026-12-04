@@ -895,8 +895,8 @@ var grammarProductionExamples = []productionExample{
 		want: repeat("http_call", 4)},
 
 	// block statements
-	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n",
-		want: []string{"if", "if"},
+	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n",
+		want: []string{"if", "if", "if", "if"},
 		check: func(t *testing.T, p *parser.Program) {
 			c := p.Tests[0].Body[1].(parser.ConditionalStep)
 			if len(c.Then) != 1 || len(c.Else) != 1 {

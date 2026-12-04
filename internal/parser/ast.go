@@ -402,6 +402,7 @@ func (w WaitStep) stepType() string { return "wait" }
 type ConditionalStep struct {
 	Response  *ResponseCond // `if response ...`; nil for the `if "text" appears` form
 	Condition string        // text that may appear
+	Platform  string        `json:",omitempty"` // `if platform is android|ios`: "android" or "ios"; empty for the other forms
 	Then      []Step
 	Else      []Step // otherwise branch
 	Line      int
