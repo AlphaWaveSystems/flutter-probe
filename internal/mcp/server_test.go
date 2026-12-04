@@ -93,6 +93,8 @@ func TestToolsList(t *testing.T) {
 		"studio_list_dir", "studio_read_file", "studio_disconnect",
 		// held device session
 		"session_open", "session_step", "session_close",
+		// backend traffic and contracts
+		"http_log", "contract_check", "contract_export",
 		// syntax
 		"cheat_sheet",
 	}

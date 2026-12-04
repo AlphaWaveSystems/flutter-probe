@@ -177,7 +177,7 @@ constructible.
 | `WaitFor.duration(N)` | `wait N seconds` |
 | `WaitUntil.appears('X')` / `WaitUntil.disappears('X')` | `wait until "X" appears` |
 | `WaitForPageLoad()` / `WaitForNetworkIdle()` / `WaitForAnimations()` | as named |
-| `If('cond', then: [...], otherwise: [...])` | `if "cond" appears` block |
+| `If('cond', then: [...], otherwise: [...])` | `if "cond" appears` block; `If('#id', ...)` gives `if #id appears` |
 | `Repeat(N, body: [...])` | `repeat N times` block |
 | `RunDart('print("hi");')` | `run dart:` block |
 | `Mock(method: HttpMethod.get, path: '/x', status: 200, body: '{}')` | `when the app calls GET /x` block |
@@ -222,6 +222,15 @@ The generated file must always parse with the ProbeScript parser, so the builder
 | `Examples` | Each row has as many cells as the table has columns. Every cell is written quoted, so a space, an `@`, a `\|` or an empty cell stays one cell. |
 | `RunDart` | A line with an unterminated `"` string, or a `<` outside a string, fails (the ProbeScript lexer reads the block before it reaches the app). |
 | Composite test body | Only `OnDevice` and `Sync`; any other step fails instead of being dropped. |
+| `If(condition)` | A condition that starts with `#` is a widget id and is written `if #id appears` (same id rules as above, so `If('#a b')` fails). Any other condition is text, written `if "text" appears`. |
+| Suite hooks | Each hook (`beforeAll`, `beforeEach`, `afterEach`, `afterAll`, `onFailure`) may come from one `@ProbeSuite` per file. A second suite in the same file that sets the same hook fails the build, because the runner would run both copies around every test of the file. |
+
+### Warnings: annotations the generator ignores
+
+The generator reads annotations on top-level classes, functions and variables, in the order they are written in the source file (the generated tests follow that order). It never drops an annotation without a word: the build prints a **warning** (the build still succeeds) that names the annotation and the element when
+
+- a `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe` or `@ProbeCompositeTest` is on a **member** of a class (a method, field, getter or constructor), for example `@ProbeTest on "Screen.check" in lib/screen.dart is ignored`: move it to the class or to a top-level function;
+- a **step** is used as an annotation (`@Tap(text: 'x')`): steps belong inside the `steps` of a test, suite or recipe.
 
 ## Output layout
 

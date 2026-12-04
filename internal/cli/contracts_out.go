@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"strings"
 
@@ -63,18 +62,4 @@ func (c *contractsOut) Write(w io.Writer) error {
 	return nil
 }
 
-func (c *contractsOut) skippedText(s pact.Skipped) string {
-	var parts []string
-	add := func(n int, what string) {
-		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, what))
-		}
-	}
-	add(s.Mocked, "mocked")
-	add(s.NoReply, "without a response")
-	add(s.BadURL, "without an http(s) host")
-	add(s.Duplicate, "repeated")
-	add(s.BodyCut, "with a cut response body (written without a body)")
-	add(s.NotJSON, "with a response body that is not JSON (written without a body)")
-	return strings.Join(parts, ", ")
-}
+func (c *contractsOut) skippedText(s pact.Skipped) string { return s.Text() }

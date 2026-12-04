@@ -444,3 +444,18 @@ func TestWritesOneFilePerProvider(t *testing.T) {
 		}
 	}
 }
+
+func TestSkippedText(t *testing.T) {
+	for _, tc := range []struct {
+		in   Skipped
+		want string
+	}{
+		{Skipped{}, ""},
+		{Skipped{Mocked: 2, NoReply: 1}, "2 mocked, 1 without a response"},
+		{Skipped{BadURL: 1, Duplicate: 3, BodyCut: 1, NotJSON: 2}, "1 without an http(s) host, 3 repeated, 1 with a cut response body (written without a body), 2 with a response body that is not JSON (written without a body)"},
+	} {
+		if got := tc.in.Text(); got != tc.want {
+			t.Errorf("Text(%+v) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

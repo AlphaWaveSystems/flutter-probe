@@ -59,16 +59,31 @@ func bodyCut(en probelink.HTTPEntry) bool {
 	return en.ResponseBytes > agentBodyLimit || en.ResponseBytes > int64(len(en.ResponseBody))
 }
 
-// contractVerdict checks one recorded exchange against the contract. ok is true only when the exchange was checked and matches. A
-// response that could not be checked (no response at all, a body cut at the agent's limit, a url the contract does not declare) is
-// not ok either, and the text says "not checked": it must never pass without anyone having looked.
-func (e *Executor) contractVerdict(en probelink.HTTPEntry) (ok bool, text string) {
-	spec, err := e.contractSpecFor()
-	if err != nil {
-		return false, err.Error()
-	}
+// Verdicts of CheckExchange.
+const (
+	VerdictMatch      = "match"       // checked, and it agrees with the contract
+	VerdictMismatch   = "mismatch"    // checked, and it disagrees
+	VerdictNotChecked = "not_checked" // could not be checked (no response, a url the contract does not declare, a body cut at the agent's limit)
+)
+
+// ExchangeVerdict is what CheckExchange decides about one recorded exchange.
+type ExchangeVerdict struct {
+	State string // VerdictMatch, VerdictMismatch or VerdictNotChecked
+	// Text is the verdict as a `matches contract` step prints it: "matches the contract", "does not match the contract:" with up to five
+	// problems, or "not checked: ..." with the reason.
+	Text string
+	// Problems are all the disagreements (every one, not only the five Text prints); Unchecked are the reasons it was not checked.
+	Problems  []contract.Finding
+	Unchecked []string
+}
+
+// CheckExchange checks one recorded exchange against the contract. It is the check of the `see response ... matches contract` step
+// (contractVerdict) and of the MCP tool contract_check, so both give the same verdict. A response that could not be checked is never a
+// match: it must never pass without anyone having looked.
+func CheckExchange(spec *contract.Spec, en probelink.HTTPEntry) ExchangeVerdict {
 	if en.Error != "" || en.Status == 0 {
-		return false, "not checked: the exchange has no response to check (the request failed)"
+		return ExchangeVerdict{State: VerdictNotChecked, Text: "not checked: the exchange has no response to check (the request failed)",
+			Unchecked: []string{"the exchange has no response to check (the request failed)"}}
 	}
 	body := en.ResponseBody
 	cut := bodyCut(en)
@@ -77,26 +92,50 @@ func (e *Executor) contractVerdict(en probelink.HTTPEntry) (ok bool, text string
 		body = ""
 	}
 	findings := spec.CheckResponse(en.Method, en.URL, en.Status, headerValue(en.ResponseHeaders, "content-type"), body)
-	var problems, unchecked []string
+	var v ExchangeVerdict
+	var problems []string
 	for _, f := range findings {
 		switch {
 		case f.Severity == contract.Error:
+			v.Problems = append(v.Problems, f)
 			problems = append(problems, f.Message)
 		case f.Operation == "":
-			unchecked = append(unchecked, f.Message)
+			v.Unchecked = append(v.Unchecked, f.Message)
 		}
 	}
 	switch {
 	case len(problems) > 0:
+		v.State = VerdictMismatch
 		if len(problems) > maxContractFindings {
 			more := len(problems) - maxContractFindings
 			problems = append(problems[:maxContractFindings], fmt.Sprintf("and %d more", more))
 		}
-		return false, "does not match the contract:\n      " + sysdialog.ScrubKnown(strings.Join(problems, "\n      "))
-	case len(unchecked) > 0:
-		return false, "not checked: " + sysdialog.ScrubKnown(strings.Join(unchecked, "; "))
+		v.Text = "does not match the contract:\n      " + sysdialog.ScrubKnown(strings.Join(problems, "\n      "))
+	case len(v.Unchecked) > 0:
+		v.State = VerdictNotChecked
+		v.Text = "not checked: " + sysdialog.ScrubKnown(strings.Join(v.Unchecked, "; "))
 	case cut:
-		return false, fmt.Sprintf("not checked: the body is cut at %d KiB in the recording (%d bytes were sent), so only the status and the content type match the contract", agentBodyLimit/1024, en.ResponseBytes)
+		v.State = VerdictNotChecked
+		v.Unchecked = append(v.Unchecked, fmt.Sprintf("the body is cut at %d KiB in the recording (%d bytes were sent), so only the status and the content type match the contract", agentBodyLimit/1024, en.ResponseBytes))
+		v.Text = "not checked: " + v.Unchecked[0]
+	default:
+		v.State, v.Text = VerdictMatch, "matches the contract"
 	}
-	return true, "matches the contract"
+	return v
+}
+
+// BodyCutAt is the size at which the agent cuts a recorded body; an exchange read from a recording folder has no byte count, so a
+// caller marks a body of this size or more as cut by setting ResponseBytes above it.
+const BodyCutAt = agentBodyLimit
+
+// contractVerdict checks one recorded exchange against the contract. ok is true only when the exchange was checked and matches. A
+// response that could not be checked (no response at all, a body cut at the agent's limit, a url the contract does not declare) is
+// not ok either, and the text says "not checked": it must never pass without anyone having looked.
+func (e *Executor) contractVerdict(en probelink.HTTPEntry) (ok bool, text string) {
+	spec, err := e.contractSpecFor()
+	if err != nil {
+		return false, err.Error()
+	}
+	v := CheckExchange(spec, en)
+	return v.State == VerdictMatch, v.Text
 }
