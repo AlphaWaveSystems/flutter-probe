@@ -8,6 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
+## [0.31.0] - 2026-12-03
+
+**The Maestro converter no longer loses things silently.** `probe migrate maestro` (and the `migrate_maestro` MCP tool) now converts what ProbeScript has a step for, writes a `# TODO` line and a warning for what it does not, and says how each file went. What changes for you:
+
+- `probe migrate maestro` prints a verdict per file (converted, converted with N TODOs, failed) and a summary of the TODOs by category, and **now exits non-zero when any file fails to convert or lint**. A script or CI job that ignored its exit code before will now see a failure.
+- A directory with a `config.yaml` converts the flows its `flows` globs select, as Maestro would run them, and a set of flows with `runFlow` gives the same output from the CLI and from the MCP tool.
+- Commands that used to become TODO comments are converted (`addMedia`, `assertWithAI`, app lifecycle options, every form of `extendedWaitUntil`, the `enabled`, `checked` and `focused` filters), and lines that failed at run time (`openLink`, `takeScreenshot` with a path, `repeat: {while: ...}`) no longer appear.
+- JavaScript in a flow is treated honestly: a `${...}` that is not a plain name is no longer written as an environment lookup that never resolves.
+- The `migrate_maestro` MCP tool takes `yaml` (inline flow) and `dry_run`, and returns its warnings in the result.
+- A language change that came with it: **ids now accept `-` `.` `:` (`#submit-btn`) and tags accept `-` (`@pull-request`)**, so converted selectors stay one token. A hyphenated tag used to end at the hyphen and the test lost its body.
+- `probe test --exclude-tags` skips tests by tag, `--tag` takes several tags, and tag matching ignores case and a leading `@`.
+- `probe_gen` fails the build on an unresolved step and emits valid ProbeScript for `See ... containing`, `WaitForNetworkIdle` and `Examples`.
+
+No agent protocol change; `flutter_probe_agent` 0.31.0 is a version alignment only.
+
 ### Added
 - **ProbeScript ids and tags accept `-` `.` `:`**: `#submit-btn`, `#user.name` and `#screen:login` are one id token, and `@pull-request` is one tag (a hyphenated tag used to end at the hyphen and the test lost its body). A joiner counts only when a name character follows it, so a trailing `.` `:` or `-` stays punctuation; `#"x.y"` and every older form parse as before. The grammar page (EBNF), the VS Code grammar, selector check and tag matching follow.
 - **`probe migrate maestro` converts a Maestro workspace**: a directory with a `config.yaml` converts the flows its `flows` globs select (default `*`, top level; `**` and `!` exclusions), as Maestro would run them, instead of every YAML file; `config.yaml` and other non-flow YAML are skipped; `onFlowStart`/`onFlowComplete` (workspace and flow header) become `before each test`/`after each test` hooks; flow `tags` become `@tag`s and a flow `name` becomes the test name; a `probe.yaml` is written to the output directory (app id; `includeTags`, `excludeTags` and `executionOrder` as notes with the `probe test --tag`/`--exclude-tags` to use; an existing `probe.yaml` is never overwritten). Helper flows are converted before the flows that `use` them. The MCP `migrate_maestro` tool does the same and returns `probe_yaml` and `notes` in its report.
