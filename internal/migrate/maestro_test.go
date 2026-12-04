@@ -1032,3 +1032,76 @@ func TestConvertYAML_WrongLinesFP161(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertYAML_EquivalentsFP162(t *testing.T) {
+	cases := []struct {
+		name, yaml string
+		want       []string
+		notWant    []string
+		warn       bool
+	}{
+		{"addMedia list", "- addMedia:\n    - a.jpg\n    - b.png\n", []string{`add media "a.jpg"`, `add media "b.png"`}, nil, false},
+		{"addMedia empty", "- addMedia: []\n", []string{"# TODO: addMedia"}, nil, true},
+		{"assertWithAI", "- assertWithAI:\n    assertion: looks right\n", []string{`see "looks right" with ai`}, []string{"optional"}, false},
+		{"assertWithAI optional", "- assertWithAI:\n    assertion: looks right\n    optional: true\n", []string{`see "looks right" with ai optional`}, nil, false},
+		{"assertWithAI none", "- assertWithAI:\n    optional: true\n", []string{"# TODO: assertWithAI"}, nil, true},
+		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, false},
+		{"assertNoDefectsWithAI bare", "- assertNoDefectsWithAI\n", []string{"assert no defects with ai"}, nil, false},
+		{"extractTextWithAI", "- extractTextWithAI:\n    query: the code\n    outputVariable: otp\n", []string{`read "the code" with ai into "otp"`}, nil, false},
+		{"extractTextWithAI missing", "- extractTextWithAI:\n    query: the code\n", []string{"# TODO: extractTextWithAI"}, nil, true},
+		{"random text", "- inputRandomText\n", []string{`type "<random.text>"`}, nil, false},
+		{"random text length", "- inputRandomText:\n    length: 6\n", []string{`type "<random.text(6)>"`}, nil, false},
+		{"random number", "- inputRandomNumber\n", []string{`type "<random.number>"`}, nil, false},
+		{"random number length", "- inputRandomNumber:\n    length: 4\n", []string{`type "<random.number(1000,9999)>"`}, nil, false},
+		{"random number length one", "- inputRandomNumber:\n    length: 1\n", []string{`type "<random.number(0,9)>"`}, nil, false},
+		{"random email", "- inputRandomEmail\n", []string{`type "<random.email>"`}, nil, false},
+		{"random name", "- inputRandomPersonName\n", []string{`type "<random.name>"`}, nil, false},
+		{"eraseText bare", "- eraseText\n", []string{"clear"}, []string{"# eraseText"}, true},
+		{"pressKey tab", "- pressKey: Tab\n", []string{"press tab"}, nil, false},
+		{"pressKey escape", "- pressKey: Escape\n", []string{"press escape"}, nil, false},
+		{"pressKey backspace", "- pressKey: Backspace\n", []string{"press backspace"}, nil, false},
+		{"pressKey space", "- pressKey: Space\n", []string{"press space"}, nil, false},
+		{"pressKey arrows", "- pressKey: Arrow Up\n- pressKey: down\n- pressKey: LEFT\n- pressKey: right\n", []string{"press up", "press down", "press left", "press right"}, nil, false},
+		{"pressKey return", "- pressKey: Return\n", []string{"press enter"}, []string{"TODO"}, false},
+		{"pressKey esc", "- pressKey: Esc\n", []string{"press escape"}, nil, false},
+		{"pressKey home", "- pressKey: Home\n", []string{"# TODO: pressKey Home"}, []string{"press home"}, true},
+		{"setClipboard", "- setClipboard: hello\n", []string{`copy "hello" to clipboard`}, nil, false},
+		{"pasteText", "- pasteText\n", []string{"paste from clipboard"}, nil, false},
+		{"setDarkMode on", "- setDarkMode: enabled\n", []string{"set appearance dark"}, nil, false},
+		{"setDarkMode bool off", "- setDarkMode: false\n", []string{"set appearance light"}, nil, false},
+		{"setDarkMode bad", "- setDarkMode: maybe\n", []string{"# TODO: setDarkMode"}, nil, true},
+		{"setOrientation portrait", "- setOrientation: PORTRAIT\n", []string{"rotate portrait"}, nil, false},
+		{"setOrientation landscape", "- setOrientation: LANDSCAPE_LEFT\n", []string{"rotate landscape"}, nil, true},
+		{"setOrientation map", "- setOrientation:\n    orientation: PORTRAIT\n", []string{"rotate portrait"}, nil, false},
+		{"setOrientation upside", "- setOrientation: UPSIDE_DOWN\n", []string{"# TODO: setOrientation"}, nil, true},
+		{"travel", "- travel:\n    points:\n      - 37.7749,-122.4194\n      - -33.8, 151.2\n", []string{"travel to", "37.7749, -122.4194", "-33.8, 151.2"}, nil, false},
+		{"travel speed", "- travel:\n    points:\n      - 1,2\n    speed: 5\n", []string{"travel to"}, nil, true},
+		{"travel bad", "- travel:\n    points:\n      - nope\n", []string{"# TODO: travel"}, nil, true},
+		{"startRecording", "- startRecording: run\n", []string{"# TODO: startRecording"}, nil, true},
+		{"stopRecording", "- stopRecording\n", []string{"# TODO: stopRecording"}, nil, true},
+		{"scroll bare", "- scroll\n", []string{"scroll down"}, []string{"# scroll"}, false},
+		{"toggleDarkMode", "- toggleDarkMode\n", []string{"# TODO: toggleDarkMode"}, nil, true},
+		{"toggleAirplaneMode", "- toggleAirplaneMode\n", []string{"# TODO: toggleAirplaneMode"}, nil, true},
+		{"unknown bare", "- fooBar\n", []string{"# TODO: migrate 'fooBar'"}, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, warns, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range tc.want {
+				assertContains(t, probe, w)
+			}
+			for _, w := range tc.notWant {
+				if strings.Contains(probe, w) {
+					t.Errorf("output must not contain %q:\n%s", w, probe)
+				}
+			}
+			if tc.warn != (len(warns) > 0) {
+				t.Errorf("warnings = %v, want warning: %v", warns, tc.warn)
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
