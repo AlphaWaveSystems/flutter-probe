@@ -1087,11 +1087,10 @@ func (s *Server) runTests(id any, args map[string]string) *mcpResponse {
 	if err != nil {
 		return textResp(id, err.Error(), err)
 	}
-	cmd := s.command(cmdArgs...)
 	if f, _ := resultFormat(args["format"]); f == formatJSON {
 		return s.runTestsStructured(id, cmdArgs)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)

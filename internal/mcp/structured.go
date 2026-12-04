@@ -200,9 +200,9 @@ func structuredResp(id any, res map[string]any) *mcpResponse {
 
 // runProbeSplit runs the probe binary and returns its standard output apart from its standard error, so status lines
 // cannot get into a JSON document.
-func runProbeSplit(args []string) (stdout string, err error) {
+func (s *Server) runProbeSplit(args []string) (stdout string, err error) {
 	var so, se bytes.Buffer
-	cmd := exec.Command(probeBin(), args...)
+	cmd := s.command(args...)
 	cmd.Env = os.Environ()
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err = cmd.Run()
@@ -215,7 +215,7 @@ func runProbeSplit(args []string) (stdout string, err error) {
 
 // runTestsStructured runs `probe test` with --format json and returns the compact result.
 func (s *Server) runTestsStructured(id any, cmdArgs []string) *mcpResponse {
-	out, err := runProbeSplit(cmdArgs)
+	out, err := s.runProbeSplit(cmdArgs)
 	return structuredResp(id, structuredRun(out, exitCodeOf(err), err))
 }
 
