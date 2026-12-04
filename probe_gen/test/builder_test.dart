@@ -88,6 +88,9 @@ void main() {
 
   test('system dialog steps', () => runGolden('system_dialogs'));
 
+  test('press emits the eight keys, enter and home',
+      () => runGolden('press_keys'));
+
   test('optional, within, retry, any-of and the new see states',
       () => runGolden('modifiers_retry'));
 
@@ -303,6 +306,8 @@ class B {}
     stepTest("Store('v', as: 'my var')"): ['Store', 'variable name "my var"'],
     stepTest("Store('v', as: '')"): ['Store', 'variable name ""'],
     stepTest("Press('back')"): ['Press', '"back" is not a key'],
+    stepTest("Press('Enter')"): ['Press', '"Enter" is not a key'],
+    stepTest("Press('')"): ['Press', '"" is not a key'],
     stepTest("Rotate('side ways')"): ['Rotate', 'orientation "side ways"'],
     // Numbers
     stepTest('WaitFor.duration(-1)'): ['WaitFor', 'seconds is -1.0'],
