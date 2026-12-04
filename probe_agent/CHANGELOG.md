@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Point gestures: `tap_at`, `long_press_at` and `swipe_at` accept `unit: "percent"` (share of the screen) as well as logical pixels, and the handshake reports the `point_input` capability.
 
 ## 0.30.0 - 2026-11-29
 - **`ProbePairingOverlay`: show the pairing code without writing any UI.** Wrap the app once (`runApp(ProbePairingOverlay(child: MyApp()))`) and hold two fingers on the screen for about a second to show a card with the code from `ProbeAgent.startPairing()`; `ProbePairingOverlay.show()` shows it from the app's own control. It draws above the app (no Navigator, no Material, no layout change), takes the touches while the card is up, ends the session when the card is closed or the overlay is removed, and returns the app unchanged in a build without the agent.
