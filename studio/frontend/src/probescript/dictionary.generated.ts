@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "4b0035004d938b68ed1c842b908ea7a8509eb607544dd7e422211449f529179a";
+export const SOURCE_SHA256 = "8401395aac8001a59dbf327e0e0436648af8ab2c085eae72d02eadfd0fcba44f";
 
 export const COMMANDS = [
   {
@@ -823,8 +823,8 @@ export const COMMANDS = [
   },
   {
     "command": "see response",
-    "syntax": "see response \"/api/me\" status 200 · contains \"x\" · json \"data.plan\" equals \"pro\" · json \"a.b\" exists · matches contract",
-    "description": "Check the newest matching response; `matches contract` checks status, content type and body against `contracts.openapi` (a body cut at 64 KiB or a url the contract does not declare is \"not checked\" and fails)",
+    "syntax": "see response \"/api/me\" status 200 · contains \"x\" · json \"data.plan\" equals \"pro\" · json \"a.b\" exists · json \"a.b\" is number · json \"a.b\" is not null · matches contract",
+    "description": "Check the newest matching response; `is <type>` / `is not <type>` checks the JSON type at a path (number, string, boolean, array, object, null; a missing path fails); `matches contract` checks status, content type and body against `contracts.openapi` (a body cut at 64 KiB or a url the contract does not declare is \"not checked\" and fails)",
     "category": "Backend Responses"
   },
   {

@@ -139,6 +139,9 @@ test "orders match the contract"
   open the app
   wait for response GET "/api/orders" status 200
   see response GET "/api/orders" matches contract
+  see response GET "/api/orders" json "items" is array
+  see response GET "/api/orders" json "items[0].total" is number
+  see response GET "/api/me" json "data.plan" is not null
 ```
 
 `write_test` also branches on the platform of the connected device (`android` or `ios`; `otherwise` is optional):

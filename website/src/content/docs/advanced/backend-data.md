@@ -45,6 +45,8 @@ store response "/api/me" json "data.plan" as plan  # then use <plan> in later st
   `--implicit-wait` a missing response is retried for that long.
 - JSON paths are dotted with `[n]` indexes: `data.plan`, `items[0].id`, `items.0.id`. `equals` compares the value as text
   (`42`, `true`, `null`; strings without quotes).
+  `json "path" is number|string|boolean|array|object|null` checks the JSON type instead of the value, and `is not <type>` negates it
+  (`is not null`); a path that does not exist fails both forms.
 
 ## Branching on server data
 
@@ -54,6 +56,9 @@ if response "/api/me" json "data.plan" equals "pro"
 otherwise
   see "Upgrade"
 ```
+
+Check the shape of a value without pinning it: `see response "/api/me" json "data.items" is array`, `json "data.total" is number` or
+`json "data.plan" is not null` (types: number, string, boolean, array, object, null). A path that does not exist fails these checks.
 
 The condition is false when no such response was recorded (it does not wait).
 
