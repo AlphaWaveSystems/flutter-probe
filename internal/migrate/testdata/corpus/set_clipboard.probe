@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "set_clipboard"
+  open the app
+  copy "hello" to clipboard

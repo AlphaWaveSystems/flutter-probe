@@ -1,0 +1,4 @@
+appId: com.example.shop
+---
+- launchApp
+- evalScript: ${output.x = 1}

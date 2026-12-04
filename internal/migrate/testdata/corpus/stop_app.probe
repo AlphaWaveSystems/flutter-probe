@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "stop_app"
+  open the app
+  kill the app

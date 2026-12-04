@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "tap_id"
+  open the app
+  tap on #cart_button

@@ -1,0 +1,4 @@
+appId: com.example.shop
+---
+- launchApp
+- openLink: "shop://items/42"

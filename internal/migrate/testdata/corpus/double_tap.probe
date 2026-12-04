@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "double_tap"
+  open the app
+  double tap on "Photo"

@@ -1,0 +1,7 @@
+appId: com.example.shop
+---
+- launchApp
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Load"

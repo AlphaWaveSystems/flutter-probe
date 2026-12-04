@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "back"
+  open the app
+  go back

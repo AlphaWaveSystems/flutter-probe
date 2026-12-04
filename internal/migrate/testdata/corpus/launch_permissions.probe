@@ -1,0 +1,6 @@
+# Converted from Maestro — app: com.example.shop
+
+test "launch_permissions"
+  allow permission "camera"
+  deny permission "location"
+  open the app

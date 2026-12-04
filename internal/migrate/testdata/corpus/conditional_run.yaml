@@ -1,0 +1,8 @@
+appId: com.example.shop
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"

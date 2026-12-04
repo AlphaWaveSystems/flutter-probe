@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
 ### Added
+- **Regression corpus for `probe migrate maestro`**: 42 original Maestro flows under `internal/migrate/testdata/corpus` with golden `.probe` and `.verdict` files. `TestCorpusGolden` fails when the converted ProbeScript changes or a verdict gets worse; `-update` rewrites the goldens. (FP-168)
 
 - The `migrate_maestro` MCP tool takes `yaml` (inline Maestro YAML: converted, linted and returned, nothing written) and `dry_run: "true"` (convert and lint without writing any file; each file carries the ProbeScript in `probe`). Each file in the result also lists its `todo_lines`, so an agent can see what to fix without reading the output files.
 - `probe migrate maestro` lints every output file with the real lint and prints a verdict per file (converted, converted with N TODOs, failed) and a summary of the TODOs left by category. It exits non-zero when any file failed to convert or lint, and `--report <file>` writes the same report as JSON. The `migrate_maestro` MCP tool returns the same per-file verdicts, category summary and JSON report. Before, the command listed the output files, ended with exit 0 even when every file failed and gave no summary.

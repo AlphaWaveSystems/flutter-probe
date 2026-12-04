@@ -1,0 +1,5 @@
+appId: com.example.shop
+---
+- launchApp
+- tapOn:
+    id: "cart_button"

@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "dark_mode"
+  open the app
+  set appearance dark

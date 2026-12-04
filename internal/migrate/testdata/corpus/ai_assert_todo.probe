@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "ai_assert_todo"
+  open the app
+  see "A cart is shown" with ai

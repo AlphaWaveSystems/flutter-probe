@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "assert_not_visible"
+  open the app
+  don't see "Error"

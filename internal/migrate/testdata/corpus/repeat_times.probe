@@ -1,0 +1,6 @@
+# Converted from Maestro — app: com.example.shop
+
+test "repeat_times"
+  open the app
+  repeat 3 times
+    tap on "Next"

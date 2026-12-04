@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "swipe_left"
+  open the app
+  swipe left
