@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **`probe_gen` emitters**: `See` with both a state and `containing` is emitted as two assertions (the grammar reads one state word per line), and `WaitForNetworkIdle` emits `wait for network idle`. A new test lints every probe_gen golden with the real linter. (FP-219)
+- **`probe_gen` examples at column 0**: `Examples(...)` (inline table and `source:` CSV) was emitted indented inside the test body, so the parser read the rows as steps and the generated file failed `probe lint`. It is now emitted as `with examples:` after the body at column 0; the golden is updated and lints.
+- **`probe generate` (AI) data-driven tests**: the system prompt showed the `Examples:` table indented inside the test body, so generated files failed `probe lint` (the rows were read as steps). It now teaches `with examples:` at column 0 after the test body, and a test parses the prompt's own example. (FP-218)
 
 - Test only: the `toggleDarkMode` and `toggleAirplaneMode` conversion notes are now checked for the ProbeScript step they point to.
 - `probe migrate maestro` (and the `migrate_maestro` MCP tool) now handles ids that ProbeScript cannot hold as `#id`. A leading Android `pkg:id/` prefix is stripped (`com.example:id/show_name` gives `#show_name`). An id with `-`, `.` or `:` left in it, or a regular expression (`.*fab.*`), no longer produces a line that fails lint or never matches: the step becomes a `# TODO` line and a warning that names the id, telling you to rename the widget's Semantics identifier or select it by text. Applies to `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible`, `assertNotVisible`, `extendedWaitUntil` and `scrollUntilVisible`.

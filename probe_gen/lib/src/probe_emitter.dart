@@ -523,19 +523,20 @@ class ProbeEmitter {
   void _emitExamples(DartObject examples) {
     final source = _str(examples, 'source');
     if (source != null && source.isNotEmpty) {
-      _buf.writeln('  with examples from "${_escape(source)}"');
+      _buf.writeln('\nwith examples from "${_escape(source)}"');
       return;
     }
     final headers = _strList(examples, 'headers');
     final rowsRaw = examples.getField('rows')?.toListValue() ?? [];
     if (headers.isEmpty || rowsRaw.isEmpty) return;
-    _buf.writeln('  with examples:');
-    _buf.writeln('    | ${headers.join(' | ')} |');
+    // The block belongs at column 0, after the test body: indented, the parser reads the rows as steps.
+    _buf.writeln('\nwith examples:');
+    _buf.writeln('  | ${headers.join(' | ')} |');
     for (final row in rowsRaw) {
       final cells = (row.toListValue() ?? [])
           .map((c) => c.toStringValue() ?? '')
           .toList();
-      _buf.writeln('    | ${cells.join(' | ')} |');
+      _buf.writeln('  | ${cells.join(' | ')} |');
     }
   }
 
