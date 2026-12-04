@@ -316,6 +316,16 @@ The generated file starts with a `do not edit` header that includes the source p
 probe test tests/
 ```
 
+## From an AI agent (MCP)
+
+An agent on the [MCP server](/tools/mcp/#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen) works on the annotated source, not on the generated file:
+
+- `list_annotated_tests` lists the Dart files that carry `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe` or `@ProbeCompositeTest`, the `tests/generated/` file each one writes, and whether that file is `missing`, `stale` or `current`.
+- `generate_annotated_tests` runs `dart run build_runner build` in the project and parse-checks every generated file with the strict ProbeScript parser.
+- `write_test` refuses a path inside `tests/generated/`, because the next build overwrites it; the agent edits the Dart source and generates again.
+
+Both tools are free and local, like the rest of the MCP server.
+
 ## Should `tests/generated/` be committed?
 
 Both workflows are valid:
