@@ -31,7 +31,7 @@ const (
 	Appearance  Setting = "appearance"  // light | dark (Android also: auto)
 	FontScale   Setting = "font_scale"  // Android: a factor such as 1.3; iOS: a content size category
 	Locale      Setting = "locale"      // an app language tag such as de-DE (needs the app id)
-	Orientation Setting = "orientation" // Android only
+	Orientation Setting = "orientation" // Android: adb; iOS simulator: the Simulator app (RotateIOS)
 	OpenURL     Setting = "open_url"    // a deep link
 )
 
@@ -212,7 +212,7 @@ func planIOS(r Request) ([]Command, error) {
 			simctl("launch", r.Device, r.App, "-AppleLanguages", "("+r.Value+")", "-AppleLocale", region),
 		}, nil
 	case Orientation:
-		return nil, fmt.Errorf("orientation cannot be changed on an iOS simulator from the command line (simctl has no rotate command)")
+		return nil, fmt.Errorf("an iOS simulator is turned by RotateIOS (simctl has no rotate command; the Simulator app turns from the orientation it is in)")
 	case OpenURL:
 		if err := checkURL(r.Value); err != nil {
 			return nil, err
@@ -240,6 +240,13 @@ func checkURL(u string) error {
 // Apply validates r and runs its commands in order, stopping at the first failure. A non-nil error carries the tool's
 // output so the caller can show why.
 func Apply(ctx context.Context, run Runner, r Request) error {
+	if r.Platform == IOS && r.Setting == Orientation {
+		// Not a fixed command list: the turn depends on the orientation the simulator is in now.
+		if err := CheckDevice(r.Device); err != nil {
+			return err
+		}
+		return RotateIOS(ctx, run, r.Device, r.Value)
+	}
 	cmds, err := Plan(r)
 	if err != nil {
 		return err
@@ -300,6 +307,7 @@ func Capabilities(p Platform) []Capability {
 			{Setting: Appearance, Label: "Appearance", Choices: []string{"light", "dark"}},
 			{Setting: FontScale, Label: "Font size", Choices: IOSContentSizes},
 			{Setting: Locale, Label: "App language", NeedsApp: true, Note: "Restarts the app with the language."},
+			{Setting: Orientation, Label: "Orientation", Choices: Orientations, Note: "Simulator only: turns the Simulator window with its Rotate shortcuts; needs the Simulator app open and the Accessibility permission."},
 			{Setting: OpenURL, Label: "Open link"},
 		}
 	}

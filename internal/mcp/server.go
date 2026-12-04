@@ -189,7 +189,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name:        "set_device_setting",
-		Description: "Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android only) or open_url (a deep link). The device must be named (serial, UDID or unique name; never \"booted\"). Values are checked before anything runs. iOS simulators and Android emulators only; use list_devices to find the device.",
+		Description: "Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or open_url (a deep link). The device must be named (serial, UDID or unique name; never \"booted\"). Values are checked before anything runs. iOS simulators and Android emulators only; use list_devices to find the device.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"device", "setting", "value"},
@@ -321,7 +321,7 @@ Supports the full ProbeScript syntax:
                      and keep the file as an artifact (Android, iOS simulator; a physical iOS device is refused).
                      The name is the file name without its extension (the test name when omitted).
   Home and rotate: press home presses the Home button (the app goes to the background); background the app for 3 seconds does that, waits (default 1, at most 600) and brings the app back without a restart;
-                     rotate portrait|landscape|reverse-portrait|reverse-landscape|left|right turns an Android device (an iOS simulator skips rotate with a warning; a physical iOS device skips the Home steps).
+                     rotate portrait|landscape|reverse-portrait|reverse-landscape|left|right turns an Android device or an iOS simulator (the simulator turns through the Simulator app, which must be open with that device's window, and needs the macOS Accessibility permission; a physical iOS device skips the Home steps and rotate with a warning).
   Keyboard:        press enter — the keyboard action key on the focused text field.
   Keys:            press tab, escape, backspace, space, up, down, left or right acts on the focused field or moves the focus (press enter stays separate). With nothing focused, tab moves the focus to the first focusable widget and escape does nothing; backspace and space warn; an arrow moves the focus into a field in its direction when one exists. Android and iOS.
   Password fields: the value of an obscured (password) field is never matched by see, wait, tap or any selector; find the field by its id, label or hint and assert
@@ -1062,8 +1062,9 @@ const formatPropDescription = "\"json\" returns a structured result: success, ex
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{
 	"paths":             {Type: "string", Description: "Space-separated .probe file paths or directories (default: tests/)"},
-	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored"},
-	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after tag"},
+	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored. Same as include_tags"},
+	"include_tags":      {Type: "string", Description: "Only run tests carrying any of these tags (comma-separated = OR, e.g. smoke,critical); case and a leading @ are ignored; overrides defaults.include_tags of probe.yaml"},
+	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
 	"format":            {Type: "string", Description: formatPropDescription},
@@ -1081,7 +1082,7 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
-	if err := refusedConsentFlag(args["paths"], args["tag"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
+	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
 		return nil, err
 	}
 	cmdArgs := []string{"test"}
@@ -1090,6 +1091,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	}
 	if args["tag"] != "" {
 		cmdArgs = append(cmdArgs, "--tag", args["tag"])
+	}
+	if args["include_tags"] != "" {
+		cmdArgs = append(cmdArgs, "--include-tags", args["include_tags"])
 	}
 	if args["exclude_tags"] != "" {
 		cmdArgs = append(cmdArgs, "--exclude-tags", args["exclude_tags"])

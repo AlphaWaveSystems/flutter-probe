@@ -29,7 +29,7 @@ func TestSettingsTarget(t *testing.T) {
 		orient    bool
 	}{
 		{"emulator-5554", device.PlatformAndroid, true, "", true},
-		{"SIM-1", device.PlatformIOS, true, "", false},
+		{"SIM-1", device.PlatformIOS, true, "", true},
 		{"PHONE-1", device.PlatformIOS, false, "Physical iPhones", false},
 		{"192.168.1.5", device.PlatformAndroid, false, "not an emulator or simulator", false},
 	} {

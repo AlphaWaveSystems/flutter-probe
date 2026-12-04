@@ -901,7 +901,7 @@ number     = INT | FLOAT ;
   through the OS intent / URL handler instead of the external browser.
 - `open "x"` (anything after `open` that is not `app` or `link`) is a recipe call.
 - `close` takes the word `keyboard`, the word `app`, or a quoted name.
-- `rotate` lower-cases its argument. On an Android device or emulator it sets the screen rotation through adb (portrait, landscape, reverse-portrait, reverse-landscape; `left` is landscape, `right` is reverse-landscape) and turns auto-rotate off. On an iOS simulator it prints a warning and does nothing, because simctl has no rotate command.
+- `rotate` lower-cases its argument. On an Android device or emulator it sets the screen rotation through adb (portrait, landscape, reverse-portrait, reverse-landscape; `left` is landscape, `right` is reverse-landscape) and turns auto-rotate off. On an iOS simulator it presses Rotate Left or Rotate Right in the Simulator app (simctl has no rotate command) until the simulator reports the orientation, and fails if it does not get there; `landscape` is the Rotate Left side. A physical iPhone prints a warning and does nothing.
 - `coordinate` is `latitude, longitude`. The comma may be omitted only when the longitude is positive
   (`37 -122` is rejected, `37, -122` is fine). Values are validated at run time, not by the parser.
 

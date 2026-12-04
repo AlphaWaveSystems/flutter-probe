@@ -29,7 +29,7 @@ test "critical login flow"
   see "Dashboard"
 ```
 
-Run tagged tests with `probe test tests/ --tag smoke`, and skip tagged tests with `--exclude-tags wip`. Tag matching ignores case and a leading `@`.
+Run tagged tests with `probe test tests/ --include-tags smoke` (`--tag smoke` is the same), and skip tagged tests with `--exclude-tags wip`. Both flags take comma-separated tags (OR) and can be repeated; the include tags are applied first, then the excluded ones. `defaults.include_tags` and `defaults.exclude_tags` in `probe.yaml` set defaults, and a flag replaces its list. Tag matching ignores case and a leading `@`.
 
 ## Selectors
 
@@ -319,7 +319,7 @@ dump tree                          # dump widget tree for debugging
 save logs                          # save app logs
 press enter                        # keyboard action key on the focused field (Maestro pressKey: Enter)
 go back                            # pop the current route (no-op + warning at the root; use "close the app" to exit); takes no arguments, so words after it on the same line are a separate step
-rotate landscape                   # rotate the device (Android; iOS simulator: warns and skips)
+rotate landscape                   # rotate the device (Android, iOS simulator; a physical iPhone warns and skips)
 press home                         # the Home button: the app goes to the background
 background the app for 3 seconds   # Home, wait, then the app returns to the front
 shake                              # simulate device shake gesture

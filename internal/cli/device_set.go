@@ -20,7 +20,7 @@ Settings:
   appearance <light|dark|auto>       dark mode (iOS: light or dark)
   font_scale <value>                 Android: a factor such as 1.3; iOS: a content size category such as accessibility-large
   locale <tag>                       app language such as de or pt-BR; needs --app (Android 13 or later; on iOS the app restarts)
-  orientation <name>                 Android: portrait, landscape, reverse-portrait, reverse-landscape (turns auto-rotate off)
+  orientation <name>                 portrait, landscape, reverse-portrait, reverse-landscape (Android: turns auto-rotate off; iOS simulator: turns the Simulator window, needs the Simulator app open and the macOS Accessibility permission)
   open_url <link>                    open a deep link (with --app on Android, restricted to that app)
 
 iOS physical phones are not supported: these settings use simctl.`,
