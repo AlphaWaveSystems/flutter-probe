@@ -10,6 +10,6 @@ test "login with <email>"
 
 with examples:
   | email | password | result |
-  | alice@test.com | hunter2 | Dashboard |
-  | bob@test.com | wrong | Invalid credentials |
+  | "alice@test.com" | "hunter2" | "Dashboard" |
+  | "bob@test.com" | "wrong" | "Invalid credentials" |
 

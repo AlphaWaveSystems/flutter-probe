@@ -81,6 +81,9 @@ void main() {
   test('biometric auth (Face ID / Touch ID / fingerprint)',
       () => runGolden('biometric_auth'));
 
+  test('escapes newlines, tabs, quotes and quotes every examples cell',
+      () => runGolden('escaping'));
+
   test('skips files with no FlutterProbe annotations', () async {
     final annotation = await annotationPackageAssets();
     await testBuilder(
@@ -139,4 +142,84 @@ class S {}
 ''');
     expect(logs, isNotEmpty);
   });
+
+  // Values the grammar cannot express fail the build with a message that names the annotation, the block, the step and the value.
+  const imp =
+      "import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';\n";
+  String stepTest(String step) =>
+      "$imp@ProbeTest('bad', steps: [Open(), $step])\nvoid bad() {}\n";
+  final rejected = <String, List<String>>{
+    // Repeat counts
+    stepTest('Repeat(-1, body: [Open()])'): ['ProbeTest', 'Repeat', 'times is -1'],
+    stepTest('Repeat(0)'): ['Repeat', 'times is 0'],
+    // Ids with spaces, empty ids, ids the lexer reads as a comment or splits
+    stepTest("Tap(id: 'has space')"): ['Tap', 'id "has space"'],
+    stepTest("Tap(id: '')"): ['Tap', 'id ""'],
+    stepTest("Tap(id: '1abc')"): ['Tap', 'id "1abc"'],
+    stepTest("Tap(id: 'a--b')"): ['Tap', 'id "a--b"'],
+    stepTest("Tap(selector: IdSel('a b'))"): ['Tap', 'id "a b"'],
+    stepTest("Tap(selector: Field(id: 'a b'))"): ['Tap', 'id "a b"'],
+    stepTest("See.id('a b')"): ['See', 'id "a b"'],
+    stepTest("WaitUntil.idAppears('a b')"): ['WaitUntil', 'id "a b"'],
+    stepTest("Tap(selector: TypeSel('Elevated Button'))"):
+        ['Tap', 'widget type "Elevated Button"'],
+    // Text a string cannot hold
+    stepTest("Type('a\\rb')"): ['Type', 'control character U+000D'],
+    stepTest("Log('a\\u0000b')"): ['Log', 'control character U+0000'],
+    stepTest("Tap(text: 'a\\rb')"): ['Tap', 'U+000D'],
+    // Words
+    stepTest("Store('v', as: 'my var')"): ['Store', 'variable name "my var"'],
+    stepTest("Store('v', as: '')"): ['Store', 'variable name ""'],
+    stepTest("Press('back')"): ['Press', '"back" is not a key'],
+    stepTest("Rotate('side ways')"): ['Rotate', 'orientation "side ways"'],
+    // Numbers
+    stepTest('WaitFor.duration(-1)'): ['WaitFor', 'seconds is -1.0'],
+    stepTest('WaitFor.duration(double.infinity)'): ['WaitFor', 'not a number'],
+    stepTest('SetLocation(91, 0)'): ['SetLocation', 'lat is 91.0'],
+    stepTest('SetLocation(0, -181)'): ['SetLocation', 'lng is -181.0'],
+    stepTest("Mock(method: HttpMethod.get, path: '/a', status: 99)"):
+        ['Mock', 'status 99'],
+    // Dart code the lexer cannot read
+    stepTest("RunDart('List<int> a = [];')"): ['RunDart', 'line 1', '"<"'],
+    stepTest("RunDart('ok();\\nfinal a = \"x;')"): ['RunDart', 'line 2', 'closing'],
+    // Recipe calls
+    stepTest("RecipeStep('Log in!')"): ['RecipeStep', 'recipe name "Log in!"'],
+    stepTest("RecipeStep('log  in')"): ['RecipeStep', 'recipe name "log  in"'],
+    // Tags and names
+    "$imp@ProbeTest('bad', tags: ['has space'], steps: [Open()])\nvoid bad() {}\n":
+        ['ProbeTest', 'tag "has space"'],
+    "$imp@ProbeTest('bad', tags: [''], steps: [Open()])\nvoid bad() {}\n":
+        ['tag ""'],
+    "$imp@ProbeTest('bad', tags: ['@@x'], steps: [Open()])\nvoid bad() {}\n":
+        ['tag "@@x"'],
+    "$imp@ProbeTest('  ', steps: [Open()])\nvoid bad() {}\n": ['name'],
+    "$imp@ProbeTest('a\\rb', steps: [Open()])\nvoid bad() {}\n":
+        ['U+000D'],
+    "$imp@ProbeRecipe('log in!', steps: [Open()])\nvoid bad() {}\n":
+        ['ProbeRecipe', 'recipe name "log in!"'],
+    "$imp@ProbeRecipe('log in', params: ['a b'], steps: [Open()])\nvoid bad() {}\n":
+        ['ProbeRecipe', 'parameter "a b"'],
+    // Examples
+    "$imp@ProbeTest('bad', steps: [Open()], examples: Examples(headers: ['a b'], rows: [['x']]))\nvoid bad() {}\n":
+        ['Examples', 'column name "a b"'],
+    "$imp@ProbeTest('bad', steps: [Open()], examples: Examples(headers: ['a', 'b'], rows: [['x']]))\nvoid bad() {}\n":
+        ['Examples', 'row 1 has 1 cells but the table has 2 columns'],
+    // Composite tests
+    "$imp@ProbeCompositeTest(name: 'c', devices: [Device('a b')])\nclass C {}\n":
+        ['ProbeCompositeTest', 'device alias "a b"'],
+    "$imp@ProbeCompositeTest(name: 'c', devices: [Device('A', target: 'x\"y')])\nclass C {}\n":
+        ['target "x"y"'],
+    "$imp@ProbeCompositeTest(name: 'c', body: [OnDevice('a b', steps: [Open()])])\nclass C {}\n":
+        ['device alias "a b"'],
+    "$imp@ProbeCompositeTest(name: 'c', body: [Tap(text: 'x')])\nclass C {}\n":
+        ['holds only OnDevice and Sync, found Tap'],
+  };
+  for (final entry in rejected.entries) {
+    test('rejects: ${entry.value.join(' / ')}', () async {
+      final logs = (await severeLogs(entry.key)).join('\n');
+      for (final want in entry.value) {
+        expect(logs, contains(want));
+      }
+    });
+  }
 }
