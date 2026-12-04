@@ -35,6 +35,9 @@ class ProbeEmitter {
   final StringBuffer _buf = StringBuffer();
   bool _hasContent = false;
 
+  /// The step type being emitted, so a validation message names it.
+  String _curStep = '';
+
   bool get isEmpty => !_hasContent;
 
   @override
@@ -82,44 +85,84 @@ class ProbeEmitter {
 
   void emitTest(DartObject test) {
     final name = _requiredName(test);
-    final tags = _strList(test, 'tags');
-    final steps = _stepList(test, 'steps');
-    final examples = test.getField('examples');
+    _scoped('test "${_display(name)}"', () {
+      final tags = _strList(test, 'tags');
+      final steps = _stepList(test, 'steps');
+      final examples = test.getField('examples');
 
-    _buf.writeln('test "${_escape(name)}"');
-    if (tags.isNotEmpty) {
-      _buf.writeln('  ${tags.map((t) => '@$t').join(' ')}');
-    }
-    for (final s in steps) {
-      _emitStep(s, 1);
-    }
-    if (examples != null && !examples.isNull) {
-      _emitExamples(examples);
-    }
-    _buf.writeln();
-    _hasContent = true;
+      _buf.writeln('test "${_escape(name)}"');
+      _emitTags(tags);
+      for (final s in steps) {
+        _emitStep(s, 1);
+      }
+      if (examples != null && !examples.isNull) {
+        _emitExamples(examples);
+      }
+      _buf.writeln();
+      _hasContent = true;
+    });
   }
 
   void emitRecipe(DartObject recipe) {
     final name = _requiredName(recipe);
-    final params = _strList(recipe, 'params');
-    final steps = _stepList(recipe, 'steps');
-    final paramSig = params.isEmpty ? '' : ' (${params.join(', ')})';
-    _buf.writeln('recipe "${_escape(name)}"$paramSig');
-    for (final s in steps) {
-      _emitStep(s, 1);
-    }
-    _buf.writeln();
-    _hasContent = true;
+    _scoped('recipe "${_display(name)}"', () {
+      _curStep = 'ProbeRecipe';
+      _checkRecipeName(name);
+      final params = _strList(recipe, 'params');
+      for (final p in params) {
+        if (!_identifier.hasMatch(p)) {
+          throw _bad('the parameter "${_display(p)}" is not a name '
+              '(letters, digits and _, starting with a letter or _)');
+        }
+      }
+      _curStep = '';
+      final steps = _stepList(recipe, 'steps');
+      final paramSig = params.isEmpty ? '' : ' (${params.join(', ')})';
+      _buf.writeln('recipe "${_escape(name)}"$paramSig');
+      for (final s in steps) {
+        _emitStep(s, 1);
+      }
+      _buf.writeln();
+      _hasContent = true;
+    });
   }
 
   void _emitHook(String header, List<DartObject> steps) {
-    _buf.writeln(header);
-    for (final s in steps) {
-      _emitStep(s, 1);
+    _scoped('the "$header" hook', () {
+      _buf.writeln(header);
+      for (final s in steps) {
+        _emitStep(s, 1);
+      }
+      _buf.writeln();
+      _hasContent = true;
+    });
+  }
+
+  /// Writes the `@tag` line of a test. A tag is one word (letters, digits, `_`
+  /// and `-` between them); a single leading `@` is accepted and dropped.
+  void _emitTags(List<String> rawTags) {
+    if (rawTags.isEmpty) return;
+    final tags = <String>[];
+    for (final raw in rawTags) {
+      final t = raw.startsWith('@') ? raw.substring(1) : raw;
+      if (!_tagName.hasMatch(t)) {
+        throw ProbeGenException('the tag "${_display(raw)}" is not a valid '
+            'tag (one word of letters, digits and _, with - between them; no '
+            'spaces)');
+      }
+      tags.add('@$t');
     }
-    _buf.writeln();
-    _hasContent = true;
+    _buf.writeln('  ${tags.join(' ')}');
+  }
+
+  /// Runs [body]; a [ProbeGenException] it throws gets the block it came from
+  /// in front of its message.
+  void _scoped(String what, void Function() body) {
+    try {
+      body();
+    } on ProbeGenException catch (e) {
+      throw ProbeGenException('in $what: ${e.message}');
+    }
   }
 
   /// Emits a `composite test "name"` block from a `@ProbeCompositeTest`
@@ -128,50 +171,82 @@ class ProbeEmitter {
   /// (rendered from [Sync] entries).
   void emitCompositeTest(DartObject composite) {
     final name = _requiredName(composite);
-    final tags = _strList(composite, 'tags');
-    final devices = _objList(composite, 'devices');
-    final body = _objList(composite, 'body');
+    _scoped('composite test "${_display(name)}"', () {
+      final tags = _strList(composite, 'tags');
+      final devices = _objList(composite, 'devices');
+      final body = _objList(composite, 'body');
 
-    _buf.writeln('composite test "${_escape(name)}"');
-    if (tags.isNotEmpty) {
-      _buf.writeln('  ${tags.map((t) => '@$t').join(' ')}');
-    }
-    if (devices.isNotEmpty) {
-      _buf.writeln('  devices');
-      for (final d in devices) {
-        final alias = _str(d, 'alias') ?? '';
-        final target = _str(d, 'target') ?? '';
-        if (target.isEmpty) {
-          _buf.writeln('    $alias:');
+      _buf.writeln('composite test "${_escape(name)}"');
+      _emitTags(tags);
+      if (devices.isNotEmpty) {
+        _buf.writeln('  devices');
+        for (final d in devices) {
+          _curStep = 'Device';
+          final alias = _deviceAlias(_str(d, 'alias') ?? '');
+          final target = _str(d, 'target') ?? '';
+          if (target.isNotEmpty && !_deviceTarget.hasMatch(target)) {
+            throw _bad('the target "${_display(target)}" of device "$alias" '
+                'is not a device name or id (letters, digits, _ and -, '
+                'words separated by one space)');
+          }
+          if (target.isEmpty) {
+            _buf.writeln('    $alias:');
+          } else {
+            _buf.writeln('    $alias: $target');
+          }
+        }
+        _curStep = '';
+      }
+      for (final element in body) {
+        final t = _typeNameOf(element);
+        if (t == 'OnDevice') {
+          _curStep = 'OnDevice';
+          final alias = _deviceAlias(_str(element, 'alias') ?? '');
+          final steps = _objList(element, 'steps');
+          _curStep = '';
+          if (steps.isEmpty) continue;
+          _buf.writeln('  $alias:');
+          for (final s in steps) {
+            _emitStep(s, 2);
+          }
+        } else if (t == 'Sync') {
+          _curStep = 'Sync';
+          final label = _str(element, 'label') ?? '';
+          _buf.writeln('  sync "${_escape(label)}"');
+          _curStep = '';
         } else {
-          _buf.writeln('    $alias: $target');
+          // The body holds only OnDevice and Sync; any other step used to be
+          // dropped without a word.
+          throw ProbeGenException('a composite test body holds only '
+              'OnDevice and Sync, found ${t.isEmpty ? 'an unresolved step' : t}');
         }
       }
+      _buf.writeln();
+      _hasContent = true;
+    });
+  }
+
+  String _deviceAlias(String alias) {
+    if (!_identifier.hasMatch(alias)) {
+      throw _bad('the device alias "${_display(alias)}" is not a name '
+          '(letters, digits and _, starting with a letter or _)');
     }
-    for (final element in body) {
-      final t = _typeNameOf(element);
-      if (t == 'OnDevice') {
-        final alias = _str(element, 'alias') ?? '';
-        final steps = _objList(element, 'steps');
-        if (alias.isEmpty || steps.isEmpty) continue;
-        _buf.writeln('  $alias:');
-        for (final s in steps) {
-          _emitStep(s, 2);
-        }
-      } else if (t == 'Sync') {
-        final label = _str(element, 'label') ?? '';
-        _buf.writeln('  sync "${_escape(label)}"');
-      }
-      // Other Step types in a composite body are ignored — DSL doc says
-      // body must contain only OnDevice and Sync.
-    }
-    _buf.writeln();
-    _hasContent = true;
+    return alias;
   }
 
   // ---- Step dispatch ----
 
   void _emitStep(DartObject step, int depth) {
+    final previous = _curStep;
+    _curStep = _typeNameOf(step);
+    try {
+      _emitStepLine(step, depth);
+    } finally {
+      _curStep = previous;
+    }
+  }
+
+  void _emitStepLine(DartObject step, int depth) {
     final indent = '  ' * depth;
     final type = _typeNameOf(step);
     switch (type) {
@@ -206,7 +281,7 @@ class ProbeEmitter {
         _emitTapLike(step, depth, 'long press');
         break;
       case 'Press':
-        _buf.writeln('${indent}press ${_str(step, 'key') ?? 'home'}');
+        _buf.writeln('${indent}press ${_pressKey(_str(step, 'key') ?? 'home')}');
         break;
       case 'GoBack':
         _buf.writeln('${indent}go back');
@@ -245,6 +320,10 @@ class ProbeEmitter {
         break;
       case 'Rotate':
         final orientation = _str(step, 'orientation') ?? 'portrait';
+        if (!_identifier.hasMatch(orientation)) {
+          throw _bad('the orientation "${_display(orientation)}" is not a '
+              'word (use portrait or landscape)');
+        }
         _buf.writeln('${indent}rotate $orientation');
         break;
       case 'Toggle':
@@ -276,8 +355,8 @@ class ProbeEmitter {
         _buf.writeln('${indent}paste from clipboard');
         break;
       case 'SetLocation':
-        final lat = _double(step, 'lat');
-        final lng = _double(step, 'lng');
+        final lat = _number(_double(step, 'lat'), 'lat', min: -90, max: 90);
+        final lng = _number(_double(step, 'lng'), 'lng', min: -180, max: 180);
         _buf.writeln('${indent}set location $lat, $lng');
         break;
       case 'VerifyExternalBrowser':
@@ -328,6 +407,10 @@ class ProbeEmitter {
       case 'Store':
         final value = _str(step, 'value') ?? '';
         final as = _str(step, 'as') ?? '';
+        if (!_identifier.hasMatch(as)) {
+          throw _bad('the variable name "${_display(as)}" is not a name '
+              '(letters, digits and _, starting with a letter or _)');
+        }
         _buf.writeln('${indent}store "${_escape(value)}" as $as');
         break;
 
@@ -341,7 +424,8 @@ class ProbeEmitter {
 
       // Wait
       case 'WaitFor':
-        _buf.writeln('${indent}wait ${_double(step, 'seconds')} seconds');
+        final seconds = _number(_double(step, 'seconds'), 'seconds', min: 0);
+        _buf.writeln('${indent}wait $seconds seconds');
         break;
       case 'WaitForPageLoad':
         _buf.writeln('${indent}wait for the page to load');
@@ -359,7 +443,7 @@ class ProbeEmitter {
         // byId factories emit unquoted #key so the Go parser's WaitSelector
         // branch (parser.go:846) matches; text factories emit quoted form
         // for the WaitAppears/WaitDisappears branch.
-        final rendered = byId ? '#$target' : '"${_escape(target)}"';
+        final rendered = byId ? '#${_checkId(target)}' : '"${_escape(target)}"';
         _buf.writeln('${indent}wait until $rendered '
             '${appears ? 'appears' : 'disappears'}');
         break;
@@ -382,6 +466,10 @@ class ProbeEmitter {
         break;
       case 'Repeat':
         final times = _int(step, 'times');
+        if (times < 1) {
+          throw _bad('times is $times; a repeat needs a count of 1 or more '
+              '("repeat -1 times" is not ProbeScript)');
+        }
         final body = _stepList(step, 'body');
         _buf.writeln('${indent}repeat $times times');
         for (final s in body) {
@@ -392,8 +480,12 @@ class ProbeEmitter {
       // Dart escape hatch
       case 'RunDart':
         final code = _str(step, 'code') ?? '';
+        final codeLines = code.split(RegExp(r'\r\n|\r|\n'));
+        for (var i = 0; i < codeLines.length; i++) {
+          _checkRunDartLine(codeLines[i], i + 1);
+        }
         _buf.writeln('${indent}run dart:');
-        for (final line in code.split('\n')) {
+        for (final line in codeLines) {
           _buf.writeln('${'  ' * (depth + 1)}$line');
         }
         break;
@@ -403,6 +495,9 @@ class ProbeEmitter {
         final method = _httpMethod(step, 'method');
         final path = _str(step, 'path') ?? '';
         final status = _int(step, 'status');
+        if (status < 100 || status > 599) {
+          throw _bad('the status $status is not an HTTP status (100 to 599)');
+        }
         final body = _str(step, 'body') ?? '';
         // Path must be quoted so the lexer doesn't split on `/` and lose
         // segments after the first IDENT. Parser test fixture at
@@ -431,6 +526,7 @@ class ProbeEmitter {
       // Recipe invocation
       case 'RecipeStep':
         final name = _str(step, 'name') ?? '';
+        _checkRecipeName(name);
         final args = _strList(step, 'args');
         final argStr = args.map((a) => '"${_escape(a)}"').join(' ');
         _buf.writeln('$indent$name${argStr.isEmpty ? '' : ' $argStr'}');
@@ -461,10 +557,10 @@ class ProbeEmitter {
     final selector = step.getField('selector');
     if (selector != null && !selector.isNull) return _renderSelector(selector);
     final id = _str(step, 'id');
-    if (id != null) return '#$id';
+    if (id != null) return '#${_checkId(id)}';
     final text = _str(step, 'text');
     if (text != null) return '"${_escape(text)}"';
-    return '"<unknown>"';
+    throw _bad('it has no text, id or selector to act on');
   }
 
   void _emitMotion(DartObject step, int depth, String verb) {
@@ -488,7 +584,7 @@ class ProbeEmitter {
     if (selector != null && !selector.isNull) {
       target = _renderSelector(selector);
     } else if (id != null && id.isNotEmpty) {
-      target = '#$id';
+      target = '#${_checkId(id)}';
     } else {
       target = '"${_escape(text ?? '')}"';
     }
@@ -541,18 +637,37 @@ class ProbeEmitter {
       _buf.writeln('\nwith examples from "${_escape(source)}"');
       return;
     }
+    _curStep = 'Examples';
     final headers = _strList(examples, 'headers');
     final rowsRaw = examples.getField('rows')?.toListValue() ?? [];
-    if (headers.isEmpty || rowsRaw.isEmpty) return;
+    if (headers.isEmpty || rowsRaw.isEmpty) {
+      _curStep = '';
+      return;
+    }
+    for (final h in headers) {
+      if (!_identifier.hasMatch(h)) {
+        throw _bad('the column name "${_display(h)}" is not a name (letters, '
+            'digits and _, starting with a letter or _; no spaces)');
+      }
+    }
     // The block belongs at column 0, after the test body: indented, the parser reads the rows as steps.
     _buf.writeln('\nwith examples:');
     _buf.writeln('  | ${headers.join(' | ')} |');
+    var rowNo = 0;
     for (final row in rowsRaw) {
+      rowNo++;
       final cells = (row.toListValue() ?? [])
           .map((c) => c.toStringValue() ?? '')
           .toList();
-      _buf.writeln('  | ${cells.join(' | ')} |');
+      if (cells.length != headers.length) {
+        throw _bad('row $rowNo has ${cells.length} cells but the table has '
+            '${headers.length} columns');
+      }
+      // A cell is always quoted: unquoted, a space, an empty cell, a "|" or
+      // a "@" splits or drops the cell when the parser reads the row.
+      _buf.writeln('  | ${cells.map((c) => '"${_escape(c)}"').join(' | ')} |');
     }
+    _curStep = '';
   }
 
   // ---- Selectors ----
@@ -563,17 +678,25 @@ class ProbeEmitter {
       case 'TextSel':
         return '"${_escape(_str(sel, 'value') ?? '')}"';
       case 'IdSel':
-        return '#${_str(sel, 'key') ?? ''}';
+        return '#${_checkId(_str(sel, 'key') ?? '')}';
       case 'TypeSel':
-        return _str(sel, 'widgetType') ?? '';
+        final widgetType = _str(sel, 'widgetType') ?? '';
+        if (!_identifier.hasMatch(widgetType)) {
+          throw _bad('the widget type "${_display(widgetType)}" is not a '
+              'class name (letters, digits and _)');
+        }
+        return widgetType;
       case 'Field':
         final id = _str(sel, 'id');
-        if (id != null) return '#$id';
+        if (id != null) return '#${_checkId(id)}';
         final text = _str(sel, 'text');
         if (text != null) return '"${_escape(text)}"';
-        return '"<field>"';
+        throw _bad('a Field selector has no id or text');
       case 'Ordinal':
         final n = _int(sel, 'n');
+        if (n < 1) {
+          throw _bad('the position $n is not valid; counting starts at 1');
+        }
         final text = _str(sel, 'text') ?? '';
         final container = _str(sel, 'container');
         final base = '${_ordinal(n)} "${_escape(text)}"';
@@ -641,6 +764,10 @@ class ProbeEmitter {
   String _requiredName(DartObject obj) {
     final n = _str(obj, 'name');
     if (n == null) throw _unresolved('name');
+    if (n.trim().isEmpty) {
+      throw ProbeGenException('the name is empty; give the test, recipe or '
+          'composite test a name');
+    }
     return n;
   }
 
@@ -682,6 +809,129 @@ class ProbeEmitter {
     return '${n}th';
   }
 
-  String _escape(String s) =>
-      s.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+  /// Escapes [s] for a ProbeScript string. The lexer reads `\"`, `\\`, `\n`
+  /// and `\t`; a newline or tab is written as its escape so the string stays on
+  /// one line. Any other control character (a carriage return, NUL, ...) has no
+  /// escape and cannot be written, so it fails the build.
+  String _escape(String s) {
+    final out = StringBuffer();
+    for (final rune in s.runes) {
+      switch (rune) {
+        case 0x5c:
+          out.write(r'\\');
+        case 0x22:
+          out.write(r'\"');
+        case 0x0a:
+          out.write(r'\n');
+        case 0x09:
+          out.write(r'\t');
+        default:
+          if (rune < 0x20 || rune == 0x7f) {
+            throw _bad('the text "${_display(s)}" holds the control character '
+                'U+${rune.toRadixString(16).toUpperCase().padLeft(4, '0')}, '
+                'which ProbeScript strings cannot hold (only a newline and a '
+                'tab can be written)');
+          }
+          out.writeCharCode(rune);
+      }
+    }
+    return out.toString();
+  }
+
+  /// [s] with control characters replaced by a space, safe inside a message.
+  String _display(String s) =>
+      s.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+
+  ProbeGenException _bad(String message) =>
+      ProbeGenException(_curStep.isEmpty ? message : '$_curStep: $message');
+
+  /// Returns [id] when the lexer reads `#id` as one id token: it starts with a
+  /// letter or `_` (else `#` starts a comment) and holds letters, digits and
+  /// `_`, with a single `-`, `.` or `:` allowed between name characters.
+  String _checkId(String id) {
+    if (!_idName.hasMatch(id)) {
+      throw _bad('the id "${_display(id)}" cannot be written as #id (letters, '
+          'digits and _, starting with a letter or _, with - . : only between '
+          'them; no spaces)');
+    }
+    return id;
+  }
+
+  /// A recipe is called by writing its name as bare words, so a name has to
+  /// be single-spaced words the lexer reads back as the same words.
+  void _checkRecipeName(String name) {
+    if (!_recipeName.hasMatch(name)) {
+      throw _bad('the recipe name "${_display(name)}" cannot be called by '
+          'name: use words of letters, digits, _ and - separated by one '
+          'space, starting with a letter');
+    }
+  }
+
+  String _pressKey(String key) {
+    if (!_pressKeys.contains(key)) {
+      throw _bad('"${_display(key)}" is not a key ProbeScript can press (use '
+          'one of ${_pressKeys.join(', ')})');
+    }
+    return key;
+  }
+
+  /// Returns [n] as text the lexer reads as one number: finite, in range and
+  /// without an exponent.
+  String _number(num n, String field, {num? min, num? max}) {
+    if (n.isNaN || n.isInfinite) {
+      throw _bad('$field is $n, not a number');
+    }
+    if ((min != null && n < min) || (max != null && n > max)) {
+      final range = max == null ? '$min or more' : '$min to $max';
+      throw _bad('$field is $n, outside $range');
+    }
+    final text = n.toString();
+    if (!text.contains('e') && !text.contains('E')) return text;
+    final fixed = n.toStringAsFixed(10);
+    return fixed.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  /// A `run dart:` block is lexed as ProbeScript before it reaches the agent,
+  /// so a line with an unterminated `"` string or a `<` outside a string is
+  /// rejected by the lexer; fail here with the line instead.
+  void _checkRunDartLine(String line, int number) {
+    var inString = false;
+    for (var i = 0; i < line.length; i++) {
+      final c = line[i];
+      if (inString) {
+        if (c == r'\') {
+          i++;
+        } else if (c == '"') {
+          inString = false;
+        }
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '<') {
+        throw _bad('line $number of the code has a "<" outside a string, '
+            'which the ProbeScript lexer rejects (move the generic type or '
+            'comparison out of the block)');
+      }
+    }
+    if (inString) {
+      throw _bad('line $number of the code has a string with no closing '
+          '"; the ProbeScript lexer reads each line on its own');
+    }
+  }
 }
+
+final _identifier = RegExp(r'^[\p{L}_][\p{L}\p{N}_]*$', unicode: true);
+final _idName = RegExp(
+    r'^[\p{L}_][\p{L}\p{N}_]*(?:[-.:][\p{L}\p{N}_]+)*$',
+    unicode: true);
+final _tagName =
+    RegExp(r'^[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)*$', unicode: true);
+final _recipeName = RegExp(
+    r"^[\p{L}_](?:[\p{L}\p{N}_']|-(?=[\p{L}\p{N}]))*"
+    r"(?: (?:[\p{L}_](?:[\p{L}\p{N}_']|-(?=[\p{L}\p{N}]))*|\d+))*$",
+    unicode: true);
+final _deviceTarget =
+    RegExp(r'^[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*$', unicode: true);
+const _pressKeys = [
+  'tab', 'escape', 'backspace', 'space', 'up', 'down', 'left', 'right', //
+  'home', 'enter',
+];
