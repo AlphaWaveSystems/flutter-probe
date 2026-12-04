@@ -95,7 +95,7 @@ func loadBoundDecisions() ([]boundDecision, map[string]string) {
 var bridgeBlocked = []string{"AnswerConfirm", "ExportRunResults", "PickWorkspace", "SetClearDataWithoutAsking"}
 
 // automationRPC are the method names the automation endpoint accepts, and automationBackendMethods the methods of App it can reach.
-var automationRPC = []string{"cancel", "connect", "connect_wifi", "disconnect", "list_devices", "list_dir", "open_workspace", "read_file", "results", "run_file", "run_state", "screenshot", "status", "test_wifi", "ui_state", "widget_tree"}
+var automationRPC = []string{"cancel", "connect", "connect_wifi", "disconnect", "list_devices", "list_dir", "open_workspace", "read_file", "results", "run_file", "run_script", "run_state", "screenshot", "status", "test_wifi", "ui_state", "widget_tree"}
 var automationBackendMethods = []string{"CancelRun", "Connect", "ConnectWiFi", "Disconnect", "GetWidgetTree", "ListDevices", "ListDir", "ReadFile", "RunState", "Status", "TakeScreenshot", "TestWiFi", "automationRoots", "runFileAsync", "useWorkspace"}
 
 // automationNever are the categories no automation method may belong to: a token for the automation endpoint grants what its methods do,

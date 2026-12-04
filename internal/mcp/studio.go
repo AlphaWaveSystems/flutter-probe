@@ -53,6 +53,13 @@ Studio automation is off by default: if no Studio answers, start it with PROBE_S
 		}},
 	},
 	{
+		Name:        "studio_run_script",
+		Description: "Run inline ProbeScript in Studio, through the same path as studio_run_file, and watch it there: Studio shows each step as it runs, and studio_run_state and studio_screenshot read it from here. The script is a full test (a test \"name\" line and indented steps) or bare steps, which are wrapped in a test named \"agent script\". It is checked with the strict parser first: a mistake is returned with the parser's message and nothing runs. The script is saved as agent-<hash>.probe in a .probe-agent folder of the open workspace (add that folder to .gitignore if you do not want it in the repository), and the same script is the same file. Returns at once; poll studio_run_state for the step being run now and studio_results for the verdicts. Fails if Studio is not connected to a device, no workspace is open, or a run is already in progress. For one step at a time, use session_step instead.",
+		InputSchema: mcpSchema{Type: "object", Required: []string{"script"}, Properties: map[string]mcpProp{
+			"script": {Type: "string", Description: "ProbeScript: bare steps (tap on \"Login\", see \"Welcome\") or a whole test block. At most 64 KB."},
+		}},
+	},
+	{
 		Name:        "studio_cancel",
 		Description: "Cancel the run Studio is executing. The current step is interrupted and the run ends as cancelled.",
 		InputSchema: mcpSchema{Type: "object"},
@@ -229,6 +236,8 @@ func (s *Server) studioTool(id any, name string, args map[string]string, rawArgs
 			return textResp(id, err.Error(), err)
 		}
 		method, params = "run_file", runParams
+	case "studio_run_script":
+		method, params = "run_script", map[string]any{"script": args["script"]}
 	case "studio_cancel":
 		method = "cancel"
 	case "studio_run_state":
