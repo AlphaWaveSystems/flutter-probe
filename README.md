@@ -591,6 +591,8 @@ probe test tests/        # picks up tests/generated/login_screen.probe
 
 What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs. The generator also fails the build for a step it cannot resolve. Selectors live in the same file as the widget, so they are easy to update together, but nothing links them to it. The generated `.probe` file goes through the same parser, agent, and reporter as a hand-written one.
 
+An AI agent on the MCP server lists the annotated files with `list_annotated_tests`, builds with `generate_annotated_tests` (`dart run build_runner build`, then a parse check of each generated file), and cannot overwrite `tests/generated/` with `write_test`: it edits the Dart source instead.
+
 **v0.9.6** completes the annotation surface: full composite-test DSL (`@ProbeCompositeTest`, `Device`, `OnDevice`, `Sync`), id/selector-based `See`/`DontSee`, `WaitUntil.idAppears`, and composable `state` + `containing` + `matching` assertions. Plus fixes for two emitter bugs (`Mock` paths and `See` suffix dropping).
 
 **v0.9.7** adds **biometric authentication testing** — `enroll biometric`, `biometric match`, `biometric no match` steps (and matching `EnrollBiometric()` / `BiometricMatch()` / `BiometricNoMatch()` annotation classes) drive Face ID / Touch ID / fingerprint flows on iOS Simulator and Android emulator. Skipped on physical devices.
@@ -664,7 +666,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 
 ## MCP Server
 
-**`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 54 tools:
+**`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 56 tools:
 
 <!-- tools-table:start (generated from tools/list; run UPDATE_MCP_DOCS=1 go test ./internal/mcp -run TestGeneratedToolTablesUpToDate) -->
 | Tool | What it does |
@@ -701,6 +703,8 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `list_annotated_tests` | List the Dart files of a Flutter project that declare tests as annotations (@ProbeSuite, @ProbeTest, @ProbeRecipe, @ProbeCompositeTest from flutter_probe_annotation), with the tests/generated/<path>.probe file the flutter_probe_gen builder writes for each, as JSON: {project, generator_ready, missing, count, files:[{source, annotations, generated, state}]}. |
+| `generate_annotated_tests` | Run the flutter_probe_gen build (dart run build_runner build) in a Flutter project, so the annotated Dart sources are turned into .probe files under tests/generated/, then parse-check each generated file with the strict ProbeScript parser. |
 | `http_log` | Read the HTTP exchanges the app made (dart:io traffic the agent records), as JSON, newest last: method, url, status, duration, whether a test mock answered it, headers and (include_bodies) bodies. |
 | `contract_check` | Check the app's real HTTP responses against an OpenAPI 3.x contract, with the same checker as the `see response ... |
 | `contract_export` | Write the app's real HTTP traffic as a Pact v3 contract (one JSON file per provider, the host the app called), with the same code as `probe test --contracts-out DIR`. |
@@ -747,7 +751,7 @@ Each release publishes a one-click `.mcpb` extension for Claude Desktop. No `bre
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions → Install Extension**, pick the `.mcpb` file.
 3. When prompted, select your **Flutter project directory** (the folder that contains `probe.yaml` and `tests/`).
-4. Done — all 54 tools appear in Claude.
+4. Done — all 56 tools appear in Claude.
 
 The bundle ships the `probe-mcp` binary inside the extension; auto-updates and lifecycle are managed by Claude Desktop.
 

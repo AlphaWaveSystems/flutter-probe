@@ -265,6 +265,18 @@ test "user can log in"
 
 ---
 
+## From an AI agent (MCP)
+
+The MCP server (`probe-mcp`) has two tools for this workflow:
+`list_annotated_tests` lists the annotated Dart files, the `tests/generated/`
+file each one writes and whether it is `missing`, `stale` or `current`;
+`generate_annotated_tests` runs `dart run build_runner build` and parse-checks
+every generated file. `write_test` refuses a path inside `tests/generated/`,
+because the next build overwrites it: an agent edits the annotated Dart source
+and generates again. See the MCP guide on flutterprobe.dev.
+
+---
+
 ## Should I commit `tests/generated/`?
 
 Two valid workflows:
