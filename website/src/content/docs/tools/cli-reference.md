@@ -243,6 +243,9 @@ What goes in:
 - The request: method, path, query, the `Content-Type` and `Accept` headers, and the body. No other request header is written, so an `Authorization` header, a cookie or an API key never reaches the file. A credential in a URL, a query parameter or a body is replaced by `<redacted>` with the same redactor as `--record`, the MCP tools and the Studio Network tab (one package, `internal/netredact`); set the real credentials in the verifier (for example its request filter or custom header option).
 - The response: the status, the media type and, for a JSON body, its shape. Every value is a synthetic example (`"string"`, `1`, `1.5`, `true`) with a matcher by type (`type`, `integer`, `decimal`, `null`; an array is `type` with `min` 1 and one example element). A value is exact (no matcher) only where the test compared it with `see response ... json "data.plan" equals "pro"` and it is not inside an array. A body that is not JSON, or that the agent cut at 64 KiB, is written without a body and not checked.
 - The same request answered the same way is written once; interactions are sorted, so two runs of one suite give one file.
+- A JSON member whose name holds a quote or is empty is left out of the example body and counted in the run output: the Pact path syntax the official verifier reads has no escape for it.
+
+The files are verified in FlutterProbe's CI with the official Pact verifier (`pact_verifier_cli` 1.5.1, a pinned and checksummed download) against a local stand-in provider: it loads every file, replays every request and passes, and it fails when the provider drifts. Run it on your own backend with the verifier steps on [Contract testing in CI](/ci-cd/contract-testing/).
 
 The whole workflow around the files (`pact-broker publish`, `can-i-deploy`, `record-deployment`, the provider verifier and PactFlow bi-directional) is on [Contract testing in CI](/ci-cd/contract-testing/).
 
