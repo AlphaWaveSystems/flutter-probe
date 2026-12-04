@@ -349,31 +349,39 @@ func ConvertFileWith(inputPath, outputPath string, opts Options) (string, error)
 // ConvertFileCollect converts one file like ConvertFileWith but returns the warnings instead of
 // printing them, and writes nothing to stdout.
 func ConvertFileCollect(inputPath, outputPath string, opts Options) (string, []string, error) {
+	probe, outPath, warnings, err := ConvertFileText(inputPath, outputPath, opts)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
+		return "", nil, err
+	}
+	if err := os.WriteFile(outPath, []byte(probe), 0644); err != nil {
+		return "", nil, err
+	}
+	return outPath, warnings, nil
+}
+
+// ConvertFileText converts one file and returns the ProbeScript, the path it would be written to
+// (outputPath, or next to the source when empty) and the warnings. It writes nothing.
+func ConvertFileText(inputPath, outputPath string, opts Options) (probe, outPath string, warnings []string, err error) {
 	src, err := os.ReadFile(inputPath)
 	if err != nil {
-		return "", nil, fmt.Errorf("migrate: read %s: %w", inputPath, err)
+		return "", "", nil, fmt.Errorf("migrate: read %s: %w", inputPath, err)
 	}
 
 	abs, _ := filepath.Abs(inputPath)
 	c := &converter{baseDir: filepath.Dir(inputPath), converted: opts.Converted, recipeNames: recipeNameMap(opts.RecipeFiles), recipeFiles: opts.RecipeFiles}
 	c.selfRecipe = c.recipeNames[abs]
 	name := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
-	probe, warnings, err := c.convertDoc(string(src), name, opts.RecipeFiles[abs])
+	probe, warnings, err = c.convertDoc(string(src), name, opts.RecipeFiles[abs])
 	if err != nil {
-		return "", nil, fmt.Errorf("migrate: convert %s: %w", inputPath, err)
+		return "", "", nil, fmt.Errorf("migrate: convert %s: %w", inputPath, err)
 	}
-
 	if outputPath == "" {
 		outputPath = filepath.Join(filepath.Dir(inputPath), name+".probe")
 	}
-
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
-		return "", nil, err
-	}
-	if err := os.WriteFile(outputPath, []byte(probe), 0644); err != nil {
-		return "", nil, err
-	}
-	return outputPath, warnings, nil
+	return probe, outputPath, warnings, nil
 }
 
 // OptionsFor builds the Options for converting a set of discovered files together: the helper

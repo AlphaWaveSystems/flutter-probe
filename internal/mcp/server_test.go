@@ -449,6 +449,45 @@ func TestMigrateMaestro_ReportsTODOsAndFailures(t *testing.T) {
 	}
 }
 
+func migrateText(t *testing.T, args map[string]any) string {
+	t.Helper()
+	resp := roundTrip(t, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "migrate_maestro", "arguments": args},
+	})
+	result, ok := resp["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected result, got %+v", resp)
+	}
+	return result["content"].([]any)[0].(map[string]any)["text"].(string)
+}
+
+func TestMigrateMaestro_DryRunWritesNothing(t *testing.T) {
+	src, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(filepath.Join(src, "a.yaml"), []byte("- launchApp\n- evalScript: foo()\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	text := migrateText(t, map[string]any{"source": src, "output": out, "dry_run": "true"})
+	if _, err := os.Stat(out); err == nil {
+		t.Errorf("dry_run must not create the output directory")
+	}
+	if _, err := os.Stat(filepath.Join(src, "a.probe")); err == nil {
+		t.Errorf("dry_run must not write next to the source")
+	}
+	for _, want := range []string{`"probe":`, `"todo_lines"`, "converted_with_todos"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestMigrateMaestro_InlineYAML(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "- launchApp\n- tapOn: \"Go\"\n"})
+	if !strings.Contains(text, `"verdict": "converted"`) || !strings.Contains(text, `tap`) {
+		t.Errorf("inline yaml must be converted and returned:\n%s", text)
+	}
+}
+
 func TestMigrateMaestro_RequiresSource(t *testing.T) {
 	resp := roundTrip(t, map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",

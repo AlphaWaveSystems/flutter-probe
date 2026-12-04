@@ -82,3 +82,26 @@ func TestMigrateReportCountsOnlyCommentTODOs(t *testing.T) {
 		t.Fatalf("text containing the marker is not a TODO: %+v", rep.Files[0])
 	}
 }
+
+func TestMigrateWithDryRunKeepsFilesUntouched(t *testing.T) {
+	src, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(filepath.Join(src, "a.yaml"), []byte("- launchApp\n- evalScript: x()\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := DiscoverYAMLFiles([]string{src})
+	rep := MigrateWith(files, out, config.Default(), true)
+	if _, err := os.Stat(out); err == nil {
+		t.Fatal("dry run wrote the output directory")
+	}
+	f := rep.Files[0]
+	if f.Probe == "" || f.TODOs != 1 || len(f.TODOList) != 1 || !strings.HasPrefix(f.TODOList[0], "# TODO") {
+		t.Fatalf("dry run report: %+v", f)
+	}
+	rep = MigrateWith(files, out, config.Default(), false)
+	if rep.Files[0].Probe != "" {
+		t.Error("a real run must not echo the script")
+	}
+	if _, err := os.Stat(filepath.Join(out, "a.probe")); err != nil {
+		t.Errorf("a real run writes the file: %v", err)
+	}
+}
