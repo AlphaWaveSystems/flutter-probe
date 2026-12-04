@@ -84,6 +84,21 @@ void main() {
   test('escapes newlines, tabs, quotes and quotes every examples cell',
       () => runGolden('escaping'));
 
+  test('webview and native steps', () => runGolden('webview_native'));
+
+  test('system dialog steps', () => runGolden('system_dialogs'));
+
+  test('optional, within, retry, any-of and the new see states',
+      () => runGolden('modifiers_retry'));
+
+  test('AI steps, value assertions, fail and store text',
+      () => runGolden('ai_and_values'));
+
+  test('backend response, request and performance steps',
+      () => runGolden('response_perf'));
+
+  test('l10n selector, use imports, language and device settings',
+      () => runGolden('l10n_and_settings'));
   test('If("#id") writes an id condition; tests keep the source order',
       () => runGolden('source_order_and_id_conditions'));
 
@@ -321,6 +336,38 @@ class B {}
         ['Examples', 'column name "a b"'],
     "$imp@ProbeTest('bad', steps: [Open()], examples: Examples(headers: ['a', 'b'], rows: [['x']]))\nvoid bad() {}\n":
         ['Examples', 'row 1 has 1 cells but the table has 2 columns'],
+    // Steps added since 0.9.x
+    stepTest('Optional(Open())'): ['Optional', 'Open cannot be optional'],
+    stepTest("Optional(TapNative('x'))"): ['Optional', 'TapNative cannot be optional'],
+    stepTest("Within(RecipeStep('log in'), seconds: 3)"):
+        ['Within', 'RecipeStep cannot have a time budget'],
+    stepTest("Within(Retry(2), seconds: 3)"): ['Within', 'Retry cannot have a time budget'],
+    stepTest("Within(Optional(Tap(text: 'x')), seconds: 3)"):
+        ['Within', 'Optional cannot have a time budget'],
+    stepTest("Within(Open(), seconds: 0)"): ['Within', 'above 0'],
+    stepTest("Within(Repeat(2, body: [Open()]), seconds: 3)"): ['Repeat cannot have'],
+    stepTest('Retry(0)'): ['Retry', 'times is 0'],
+    stepTest("SeeAnyOf(['only one'])"): ['SeeAnyOf', 'at least two alternatives'],
+    stepTest("WaitUntilAnyOf(['a', ''])"): ['WaitUntilAnyOf', 'alternative is empty'],
+    stepTest("TapInWebView(text: '')"): ['TapInWebView', 'text is empty'],
+    stepTest("TapInWebView(css: '#a', page: '')"): ['TapInWebView', 'page name is empty'],
+    stepTest("StoreWebViewText('#t', as: 'my var')"): ['StoreWebViewText', 'variable name "my var"'],
+    stepTest("TypeNative('x', into: '')"): ['TypeNative', 'into is empty'],
+    stepTest("TapSystemDialog('')"): ['TapSystemDialog', 'text is empty'],
+    stepTest("SeeSystemDialog(title: '')"): ['SeeSystemDialog', 'title is empty'],
+    stepTest("ReadWithAi('code', into: 'a b')"): ['ReadWithAi', 'variable name "a b"'],
+    stepTest("WaitForResponse('/a', status: 700)"): ['WaitForResponse', 'status 700'],
+    stepTest("WaitForResponse('/a', method: 'fetch')"): ['WaitForResponse', 'method "fetch"'],
+    stepTest("WaitForResponse('')"): ['WaitForResponse', 'path is empty'],
+    stepTest("SeeResponse.belowMs('/a', 0)"): ['SeeResponse', 'above 0'],
+    stepTest("SeeResponse.jsonExists('/a', '')"): ['SeeResponse', 'jsonPath is empty'],
+    stepTest("StoreResponse('/a', 'x', as: '1a')"): ['StoreResponse', 'variable name "1a"'],
+    stepTest("SeeMetric(Metric.cpu, -1)"): ['SeeMetric', 'limit is -1'],
+    stepTest("SeeAppearance(Appearance.auto)"): ['SeeAppearance', '"auto" is not an appearance'],
+    stepTest("BackgroundApp(seconds: 601)"): ['BackgroundApp', 'seconds is 601'],
+    stepTest("SetLanguage('')"): ['SetLanguage', 'language is empty'],
+    stepTest("Tap(selector: L10nSel(''))"): ['Tap', 'empty key'],
+    "$imp@ProbeSuite(uses: [''])\nclass U {}\n": ['ProbeSuite', 'use path is empty'],
     // Composite tests
     "$imp@ProbeCompositeTest(name: 'c', devices: [Device('a b')])\nclass C {}\n":
         ['ProbeCompositeTest', 'device alias "a b"'],

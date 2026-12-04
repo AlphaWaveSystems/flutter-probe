@@ -5,7 +5,7 @@ description: Declare ProbeScript tests as Dart annotations on your Flutter widge
 
 Annotations let you keep test definitions next to the widget code they exercise. Two Dart packages handle the loop:
 
-- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 54 step classes and 10 selector classes.
+- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 98 step classes and 11 selector classes.
 - **[`flutter_probe_gen`](https://pub.dev/packages/flutter_probe_gen)** — `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
 Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs. The generator also fails the build for a step it cannot resolve.
@@ -137,7 +137,7 @@ The emitted `.probe` block uses the standard `composite test` / `devices` / `syn
 
 ## Step DSL — full coverage
 
-There are 54 step classes, each a `const` Dart class. Common ones:
+There are 98 step classes, each a `const` Dart class. Common ones:
 
 | Class | Emits |
 |---|---|
@@ -173,6 +173,30 @@ There are 54 step classes, each a `const` Dart class. Common ones:
 | `Mock(method: HttpMethod.get, path: '/x', status: 200, body: '{…}')` | `when the app calls GET "/x"` block |
 | `CallHttp(method: HttpMethod.post, url: '…', body: '…')` | `call POST "…" with body "…"` |
 | `RecipeStep('name', args: [...])` | recipe invocation |
+| `Optional(step)` / `Within(step, seconds: 5)` | the step's line plus ` optional` / ` within 5 seconds` (only on steps whose grammar accepts it; refused otherwise) |
+| `Retry(3, body: [...])` | `retry 3 times` block |
+| `SeeAnyOf(['A', 'B'])` / `DontSeeAnyOf([...])` / `WaitUntilAnyOf([...])` | `see any of "A", "B"` / `don't see any of ...` / `wait until any of ... appears` |
+| `TapInWebView(css: '#pay', page: 'checkout')` / `TypeInWebView('x', css: '#f')` | `tap css:"#pay" in webview "checkout"` / `type "x" into css:"#f" in webview` |
+| `SeeInWebView(text: 'X')` / `DontSeeInWebView(css: '.err')` / `WaitUntilInWebView(text: 'X')` | `see "X" in webview` / `don't see css:".err" in webview` / `wait until "X" appears in webview` |
+| `StoreWebViewText('#total', as: 'total')` | `store text of css:"#total" in webview as total` |
+| `TapNative('X')` / `TypeNative('x', into: 'Field')` / `SeeNative('X')` / `DontSeeNative('X')` | `tap native "X"` / `type native "x" into "Field"` / `see native "X"` / `don't see native "X"` |
+| `TapSystemDialog('Allow', title: 'T')` / `TypeSystemField('x', field: 'Password')` | `tap "Allow" in system dialog "T"` / `type "x" into system field "Password"` |
+| `SeeSystemDialog()` / `DontSeeSystemDialog()` / `WaitSystemDialog(appears: false)` / `DismissSystemDialog()` / `SignInSandboxTester()` | `see system dialog` / `don't see system dialog` / `wait for system dialog disappears` / `dismiss system dialog` / `sign in sandbox tester` |
+| `SeeWithAi('X')` / `AssertNoDefects()` / `ReadWithAi('the OTP', into: 'otp')` | `see "X" with ai` / `assert no visual defects with ai` / `read "the OTP" with ai into otp` (need `ai:` in `probe.yaml`) |
+| `AssertValue.equals('<a>', 'b')` (also `.contains`, `.notEquals`, `.notContains`, `.isEmpty`, `.isNotEmpty`) / `Fail('msg')` | `assert "<a>" equals "b"` / `fail "msg"` |
+| `StoreText(TextSel('Price'), as: 'price')` | `store text of "Price" as price` |
+| `WaitForResponse('/api/me', method: 'get', status: 200)` | `wait for response GET "/api/me" status 200` |
+| `SeeResponse.status('/api/me', 200)` (also `.belowMs`, `.contains`, `.jsonEquals`, `.jsonExists`, `.jsonIsType`, `.matchesContract`) | `see response "/api/me" status 200` and the other `response-check` forms |
+| `StoreResponse('/api/me', 'data.plan', as: 'plan')` / `SeeRequests.exactly(1, '/api/me')` / `SeeRequests.none('/api/x')` / `ClearRecordedRequests()` | `store response ...` / `see exactly 1 request ...` / `see no requests ...` / `clear recorded requests` |
+| `StartMeasuring(name: 'checkout')` / `StopMeasuring()` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `start measuring "checkout"` / `stop measuring` / `see memory below 300 MB` |
+| `SetLanguage('de')` / `SetAppearance(Appearance.dark)` / `SetAirplaneMode(on: true)` / `SeeAppearance(Appearance.dark)` | `set language "de"` / `set appearance dark` / `set airplane mode on` / `see appearance dark` |
+| `ClearKeychain()` / `BackgroundApp(seconds: 3)` / `AddMedia('fixtures/photo.jpg')` | `clear keychain` / `background the app for 3 seconds` / `add media "fixtures/photo.jpg"` |
+| `ProbeSuite(uses: ['recipes/auth.probe'])` | `use "recipes/auth.probe"` at the top of the file |
+
+The steps above marked as added after 0.9.9 are unreleased. A few ProbeScript forms still have no annotation (point taps, `swipe from ... to`,
+`scroll ... until`, `if response` / `if platform`, `repeat while` / `until`, `travel`, mock `network failure` / `after`, `containing` selectors,
+other-app ids on `open` / `kill` / `clear app data`, `compare screenshot ... of`); they are listed one per line, with the reason, in
+`probe_gen/test/grammar_exclusions.txt`. Use `RunDart` or a hand-written `.probe` file for those.
 
 ### Selectors
 
@@ -191,6 +215,7 @@ Tap(selector: Above('a', anchor: 'b'))
 Tap(selector: LeftOf('a', anchor: 'b'))
 Tap(selector: RightOf('a', anchor: 'b'))
 Tap(selector: InContainer('Email', container: 'LoginForm'))
+Tap(selector: L10nSel('saveButton'))  // l10n "saveButton": text from the app's ARB files
 ```
 
 ## See / DontSee — composable assertions (v0.9.6+)
@@ -232,6 +257,12 @@ The generated file must always parse with the ProbeScript parser, so the builder
 | `Examples` | Each row has as many cells as the table has columns. Every cell is written quoted, so a space, an `@`, a `\|` or an empty cell stays one cell. |
 | `RunDart` | A line with an unterminated `"` string, or a `<` outside a string, fails (the ProbeScript lexer reads the block before it reaches the app). |
 | Composite test body | Only `OnDevice` and `Sync`; any other step fails instead of being dropped. |
+| `Optional`, `Within`, `Retry` | `Optional` wraps only steps whose grammar accepts the modifier (taps, typing, assertions, waits, system-dialog, AI and response steps); `Within` takes a one-line step (not a recipe call, a block, or an `Optional`) and a budget above 0; `Retry` needs 1 attempt or more. |
+| `SeeAnyOf`, `DontSeeAnyOf`, `WaitUntilAnyOf` | At least two alternatives, none empty. |
+| WebView, native, system-dialog and AI steps | Operands and titles are not empty; a WebView step takes exactly one of `text:` or `css:`; `into:` and `as:` variable names are names. |
+| Response steps (`WaitForResponse`, `SeeResponse`, `StoreResponse`, `SeeRequests`) | A non-empty path; method one of get, post, put, delete, patch, head or options; status 100 to 599; `belowMs` above 0. |
+| `SeeMetric`, `SeeAppearance`, `BackgroundApp` | Limit 0 or more; appearance `light` or `dark` (not `auto`); background seconds 0 to 600. |
+| `ProbeSuite(uses:)`, `L10nSel`, `SetLanguage` | Non-empty paths, keys and language codes. |
 | `If(condition)` | A condition that starts with `#` is a widget id and is written `if #id appears` (same id rules as above, so `If('#a b')` fails). Any other condition is text, written `if "text" appears`. |
 | Suite hooks | Each hook (`beforeAll`, `beforeEach`, `afterEach`, `afterAll`, `onFailure`) may come from one `@ProbeSuite` per file. A second suite in the same file that sets the same hook fails the build, because the runner would run both copies around every test of the file. |
 

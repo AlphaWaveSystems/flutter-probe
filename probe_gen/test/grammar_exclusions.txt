@@ -1,0 +1,20 @@
+# ProbeScript grammar productions (website/src/content/docs/probescript/grammar.md) that have no annotation form yet, one per line:
+# <production name> | <reason>. A production covered only in part is listed with the part that is missing. FP-224.
+point-step | tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms)
+element-point | the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet
+swipe-point-step | "swipe from point to point over N ms": no step class yet
+swipe-start | the "from N percent" part of a swipe: Swipe has no start field yet
+swipe-distance | the "over N percent" part of a swipe: Swipe has no distance field yet
+scroll-step | the "until <target> appears" part of a scroll: Scroll has no until field yet
+wait-until-step | the "appears matching" regular expression: WaitUntil has no matching field yet
+if-step | only the text "appears" condition is covered; the "response ..." and "platform ..." conditions have no form
+repeat-step | only the counted form is covered; "repeat while" and "repeat until" have no form
+mock-step | the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them
+travel-step | GPS route with waypoints and "over N seconds": no step class yet
+waypoint-line | part of travel-step: no step class yet
+containing-suffix | the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only
+open-app-step | "open the app" for another app id and launch arguments: Open takes no arguments
+kill-step | killing another app by id: Kill takes no argument
+clear-data-step | clearing another app's data by id: ClearAppData takes no argument
+compare-screenshot-step | the "of <selector>" scope: CompareScreenshot takes a name only
+open-link-step | the "in the app" suffix: OpenLink has no field for it

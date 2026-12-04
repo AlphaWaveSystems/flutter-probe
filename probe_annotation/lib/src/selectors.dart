@@ -89,3 +89,12 @@ class InContainer extends Selector {
   final String container;
   const InContainer(this.text, {required this.container});
 }
+
+/// A string whose text comes from the app's ARB localization files:
+/// `l10n "saveButton"`. Resolved when the test runs, in the language of the
+/// device (see `probe.yaml` `l10n.dir`). Works wherever a [Selector] does:
+/// `Tap(selector: L10nSel('saveButton'))`.
+class L10nSel extends Selector {
+  final String key;
+  const L10nSel(this.key);
+}

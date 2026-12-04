@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Added (FP-224):** 44 step classes for the ProbeScript forms added since 0.9.6 (54 to 98 step classes): `Optional`, `Within`, `Retry`, `SeeAnyOf`, `DontSeeAnyOf`, `WaitUntilAnyOf`; `TapInWebView`, `TypeInWebView`, `SeeInWebView`, `DontSeeInWebView`, `WaitUntilInWebView`, `StoreWebViewText`; `TapNative`, `TypeNative`, `SeeNative`, `DontSeeNative`; `TapSystemDialog`, `TypeSystemField`, `SeeSystemDialog`, `DontSeeSystemDialog`, `WaitSystemDialog`, `DismissSystemDialog`, `SignInSandboxTester`; `SeeWithAi`, `AssertNoDefects`, `ReadWithAi`, `AssertValue`, `Fail`, `StoreText`; `WaitForResponse`, `SeeResponse`, `StoreResponse`, `SeeRequests`, `ClearRecordedRequests`; `StartMeasuring`, `StopMeasuring`, `SeeMetric`; `SetLanguage`, `SetAppearance`, `SetAirplaneMode`, `SeeAppearance`, `ClearKeychain`, `BackgroundApp`, `AddMedia`. New selector `L10nSel(key)` (`l10n "key"`), new `ProbeSuite(uses: [...])` (`use "file"`), and `SeeState.selected`, `SeeState.filled` and `SeeState.empty`. Backward compatible. Needs `flutter_probe_gen` from the same release to build the new steps.
 - The pubspec `description` is shorter (under 180 characters, as pub.dev asks).
 
 ## 0.9.9 - 2026-05-13
