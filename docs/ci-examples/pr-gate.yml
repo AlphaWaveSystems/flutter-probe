@@ -1,0 +1,85 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in your own app repository and replace the placeholders marked CHANGE ME.
+#
+# What it does: runs the FlutterProbe tests on every pull request. The job is the check: it fails when a test fails,
+# and you make it a required check in the repository settings (Branch protection or a ruleset, "Require status checks").
+# It then shows each failed test as an annotation on the run, writes a summary on the run page, uploads the JSON report
+# and an HTML report as artifacts, and posts the summary as one comment on the pull request.
+#
+# What it never does: commit, push, approve or merge. The token has read access to the contents and can write
+# pull request comments, nothing else.
+#
+# Status: not yet run green on a hosted runner. Run it once on a throwaway pull request before relying on it.
+name: Probe tests (pull request check)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # CHANGE ME: build the app with the agent and start a simulator, as in the GitHub Actions page of the docs.
+      # CHANGE ME: pin the version you tested with and add the checksum check the docs describe.
+      - name: Install the probe CLI
+        run: |
+          sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-darwin-arm64
+          sudo chmod +x /usr/local/bin/probe
+
+      # continue-on-error lets the steps below report on a failed run; the last step makes the job red again.
+      - name: Run the tests
+        id: probe
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          probe test tests/ --device "$DEVICE_UDID" -y --retry-failed 1 --format json -o reports/results.json
+
+      - name: Annotate the failed tests and write the summary
+        if: always()
+        run: |
+          test -f reports/results.json || { echo "No report was written: the run stopped before it produced one." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          # One annotation per failed test. Commas and colons are removed from the title, newlines are escaped.
+          jq -r '.results[] | select(.passed == false and (.skipped // false) == false)
+            | "::error file=\(.file),title=\(.name | gsub("[,:]"; " "))::\((.error // "failed") | gsub("\r?\n"; "%0A"))"' reports/results.json
+          jq -r '"### Probe tests: \(.passed) passed, \(.failed) failed, \(.skipped) skipped (of \(.total_tests))\n"
+            + ([.results[] | select(.passed == false and (.skipped // false) == false)
+                | "- **\(.name)** (`\(.file)`): \((.error // "failed") | split("\n")[0])"] | join("\n"))' \
+            reports/results.json > reports/summary.md
+          cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the HTML report
+        if: always()
+        run: probe report --input reports/results.json -o reports/report.html || true
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-reports
+          path: reports/
+          if-no-files-found: ignore
+
+      # A pull request from a fork gets a read-only token, so the comment is only posted for a branch of this repository.
+      - name: Comment the summary on the pull request
+        if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository && hashFiles('reports/summary.md') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --body-file reports/summary.md
+
+      # The check on the pull request is this step's result.
+      - name: Fail the job when the tests failed
+        if: steps.probe.outcome == 'failure'
+        run: exit 1

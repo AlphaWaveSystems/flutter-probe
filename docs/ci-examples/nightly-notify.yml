@@ -1,0 +1,111 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in your own app repository and replace the placeholders marked CHANGE ME.
+#
+# What it does: runs a long suite on a schedule or by hand, with nobody waiting for it, and tells you when it fails:
+# a message to a Slack incoming webhook, an email through your own SMTP server, and a GitHub issue. Keep only the
+# notification steps you want; each one is independent and each needs its secret.
+#
+# What it never does: commit, push, approve or merge. The token can write issues, nothing else.
+#
+# Status: not yet run green on a hosted runner. Run it once with "Run workflow" and a test that fails on purpose.
+name: Nightly probe run with notifications
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # CHANGE ME: build the app with the agent and start a simulator, as in the GitHub Actions page of the docs.
+      # CHANGE ME: pin the version you tested with and add the checksum check the docs describe.
+      - name: Install the probe CLI
+        run: |
+          sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-darwin-arm64
+          sudo chmod +x /usr/local/bin/probe
+
+      - name: Run the tests
+        id: probe
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          probe test tests/ --device "$DEVICE_UDID" -y --format json -o reports/results.json
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-reports
+          path: reports/
+          if-no-files-found: ignore
+
+      - name: Write the failure text
+        if: steps.probe.outcome == 'failure'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -f reports/results.json ]; then
+            jq -r --arg url "$RUN_URL" '"Probe run failed: \(.failed) of \(.total_tests) tests failed. Run: \($url)\n"
+              + ([.results[] | select(.passed == false and (.skipped // false) == false) | "- \(.name): \((.error // "failed") | split("\n")[0])"] | join("\n"))' \
+              reports/results.json > reports/failure.txt
+          else
+            echo "Probe run failed and wrote no report. Run: $RUN_URL" > reports/failure.txt
+          fi
+
+      # Slack: create an incoming webhook for a channel (Slack app, "Incoming Webhooks") and store its URL as a secret.
+      - name: Tell Slack
+        if: steps.probe.outcome == 'failure'
+        env:
+          # CHANGE ME: the name of the repository secret that holds the incoming webhook URL.
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL_SECRET_NAME }}
+        run: |
+          jq -n --rawfile text reports/failure.txt '{text: $text}' > "$RUNNER_TEMP/slack.json"
+          curl --fail --silent --show-error -X POST -H 'Content-Type: application/json' \
+            --data @"$RUNNER_TEMP/slack.json" "$SLACK_WEBHOOK_URL"
+
+      # Email: any SMTP server that accepts a login over TLS. curl sends it; there is no third-party action.
+      - name: Send an email
+        if: steps.probe.outcome == 'failure'
+        env:
+          # CHANGE ME: secrets that hold the SMTP server (like smtps://smtp.example.com:465), the login, and the addresses.
+          SMTP_URL: ${{ secrets.SMTP_URL_SECRET_NAME }}
+          SMTP_USER: ${{ secrets.SMTP_USER_SECRET_NAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD_SECRET_NAME }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM_SECRET_NAME }}
+          MAIL_TO: ${{ secrets.MAIL_TO_SECRET_NAME }}
+        run: |
+          {
+            printf 'From: %s\nTo: %s\nSubject: Probe nightly run failed\n\n' "$MAIL_FROM" "$MAIL_TO"
+            cat reports/failure.txt
+          } > "$RUNNER_TEMP/mail.txt"
+          curl --fail --silent --show-error --ssl-reqd --url "$SMTP_URL" \
+            --user "$SMTP_USER:$SMTP_PASSWORD" \
+            --mail-from "$MAIL_FROM" --mail-rcpt "$MAIL_TO" \
+            --upload-file "$RUNNER_TEMP/mail.txt"
+
+      # GitHub issue: one issue per failed run. Put your own label name in --label, or drop the flag.
+      - name: Open an issue
+        if: steps.probe.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Nightly probe run failed ($(date -u +%Y-%m-%d))" --body-file reports/failure.txt
+
+      # The run itself stays red.
+      - name: Fail the job when the tests failed
+        if: steps.probe.outcome == 'failure'
+        run: exit 1

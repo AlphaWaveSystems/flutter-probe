@@ -24,10 +24,10 @@ Maestro Cloud's own feature list and limits are Maestro's to state: check [its d
 |---|---|---|
 | Run the suite on every pull request, without a machine of your own | A CI workflow that builds the app with the agent and runs `probe test`. Complete iOS and Android workflows are on the [GitHub Actions](/ci-cd/github-actions/) page, and [Codemagic](/ci-cd/codemagic/) is covered too. | Documented, not re-run as written on hosted runners |
 | One step that installs the tool and runs the tests | The composite action in `actions/probe-test` of the repository: installs the CLI from a release, checks its digest, runs `probe test`, attaches the JUnit report, and fails the job when the tests fail. | Tested locally (asset mapping, arguments); not run on a hosted runner |
-| A pass or fail check on the pull request | The workflow job is the check: `probe test` exits non-zero when a test fails, so the job fails and the pull request shows it. Make the job a required check in your repository settings. | Documented, not re-run |
+| A pass or fail check on the pull request | The workflow job is the check: `probe test` exits non-zero when a test fails, so the job fails and the pull request shows it. Make the job a required check in your repository settings. A full workflow with failure annotations and a summary comment is on [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/). | Documented, not re-run |
 | A test summary on the pull request | `--format junit -o reports/results.xml`, shown by a JUnit reporter action such as `dorny/test-reporter` ([example](/ci-cd/github-actions/#junit-integration)). That action is third-party and not checked by this project. | Documented, not re-run |
 | Recordings, screenshots and reports to look at later | `--format json`, `--video`, then `probe report` writes a self-contained HTML folder; upload the folder as a CI artifact. See [Reports](/ci-cd/reports/). | Tested path (report generation); artifact upload documented, not re-run |
-| Notifications (chat, email) when a run fails | **Gap.** FlutterProbe sends none itself. Use the notification features of your CI provider on the failed job, or a step of your own that reads the JUnit or JSON file. | Gap |
+| Notifications (chat, email) when a run fails | FlutterProbe sends none itself. Steps in your workflow do it when the job fails: a Slack incoming webhook, an email over your own SMTP server, or a GitHub issue. See [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/). | Documented, not re-run |
 | Parallel runs to shorten the suite | `--shard 2/4` in a CI matrix splits files over jobs; `--parallel` or `--devices <serials>` runs on several devices of one machine (one platform per run). See [GitHub Actions](/ci-cd/github-actions/#test-sharding) and the [CLI reference](/tools/cli-reference/). | Tested path |
 | Run by tag or label | `--tag smoke`, `--exclude-tags slow`. | Tested path |
 | Retry a flaky run | `--retry-failed 2`; the pass is reported with its attempt count. | Tested path |
@@ -71,7 +71,7 @@ If you need rented devices today and cannot run a relay, this is a real gap: the
 ## Gaps, stated plainly
 
 - No hosted run service and no run history dashboard.
-- No built-in notifications.
+- No built-in notifications: they are steps in your own workflow (recipes are written, not run on a hosted runner).
 - No farm provider is verified, and the relay they need is not shipped.
 - The GitHub Actions workflows and the composite action have not run on a hosted runner as written.
 - A self-hosted runner with real devices is not a tested configuration.

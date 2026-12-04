@@ -1091,6 +1091,7 @@ Full documentation: [alphawavesystems.github.io/flutter-probe](https://flutterpr
 - [ProbeScript Grammar (complete EBNF)](https://flutterprobe.dev/probescript/grammar/)
 - [CLI Reference](https://flutterprobe.dev/tools/cli-reference/)
 - [CI/CD Integration](https://flutterprobe.dev/ci-cd/github-actions/)
+- [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/)
 - [Agent fixes a failing test in CI](https://flutterprobe.dev/ci-cd/agent-fixes-failing-test/)
 - [Configuration Reference](https://flutterprobe.dev/advanced/configuration/)
 - [Cloud Providers](https://flutterprobe.dev/advanced/configuration/)
