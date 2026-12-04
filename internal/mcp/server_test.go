@@ -517,3 +517,38 @@ func TestMigrateMaestro_WarningsInResultNotOnStdout(t *testing.T) {
 		t.Errorf("the result must not carry ANSI escapes: %q", text)
 	}
 }
+
+// migrate_maestro must treat runFlow like `probe migrate maestro`: the helper becomes a recipe
+// file and the caller `use`s it, instead of a call to a recipe that does not exist.
+func TestMigrateMaestro_RunFlowBecomesRecipe(t *testing.T) {
+	src := t.TempDir()
+	out := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "helpers"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "helpers", "login.yaml"), []byte("- tapOn: \"Login\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "main.yaml"), []byte("- launchApp\n- runFlow: helpers/login.yaml\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	resp := roundTrip(t, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "migrate_maestro", "arguments": map[string]any{"source": src, "output": out}},
+	})
+	text := resp["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(text, "Converted 2/2 file(s)") {
+		t.Fatalf("both files should convert: %s", text)
+	}
+	helper, err := os.ReadFile(filepath.Join(out, "helpers", "login.probe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(helper), `recipe "flow login"`) {
+		t.Errorf("the helper must be a recipe:\n%s", helper)
+	}
+	main, _ := os.ReadFile(filepath.Join(out, "main.probe"))
+	if !strings.Contains(string(main), `use "helpers/login.probe"`) || strings.Contains(string(main), "TODO") {
+		t.Errorf("the caller must use the recipe file:\n%s", main)
+	}
+}
