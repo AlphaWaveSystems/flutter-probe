@@ -73,7 +73,7 @@ func (s *Server) command(args ...string) *exec.Cmd {
 func (s *Server) beginCall(id any) (*Server, func() (cancelled bool)) {
 	root := s.root()
 	ctx, cancel := context.WithCancel(context.Background())
-	cs := &Server{base: root, ctx: ctx, inlineRunner: root.inlineRunner}
+	cs := &Server{base: root, ctx: ctx, inlineRunner: root.inlineRunner, hostRunner: root.hostRunner}
 
 	st := &root.calls
 	key := requestKey(id)
