@@ -9,6 +9,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "after",
   "after all",
   "after each",
+  "ai optional",
   "all",
   "allow",
   "allow permission",
@@ -208,6 +209,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "wait for page to load",
   "wait for response",
   "wait for system dialog",
+  "wait optional",
   "wait until",
   "wait until any of",
   "wait until appears",
@@ -226,9 +228,11 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "add media", insert: "add media \"${1:path/to/photo.jpg}\"" },
   { label: "after all", insert: "after all" },
   { label: "after each", insert: "after each" },
+  { label: "ai optional", insert: "read \"${1:the code}\" with ai into otp optional" },
   { label: "allow permission", insert: "allow permission \"${1:camera}\"" },
   { label: "assert", insert: "assert \"${1:<a>}\" equals \"${2:<b>}\"" },
   { label: "assert \"...\" equals", insert: "assert \"${1:<a>}\" equals \"${2:<b>}\"" },
+  { label: "assert no defects with ai optional", insert: "assert no defects with ai optional" },
   { label: "assert no visual defects with ai", insert: "assert no visual defects with ai" },
   { label: "auto", insert: "auto" },
   { label: "before all", insert: "before all" },
@@ -298,7 +302,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "press <key>", insert: "press ${1:key}" },
   { label: "press enter", insert: "press enter" },
   { label: "press tab", insert: "press tab" },
-  { label: "read", insert: "read \"${1:the 6-digit OTP code}\" with ai into otp" },
+  { label: "read", insert: "read \"${1:the code}\" with ai into otp optional" },
   { label: "read with ai into", insert: "read \"${1:the 6-digit OTP code}\" with ai into otp" },
   { label: "recipe", insert: "recipe \"${1:name}\" (param1, param2)" },
   { label: "repeat N times", insert: "repeat ${1:5} times" },
@@ -390,6 +394,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "wait for page to load", insert: "wait for page to load" },
   { label: "wait for response", insert: "wait for response GET \"${1:/api/orders}\" status ${2:200}" },
   { label: "wait for system dialog", insert: "wait for system dialog \"${1:Title}\" appears" },
+  { label: "wait optional", insert: "wait until \"${1:Banner}\" appears optional within ${2:5} seconds" },
   { label: "wait until", insert: "wait until \"${1:Dashboard}\" appears" },
   { label: "wait until ... appears in webview", insert: "wait until \"${1:Message sent}\" appears in webview" },
   { label: "wait until any of", insert: "wait until any of \"${1:Got it}\", \"${2:Login}\", \"${3:Home}\" appears" },
@@ -403,4 +408,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "4d0df3e30448acd963aaf145730fbfcea0e852f8fa5db04b0b5240f8be12135f";
+export const SOURCE_SHA256 = "1bf9c17db7ef0d98abae93634e1c0206da6ab32e0ea426236a07f6aa6298844f";
