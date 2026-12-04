@@ -225,6 +225,8 @@ the step and only changes what happens after it fails.
 | `long press optional` | `long press "Item" optional` | Attempt a long press; continue if not found |
 | `double tap optional` | `double tap "Item" optional` | Attempt a double tap; continue if not found |
 | `see optional` | `see "Maybe There" optional` | Attempt the assertion; continue if it doesn't hold |
+| `wait optional` | `wait until "Banner" appears optional within 5 seconds` · `wait for response "/api/x" optional` | A wait (any `wait ...` form, `wait for response`, `see response`) that times out is a warning and the test goes on |
+| `ai optional` | `read "the code" with ai into otp optional` · `assert no defects with ai optional` | The AI step is attempted; a failure is a warning |
 
 ## Data Generators
 
@@ -300,7 +302,7 @@ See [Performance testing](/advanced/performance/).
 
 | Command | Syntax | Description |
 |---|---|---|
-| `within` | `wait until "Done" appears within 90 seconds` · `tap "Go" within 2 seconds` · `see "Y" within 500 ms` | Per-step timeout and implicit-wait window. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/) |
+| `within` | `wait until "Done" appears within 90 seconds` · `tap "Go" within 2 seconds` · `see "Y" within 500 ms` | Per-step timeout and implicit-wait window; a state check (`see "Save" is enabled within 10 seconds`) is retried inside it. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/) |
 
 ## Backend Responses
 

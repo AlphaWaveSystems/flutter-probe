@@ -38,6 +38,9 @@ see "Done" within 500 ms
 
 `within N seconds|ms` replaces both the step timeout and the implicit-wait window for that one step. Use it for the one slow
 operation (an export, a payment, a cold backend) without raising the timeout of the whole suite, or to make a step fail fast.
+Inside `within`, a state check whose target is on screen but not in the asked state yet is retried too:
+`see "Save" is enabled within 10 seconds` waits for the button to turn enabled (also `is checked`, `is selected`, `is focused`,
+`is filled`, `is empty`, `contains`). Without `within` a state check is evaluated once.
 
 ## 4. Failing gracefully
 
@@ -45,6 +48,7 @@ When missing is acceptable, say so instead of catching the failure later:
 
 ```
 tap "Skip tour" optional                  # try it; a failure is logged, the test goes on
+wait until "Promo" appears optional       # also on every wait form, wait for response, see response, read/assert ... with ai
 tap "Allow" if visible                    # only when it is on screen right now
 if "What's new" appears
   tap "Close"

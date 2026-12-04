@@ -229,7 +229,7 @@ retry 3 times
 
 ## Optional Steps
 
-A trailing `optional` on `tap`/`type`/`long press`/`double tap`/`clear`/`see` attempts the step,
+A trailing `optional` on `tap`/`type`/`long press`/`double tap`/`clear`/`see` (also `see ... with ai`, `read ... with ai`, `assert no defects with ai`, every `wait ...` form, `wait for response` and `see response`) attempts the step,
 but logs a warning and continues instead of failing the test when it errors. Unlike `if visible`
 (a pre-check that skips the step entirely when the target isn't found), `optional` always tries:
 
@@ -287,7 +287,7 @@ wait until "Report ready" appears within 90 seconds
 wait for response "/api/export" status 200 within 120 seconds
 ```
 
-`within N seconds|ms` gives that one step its own timeout and implicit-wait window. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/).
+`within N seconds|ms` gives that one step its own timeout and implicit-wait window. Inside `within`, a state check that does not hold yet (`see "Save" is enabled within 10 seconds`, also `is checked`, `is selected`, `is focused`, `is filled`, `is empty`, `contains`) is retried until the budget is spent; without `within` it is evaluated once. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/).
 
 ## Backend Responses
 
