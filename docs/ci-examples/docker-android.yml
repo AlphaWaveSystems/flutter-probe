@@ -1,0 +1,92 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in your own app repository and replace the placeholders marked CHANGE ME.
+#
+# What it does: starts the Docker-Android emulator image on a Linux runner with KVM, connects adb to it from the runner,
+# installs your debug build, runs the FlutterProbe tests on it and always removes the container at the end.
+#
+# What it never does: commit, push, approve or merge. The token can only read the repository contents. No secret is used.
+#
+# Status: not yet run. The image tag was checked to exist (linux/amd64 only) and the docker and adb commands were
+# checked against the image's README on 2026-12-04; no container was started, because the machine that wrote this has
+# no /dev/kvm. Run it once on a throwaway pull request before relying on it.
+name: Probe tests (Docker-Android emulator)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ADB_ADDRESS: localhost:5555
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: android-actions/setup-android@v3
+
+      # CHANGE ME: pin the version you tested with and add the checksum check the docs describe.
+      - name: Install the probe CLI
+        run: |
+          sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
+          sudo chmod +x /usr/local/bin/probe
+
+      # The same KVM step as the Android emulator workflow on the GitHub Actions page.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # CHANGE ME: the Flutter version and the app folder; the APK path below must match.
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.4"
+      - name: Build the app with the agent
+        run: flutter build apk --debug --dart-define=PROBE_AGENT=true
+
+      # 5554 is the emulator console port and 5555 the adb port. The tag is pinned; a new Android version is a new tag.
+      - name: Start the emulator container
+        run: |
+          docker run -d --name android-emulator \
+            -p 5554:5554 -p 5555:5555 \
+            -e EMULATOR_DEVICE="Samsung Galaxy S10" \
+            --device /dev/kvm \
+            budtmo/docker-android:emulator_14.0
+
+      # The first boot takes minutes. Wait until Android says it finished booting, then continue.
+      - name: Connect adb and wait for the boot
+        run: |
+          for i in $(seq 1 60); do
+            adb connect "$ADB_ADDRESS" >/dev/null 2>&1 || true
+            if [ "$(adb -s "$ADB_ADDRESS" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              echo "booted"; exit 0
+            fi
+            sleep 10
+          done
+          docker logs android-emulator | tail -50
+          echo "The emulator did not finish booting."; exit 1
+
+      - name: Install the app
+        run: adb -s "$ADB_ADDRESS" install -r build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Run the tests
+        run: |
+          mkdir -p reports
+          probe test tests/ --device "$ADB_ADDRESS" -y --format junit -o reports/results.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-android-reports
+          path: reports/
+
+      - name: Remove the container
+        if: always()
+        run: docker rm -f android-emulator
