@@ -779,6 +779,7 @@ func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
 	}
 	var b strings.Builder
 	converted := 0
+	opts := migrate.OptionsFor(files) // the same runFlow recipe handling as the CLI
 	for _, f := range files {
 		outPath := ""
 		if output != "" {
@@ -787,7 +788,7 @@ func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
 		}
 		// Warnings are collected into the result: nothing may be written to stdout, which carries
 		// the JSON-RPC stream.
-		result, warns, err := migrate.ConvertFileCollect(f.Path, outPath, migrate.Options{})
+		result, warns, err := migrate.ConvertFileCollect(f.Path, outPath, opts)
 		if err != nil {
 			fmt.Fprintf(&b, "FAILED %s: %v\n", f.Path, err)
 			continue

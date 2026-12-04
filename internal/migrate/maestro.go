@@ -376,6 +376,19 @@ func ConvertFileCollect(inputPath, outputPath string, opts Options) (string, []s
 	return outputPath, warnings, nil
 }
 
+// OptionsFor builds the Options for converting a set of discovered files together: the helper
+// flows that others pull in with `runFlow` become recipe files, and the files of the run are
+// known so a target outside it can be flagged. The CLI and the MCP tool both use it, so they
+// produce the same output for the same input.
+func OptionsFor(files []YAMLFile) Options {
+	converted := map[string]bool{}
+	for _, f := range files {
+		abs, _ := filepath.Abs(f.Path)
+		converted[abs] = true
+	}
+	return Options{RecipeFiles: RunFlowTargets(files), Converted: converted}
+}
+
 // RunFlowTargets returns the absolute paths of every YAML file the given flows
 // pull in with `runFlow`, so they can be converted to recipe files.
 func RunFlowTargets(files []YAMLFile) map[string]bool {
