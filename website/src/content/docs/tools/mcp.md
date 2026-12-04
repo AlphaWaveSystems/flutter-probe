@@ -748,6 +748,14 @@ probe-mcp --http 192.168.1.20:7391 --dangerously-allow-non-loopback
 
 **Do not use this on a network you do not fully control.** The token and everything the tools return then cross the network unencrypted, and anyone who captures the token can run tests, write files in your project and drive your devices. If you need remote access, keep the server on loopback and reach it through an SSH tunnel or a proxy that adds TLS.
 
+## Protocol behaviour
+
+- **Errors.** A tool that fails while it works (the CLI exits non-zero, no device, a file cannot be read) returns a result with `isError: true` and the message in `content`. A JSON-RPC error is used only for protocol faults: `-32700` (not JSON), `-32601` (unknown method) and `-32602` (unreadable params, unknown tool, or a missing or invalid argument).
+- **stdout.** Only JSON-RPC lines go to stdout. A test runs every tool in `tools/list` with no device and checks it.
+- **Cancellation.** Send `notifications/cancelled` with the `requestId` of an in-flight `tools/call`: the call stops (the CLI it started is killed) and the server sends no response for it. Over HTTP the call returns an `isError` result. Background runs are stopped with `cancel_tests`, not with a cancellation notification.
+- **Concurrency.** Calls run concurrently, so responses can arrive out of order; match them by `id`.
+- **Progress.** Progress notifications are not sent; poll `test_status` for a background run.
+
 ## Working directory
 
 The MCP server inherits the working directory from the client. For tools like `run_tests`, `list_files`, and `get_report` to find your test files, the working directory must be your Flutter project root (the folder containing `probe.yaml` and `tests/`).

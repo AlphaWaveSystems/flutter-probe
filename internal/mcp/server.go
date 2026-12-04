@@ -48,6 +48,12 @@ type Server struct {
 	sessionsOnce sync.Once
 	sessions     *sessionRegistry
 
+	// Protocol hygiene (protocol.go): the in-flight tools/call table, the write lock of out, and, on the per-call copy that
+	// runs one tools/call, the server it came from and the call's context.
+	calls callState
+	outMu sync.Mutex
+	base  *Server
+	ctx   context.Context
 	// hostRunner runs the host commands of device_logs and set_permissions; nil runs the real adb and xcrun. A test replaces it.
 	hostRunner devsettings.Runner
 }
@@ -60,28 +66,51 @@ func NewServer() *Server {
 	}
 }
 
-// Run reads JSON-RPC 2.0 messages from stdin and writes responses to stdout.
+// Run reads JSON-RPC 2.0 messages from stdin and writes responses to stdout. A tools/call runs on its own goroutine so a
+// notifications/cancelled that follows it can reach it; responses may therefore arrive out of order, which JSON-RPC allows.
 func (s *Server) Run() error {
+	var wg sync.WaitGroup
 	// Never leave a background test run behind when the client goes away.
 	defer s.stopJobs()
+	defer wg.Wait() // a client that closes stdin after its last request still gets the answers to the calls in flight
 	for {
 		line, err := s.in.ReadString('\n')
 		if err != nil {
 			if err == io.EOF {
 				return nil
 			}
+			s.cancelAllCalls()
 			return fmt.Errorf("mcp: read: %w", err)
 		}
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
-		resp := s.handle(line)
-		if resp != nil {
-			data, _ := json.Marshal(resp)
-			fmt.Fprintf(s.out, "%s\n", data)
+		var req mcpRequest
+		if json.Unmarshal([]byte(line), &req) == nil && req.Method == "tools/call" && req.ID != nil {
+			cs, end := s.beginCall(req.ID)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				resp := cs.callTool(req)
+				if !end() { // the client cancelled the call: it wants no response
+					s.send(resp)
+				}
+			}()
+			continue
+		}
+		if resp := s.handle(line); resp != nil {
+			s.send(resp)
 		}
 	}
+}
+
+// send writes one response line; calls running at the same time never interleave their lines.
+func (s *Server) send(resp *mcpResponse) {
+	data, _ := json.Marshal(resp)
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
+	fmt.Fprintf(s.out, "%s\n", data)
 }
 
 type mcpRequest struct {
@@ -694,9 +723,18 @@ func (s *Server) handle(line string) *mcpResponse {
 		}
 
 	case "tools/call":
-		return s.callTool(req)
+		cs, end := s.beginCall(req.ID)
+		resp := cs.callTool(req)
+		if end() {
+			return toolErrResp(req.ID, "cancelled by the client")
+		}
+		return resp
 
 	case "notifications/initialized":
+		return nil
+
+	case "notifications/cancelled":
+		s.handleCancelled(req.Params)
 		return nil
 
 	default:
@@ -853,17 +891,17 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML string, dryRu
 		// carries the ProbeScript, as for a dry run.
 		dir, err := os.MkdirTemp("", "probe-migrate-")
 		if err != nil {
-			return errResp(id, -32603, err.Error())
+			return toolErrResp(id, err.Error())
 		}
 		defer os.RemoveAll(dir)
 		if err := os.WriteFile(filepath.Join(dir, "flow.yaml"), []byte(inlineYAML), 0o600); err != nil {
-			return errResp(id, -32603, err.Error())
+			return toolErrResp(id, err.Error())
 		}
 		source, dryRun = dir, true
 	}
 	files, err := migrate.DiscoverYAMLFiles([]string{source})
 	if err != nil {
-		return errResp(id, -32603, err.Error())
+		return toolErrResp(id, err.Error())
 	}
 	if len(files) == 0 {
 		return textResp(id, "No Maestro YAML files found under "+source, nil)
@@ -1052,7 +1090,7 @@ func (s *Server) runTests(id any, args map[string]string) *mcpResponse {
 	if f, _ := resultFormat(args["format"]); f == formatJSON {
 		return s.runTestsStructured(id, cmdArgs)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)
@@ -1070,7 +1108,7 @@ func setDeviceSettingArgs(args map[string]string) []string {
 }
 
 func (s *Server) runProbeArgs(id any, args ...string) *mcpResponse {
-	cmd := exec.Command(probeBin(), args...)
+	cmd := s.command(args...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)
@@ -1114,7 +1152,7 @@ func (s *Server) generateTest(id any, prompt, output string) *mcpResponse {
 	if output != "" {
 		cmdArgs = append(cmdArgs, "--output", output)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)
@@ -1199,7 +1237,7 @@ func (s *Server) runJSONReport(id any, cfgPath, subcommand string) *mcpResponse 
 	if cfgPath != "" {
 		args = append(args, "--config", cfgPath)
 	}
-	cmd := exec.Command(probeBin(), args...)
+	cmd := s.command(args...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	if _, exited := err.(*exec.ExitError); exited && strings.HasPrefix(strings.TrimSpace(string(out)), "{") {
@@ -1209,7 +1247,7 @@ func (s *Server) runJSONReport(id any, cfgPath, subcommand string) *mcpResponse 
 }
 
 func (s *Server) initProject(id any) *mcpResponse {
-	cmd := exec.Command(probeBin(), "init")
+	cmd := s.command("init")
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return textResp(id, string(out), err)
@@ -1243,7 +1281,7 @@ func (s *Server) generateReport(id any, input, output, flags string) *mcpRespons
 	if flags != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(flags)...)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1281,7 +1319,7 @@ func (s *Server) systemDialog(id any, args map[string]string) *mcpResponse {
 	if args["device"] != "" {
 		cmdArgs = append(cmdArgs, "--device", args["device"])
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1311,7 +1349,7 @@ func (s *Server) triageFailure(id any, input, output string) *mcpResponse {
 	if output != "" {
 		cmdArgs = append(cmdArgs, "--output", output)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -1338,7 +1376,7 @@ func (s *Server) record(id any, output, deviceID, timeout string) *mcpResponse {
 	if deviceID != "" {
 		cmdArgs = append(cmdArgs, "--device", deviceID)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), d)
+	ctx, cancel := context.WithTimeout(s.context(), d)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, probeBin(), cmdArgs...)
 	cmd.Env = os.Environ()
@@ -1375,7 +1413,7 @@ type devManager interface {
 }
 
 func (s *Server) listDevices(id any) *mcpResponse {
-	ctx := context.Background()
+	ctx := s.context()
 	dm := deviceManager()
 	devices, err := dm.List(ctx)
 	if err != nil {
@@ -1402,7 +1440,7 @@ func (s *Server) listDevices(id any) *mcpResponse {
 }
 
 func (s *Server) listSimulators(id any) *mcpResponse {
-	ctx := context.Background()
+	ctx := s.context()
 	sims, err := deviceManager().SimCtl().List(ctx)
 	if err != nil {
 		return textResp(id, "list simulators: "+err.Error(), err)
@@ -1426,7 +1464,7 @@ func (s *Server) listSimulators(id any) *mcpResponse {
 }
 
 func (s *Server) listAVDs(id any) *mcpResponse {
-	ctx := context.Background()
+	ctx := s.context()
 	avds, err := deviceManager().ADB().ListAVDs(ctx)
 	if err != nil {
 		return textResp(id, "list avds: "+err.Error(), err)
@@ -1464,7 +1502,7 @@ func (s *Server) startDevice(id any, raw json.RawMessage) *mcpResponse {
 		timeout = d
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(s.context(), timeout)
 	defer cancel()
 
 	dm := deviceManager()
@@ -1494,7 +1532,7 @@ func (s *Server) shutdownDevice(id any, udid, serial string) *mcpResponse {
 	if udid == "" && serial == "" {
 		return errResp(id, -32602, "udid (iOS) or serial (Android) is required")
 	}
-	ctx := context.Background()
+	ctx := s.context()
 	if udid != "" {
 		if err := deviceManager().SimCtl().Shutdown(ctx, udid); err != nil {
 			return textResp(id, "shutdown simulator: "+err.Error(), err)
@@ -1524,7 +1562,7 @@ func (s *Server) runProbe(subcommand, paths, tag, extra, deviceID string) (strin
 	if deviceID != "" {
 		cmdArgs = append(cmdArgs, "--device", deviceID)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -1548,7 +1586,7 @@ func (s *Server) runInlineScript(script, flags, deviceID string) (string, error)
 	if deviceID != "" {
 		cmdArgs = append(cmdArgs, "--device", deviceID)
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -1634,7 +1672,7 @@ func errResp(id any, code int, msg string) *mcpResponse {
 func jsonResp(id any, value any) *mcpResponse {
 	data, err := json.Marshal(value)
 	if err != nil {
-		return errResp(id, -32603, "encode result: "+err.Error())
+		return toolErrResp(id, "encode result: "+err.Error())
 	}
 	return &mcpResponse{
 		JSONRPC: "2.0",

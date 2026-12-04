@@ -253,8 +253,9 @@ func (r *jobRegistry) stopAll() {
 // ---- tool handlers ----
 
 func (s *Server) registry() *jobRegistry {
-	s.jobsOnce.Do(func() { s.jobs = newJobRegistry() })
-	return s.jobs
+	r := s.root() // a per-call copy (protocol.go) shares the registry of its server
+	r.jobsOnce.Do(func() { r.jobs = newJobRegistry() })
+	return r.jobs
 }
 
 func (s *Server) stopJobs() {

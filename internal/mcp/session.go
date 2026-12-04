@@ -113,8 +113,9 @@ func dialAgent(ctx context.Context, host string, port int, token string) (probel
 }
 
 func (s *Server) sessionReg() *sessionRegistry {
-	s.sessionsOnce.Do(func() { s.sessions = newSessionRegistry() })
-	return s.sessions
+	r := s.root() // a per-call copy (protocol.go) shares the registry of its server
+	r.sessionsOnce.Do(func() { r.sessions = newSessionRegistry() })
+	return r.sessions
 }
 
 func (s *Server) closeSessions() { s.sessionReg().closeAll() }
@@ -222,7 +223,7 @@ func (s *Server) sessionOpen(id any, args map[string]string) *mcpResponse {
 	reg.byAddr[addr] = sid // reserve the address while dialing
 	reg.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(s.context(), 30*time.Second)
 	defer cancel()
 	client, warning, derr := reg.dial(ctx, host, port, token)
 	if derr != nil {
@@ -306,7 +307,7 @@ func (s *Server) sessionStep(id any, args map[string]string) *mcpResponse {
 		return textResp(id, fmt.Sprintf("session %s was closed", sid), fmt.Errorf("closed"))
 	}
 	h.timer.Reset(h.idle)
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx, cancel := context.WithTimeout(s.context(), limit)
 	defer cancel()
 	out, rerr := captureStdout(func() error { return h.exec.RunBody(ctx, steps) })
 	h.timer.Reset(h.idle)
