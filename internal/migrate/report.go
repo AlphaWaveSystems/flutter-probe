@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -29,7 +30,9 @@ type FileReport struct {
 	TODOs    int      `json:"todos"`
 	TODOList []string `json:"todo_lines,omitempty"`
 	// Probe is the converted ProbeScript; it is set only for a dry run.
-	Probe    string   `json:"probe,omitempty"`
+	Probe string `json:"probe,omitempty"`
+	// Dart is the annotated Dart of --format annotations; it is set only for a dry run (Probe then holds the ProbeScript it was made from).
+	Dart     string   `json:"dart,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	Errors   []string `json:"errors,omitempty"`
 }
@@ -46,6 +49,8 @@ type Report struct {
 	// text only); Notes lists workspace settings probe.yaml cannot hold.
 	ProbeYAML string   `json:"probe_yaml,omitempty"`
 	Notes     []string `json:"notes,omitempty"`
+	// Format is the output format, "annotations" for annotated Dart (experimental); omitted for the default .probe files.
+	Format string `json:"format,omitempty"`
 }
 
 // Migrate converts every file with OptionsFor, lints each output with the real lint (parse plus
@@ -58,8 +63,28 @@ func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
 // MigrateWith is Migrate with a dry run: nothing is written, and each file's report carries the
 // converted ProbeScript in Probe. The output is still linted, from the text.
 func MigrateWith(files []YAMLFile, outputDir string, cfg *config.Config, dryRun bool) Report {
+	return MigrateFormat(files, outputDir, cfg, dryRun, FormatProbe)
+}
+
+// MigrateFormat is MigrateWith with an output format. FormatAnnotations (experimental) writes each flow as annotated Dart, one .dart file
+// per flow, for the flutter_probe_gen builder; the ProbeScript the converter makes is still what gets linted, and a step the annotation
+// DSL has no form for stays in the Dart as a TODO(migrate) comment, counted in the report like any other TODO. The default format and the
+// empty string write .probe files, as MigrateWith does.
+func MigrateFormat(files []YAMLFile, outputDir string, cfg *config.Config, dryRun bool, format string) Report {
+	annotations := format == FormatAnnotations
 	opts := OptionsFor(files)
 	rep := Report{Files: []FileReport{}, Categories: map[string]int{}}
+	var lintRoot string
+	if annotations {
+		rep.Format = FormatAnnotations
+		// The lint resolves `use` against files, and an annotation run writes no .probe: the ProbeScript of each flow goes to a scratch
+		// tree with the layout of the output, helper flows first.
+		if dir, err := os.MkdirTemp("", "probe-migrate-lint-"); err == nil {
+			lintRoot = dir
+			defer os.RemoveAll(dir)
+		}
+	}
+	usedOut := map[string]int{}
 	if ws := opts.Workspace; ws != nil {
 		rep.ProbeYAML = ws.ProbeYAML()
 		rep.Notes = ws.Notes()
@@ -82,14 +107,36 @@ func MigrateWith(files []YAMLFile, outputDir string, cfg *config.Config, dryRun 
 	})
 	for _, f := range ordered {
 		outPath := ""
-		if outputDir != "" {
-			base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
+		base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
+		switch {
+		case annotations:
+			dir := filepath.Join(outputDir, f.RelDir)
+			if outputDir == "" {
+				dir = filepath.Dir(f.Path)
+			}
+			outPath = filepath.Join(dir, DartFileName(base))
+			// Two flows whose names differ only in characters a Dart file name cannot hold must not overwrite each other.
+			first := outPath
+			if n := usedOut[first]; n > 0 {
+				outPath = strings.TrimSuffix(first, ".dart") + "_" + strconv.Itoa(n+1) + ".dart"
+			}
+			usedOut[first]++
+		case outputDir != "":
 			outPath = filepath.Join(outputDir, f.RelDir, base+".probe")
 		}
 		fr := FileReport{Source: f.Path}
 		probe, out, warns, err := ConvertFileText(f.Path, outPath, opts)
+		var ann AnnotationOutput
+		if err == nil && annotations {
+			ann, err = ProbeToAnnotations(probe, filepath.Base(f.Path))
+			warns = append(warns, ann.Warnings...)
+		}
 		if err == nil && !dryRun {
-			err = writeProbe(out, probe)
+			if annotations {
+				err = writeProbe(out, ann.Dart)
+			} else {
+				err = writeProbe(out, probe)
+			}
 		}
 		fr.Warnings = warns
 		if err != nil {
@@ -102,16 +149,34 @@ func MigrateWith(files []YAMLFile, outputDir string, cfg *config.Config, dryRun 
 		fr.Output = out
 		if dryRun {
 			fr.Probe = probe
-		}
-		for _, line := range strings.Split(probe, "\n") {
-			t := strings.TrimSpace(line)
-			if strings.HasPrefix(t, todoPrefix) {
-				fr.TODOs++
-				fr.TODOList = append(fr.TODOList, t)
-				rep.Categories[category(t)]++
+			if annotations {
+				fr.Dart = ann.Dart
 			}
 		}
-		lr, lerr := runner.LintSource(cfg, out, probe)
+		if annotations {
+			for _, td := range ann.Todos {
+				fr.TODOs++
+				fr.TODOList = append(fr.TODOList, td.Text)
+				rep.Categories[td.Category]++
+			}
+		} else {
+			for _, line := range strings.Split(probe, "\n") {
+				t := strings.TrimSpace(line)
+				if strings.HasPrefix(t, todoPrefix) {
+					fr.TODOs++
+					fr.TODOList = append(fr.TODOList, t)
+					rep.Categories[category(t)]++
+				}
+			}
+		}
+		lintPath := out
+		if annotations && lintRoot != "" {
+			lintPath = filepath.Join(lintRoot, f.RelDir, base+".probe")
+			if werr := writeProbe(lintPath, probe); werr != nil {
+				fr.Errors = append(fr.Errors, "lint: "+werr.Error())
+			}
+		}
+		lr, lerr := runner.LintSource(cfg, lintPath, probe)
 		if lerr != nil {
 			fr.Errors = append(fr.Errors, "lint: "+lerr.Error())
 		}
@@ -162,6 +227,9 @@ func (r Report) Failures() bool { return r.Failed > 0 }
 // Summary returns the lines of the per-file verdicts and the category summary.
 func (r Report) Summary() string {
 	var b strings.Builder
+	if r.Format == FormatAnnotations {
+		b.WriteString("Format: annotations (experimental): annotated Dart files for flutter_probe_annotation; run `dart run build_runner build` to write the .probe files.\n\n")
+	}
 	for _, f := range r.Files {
 		switch f.Verdict {
 		case VerdictFailed:

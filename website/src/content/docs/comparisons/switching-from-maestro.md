@@ -19,6 +19,8 @@ probe migrate maestro .maestro/ --output tests/
 
 The command converts every flow it finds (or, in a folder with a Maestro `config.yaml`, the flows its `flows` globs select, with `tags`, `onFlowStart` and `onFlowComplete` carried over), lints each output file with the real linter and prints a verdict per file: converted, converted with N TODOs, or failed. It exits non-zero when any file fails, so a CI job notices. `--report <file>` writes the same result as JSON. A `runFlow` helper becomes a recipe file that the flows `use`; convert the folder that holds both, not a single flow, or the helper is missing. The same conversion is available to an AI agent as the `migrate_maestro` [MCP tool](/tools/mcp/) (`yaml` converts inline YAML, `dry_run` writes nothing). The separate `probe-convert` tool handles other formats too; see [probe-convert](/tools/probe-convert/).
 
+To get annotated Dart for [`flutter_probe_annotation`](/probescript/annotations/) instead of `.probe` files, add `--format annotations` (**experimental**): `probe migrate maestro .maestro/ --format annotations --output lib/probe_tests/`, then `dart run build_runner build`. A step the annotations have no form for yet (a tap at a screen point, `scroll until`, `repeat while`, ...) stays in the Dart as a `// TODO(migrate)` comment with a warning. See [Migrating Maestro flows to annotations](/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
+
 Read each `# TODO` line afterwards: it marks a step the converter could not turn into a ProbeScript step, and the summary at the end counts them by category.
 
 ### A worked example
