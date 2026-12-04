@@ -39,3 +39,37 @@ func TestMigrateMaestro_RunFlowBecomesRecipe(t *testing.T) {
 		t.Errorf("the caller must use the recipe file:\n%s", main)
 	}
 }
+
+// A file that fails to convert makes the command exit non-zero, and --report writes the JSON.
+func TestMigrateMaestro_ExitCodeAndReport(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	report := filepath.Join(t.TempDir(), "report.json")
+	good := filepath.Join(src, "good.yaml")
+	if err := os.WriteFile(good, []byte("- launchApp\n- tapOn: \"Go\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func() error {
+		migrateMaestroCmd.Flags().Set("output", out)
+		migrateMaestroCmd.Flags().Set("report", report)
+		defer migrateMaestroCmd.Flags().Set("output", "")
+		defer migrateMaestroCmd.Flags().Set("report", "")
+		return migrateMaestroCmd.RunE(migrateMaestroCmd, []string{src})
+	}
+	if err := run(); err != nil {
+		t.Fatalf("all files converted: want exit 0, got %v", err)
+	}
+	data, err := os.ReadFile(report)
+	if err != nil || !strings.Contains(string(data), `"converted": 1`) {
+		t.Fatalf("report: %v\n%s", err, data)
+	}
+	if err := os.WriteFile(filepath.Join(src, "bad.yaml"), []byte("- tapOn: [unclosed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "1 of 2 file(s) failed") {
+		t.Fatalf("a failed file must give a non-zero exit, got %v", err)
+	}
+	data, _ = os.ReadFile(report)
+	if !strings.Contains(string(data), `"failed": 1`) {
+		t.Errorf("report must count the failure:\n%s", data)
+	}
+}

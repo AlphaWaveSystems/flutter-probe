@@ -2,12 +2,8 @@ package cli
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
-	"github.com/alphawavesystems/flutter-probe/internal/runner"
 	"github.com/spf13/cobra"
 )
 
@@ -24,6 +20,7 @@ var migrateMaestroCmd = &cobra.Command{
   probe migrate maestro .maestro/ --output tests/`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		outputDir, _ := cmd.Flags().GetString("output")
+		reportPath, _ := cmd.Flags().GetString("report")
 
 		if len(args) == 0 {
 			args = []string{".maestro"}
@@ -39,43 +36,31 @@ var migrateMaestroCmd = &cobra.Command{
 			return nil
 		}
 
-		opts := migrate.OptionsFor(yamlFiles)
-		converted := 0
-		for _, yf := range yamlFiles {
-			outPath := ""
-			if outputDir != "" {
-				base := strings.TrimSuffix(filepath.Base(yf.Path), filepath.Ext(yf.Path))
-				outPath = filepath.Join(outputDir, yf.RelDir, base+".probe")
-			}
-
-			result, err := migrate.ConvertFileWith(yf.Path, outPath, opts)
-			if err != nil {
-				fmt.Printf("  \033[31m✗\033[0m  %s — %s\n", filepath.Base(yf.Path), err)
-				continue
-			}
-			statusOK(os.Stdout, "%s → %s", filepath.Base(yf.Path), result)
-			converted++
+		cfg, err := loadConfig(cmd)
+		if err != nil {
+			return err
 		}
-
-		fmt.Printf("\n  Converted %d/%d file(s)\n", converted, len(yamlFiles))
-		if converted > 0 {
+		rep := migrate.Migrate(yamlFiles, outputDir, cfg)
+		fmt.Print(rep.Summary())
+		if reportPath != "" {
+			if err := rep.WriteJSON(reportPath); err != nil {
+				return fmt.Errorf("writing report: %w", err)
+			}
+			fmt.Printf("\n  Report written to %s\n", reportPath)
+		}
+		if rep.Converted+rep.WithTODOs > 0 {
 			fmt.Println("  Note: Maestro waits implicitly for elements to appear; ProbeScript steps fail at once.")
 			fmt.Println("        Run migrated tests with `probe test --implicit-wait 7s` (or defaults.implicit_wait: 7s in probe.yaml).")
 		}
-
-		// Optionally lint the output
-		if outputDir != "" && converted > 0 {
-			fmt.Println("\n  Linting generated .probe files...")
-			probeFiles, _ := runner.CollectFiles([]string{outputDir})
-			for _, f := range probeFiles {
-				fmt.Printf("  → %s\n", f)
-			}
+		if rep.Failures() {
+			return fmt.Errorf("%d of %d file(s) failed to convert or lint", rep.Failed, len(rep.Files))
 		}
 		return nil
 	},
 }
 
 func init() {
+	migrateMaestroCmd.Flags().String("report", "", "write the migration report (per-file verdicts and a summary by category) as JSON to this file")
 	migrateMaestroCmd.Flags().StringP("output", "o", "", "output directory for .probe files")
 	migrateCmd.AddCommand(migrateMaestroCmd)
 	rootCmd.AddCommand(migrateCmd)

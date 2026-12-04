@@ -418,13 +418,33 @@ func TestMigrateMaestro_ConvertsRecursively(t *testing.T) {
 		t.Fatalf("expected result, got %+v", resp)
 	}
 	text := result["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(text, "Converted 2/2 file(s)") {
+	if !strings.Contains(text, "2 converted, 0 converted with TODOs, 0 failed (of 2)") || !strings.Contains(text, `"verdict": "converted"`) {
 		t.Errorf("expected 2/2 converted, got: %s", text)
 	}
 	// output mirrors the source subdirectory layout
 	for _, p := range []string{filepath.Join(out, "smoke.probe"), filepath.Join(out, "auth", "login.probe")} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("expected converted file %s: %v", p, err)
+		}
+	}
+}
+
+func TestMigrateMaestro_ReportsTODOsAndFailures(t *testing.T) {
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "a.yaml"), []byte("- launchApp\n- evalScript: foo()\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "b.yaml"), []byte("- tapOn: [unclosed\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	resp := roundTrip(t, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "migrate_maestro", "arguments": map[string]any{"source": src, "output": t.TempDir()}},
+	})
+	text := resp["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	for _, want := range []string{"0 converted, 1 converted with TODOs, 1 failed (of 2)", `"verdict": "converted_with_todos"`, `"verdict": "failed"`, "evalscript"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
 		}
 	}
 }
@@ -537,7 +557,7 @@ func TestMigrateMaestro_RunFlowBecomesRecipe(t *testing.T) {
 		"params": map[string]any{"name": "migrate_maestro", "arguments": map[string]any{"source": src, "output": out}},
 	})
 	text := resp["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(text, "Converted 2/2 file(s)") {
+	if !strings.Contains(text, "2 converted, 0 converted with TODOs, 0 failed (of 2)") || !strings.Contains(text, `"verdict": "converted"`) {
 		t.Fatalf("both files should convert: %s", text)
 	}
 	helper, err := os.ReadFile(filepath.Join(out, "helpers", "login.probe"))

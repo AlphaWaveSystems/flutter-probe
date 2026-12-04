@@ -1,0 +1,154 @@
+package migrate
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/runner"
+)
+
+// Verdicts a converted file can get.
+const (
+	VerdictConverted   = "converted"
+	VerdictWithTODOs   = "converted_with_todos"
+	VerdictFailed      = "failed"
+	todoPrefix         = "# TODO"
+	categoryUnassigned = "other"
+)
+
+// FileReport is the outcome of converting and linting one Maestro file.
+type FileReport struct {
+	Source   string   `json:"source"`
+	Output   string   `json:"output,omitempty"`
+	Verdict  string   `json:"verdict"`
+	TODOs    int      `json:"todos"`
+	Warnings []string `json:"warnings,omitempty"`
+	Errors   []string `json:"errors,omitempty"`
+}
+
+// Report is the result of a whole migration: one entry per file and a summary by category.
+// The CLI prints it and writes it with --report; the MCP tool returns the same shape.
+type Report struct {
+	Files      []FileReport   `json:"files"`
+	Converted  int            `json:"converted"`
+	WithTODOs  int            `json:"converted_with_todos"`
+	Failed     int            `json:"failed"`
+	Categories map[string]int `json:"categories,omitempty"`
+}
+
+// Migrate converts every file with OptionsFor, lints each output with the real lint (parse plus
+// the reference rules, against cfg) and returns the report. A file that does not convert, does
+// not parse or has a lint error is failed. It writes nothing to stdout.
+func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
+	opts := OptionsFor(files)
+	rep := Report{Files: []FileReport{}, Categories: map[string]int{}}
+	for _, f := range files {
+		outPath := ""
+		if outputDir != "" {
+			base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
+			outPath = filepath.Join(outputDir, f.RelDir, base+".probe")
+		}
+		fr := FileReport{Source: f.Path}
+		out, warns, err := ConvertFileCollect(f.Path, outPath, opts)
+		fr.Warnings = warns
+		if err != nil {
+			fr.Verdict = VerdictFailed
+			fr.Errors = []string{err.Error()}
+			rep.Failed++
+			rep.Files = append(rep.Files, fr)
+			continue
+		}
+		fr.Output = out
+		src, _ := os.ReadFile(out)
+		for _, line := range strings.Split(string(src), "\n") {
+			t := strings.TrimSpace(line)
+			if strings.HasPrefix(t, todoPrefix) {
+				fr.TODOs++
+				rep.Categories[category(t)]++
+			}
+		}
+		lr, lerr := runner.LintFile(cfg, out)
+		if lerr != nil {
+			fr.Errors = append(fr.Errors, "lint: "+lerr.Error())
+		}
+		for _, fd := range lr.References {
+			msg := fmt.Sprintf("line %d: %s", fd.Line, fd.Message)
+			if fd.Warning {
+				fr.Warnings = append(fr.Warnings, "lint: "+msg)
+			} else {
+				fr.Errors = append(fr.Errors, "lint: "+msg)
+			}
+		}
+		switch {
+		case len(fr.Errors) > 0:
+			fr.Verdict = VerdictFailed
+			rep.Failed++
+		case fr.TODOs > 0:
+			fr.Verdict = VerdictWithTODOs
+			rep.WithTODOs++
+		default:
+			fr.Verdict = VerdictConverted
+			rep.Converted++
+		}
+		rep.Files = append(rep.Files, fr)
+	}
+	return rep
+}
+
+// category names what a TODO line is about: the command it mentions first.
+func category(todo string) string {
+	rest := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(todo, todoPrefix), ":"))
+	word := strings.FieldsFunc(rest, func(r rune) bool { return r == ' ' || r == '\'' || r == '"' || r == ':' })
+	if len(word) == 0 {
+		return categoryUnassigned
+	}
+	return strings.ToLower(word[0])
+}
+
+// Failures reports whether any file failed.
+func (r Report) Failures() bool { return r.Failed > 0 }
+
+// Summary returns the lines of the per-file verdicts and the category summary.
+func (r Report) Summary() string {
+	var b strings.Builder
+	for _, f := range r.Files {
+		switch f.Verdict {
+		case VerdictFailed:
+			fmt.Fprintf(&b, "FAILED %s: %s\n", f.Source, strings.Join(f.Errors, "; "))
+		case VerdictWithTODOs:
+			fmt.Fprintf(&b, "converted with %d TODO(s) %s -> %s\n", f.TODOs, f.Source, f.Output)
+		default:
+			fmt.Fprintf(&b, "converted %s -> %s\n", f.Source, f.Output)
+		}
+		for _, w := range f.Warnings {
+			fmt.Fprintf(&b, "  warning: %s: %s\n", filepath.Base(f.Source), w)
+		}
+	}
+	fmt.Fprintf(&b, "\n%d converted, %d converted with TODOs, %d failed (of %d)\n", r.Converted, r.WithTODOs, r.Failed, len(r.Files))
+	if len(r.Categories) > 0 {
+		names := make([]string, 0, len(r.Categories))
+		for k := range r.Categories {
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		b.WriteString("Left to do by category:\n")
+		for _, k := range names {
+			fmt.Fprintf(&b, "  %-24s %d\n", k, r.Categories[k])
+		}
+	}
+	return b.String()
+}
+
+// WriteJSON writes the report to path as indented JSON.
+func (r Report) WriteJSON(path string) error {
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
+}

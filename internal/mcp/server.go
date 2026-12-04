@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/ios"
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
@@ -446,7 +447,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report.`,
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"source"},
@@ -777,30 +778,14 @@ func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
 	if len(files) == 0 {
 		return textResp(id, "No Maestro YAML files found under "+source, nil)
 	}
-	var b strings.Builder
-	converted := 0
-	opts := migrate.OptionsFor(files) // the same runFlow recipe handling as the CLI
-	for _, f := range files {
-		outPath := ""
-		if output != "" {
-			base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
-			outPath = filepath.Join(output, f.RelDir, base+".probe")
-		}
-		// Warnings are collected into the result: nothing may be written to stdout, which carries
-		// the JSON-RPC stream.
-		result, warns, err := migrate.ConvertFileCollect(f.Path, outPath, opts)
-		if err != nil {
-			fmt.Fprintf(&b, "FAILED %s: %v\n", f.Path, err)
-			continue
-		}
-		fmt.Fprintf(&b, "%s -> %s\n", f.Path, result)
-		for _, w := range warns {
-			fmt.Fprintf(&b, "  warning: %s: %s\n", filepath.Base(f.Path), w)
-		}
-		converted++
+	cfg, err := config.LoadFile("probe.yaml")
+	if err != nil {
+		cfg = config.Default()
 	}
-	fmt.Fprintf(&b, "\nConverted %d/%d file(s)\n", converted, len(files))
-	return textResp(id, b.String(), nil)
+	// The same report the CLI prints; nothing is written to stdout, which carries the JSON-RPC stream.
+	rep := migrate.Migrate(files, output, cfg)
+	data, _ := json.MarshalIndent(rep, "", "  ")
+	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
 }
 
 func (s *Server) getWidgetTree(id any, deviceID string) *mcpResponse {
