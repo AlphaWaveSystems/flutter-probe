@@ -53,3 +53,31 @@ func TestConvertYAML_JavaScriptExpressionsFP165(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertYAML_JavaScriptEdgesFP165(t *testing.T) {
+	// a quote inside an unquoted expression survives the YAML retry
+	probe, _, err := migrate.ConvertYAML("- evalScript: ${output.o = {a: 'x'}}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(probe, "{a: 'x'}") {
+		t.Errorf("quoted text must be kept intact:\n%s", probe)
+	}
+	// a TODO line that mentions ${NAME} is not a use of NAME
+	_, warns, _ := migrate.ConvertYAML("- runScript: x.js\n- evalScript: ${USER_NAME}\n")
+	if strings.Contains(strings.Join(warns, ";"), "uses Maestro env") {
+		t.Errorf("a ${NAME} only inside a TODO comment is not an env use: %v", warns)
+	}
+	// each literal form folds to its own value
+	for yaml, want := range map[string]string{
+		"- inputText: ${'ab'}\n":   `type "ab"`,
+		"- inputText: ${\"cd\"}\n": `type "cd"`,
+		"- inputText: ${-7}\n":     `type "-7"`,
+		"- inputText: ${3.5}\n":    `type "3.5"`,
+	} {
+		p, _, _ := migrate.ConvertYAML(yaml)
+		if !strings.Contains(p, want) {
+			t.Errorf("%s: want %s in\n%s", yaml, want, p)
+		}
+	}
+}
