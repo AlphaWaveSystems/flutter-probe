@@ -19,6 +19,7 @@ import (
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
+	"github.com/alphawavesystems/flutter-probe/internal/devsettings"
 	"github.com/alphawavesystems/flutter-probe/internal/ios"
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
@@ -46,6 +47,9 @@ type Server struct {
 	// Held device sessions (session.go). Created on first use.
 	sessionsOnce sync.Once
 	sessions     *sessionRegistry
+
+	// hostRunner runs the host commands of device_logs and set_permissions; nil runs the real adb and xcrun. A test replaces it.
+	hostRunner devsettings.Runner
 }
 
 // NewServer creates a Server reading from os.Stdin and writing to os.Stdout.
@@ -229,7 +233,11 @@ Supports the full ProbeScript syntax:
                      PROBE_STUDIO_AUTOMATION=1: studio_open_workspace -> studio_list_devices ->
                      studio_connect -> studio_run_file (or studio_run_script for inline steps) -> poll studio_run_state (current step) ->
                      studio_results; studio_cancel stops a run; studio_screenshot shows the device;
-                     studio_widget_tree and studio_ui_state read what Studio shows (read-only).
+                     studio_widget_tree and studio_ui_state read what Studio shows (read-only);
+                     studio_list_dir and studio_read_file read the workspace; studio_disconnect lets go of the device.
+  Device log and permissions: device_logs reads the bounded, redacted system log of one named
+                     device (adb logcat / simctl log show); set_permissions grants, denies or
+                     resets one runtime permission of an app on a named device (pm / simctl privacy).
   Performance:     start measuring "checkout" ... stop measuring records memory + frames (agent
                      0.23+), CPU (Android, iOS simulator) and the HTTP traffic of those steps; then
                      see memory below 300 MB | see memory growth below 20 MB | see cpu below 60
@@ -725,6 +733,10 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.shutdownDevice(req.ID, args["udid"], args["serial"])
 	case "set_device_setting":
 		return s.runProbeArgs(req.ID, setDeviceSettingArgs(args)...)
+	case "device_logs":
+		return s.deviceLogs(req.ID, params.Arguments)
+	case "set_permissions":
+		return s.setPermissions(req.ID, params.Arguments)
 	case "get_widget_tree":
 		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true")
 	case "read_test":
@@ -767,7 +779,8 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "take_screenshot":
 		return s.takeScreenshot(req.ID, args["name"], args["device"])
 	case "studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
-		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state":
+		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
+		"studio_list_dir", "studio_read_file", "studio_disconnect":
 		return s.studioTool(req.ID, params.Name, args, params.Arguments)
 	case "get_report":
 		return s.getReport(req.ID, args["path"])

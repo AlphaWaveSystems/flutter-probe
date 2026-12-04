@@ -85,6 +85,25 @@ Studio automation is off by default: if no Studio answers, start it with PROBE_S
 		InputSchema: mcpSchema{Type: "object"},
 	},
 	{
+		Name:        "studio_list_dir",
+		Description: "List a folder of the open Studio workspace (or an automation folder): its .probe files and subfolders, as Studio's file tree shows them. Read-only; a folder outside the workspace is refused.",
+		InputSchema: mcpSchema{Type: "object", Required: []string{"dir"}, Properties: map[string]mcpProp{
+			"dir": {Type: "string", Description: "Absolute path of the folder to list"},
+		}},
+	},
+	{
+		Name:        "studio_read_file",
+		Description: "Read a .probe file of the open Studio workspace (or an automation folder) through Studio, so a client sees the file as Studio has it. Read-only; any path that is not a .probe file inside the workspace is refused.",
+		InputSchema: mcpSchema{Type: "object", Required: []string{"path"}, Properties: map[string]mcpProp{
+			"path": {Type: "string", Description: "Absolute path of the .probe file"},
+		}},
+	},
+	{
+		Name:        "studio_disconnect",
+		Description: "Disconnect Studio from the device it is connected to and release the port forward. A run in progress is not stopped by this: call studio_cancel first. Does nothing when Studio is not connected.",
+		InputSchema: mcpSchema{Type: "object"},
+	},
+	{
 		Name:        "studio_ui_state",
 		Description: "What Studio shows right now, in one read-only call: the connection (connected or not, which device, platform, agent version) and the state of the current or last run (running, finished, the plan and the results so far). Use it to decide whether to call studio_connect or studio_run_file next.",
 		InputSchema: mcpSchema{Type: "object"},
@@ -238,6 +257,12 @@ func (s *Server) studioTool(id any, name string, args map[string]string, rawArgs
 		method, params = "run_file", runParams
 	case "studio_run_script":
 		method, params = "run_script", map[string]any{"script": args["script"]}
+	case "studio_list_dir":
+		method, params = "list_dir", map[string]any{"dir": args["dir"]}
+	case "studio_read_file":
+		method, params = "read_file", map[string]any{"path": args["path"]}
+	case "studio_disconnect":
+		method = "disconnect"
 	case "studio_cancel":
 		method = "cancel"
 	case "studio_run_state":
