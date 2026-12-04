@@ -29,7 +29,7 @@ test "critical login flow"
   see "Dashboard"
 ```
 
-Run tagged tests with `probe test tests/ --tag smoke`, and skip tagged tests with `--exclude-tags wip`. Tag matching ignores case and a leading `@`.
+Run tagged tests with `probe test tests/ --include-tags smoke` (`--tag smoke` is the same), and skip tagged tests with `--exclude-tags wip`. Both flags take comma-separated tags (OR) and can be repeated; the include tags are applied first, then the excluded ones. `defaults.include_tags` and `defaults.exclude_tags` in `probe.yaml` set defaults, and a flag replaces its list. Tag matching ignores case and a leading `@`.
 
 ## Selectors
 

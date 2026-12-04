@@ -1057,8 +1057,9 @@ const formatPropDescription = "\"json\" returns a structured result: success, ex
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{
 	"paths":             {Type: "string", Description: "Space-separated .probe file paths or directories (default: tests/)"},
-	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored"},
-	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after tag"},
+	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored. Same as include_tags"},
+	"include_tags":      {Type: "string", Description: "Only run tests carrying any of these tags (comma-separated = OR, e.g. smoke,critical); case and a leading @ are ignored; overrides defaults.include_tags of probe.yaml"},
+	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
 	"format":            {Type: "string", Description: formatPropDescription},
@@ -1076,7 +1077,7 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
-	if err := refusedConsentFlag(args["paths"], args["tag"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
+	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
 		return nil, err
 	}
 	cmdArgs := []string{"test"}
@@ -1085,6 +1086,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	}
 	if args["tag"] != "" {
 		cmdArgs = append(cmdArgs, "--tag", args["tag"])
+	}
+	if args["include_tags"] != "" {
+		cmdArgs = append(cmdArgs, "--include-tags", args["include_tags"])
 	}
 	if args["exclude_tags"] != "" {
 		cmdArgs = append(cmdArgs, "--exclude-tags", args["exclude_tags"])

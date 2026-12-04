@@ -335,12 +335,12 @@ The agent's text dump has no text values or bounds, so the compact tree has none
 
 ## `run_tests` flags
 
-The `run_tests` tool has named parameters for common options (`paths`, `tag`, `exclude_tags`, `device`, `composite_devices`) and a `flags` string for everything else. Key flags an agent should know:
+The `run_tests` tool has named parameters for common options (`paths`, `include_tags`, `tag`, `exclude_tags`, `device`, `composite_devices`) and a `flags` string for everything else. Key flags an agent should know:
 
 | Flag | What it does |
 |---|---|
 | `--timeout 60s` | Per-step timeout (default 30s) |
-| `tag` / `exclude_tags` (parameters) | Select tests by tag, comma-separated, case and a leading `@` ignored: `tag: "smoke"`, `exclude_tags: "wip,slow"` runs the smoke tests that are not tagged wip or slow |
+| `include_tags` / `exclude_tags` (parameters) | Select tests by tag, comma-separated (OR), case and a leading `@` ignored: `include_tags: "smoke"`, `exclude_tags: "wip,slow"` runs the smoke tests that are not tagged wip or slow. `tag` is the older name of `include_tags`. A parameter replaces the matching `defaults.include_tags` / `defaults.exclude_tags` list of `probe.yaml` |
 | `--launch-timeout 3m` | Timeout for `restart the app`/`clear app data` specifically (default 120s) — raise this if those steps time out on an app with an expensive cold-launch path (e.g. Firebase App Check init) |
 | `-v` | Verbose step output — prints `→ step` before each step and `✓/✗ step (Xs)` after; slow steps (>5s) emit `⏱` progress ticks and a `⚠` warning at 80% of timeout. Recommended when diagnosing failures. |
 | `--format json` | Structured JSON results (pipe to `get_report`) |
