@@ -606,13 +606,15 @@
     "bridge"
    ],
    "touches": [
-    "devices"
+    "devices",
+    "files"
    ],
    "confirm": "none",
    "tests": [
     "TestHTTPExchangeRefusesAnotherEpoch",
     "TestHTTPExchangeMissingAndBadSequence",
-    "TestHTTPExchangeIsRedactedInEveryPosition"
+    "TestHTTPExchangeIsRedactedInEveryPosition",
+    "TestNetContractColumnStatesAndRedaction"
    ]
   },
   {
@@ -624,13 +626,15 @@
     "bridge"
    ],
    "touches": [
-    "devices"
+    "devices",
+    "files"
    ],
    "confirm": "none",
    "tests": [
     "TestHTTPExchangesSinceAndFilters",
     "TestHTTPExchangesIsRedactedSortedAndCapped",
-    "TestLargeInputsAreCheap"
+    "TestLargeInputsAreCheap",
+    "TestNetContractColumnStatesAndRedaction"
    ]
   },
   {

@@ -27,6 +27,7 @@ Start here:
 4. Step by step: session_open (host, port, token), then session_step with one ProbeScript step at a time, then session_close.
 5. Whole tests: write_test (checked by the strict parser) or lint, then run_tests, or start_tests with test_status and test_result for a long run.
 6. When a test fails: triage_failure, and get_report for the results.
+7. Backend traffic: http_log reads the app's HTTP exchanges (redacted, bounded) from a held session or a --record folder; contract_check checks them against an OpenAPI contract; contract_export writes them as a Pact file.
 
 Tokens are masked in every output; never put a secret in a step, use "$ENV_VAR" instead.`
 

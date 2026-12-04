@@ -1,0 +1,110 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in your own app repository and replace the placeholders marked CHANGE ME.
+#
+# What it does: runs the FlutterProbe tests, checks the mocks against your OpenAPI file, writes a Pact v3 consumer
+# contract from the passing tests (probe test --contracts-out), publishes it to a Pact Broker (or PactFlow), asks the
+# broker "can I deploy?" and, on main, records the deployment.
+#
+# What it never does: commit, push, open a pull request, approve or merge. The token has read-only access to the
+# repository contents. The only thing it writes is to the broker, with a credential you keep in the repository's encrypted settings.
+#
+# Status: NOT run end to end. No broker, provider or hosted runner was available when it was written. The commands
+# were checked against docs.pact.io on 2026-12-04. Run it once on a throwaway pull request before relying on it.
+name: Publish the pact and check can-i-deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # CHANGE ME: pin the image to a release you tested instead of latest.
+  PACT_CLI_IMAGE: pactfoundation/pact-cli:latest
+  # CHANGE ME: the consumer name is project.name (or project.app) of probe.yaml, the provider name is the host the app calls.
+  CONSUMER: my_app
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # CHANGE ME: build the app with the agent and start a simulator, as in the GitHub Actions page of the docs.
+      # CHANGE ME: pin the version you tested with and add the checksum check the docs describe.
+      - name: Install the probe CLI
+        run: |
+          sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-darwin-arm64
+          sudo chmod +x /usr/local/bin/probe
+
+      # Fails a mock that the OpenAPI file in contracts.openapi of probe.yaml does not allow.
+      - name: Check the mocks against the OpenAPI contract
+        run: probe lint --contract tests/
+
+      # Steps such as: see response GET "/api/orders" matches contract
+      #                see response GET "/api/orders" json "data.items" is array
+      # fail the test when the real response differs from the contract.
+      - name: Run the tests and write the pact
+        run: |
+          probe test tests/ --device "$DEVICE_UDID" -y --contracts-out pacts/
+
+      - name: Keep the pact files for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacts
+          path: pacts/
+          if-no-files-found: error
+
+  publish:
+    needs: test
+    # A pull request from a fork gets no secrets, so it does not publish.
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
+      # A bearer token (PactFlow). For a self-hosted broker with basic auth, set PACT_BROKER_USERNAME and
+      # PACT_BROKER_PASSWORD from secrets instead.
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+      VERSION: ${{ github.sha }}
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacts
+          path: pacts
+
+      - name: Publish the pact to the broker
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN \
+            "$PACT_CLI_IMAGE" pact-broker publish pacts \
+            --consumer-app-version "$VERSION" --branch "$BRANCH"
+
+      # Exit code 0 means yes, 1 means no. The retries wait for the provider's verification result to arrive.
+      - name: Can I deploy to staging?
+        run: |
+          docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN \
+            "$PACT_CLI_IMAGE" pact-broker can-i-deploy \
+            --pacticipant "$CONSUMER" --version "$VERSION" --to-environment staging \
+            --retry-while-unknown 12 --retry-interval 10
+
+  record-deployment:
+    needs: publish
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+      VERSION: ${{ github.sha }}
+    steps:
+      # CHANGE ME: run this only after your real deployment to staging has succeeded; put your deploy step before it.
+      - name: Record the deployment to staging
+        run: |
+          docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN \
+            "$PACT_CLI_IMAGE" pact-broker record-deployment \
+            --pacticipant "$CONSUMER" --version "$VERSION" --environment staging

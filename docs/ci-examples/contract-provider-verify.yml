@@ -1,0 +1,71 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in the BACKEND repository (the provider) and replace the placeholders marked CHANGE ME.
+#
+# What it does: takes the pact files a FlutterProbe run wrote (probe test --contracts-out), fetched from the Pact
+# Broker, replays each request against your STAGING backend with the official provider verifier, publishes the result
+# to the broker and asks can-i-deploy for the provider.
+#
+# What it never does: commit, push, open a pull request, approve or merge. The token has read-only access to the
+# repository contents.
+#
+# Status: NOT run end to end. No broker, provider or hosted runner was available when it was written. The verifier
+# options were checked against docs.pact.io on 2026-12-04; the verifier install step is the least checked part.
+# A pact written by FlutterProbe has no provider states, so every request is replayed as is against real data on
+# staging: a path with an id needs that id to exist there.
+name: Verify the consumer pacts against staging
+
+on:
+  workflow_dispatch:
+  # CHANGE ME: also start this run from the broker with a webhook when a pact changes, or on a schedule.
+  schedule:
+    - cron: "0 5 * * *"
+
+permissions:
+  contents: read
+
+env:
+  # CHANGE ME: the provider name in the pact is the host the app called, for example api.example.com.
+  PROVIDER: api.example.com
+  PACT_CLI_IMAGE: pactfoundation/pact-cli:latest
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+      PROVIDER_VERSION: ${{ github.sha }}
+      PROVIDER_BRANCH: ${{ github.ref_name }}
+      STAGING_HOST: ${{ vars.STAGING_HOST }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # CHANGE ME: pin a release of the verifier. This is the unified Pact CLI installer from docs.pact.io; the
+      # script is saved and read before it runs, and the place it installs the binary is for you to check.
+      - name: Install the Pact verifier
+        run: |
+          curl --fail --silent --show-error --location -o install-pact.sh https://d.pactflow.io/pact/install.sh
+          sh install-pact.sh
+          # CHANGE ME: put the directory the script installed into on the PATH (this path is a guess).
+          echo "$HOME/.pact/bin" >> "$GITHUB_PATH"
+
+      # -b fetches every pact for the provider from the broker (it needs -n), --publish sends the result back and
+      # needs --provider-version. --transport https and port 443 target a TLS staging host.
+      - name: Verify the pacts against staging
+        run: |
+          pact verifier \
+            --broker-url "$PACT_BROKER_BASE_URL" --token "$PACT_BROKER_TOKEN" \
+            --provider-name "$PROVIDER" \
+            --hostname "$STAGING_HOST" --port 443 --transport https \
+            --provider-version "$PROVIDER_VERSION" --provider-branch "$PROVIDER_BRANCH" \
+            --publish
+
+      - name: Can the provider be deployed to staging?
+        run: |
+          docker run --rm -e PACT_BROKER_BASE_URL -e PACT_BROKER_TOKEN \
+            "$PACT_CLI_IMAGE" pact-broker can-i-deploy \
+            --pacticipant "$PROVIDER" --version "$PROVIDER_VERSION" --to-environment staging \
+            --retry-while-unknown 6 --retry-interval 10

@@ -224,6 +224,8 @@ Known limits. A follow-up will address these:
 
 ### Writing a Pact contract from a run
 
+The MCP tool `contract_export` writes the same files from a held session or a `--record` folder, and `http_log` and `contract_check` read and check the traffic ([MCP guide](/tools/mcp/)).
+
 `probe test --contracts-out pacts/` writes a [Pact](https://docs.pact.io/) v3 consumer contract from what the app really sent and received. A pact is plain JSON, so there is no Dart library to add: hand the files to the `pact-broker` CLI to publish them, or to a provider verifier to check the backend against them.
 
 ```bash
@@ -239,6 +241,8 @@ What goes in:
 - The request: method, path, query, the `Content-Type` and `Accept` headers, and the body. No other request header is written, so an `Authorization` header, a cookie or an API key never reaches the file. A credential in a URL, a query parameter or a body is replaced by `<redacted>` with the same redactor as `--record`; set the real credentials in the verifier (for example its request filter or custom header option).
 - The response: the status, the media type and, for a JSON body, its shape. Every value is a synthetic example (`"string"`, `1`, `1.5`, `true`) with a matcher by type (`type`, `integer`, `decimal`, `null`; an array is `type` with `min` 1 and one example element). A value is exact (no matcher) only where the test compared it with `see response ... json "data.plan" equals "pro"` and it is not inside an array. A body that is not JSON, or that the agent cut at 64 KiB, is written without a body and not checked.
 - The same request answered the same way is written once; interactions are sorted, so two runs of one suite give one file.
+
+The whole workflow around the files (`pact-broker publish`, `can-i-deploy`, `record-deployment`, the provider verifier and PactFlow bi-directional) is on [Contract testing in CI](/ci-cd/contract-testing/).
 
 Limits: the traffic of an app process that was restarted during a test is not read (the agent's log starts over), and a composite (multi-device) test does not write a pact. With `--locales` each language runs on its own and the last one writes the files. The request path is the path the app called, so a path with an id is one interaction per id.
 

@@ -664,7 +664,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 
 ## MCP Server
 
-**`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 51 tools:
+**`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 54 tools:
 
 <!-- tools-table:start (generated from tools/list; run UPDATE_MCP_DOCS=1 go test ./internal/mcp -run TestGeneratedToolTablesUpToDate) -->
 | Tool | What it does |
@@ -701,6 +701,9 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `http_log` | Read the HTTP exchanges the app made (dart:io traffic the agent records), as JSON, newest last: method, url, status, duration, whether a test mock answered it, headers and (include_bodies) bodies. |
+| `contract_check` | Check the app's real HTTP responses against an OpenAPI 3.x contract, with the same checker as the `see response ... |
+| `contract_export` | Write the app's real HTTP traffic as a Pact v3 contract (one JSON file per provider, the host the app called), with the same code as `probe test --contracts-out DIR`. |
 | `device_logs` | Read the recent system log of one named emulator, simulator or Android device: Android runs adb logcat -d, an iOS simulator runs simctl spawn log show. |
 | `set_permissions` | Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. |
 | `session_open` | Open a held live session to a FlutterProbe agent and keep the connection, so you can run steps one at a time with session_step and look at the result before the next one (like Maestro's MCP). |
@@ -744,7 +747,7 @@ Each release publishes a one-click `.mcpb` extension for Claude Desktop. No `bre
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions → Install Extension**, pick the `.mcpb` file.
 3. When prompted, select your **Flutter project directory** (the folder that contains `probe.yaml` and `tests/`).
-4. Done — all 51 tools appear in Claude.
+4. Done — all 54 tools appear in Claude.
 
 The bundle ships the `probe-mcp` binary inside the extension; auto-updates and lifecycle are managed by Claude Desktop.
 
@@ -987,6 +990,8 @@ probe test tests/ \
 
 Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
 
+Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Runbook](https://flutterprobe.dev/ci-cd/self-hosted-device-lab/) covers the Mac host, USB hub power, WiFi mode for iPhones, device naming and a self-hosted runner, and marks each step as verified or untested.
+
 Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
 `probe-convert` translates tests from 7 formats at 100% construct coverage:
@@ -1091,7 +1096,9 @@ Full documentation: [alphawavesystems.github.io/flutter-probe](https://flutterpr
 - [ProbeScript Grammar (complete EBNF)](https://flutterprobe.dev/probescript/grammar/)
 - [CLI Reference](https://flutterprobe.dev/tools/cli-reference/)
 - [CI/CD Integration](https://flutterprobe.dev/ci-cd/github-actions/)
+- [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/)
 - [Agent fixes a failing test in CI](https://flutterprobe.dev/ci-cd/agent-fixes-failing-test/)
+- [Contract testing in CI: Pact Broker, verifier, PactFlow](https://flutterprobe.dev/ci-cd/contract-testing/)
 - [Configuration Reference](https://flutterprobe.dev/advanced/configuration/)
 - [Cloud Providers](https://flutterprobe.dev/advanced/configuration/)
 - [Visual Regression](https://flutterprobe.dev/advanced/visual-regression/)
