@@ -110,6 +110,12 @@ func lintReferencesSource(cfg *config.Config, path, content string, conf *lintCo
 	for _, name := range runtimeVars {
 		defined[name] = true
 	}
+	// probe.yaml environment: entries are set as variables before every test (FP-181).
+	if cfg != nil {
+		for name := range cfg.Env {
+			defined[name] = true
+		}
+	}
 	for _, t := range prog.Tests {
 		if t.Examples == nil {
 			continue
