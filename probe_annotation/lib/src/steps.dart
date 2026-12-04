@@ -477,6 +477,7 @@ class WaitUntil extends Wait {
 // ---- Control flow (block steps) ----
 
 /// Emits an `if "condition" appears` block with a body and optional otherwise branch.
+/// A condition that starts with `#` is a widget id and emits `if #id appears`.
 class If extends Step {
   final String condition;
   final List<Step> then;
