@@ -133,7 +133,7 @@ func TestBinary(t *testing.T) {
 		if err := cmd.Run(); err != nil {
 			t.Fatalf("stdio %v: %v\n%s", args, err, stderr.String())
 		}
-		if stdout.String() != want || stderr.Len() != 0 {
+		if withoutInstructions(stdout.String()) != want || stderr.Len() != 0 {
 			t.Errorf("stdio %v:\n stdout %q\n want   %q\n stderr %q", args, stdout.String(), want, stderr.String())
 		}
 	}
@@ -204,7 +204,7 @@ func TestBinary(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	if code, body := post("Bearer " + token); code != http.StatusOK || body+"\n" != want {
+	if code, body := post("Bearer " + token); code != http.StatusOK || withoutInstructions(body)+"\n" != want {
 		t.Errorf("with the token: %d %q, want 200 and the stdio answer", code, body)
 	}
 	if code, body := post(""); code != http.StatusUnauthorized || body != "" {
@@ -229,4 +229,15 @@ func TestBinary(t *testing.T) {
 	if _, err := os.Stat(matches[0]); !os.IsNotExist(err) {
 		t.Error("the token file is still there after the server stopped")
 	}
+}
+
+// instructionsField matches the server "instructions" text of an initialize answer; its wording is pinned in internal/mcp, so the
+// byte-for-byte comparisons here leave it out and check only that it is present.
+var instructionsField = regexp.MustCompile(`"instructions":"(?:[^"\\]|\\.)*",`)
+
+func withoutInstructions(s string) string {
+	if !instructionsField.MatchString(s) {
+		return s + "<no instructions field>"
+	}
+	return instructionsField.ReplaceAllString(s, "")
 }
