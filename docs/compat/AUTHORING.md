@@ -112,7 +112,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `wait-any-step` | yes (1 example) | `WaitUntilAnyOf` | yes | yes | yes |
 | `wait-duration-step` | yes (1 example) | `WaitFor` | yes | yes | yes |
 | `wait-id-step` | yes (1 example) | not assessed | no | no | yes |
-| `wait-idle-step` | yes (1 example) | not assessed | no | no | yes |
+| `wait-idle-step` | yes (1 example) | not assessed; partial: "wait until idle" (and "wait idle"): no step class yet | no | no | yes |
 | `wait-network-step` | yes (1 example) | `WaitForNetworkIdle` | no | yes | yes |
 | `wait-page-step` | yes (1 example) | `WaitForPageLoad` | no | yes | yes |
 | `wait-response-step` | yes (1 example) | `WaitForResponse` | yes | yes | yes |
