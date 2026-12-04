@@ -3,6 +3,9 @@
 ## [Unreleased]
 - Point gestures: `tap_at`, `long_press_at` and `swipe_at` accept `unit: "percent"` (share of the screen) as well as logical pixels, and the handshake reports the `point_input` capability.
 
+## 0.31.0 - 2026-12-03
+- Version alignment with the 0.31.0 CLI release (Maestro converter fixes, ids and tags in ProbeScript). No change to the agent or its protocol.
+
 ## 0.30.0 - 2026-11-29
 - **`ProbePairingOverlay`: show the pairing code without writing any UI.** Wrap the app once (`runApp(ProbePairingOverlay(child: MyApp()))`) and hold two fingers on the screen for about a second to show a card with the code from `ProbeAgent.startPairing()`; `ProbePairingOverlay.show()` shows it from the app's own control. It draws above the app (no Navigator, no Material, no layout change), takes the touches while the card is up, ends the session when the card is closed or the overlay is removed, and returns the app unchanged in a build without the agent.
 - **Pairing with Studio.** `ProbeAgent.startPairing()` opens a session with an 8-digit code (returned as a `PairingOffer`, shown by the app) that `POST /probe/pair` trades for the token, once, within one minute, in five tries; `ProbeAgent.stopPairing()` ends it. Every request made while a session is open counts as a try, the code is compared in constant time, and with no session open the endpoint answers like any request without a token. It exists only when the agent listens on the network (`PROBE_WIFI=true`). `GET /probe/status` adds `"pairing": true` while a session is open. The agent never prints the code.
