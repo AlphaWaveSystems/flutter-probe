@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alphawavesystems/flutter-probe/internal/ai"
+	"github.com/alphawavesystems/flutter-probe/internal/netredact"
 )
 
 // Explain this failed step takes two calls, and the second sends exactly what the first returned. These tests hold that: nothing is asked
@@ -681,9 +682,9 @@ func TestExplainStepAProviderFailureIsAFixedSentence(t *testing.T) {
 		}
 	}
 	// An answer that repeats a secret, the key, an address or this account's home folder is cleaned like every answer from a provider.
-	prevUser := currentUserName
-	t.Cleanup(func() { currentUserName = prevUser })
-	currentUserName = func() string { return "alice" }
+	prevUser := netredact.CurrentUserName
+	t.Cleanup(func() { netredact.CurrentUserName = prevUser })
+	netredact.CurrentUserName = func() string { return "alice" }
 	a, f := hostedStepApp(t, "test-key-for-the-test")
 	f.reply = "Use " + secret + " or test-key-for-the-test, mail jane.doe@example.com, see /Users/alice/x" + bidiMark + " " + strings.Repeat("long ", 1000)
 	p, _ := a.PreviewExplainStep()

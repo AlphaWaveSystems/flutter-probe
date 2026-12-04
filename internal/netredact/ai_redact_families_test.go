@@ -1,4 +1,4 @@
-package main
+package netredact
 
 import (
 	"strings"
@@ -46,7 +46,7 @@ func TestCredentialFamiliesAreRedacted(t *testing.T) {
 		{"token in a url", "https://x.example/cb?token=abc123def456&x=1", "abc123def456"},
 	}
 	for _, c := range cases {
-		out := redactCredentials(c.input)
+		out := RedactCredentials(c.input)
 		if strings.Contains(out, c.secret) {
 			t.Errorf("%s: the secret survived: %q", c.name, out)
 		}
@@ -58,10 +58,10 @@ func TestCredentialFamiliesAreRedacted(t *testing.T) {
 
 // The names of an assignment and a query parameter stay, so the text still says what was there.
 func TestAssignmentAndQueryKeepTheirNames(t *testing.T) {
-	if out := redactCredentials("MY_API_KEY=abcd1234efgh5678"); !strings.HasPrefix(out, "MY_API_KEY=") {
+	if out := RedactCredentials("MY_API_KEY=abcd1234efgh5678"); !strings.HasPrefix(out, "MY_API_KEY=") {
 		t.Errorf("the assignment lost its name: %q", out)
 	}
-	if out := redactCredentials("https://x.example/cb?token=abc123def456&x=1"); !strings.Contains(out, "&x=1") {
+	if out := RedactCredentials("https://x.example/cb?token=abc123def456&x=1"); !strings.Contains(out, "&x=1") {
 		t.Errorf("the query lost the parameter after the secret: %q", out)
 	}
 }
@@ -77,7 +77,7 @@ func TestOrdinaryTestTextIsKept(t *testing.T) {
 		`see "tokenizer settings" appears`,
 	}
 	for _, s := range kept {
-		if out := redactCredentials(s); out != s {
+		if out := RedactCredentials(s); out != s {
 			t.Errorf("ordinary text changed: %q became %q", s, out)
 		}
 	}

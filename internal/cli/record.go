@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/device"
+	"github.com/alphawavesystems/flutter-probe/internal/netredact"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	"github.com/alphawavesystems/flutter-probe/internal/record"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
@@ -335,7 +336,7 @@ func (r *runRecording) NewDeviceInfo(device, platform, osVersion string) runner.
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	dir := filepath.Join(r.base, r.runID, deviceSlug(device))
-	recorder := record.NewRecorder(record.Options{Dir: dir, RunID: r.runID, Device: device, Platform: platform, OSVersion: osVersion, Screenshots: "every_step", CLIVersion: Version})
+	recorder := record.NewRecorder(record.Options{Dir: dir, RunID: r.runID, Device: device, Platform: platform, OSVersion: osVersion, Screenshots: "every_step", CLIVersion: Version, Exchanges: netredact.ForRecorder()})
 	r.recorders = append(r.recorders, deviceRecording{dir, recorder})
 	return &stepRecording{recorder: recorder}
 }

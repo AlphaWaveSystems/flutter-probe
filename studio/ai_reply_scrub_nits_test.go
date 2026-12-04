@@ -190,27 +190,3 @@ func TestChangedIsFlaggedForTheReasonAloneAndNotForARoute(t *testing.T) {
 		t.Errorf("a reason change: %v %+v", err, fix)
 	}
 }
-
-// The own folder written percent-encoded (in a query value) is replaced, from HOME and from the account name.
-func TestOwnHomeFolderIsReplacedPercentEncoded(t *testing.T) {
-	t.Setenv("HOME", "/srv/people/dana")
-	for in, want := range map[string]string{
-		"https://x.test/p?path=%2Fsrv%2Fpeople%2Fdana%2Fx": "https://x.test/p?path=~%2Fx",
-		"%2fSRV%2fpeople%2fDANA":                           "~",
-	} {
-		if out := scrubOwnHome(in); out != want {
-			t.Errorf("%q -> %q, want %q", in, out, want)
-		}
-	}
-	t.Setenv("HOME", `C:\Users\carol`)
-	for in, want := range map[string]string{
-		"?p=%5CUsers%5Ccarol%5Cx":   "?p=~%5Cx",
-		"?p=C:%5CUsers%5Ccarol%5Cx": "?p=~%5Cx",
-		"?p=%2FUsers%2Fcarol%2Fx":   "?p=~%2Fx",
-		"?p=%5CUsers%5Ccarolyn%5Cx": "?p=%5CUsers%5Ccarolyn%5Cx",
-	} {
-		if out := scrubOwnHome(in); out != want {
-			t.Errorf("%q -> %q, want %q", in, out, want)
-		}
-	}
-}

@@ -12,7 +12,7 @@ import (
 )
 
 // Studio's view of the app's recorded backend traffic: the exchanges the agent saw during a run, read with the same probe.http_log
-// call the runner uses, and shown through the redactor (net_redact.go). It makes no request of its own, writes nothing to disk or to
+// call the runner uses, and shown through the redactor (internal/netredact, by way of net_redact.go). It makes no request of its own, writes nothing to disk or to
 // a log, and nothing it reads goes to an AI provider or anywhere else.
 
 const (

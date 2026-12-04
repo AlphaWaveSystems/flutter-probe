@@ -35,6 +35,8 @@ var allowedNetImports = map[string]bool{
 	// The contract checker: net_contract.go gives it a response it already holds. Loading a contract reads files, so it is done in
 	// contract_workspace.go, which is not a net_ file.
 	modulePath + "internal/contract": true,
+	// The redactor itself, which the net_ files call. Its own files are audited too (TestRedactorPackagePassesTheAudit).
+	modulePath + "internal/netredact": true,
 }
 
 // allowedNetHelpers are the names a net_ file may use from the other files of this package: the text helpers it shares with Explain,
@@ -332,6 +334,49 @@ func TestMonitorFilesPassTheAudit(t *testing.T) {
 	}
 	if monitor < 2 || ai < 5 {
 		t.Fatalf("the audit looked at %d monitor files and %d AI files", monitor, ai)
+	}
+}
+
+// The redactor moved out of this package into internal/netredact, and the audit moved with it: its files are held to the same rules a net_
+// file was (the import allow-list, no print, no log, no AI function). The one exception is personal.go, which reads the account's home
+// folder and login name to scrub them: it may use only os.UserHomeDir and os.Getenv, and writes nothing.
+func TestRedactorPackagePassesTheAudit(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "internal", "netredact", "*.go"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no redactor files found: %v", err)
+	}
+	checked := 0
+	for _, p := range paths {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Base(p) == "personal.go" {
+			f, err := parser.ParseFile(token.NewFileSet(), p, b, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok {
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "os" && sel.Sel.Name != "UserHomeDir" && sel.Sel.Name != "Getenv" {
+						t.Errorf("%s uses os.%s: it may only read the home folder and the login name", p, sel.Sel.Name)
+					}
+				}
+				return true
+			})
+			checked++
+			continue
+		}
+		if bad := auditMonitorSource(filepath.Base(p), string(b), true, map[string]bool{}); len(bad) != 0 {
+			t.Errorf("%s: %v", p, bad)
+		}
+		checked++
+	}
+	if checked < 5 {
+		t.Fatalf("the audit looked at %d redactor files", checked)
 	}
 }
 

@@ -1,4 +1,4 @@
-package main
+package netredact
 
 import (
 	"net/url"

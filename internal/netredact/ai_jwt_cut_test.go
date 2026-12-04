@@ -1,4 +1,4 @@
-package main
+package netredact
 
 import (
 	"strings"
@@ -19,7 +19,7 @@ func TestAJwtCutInsideItsPayloadIsRedacted(t *testing.T) {
 				continue
 			}
 			text := "token: " + jwt[:cut] + " end"
-			for name, out := range map[string]string{"redactCredentials": redactCredentials(text), "redactShapes": redactShapes(text)} {
+			for name, out := range map[string]string{"redactCredentials": RedactCredentials(text), "redactShapes": redactShapes(text)} {
 				claims := ""
 				if cut > len(header)+1 {
 					claims = jwt[len(header)+1 : min(cut, len(header)+1+8)]
@@ -35,7 +35,7 @@ func TestAJwtCutInsideItsPayloadIsRedacted(t *testing.T) {
 	}
 	// A header with no payload yet holds no claim, and ordinary text that has a dot after eyJ is not changed.
 	for _, in := range []string{"eyJhbGciOiJIUzI1NiJ9", "eyJhbGciOiJIUzI1NiJ9.", "eyJ.ab", "see eyJabcd.ef end", "xeyJabcd.efgh"} {
-		if out := redactCredentials(in); out != in {
+		if out := RedactCredentials(in); out != in {
 			t.Errorf("%q changed: %q", in, out)
 		}
 	}
