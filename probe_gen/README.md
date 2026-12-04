@@ -90,6 +90,13 @@ For each annotated class, the builder reads the constant value of the
 annotation, walks the nested `Step`/`Selector` graph, and emits one block
 of ProbeScript per test, recipe, or hook list.
 
+## Migrating Maestro flows
+
+`probe migrate maestro --format annotations` (experimental) writes Maestro flows as annotated Dart
+that this builder turns into `.probe` files: put the output under `lib/` and run
+`dart run build_runner build`. A step the annotations have no form for yet stays as a
+`// TODO(migrate)` comment. See the [annotations guide](https://flutterprobe.dev/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
+
 ## License
 
 MIT — © 2026 Alpha Wave Systems S.A. de C.V.

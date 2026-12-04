@@ -1,0 +1,105 @@
+# Converted from Maestro — app: com.example.app
+
+use "helpers/login.probe"
+
+before each test
+  open the app
+
+after each test
+  take screenshot "after"
+
+recipe "sign in" (email, password)
+  tap #email_field
+  type "<email>" into #email_field
+  tap "Sign In"
+
+test "everything the migration writes"
+  @smoke @slow
+  open the app
+  tap on "Login"
+  tap #submit
+  tap "Cookies" if visible
+  double tap "Map"
+  long press #thumb
+  tap 2nd "Item"
+  tap "Row" in "List"
+  tap "Title" below "Header"
+  tap "Cell" left of "Edge"
+  tap TextButton
+  type "alice@example.com" into #email
+  type "secret"
+  clear #search
+  swipe up
+  swipe left on "Menu"
+  scroll down
+  drag "A" to "B"
+  go back
+  press enter
+  press home
+  press tab
+  close the app
+  restart the app
+  kill the app
+  clear app data
+  clear keychain
+  rotate landscape
+  toggle "Dark mode"
+  shake
+  allow permission "camera"
+  deny permission "contacts"
+  grant all permissions
+  revoke all permissions
+  copy "hello \"world\" $5" to clipboard
+  paste from clipboard
+  set location 37.7749, -122.4194
+  set language "es"
+  set appearance dark
+  set airplane mode on
+  verify external browser opened
+  background the app for 3 seconds
+  take screenshot "snap"
+  dump widget tree
+  save logs
+  log "breadcrumb"
+  store "x" as token
+  see "Dashboard"
+  see #title
+  don't see "Error"
+  see "Save" is enabled
+  see "Name" contains "Al"
+  see exactly 3 "Row"
+  see appearance dark
+  see any of "A", "B"
+  wait 2 seconds
+  wait for the page to load
+  wait for network idle
+  wait for animations to end
+  wait until "Home" appears
+  wait until "Spinner" disappears
+  wait until #form appears
+  wait until any of "A", "B" appears
+  tap "Skip" optional
+  see "Banner" within 5 seconds
+  repeat 3 times
+    swipe up
+    wait 1 seconds
+  retry 2 times
+    tap "Submit"
+    see "OK"
+  if "Onboarding" appears
+    tap "Skip"
+  otherwise
+    tap "Continue"
+  sign in "a@b.c" "pw"
+  tap at 50%, 50%
+  swipe up over 30 percent
+  scroll down until "End" appears
+  wait until idle
+  repeat while "Loading" appears
+    wait 1 seconds
+  if platform is android
+    tap "Allow"
+  close keyboard
+  open link "https://example.com" in the app
+  # TODO: something the converter could not do
+  tap "After the todo"

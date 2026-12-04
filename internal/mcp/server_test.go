@@ -650,3 +650,81 @@ func TestMigrateMaestro_WorkspaceConfigSelectsFlowsAndWritesProbeYAML(t *testing
 		t.Errorf("hook or tag missing:\n%s", probe)
 	}
 }
+
+// FP-234: migrate_maestro takes format "annotations" (experimental), the same as probe migrate maestro --format annotations.
+func TestMigrateMaestro_FormatAnnotations(t *testing.T) {
+	flow := "- launchApp\n- tapOn: \"Go\"\n- tapOn:\n    point: \"50%,50%\"\n"
+	text := migrateText(t, map[string]any{"yaml": flow, "format": "annotations"})
+	for _, want := range []string{`"format": "annotations"`, `"dart":`, "@ProbeSuite(", "Tap(text: 'Go')", "TODO(migrate): tap at 50%,50%", "Format: annotations (experimental)", `"verdict": "converted_with_todos"`, "annotation-gap"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+
+	// Writing: .dart files only, and a dry run writes nothing.
+	src, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	if err := os.WriteFile(filepath.Join(src, "go.yaml"), []byte(flow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	migrateText(t, map[string]any{"source": src, "output": out, "format": "annotations", "dry_run": "true"})
+	if _, err := os.Stat(out); err == nil {
+		t.Error("dry_run must not create the output directory")
+	}
+	migrateText(t, map[string]any{"source": src, "output": out, "format": "annotations"})
+	if _, err := os.Stat(filepath.Join(out, "go.dart")); err != nil {
+		t.Errorf("expected go.dart: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "go.probe")); err == nil {
+		t.Error("no .probe file with format annotations")
+	}
+}
+
+func TestMigrateMaestro_UnknownFormatIsRefused(t *testing.T) {
+	resp := roundTrip(t, map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "migrate_maestro", "arguments": map[string]any{"yaml": "- launchApp\n", "format": "dart"}},
+	})
+	errObj, ok := resp["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected error, got %+v", resp)
+	}
+	if msg, _ := errObj["message"].(string); !strings.Contains(msg, `unknown format "dart"`) {
+		t.Errorf("unexpected error message: %q", msg)
+	}
+}
+
+// The tool schema documents the format argument and calls it experimental, and the website example uses it.
+func TestMigrateMaestro_SchemaDocumentsFormat(t *testing.T) {
+	var found bool
+	for _, tool := range tools {
+		if tool.Name != "migrate_maestro" {
+			continue
+		}
+		found = true
+		p, ok := tool.InputSchema.Properties["format"]
+		if !ok {
+			t.Fatal("migrate_maestro has no format property")
+		}
+		if !strings.Contains(p.Description, "experimental") || !strings.Contains(p.Description, "annotations") {
+			t.Errorf("format description: %q", p.Description)
+		}
+		if !strings.Contains(tool.Description, "experimental") || !strings.Contains(tool.Description, "TODO(migrate)") {
+			t.Errorf("tool description must say experimental and name the TODO comments")
+		}
+	}
+	if !found {
+		t.Fatal("migrate_maestro not listed")
+	}
+}
+
+func TestMigrateMaestro_WebsiteDocumentsFormat(t *testing.T) {
+	doc, err := os.ReadFile("../../website/src/content/docs/tools/mcp.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`format: "annotations"`, "experimental", "TODO(migrate)", "flutter_probe_annotation", "dart run build_runner build"} {
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("mcp.md must mention %q for migrate_maestro format annotations", want)
+		}
+	}
+}
