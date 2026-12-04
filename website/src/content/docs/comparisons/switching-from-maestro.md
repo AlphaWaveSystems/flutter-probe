@@ -103,7 +103,7 @@ The left column is the Maestro command, the right one is what the converter writ
 | `clearState` | `clear app data` | |
 | `tapOn: "Text"` | `tap on "Text"` | |
 | `tapOn: {id: x}` | `tap on #x` | see [ids](#ids) |
-| `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs `flutter_probe_agent` 0.31.0 or later |
+| `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs an agent that reports the `point_input` capability |
 | `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
 | `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
 | `eraseText` | `clear` | the whole field, not N characters; the converter warns |
@@ -147,7 +147,7 @@ Two things to check in the app:
 - The widget must carry that key or identifier. A Maestro flow that found a widget by its text or its `semanticLabel` still works with a text selector in ProbeScript; an `id:` only works when the identifier exists in the app, so search the app code for the string before you trust a converted `#id`.
 - A key that is not a string (`GlobalKey`, `ObjectKey`) cannot be matched by `#id`.
 
-An id that holds `-`, `.` or `:` is a valid ProbeScript `#id` since 0.31.0 (`#submit-btn`, `#user.name`, `#screen:login` are one token), but **the converter does not write them yet**: a step like `tapOn: {id: submit-btn}` comes out as a TODO that says the id cannot be written, and you type `tap on #submit-btn` yourself. A regular-expression id is a TODO as well. A Maestro text that contains a regular expression, such as `"Order [0-9]+"`, is written as a literal text with a TODO telling you to rewrite it, because ProbeScript matches the text literally (use `see ... matching` where a pattern is what you mean).
+An id that holds `-`, `.` or `:` is a valid ProbeScript `#id` (`#submit-btn`, `#user.name`, `#screen:login` are one token), but **the converter does not write them yet**: a step like `tapOn: {id: submit-btn}` comes out as a TODO that says the id cannot be written, and you type `tap on #submit-btn` yourself. A regular-expression id is a TODO as well. A Maestro text that contains a regular expression, such as `"Order [0-9]+"`, is written as a literal text with a TODO telling you to rewrite it, because ProbeScript matches the text literally (use `see ... matching` where a pattern is what you mean).
 
 ## Set up the agent
 
