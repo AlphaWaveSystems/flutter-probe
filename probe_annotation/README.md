@@ -13,7 +13,8 @@ its old label. Annotations co-locate test intent with the screen that owns it,
 so the test definition lives next to the widget tree it walks. The Dart analyzer
 checks the shape of every step (class and argument names, argument types); it does
 not check ids, labels or field names, which are plain strings not yet bound to your
-widgets' keys or text, so a wrong id still fails when the test runs.
+widgets' keys or text, so a wrong id still fails when the test runs, unless the id is a shared
+`const` that your widget also uses (see "Bind ids to your widget keys" below).
 
 ## Install
 
@@ -68,6 +69,19 @@ Then run:
 dart run build_runner build
 probe test tests/        # picks up tests/generated/login_screen.probe
 ```
+
+## Bind ids to your widget keys
+
+Write each key once as a `const`, build the widget with it and use it in the test:
+
+```dart
+abstract final class LoginKeys { static const email = 'email_field'; }
+
+TextField(key: const ValueKey(LoginKeys.email))   // the widget
+Tap(id: LoginKeys.email)                          // the test: tap #email_field
+```
+
+Renaming or misspelling `LoginKeys.email` is then an analyzer error and the build fails. A plain string id is still accepted and still not checked.
 
 ## Available steps
 
