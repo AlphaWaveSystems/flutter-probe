@@ -181,3 +181,32 @@ func TestStudioReadToolsPassStudioErrorsThrough(t *testing.T) {
 		}
 	}
 }
+
+// studio_run_script sends the script text to Studio's run_script method, not run_file, and says what it is for in its description.
+func TestStudioRunScriptCallsRunScript(t *testing.T) {
+	calls := fakeStudio(t, map[string]any{"run_script": map[string]any{"started": true, "path": "/w/.probe-agent/agent-1.probe"}})
+	res := callTool(t, "studio_run_script", map[string]any{"script": "tap on \"Login\"\nsee \"Welcome\""})
+	if res["isError"] == true || !strings.Contains(textOf(res), "started") {
+		t.Fatalf("studio_run_script: %v", res)
+	}
+	if len(*calls) != 1 || (*calls)[0]["method"] != "run_script" {
+		t.Fatalf("calls = %v; want one run_script", *calls)
+	}
+	if p := (*calls)[0]["params"].(map[string]any); p["script"] != "tap on \"Login\"\nsee \"Welcome\"" {
+		t.Errorf("params = %v", p)
+	}
+	for _, tl := range tools {
+		if tl.Name == "studio_run_script" {
+			if len(tl.InputSchema.Required) != 1 || tl.InputSchema.Required[0] != "script" {
+				t.Errorf("script must be required: %v", tl.InputSchema.Required)
+			}
+			for _, want := range []string{"studio_run_state", "session_step", "strict parser"} {
+				if !strings.Contains(tl.Description, want) {
+					t.Errorf("the description does not mention %q", want)
+				}
+			}
+			return
+		}
+	}
+	t.Error("studio_run_script is not in the tool list")
+}

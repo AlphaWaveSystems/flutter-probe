@@ -469,6 +469,23 @@ func (s *automationServer) call(method string, raw json.RawMessage) (any, error)
 			return nil, err
 		}
 		return map[string]any{"started": true, "path": p.Path}, nil
+	case "run_script":
+		// Inline ProbeScript, run through the same path as run_file: the script is checked, saved as a file in the
+		// workspace's .probe-agent folder and started, so Studio shows its steps like any other run.
+		var p struct {
+			Script string `json:"script"`
+		}
+		if err := param(raw, &p); err != nil || p.Script == "" {
+			return nil, fmt.Errorf("run_script needs {\"script\": ...}")
+		}
+		real, err := writeAgentScript(b.automationRoots(), p.Script)
+		if err != nil {
+			return nil, err
+		}
+		if err := b.runFileAsync(real, RunScope{}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"started": true, "path": real}, nil
 	case "cancel":
 		b.CancelRun()
 		return map[string]bool{"ok": true}, nil
