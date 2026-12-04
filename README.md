@@ -665,16 +665,56 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 
 **`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 46 tools:
 
-| Category | Tools |
+<!-- tools-table:start (generated from tools/list; run UPDATE_MCP_DOCS=1 go test ./internal/mcp -run TestGeneratedToolTablesUpToDate) -->
+| Tool | What it does |
 |---|---|
-| Device lifecycle | `list_devices`, `list_simulators`, `list_avds`, `start_device`, `shutdown_device`, `set_device_setting` |
-| Authoring | `get_widget_tree`, `read_test`, `write_test`, `run_script`, `migrate_maestro` |
-| Execution | `run_tests`, `start_tests`, `test_status`, `test_result`, `cancel_tests`, `list_files`, `lint`, `take_screenshot` |
-| Studio | `studio_open_workspace`, `studio_list_devices`, `studio_connect` (a device id, or host/port/token for WiFi), `studio_run_file`, `studio_run_script` (inline ProbeScript, watched in Studio), `studio_cancel`, `studio_run_state`, `studio_results`, `studio_screenshot`, `studio_widget_tree`, `studio_ui_state` (read-only: the inspector's tree, and the connection and run state) (needs Studio started with `PROBE_STUDIO_AUTOMATION=1`) |
-| Reporting | `get_report`, `generate_report`, `generate_test`, `triage_failure`, `system_dialog`, `perf_trend`, `perf_compare` |
-| Project | `init_project`, `validate_project`, `doctor`, `record` |
-| Syntax | `cheat_sheet` (read-only: every ProbeScript step form with an example, generated from the grammar page; `section` narrows it) |
-| Update check | `update_status` (read-only: whether a newer stable release exists) |
+| `list_devices` | List all connected/booted simulators, emulators, and physical devices. |
+| `list_simulators` | List all iOS simulators (booted AND shutdown). |
+| `list_avds` | List Android Virtual Device (AVD) names available on the host. |
+| `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID). |
+| `shutdown_device` | Shut down an iOS simulator (provide udid) or an Android emulator (provide serial). |
+| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android only) or open_url (a deep link). |
+| `get_widget_tree` | Dump the live widget tree from the running Flutter app. |
+| `read_test` | Read the contents of a .probe test file. |
+| `write_test` | Create or overwrite a .probe test file. |
+| `run_script` | Execute an ad-hoc inline ProbeScript without creating a file. |
+| `run_tests` | Run FlutterProbe .probe test files against the connected Flutter app. |
+| `start_tests` | Start FlutterProbe tests in the background and return a job_id immediately, instead of blocking like run_tests. |
+| `test_status` | Progress of a background run started with start_tests: state (running, passed, failed, cancelled), elapsed seconds, the last lines of output, and the exit code once it has finished. |
+| `test_result` | The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). |
+| `cancel_tests` | Stop a background run started with start_tests. |
+| `list_files` | List all .probe test files in a directory. |
+| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript .probe files. |
+| `lint` | Validate .probe files without running them. |
+| `take_screenshot` | Capture the current screen of the running Flutter app and return the image. |
+| `get_report` | Read the most recently modified JSON test run report. |
+| `perf_trend` | Show how a measured performance number changed over past runs (from reports/perf-history.jsonl, written by probe test whenever a test uses start measuring ... |
+| `perf_compare` | Compare two performance baseline files (written by probe test --perf-baseline FILE --perf-update-baseline) and list every measurement that got worse by more than the tolerance in the second one. |
+| `generate_test` | Use AI to generate a .probe test file from a natural language description. |
+| `init_project` | Initialize a new FlutterProbe project in the current working directory. |
+| `validate_project` | Check probe.yaml and the probe_version pin without connecting to a device or running tests. |
+| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices. |
+| `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
+| `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
+| `generate_report` | Generate a standalone HTML test report from a JSON results file. |
+| `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
+| `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
+| `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `session_open` | Open a held live session to a FlutterProbe agent and keep the connection, so you can run steps one at a time with session_step and look at the result before the next one (like Maestro's MCP). |
+| `session_step` | Run ProbeScript on the held session from session_open and return what it printed and whether it passed. |
+| `session_close` | Close a held session from session_open and free its agent address. |
+| `studio_open_workspace` | Open a folder as the workspace of a running Probe Studio (the one started with PROBE_STUDIO_AUTOMATION=1) and list it. |
+| `studio_list_devices` | List the simulators/emulators Studio can connect to (booted/online ones), as Studio's device picker shows them. |
+| `studio_connect` | Connect Studio to a device: either a device from studio_list_devices (device_id: sets up the port forward, reads the agent token and opens the live connection), or a phone on the network (host, port, token: the same as the manual entry in Studio's WiFi overlay; needs a profile build of the app made with PROBE_AGENT=true and PROBE_WIFI=true, running in the foreground). |
+| `studio_run_file` | Start running a .probe file in Studio, or part of it: the test that contains a line (line), the tests with a tag (tag), or the tests that failed the last time the file ran in Studio (failed_only). |
+| `studio_run_script` | Run inline ProbeScript in Studio, through the same path as studio_run_file, and watch it there: Studio shows each step as it runs, and studio_run_state and studio_screenshot read it from here. |
+| `studio_cancel` | Cancel the run Studio is executing. |
+| `studio_run_state` | The state of the current or last run in Studio: running, the plan (tests and step counts), the step being executed now (line, description), the finished steps with their verdicts and the test results so far. |
+| `studio_results` | The test results of the current or last run in Studio (name, passed, error, duration, performance measurements), plus whether the run is still going. |
+| `studio_screenshot` | A screenshot of the device Studio is connected to (what Studio shows in its device view). |
+| `studio_widget_tree` | The widget tree of the app on the device Studio is connected to, as text (what Studio's inspector shows). |
+| `studio_ui_state` | What Studio shows right now, in one read-only call: the connection (connected or not, which device, platform, agent version) and the state of the current or last run (running, finished, the plan and the results so far). |
+<!-- tools-table:end -->
 
 Every CLI feature is accessible from MCP. Key capabilities an agent can use:
 
