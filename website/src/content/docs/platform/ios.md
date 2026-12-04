@@ -229,6 +229,12 @@ Not supported. An iOS simulator has no airplane mode command (`simctl` cannot tu
 on it with a message and changes nothing. A physical device is refused too. Use an Android emulator for this step, or change the
 network state from the harness.
 
+## Toggle appearance and screen recording
+
+`toggle appearance` reads the simulator's mode with `xcrun simctl ui <udid> appearance` and sets the other one. A physical device is refused. `toggle airplane mode` fails on a simulator, like
+`set airplane mode`. `start recording` / `stop recording` record the simulator with `xcrun simctl io <udid> recordVideo` into `<name>.mov`. A physical device cannot be recorded this
+way: use `--video` on a simulator, or the device's own screen recording. Checked on an iOS 26 simulator (`Compat-iPhone`).
+
 ## Device Media
 
 ```

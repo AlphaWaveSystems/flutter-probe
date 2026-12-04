@@ -5,7 +5,7 @@ A file holds `test "name"` blocks (and recipes, hooks, composite tests); steps a
 
 ### Reserved words
 
-test, recipe, use, before, after, on, open, tap, type, see, assert, wait, swipe, scroll, clear, close, drag, pinch, rotate, toggle, shake, press, if, otherwise, else, repeat, retry, times, optional, for, each, when, respond, the, a, an, in, into, at, of, to, from, is, are, that, this, it, with, as, and, until, appears, disappears, enabled, disabled, checked, contains, exactly, button, field, app, page, network, idle, load, seconds, second, dart, run, get, post, put, delete, body, examples, matching, between, take, compare, screenshot, called, dump, widget, tree, save, device, logs, pause, log, back, home, failure, restart, allow, deny, grant, revoke, permission, permissions, all, kill, copy, paste, call, below, above, left, right, focused, link, animations, animation, store, composite, sync, biometric, enroll, deliver, signal, read, travel, over, verify, set, location, language, clipboard, don't see, dont see, go back, press enter, long press, double tap, before all tests, after all tests, before all, after all, before each test, after each test, before each, after each, on failure, with examples, clear app data, grant all permissions, revoke all permissions, allow permission, deny permission, set location, set language, set appearance, set airplane mode, verify external browser, add media
+test, recipe, use, before, after, on, open, tap, type, see, assert, wait, swipe, scroll, clear, close, drag, pinch, rotate, toggle, shake, press, if, otherwise, else, repeat, retry, times, optional, for, each, when, respond, the, a, an, in, into, at, of, to, from, is, are, that, this, it, with, as, and, until, appears, disappears, enabled, disabled, checked, contains, exactly, button, field, app, page, network, idle, load, seconds, second, dart, run, get, post, put, delete, body, examples, matching, between, take, compare, screenshot, called, dump, widget, tree, save, device, logs, pause, log, back, home, failure, restart, allow, deny, grant, revoke, permission, permissions, all, kill, copy, paste, call, below, above, left, right, focused, link, animations, animation, store, composite, sync, biometric, enroll, deliver, signal, read, travel, over, verify, set, location, language, clipboard, don't see, dont see, go back, press enter, long press, double tap, before all tests, after all tests, before all, after all, before each test, after each test, before each, after each, on failure, with examples, clear app data, grant all permissions, revoke all permissions, allow permission, deny permission, set location, set language, set appearance, set airplane mode, toggle appearance, toggle airplane mode, start recording, stop recording, verify external browser, add media
 
 ### Imports
 
@@ -389,6 +389,17 @@ test "location and media"
   tap l10n "saveButton"
   set location -33.8688, 151.2093
   add media "fixtures/photo.jpg"
+```
+
+```probe
+test "device state and screen recording"
+  start recording "dark-offline"
+  toggle appearance
+  toggle airplane mode
+  see "You are offline"
+  toggle airplane mode
+  toggle appearance
+  stop recording
 ```
 
 ### Screenshots, diagnostics and variables

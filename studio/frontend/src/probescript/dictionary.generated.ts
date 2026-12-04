@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "700db728adeace108d66b3c8108e8a3b994b17be0e17e796df0fe487304eb8e3";
+export const SOURCE_SHA256 = "8ae7c91b4677307a64f45103e0e689102ecfae19b1e6f57c2e8ca018d5a58ffa";
 
 export const COMMANDS = [
   {
@@ -531,6 +531,30 @@ export const COMMANDS = [
     "command": "set airplane mode",
     "syntax": "set airplane mode on · off",
     "description": "Turn the airplane mode of an Android emulator on or off (`adb shell cmd connectivity airplane-mode`). The state stays until a later step changes it. Only an Android emulator takes it (serial `emulator-NNNN`): an iOS simulator, a physical device and a network adb address are refused",
+    "category": "Device"
+  },
+  {
+    "command": "toggle appearance",
+    "syntax": "toggle appearance",
+    "description": "Flip the device's light or dark mode: the step reads the current mode and sets the other one. The same devices as `set appearance` (a physical iOS device is refused). An Android device on `auto` has no current mode to flip, so the step fails and names `set appearance`",
+    "category": "Device"
+  },
+  {
+    "command": "toggle airplane mode",
+    "syntax": "toggle airplane mode",
+    "description": "Flip the airplane mode of an Android emulator: the step reads it and sets the other state. The same devices as `set airplane mode` (an Android emulator, serial `emulator-NNNN`). The state stays until a later step changes it",
+    "category": "Device"
+  },
+  {
+    "command": "start recording",
+    "syntax": "start recording · start recording \"login-flow\"",
+    "description": "Record the device screen from this step on, into the run's video folder (`reports/videos`) as `<name>.mp4` (Android) or `<name>.mov` (iOS simulator); the name is the test's name when omitted. A recording left running ends with the test. With `--video` the whole test is already recorded, so the step makes no second file",
+    "category": "Device"
+  },
+  {
+    "command": "stop recording",
+    "syntax": "stop recording",
+    "description": "End the recording `start recording` began and keep the file as an artifact of the test. It fails when no recording runs",
     "category": "Device"
   },
   {

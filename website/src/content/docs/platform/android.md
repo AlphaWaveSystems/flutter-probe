@@ -202,6 +202,13 @@ end a test that turns it on with `set airplane mode off`. Only a serial of the f
 and cloud farm devices. Airplane mode would cut the connection adb uses to them. Checked on an Android 15 emulator (API 35). An image whose `cmd connectivity`
 does not take `airplane-mode` prints an error, and the step fails with that error.
 
+### Toggle and screen recording
+
+`toggle appearance` reads `cmd uimode night` and sets the other mode; a device on `auto` is refused with a message that names `set appearance`.
+`toggle airplane mode` reads `settings get global airplane_mode_on` and sets the other state, on an emulator only, as `set airplane mode`.
+`start recording` / `stop recording` record the screen with `scrcpy` when it is installed, otherwise with `adb shell screenrecord` (restarted every few minutes to get past the
+three-minute limit of `screenrecord`), and keep `<name>.mp4`. Checked on an Android 15 emulator (API 35, `Compat-Pixel-API35`).
+
 ## Location
 
 ```
