@@ -220,6 +220,8 @@ Supports the full ProbeScript syntax:
                      see system dialog "Share sheet", tap "Copy", dismiss system dialog.
   Devices:         start_device names every simulator it boots (name arg; created when
                      missing); results carry the device name and id.
+  Syntax:          cheat_sheet returns every ProbeScript step form with an example (generated
+                     from the grammar page); pass section to get one part.
   Held session:    session_open (host, port, token) -> session_step (one step, answer at once) ->
                      session_close: step-by-step work on one connection, no new process per call.
   Studio:          studio_* tools drive a running Probe Studio started with
@@ -577,6 +579,16 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 		},
 	},
 	{
+		Name:        "cheat_sheet",
+		Description: "Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). It is generated from the grammar page (the complete EBNF), so it matches what write_test and session_step accept. Call it once before writing a test or a step. Read-only. Pass section (for example Tap, Wait, Assertions, System dialogs) to get only the matching sections; an unknown section lists the section names.",
+		InputSchema: mcpSchema{
+			Type: "object",
+			Properties: map[string]mcpProp{
+				"section": {Type: "string", Description: "Only the sections whose heading contains this text (case-insensitive), e.g. Tap or Wait. Default: the whole sheet"},
+			},
+		},
+	},
+	{
 		Name:        "update_status",
 		Description: "Report whether a newer stable FlutterProbe release exists than this server's version. Read-only: it asks GitHub at most once a day, follows the probe CLI's opt-out (PROBE_NO_UPDATE_CHECK=1, or `probe prefs set update-check off`), and reports the latest version as unknown, without an error, when GitHub cannot be reached. Returns JSON: current, latest (empty when unknown), update_available, source (network, cache, disabled or unknown), release_url and checked_at.",
 		InputSchema: mcpSchema{Type: "object"},
@@ -654,6 +666,7 @@ func (s *Server) handle(line string) *mcpResponse {
 				"protocolVersion": "2024-11-05",
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]any{"name": "probe-mcp", "version": Version},
+				"instructions":    serverInstructions,
 			},
 		}
 
@@ -778,6 +791,8 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.doctorProject(req.ID, args["config"])
 	case "update_status":
 		return s.updateStatus(req.ID)
+	case "cheat_sheet":
+		return s.cheatSheet(req.ID, args["section"])
 	case "validate_project":
 		return s.validateProject(req.ID, args["config"])
 	case "generate_report":

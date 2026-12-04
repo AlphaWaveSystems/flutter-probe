@@ -158,6 +158,14 @@ test "swipe the pager"
 
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
 
+### Syntax (1 tool)
+
+| Tool | Description |
+|---|---|
+| `cheat_sheet` (`section`) | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). Read-only. It is generated from the [grammar page](/probescript/grammar/), the complete EBNF, and a test fails when the two differ, so it matches what `write_test` and `session_step` accept. `section` returns only the sections whose heading contains that text (case-insensitive), for example `Tap` or `Wait`; an unknown section is an error that lists the section names. Example: `cheat_sheet` with `section: "Wait"` before writing a wait step |
+
+The server also sends `instructions` in its `initialize` answer: a short how-to-start (call `cheat_sheet`, then `doctor` and `list_devices`, look with `get_widget_tree`, work step by step with `session_open`/`session_step`/`session_close` or write whole tests with `write_test` and `run_tests`). Clients that show server instructions to the model give it the order of the tools before it reads any tool description.
+
 ### Update check (1 tool)
 
 | Tool | Description |
@@ -258,7 +266,7 @@ As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bun
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions** and click **Install Extension**.
 3. Pick the downloaded `.mcpb` file. When prompted, select your **Flutter project directory** (the folder containing `probe.yaml` and `tests/`).
-4. Done — all 44 tools are immediately available in any new Claude conversation.
+4. Done — all 45 tools are immediately available in any new Claude conversation.
 
 Auto-updates and lifecycle are handled by Claude Desktop. To update, just install a newer `.mcpb` over the older one.
 
@@ -450,7 +458,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | probe-mcp
 Expected response:
 
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2024-11-05","serverInfo":{"name":"probe-mcp","version":"0.9.8"}}}
+{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"instructions":"FlutterProbe drives and tests Flutter apps ... (the how-to-start text)","protocolVersion":"2024-11-05","serverInfo":{"name":"probe-mcp","version":"0.9.8"}}}
 ```
 
 List all available tools:
@@ -465,6 +473,7 @@ echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | probe-mcp
 
 > "Look at the widget tree and write a test that verifies the login flow works."
 
+0. `cheat_sheet` — the ProbeScript step forms, once (`section: "Assertions"` for one part)
 1. `get_widget_tree` — inspect the running app's UI
 2. `take_screenshot` — see what is on screen
 3. `write_test` — create `tests/login.probe` (content validated before writing)
