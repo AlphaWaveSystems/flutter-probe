@@ -987,6 +987,52 @@ func TestConvertYAML_RepeatWhileAndRetryFile(t *testing.T) {
 	}
 }
 
+func TestConvertYAML_WrongLinesFP161(t *testing.T) {
+	cases := []struct {
+		name, yaml string
+		want       []string
+		notWant    []string
+		warn       bool
+	}{
+		{"openLink string", "- openLink: \"https://x.com/a\"\n", []string{`open link "https://x.com/a"`}, []string{`open "`}, false},
+		{"openLink map", "- openLink:\n    link: \"myapp://x\"\n", []string{`open link "myapp://x"`}, []string{`open ""`}, false},
+		{"openLink map options", "- openLink:\n    link: \"myapp://x\"\n    browser: true\n", []string{`open link "myapp://x"`}, nil, true},
+		{"openLink empty", "- openLink:\n    browser: true\n", []string{"# TODO: openLink"}, nil, true},
+		{"setPermissions all allow", "- setPermissions:\n    permissions:\n      all: allow\n", []string{"grant all permissions"}, []string{`permission "all"`}, false},
+		{"setPermissions all deny", "- setPermissions:\n    permissions:\n      all: deny\n", []string{"revoke all permissions"}, []string{`permission "all"`}, false},
+		{"screenshot string", "- takeScreenshot: home\n", []string{`take screenshot "home"`}, nil, false},
+		{"screenshot path map", "- takeScreenshot:\n    path: home\n", []string{`take screenshot "home"`}, nil, false},
+		{"screenshot crop warns", "- takeScreenshot:\n    path: home\n    cropOn:\n      id: x\n", []string{`take screenshot "home"`}, nil, true},
+		{"swipe direction", "- swipe:\n    direction: LEFT\n", []string{"swipe left"}, nil, false},
+		{"swipe start end", "- swipe:\n    start: 90%, 50%\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, []string{"\nswipe down"}, true},
+		{"swipe start only", "- swipe:\n    start: 90%, 50%\n    direction: LEFT\n", []string{"# TODO: swipe start/end"}, []string{"swipe left"}, true},
+		{"swipe end only", "- swipe:\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, nil, true},
+		{"swipe right", "- swipe:\n    direction: RIGHT\n", []string{"swipe right"}, nil, false},
+		{"swipe from element", "- swipe:\n    from:\n      id: menu\n    direction: UP\n", []string{"swipe up on #menu"}, nil, false},
+		{"swipe no direction", "- swipe:\n    duration: 300\n", []string{"# TODO: swipe needs a direction"}, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probe, warns, err := migrate.ConvertYAML(tc.yaml)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range tc.want {
+				assertContains(t, probe, w)
+			}
+			for _, w := range tc.notWant {
+				if strings.Contains(probe, w) {
+					t.Errorf("output must not contain %q:\n%s", w, probe)
+				}
+			}
+			if tc.warn != (len(warns) > 0) {
+				t.Errorf("warnings = %v, want warning: %v", warns, tc.warn)
+			}
+			mustParseProbe(t, probe)
+		})
+	}
+}
+
 func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 	cases := []struct {
 		name, yaml string
