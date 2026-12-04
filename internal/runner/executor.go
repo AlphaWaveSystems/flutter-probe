@@ -69,6 +69,7 @@ type Executor struct {
 	reconnectBackoff     time.Duration      // base delay for exponential reconnect backoff (default 1s)
 	reconnectMu          sync.Mutex         // serializes concurrent tryReconnect calls
 	clientGen            atomic.Uint64      // incremented on each successful reconnect
+	stateRetry           bool               // inside `within`: a state check that does not hold yet is retried (FP-180)
 	implicitWait         time.Duration      // retry a step whose target is not on screen yet for up to this long (0 = off)
 	perfBudgetMs         float64            // slow-frame budget for measuring windows (0 = agent default)
 	perf                 perfState          // open measuring window and finished measurements
@@ -258,9 +259,9 @@ func (e *Executor) runStep(ctx context.Context, step parser.Step) error {
 	if t, ok := step.(parser.TimedStep); ok {
 		// `... within N seconds`: this step gets its own time budget, both as its timeout
 		// and as the window an implicit wait keeps retrying a missing target.
-		oldTimeout, oldWait := e.timeout, e.implicitWait
-		e.timeout, e.implicitWait = t.Within, t.Within
-		defer func() { e.timeout, e.implicitWait = oldTimeout, oldWait }()
+		oldTimeout, oldWait, oldState := e.timeout, e.implicitWait, e.stateRetry
+		e.timeout, e.implicitWait, e.stateRetry = t.Within, t.Within, true
+		defer func() { e.timeout, e.implicitWait, e.stateRetry = oldTimeout, oldWait, oldState }()
 		return e.runStep(ctx, t.Inner)
 	}
 	// Use a longer timeout for restart/clear — they kill the app and reconnect
@@ -308,9 +309,13 @@ func (e *Executor) runStep(ctx context.Context, step parser.Step) error {
 	// Implicit wait: the target of a tap/type/see is often not there yet (a sign-in is
 	// still in flight, a screen is still animating in). Retry "not found" until the
 	// configured time has passed instead of failing at once.
-	if err != nil && e.implicitWait > 0 && implicitWaitable(step) && (isNotFoundError(err) || isTransientAssertion(err)) {
+	// FP-180: inside `within`, a state check (`is enabled`, `is checked`, ...) that does not hold yet is retried too.
+	retryable := func(err error) bool {
+		return isNotFoundError(err) || isTransientAssertion(err) || (e.stateRetry && isStateCheckStep(step) && isStateMismatch(err))
+	}
+	if err != nil && e.implicitWait > 0 && implicitWaitable(step) && retryable(err) {
 		deadline := time.Now().Add(e.implicitWait)
-		for err != nil && (isNotFoundError(err) || isTransientAssertion(err)) && time.Now().Before(deadline) && ctx.Err() == nil {
+		for err != nil && retryable(err) && time.Now().Before(deadline) && ctx.Err() == nil {
 			select {
 			case <-time.After(300 * time.Millisecond):
 			case <-ctx.Done():
@@ -438,6 +443,12 @@ func stepIsOptional(step parser.Step) bool {
 	case parser.AssertStep:
 		return s.Optional
 	case parser.SystemDialogStep:
+		return s.Optional
+	case parser.WaitStep:
+		return s.Optional
+	case parser.HTTPStep:
+		return s.Optional
+	case parser.AssertNoDefectsStep:
 		return s.Optional
 	}
 	return false

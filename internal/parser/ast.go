@@ -176,8 +176,8 @@ const (
 	VerbLog             ActionVerb = "log"
 	VerbRestart         ActionVerb = "restart"
 	VerbClearAppData    ActionVerb = "clear_app_data"
-	VerbPressHome       ActionVerb = "press_home"      // FP-179: the Home button: the app goes to the background
-	VerbBackgroundApp   ActionVerb = "background_app"  // FP-179: Home, wait DurationMs, bring the app back to the front
+	VerbPressHome       ActionVerb = "press_home"     // FP-179: the Home button: the app goes to the background
+	VerbBackgroundApp   ActionVerb = "background_app" // FP-179: Home, wait DurationMs, bring the app back to the front
 	VerbClearKeychain   ActionVerb = "clear_keychain" // FP-178: reset the iOS simulator keychain only, leaving the app data alone
 	VerbAllowPermission ActionVerb = "allow_permission"
 	VerbDenyPermission  ActionVerb = "deny_permission"
@@ -332,7 +332,8 @@ func (s SystemDialogStep) stepType() string { return "system_dialog" }
 // free-text `see "..." with ai` since it has no selector and no assertion
 // text of its own.
 type AssertNoDefectsStep struct {
-	Line int
+	Optional bool `json:",omitempty"` // FP-180: a failing check is logged and the test goes on
+	Line     int
 }
 
 func (a AssertNoDefectsStep) nodeType() string { return "assert_no_defects" }
@@ -400,6 +401,7 @@ type WaitStep struct {
 	Pattern  string         // WaitAppears: "matching" regular expression the text must match
 	Any      []string       // WaitAny: alternatives; the first one that appears satisfies the wait
 	WebView  *WebViewTarget // WaitWebView: what to wait for inside the WebView
+	Optional bool           `json:",omitempty"` // if true, a wait that times out is logged and the test goes on (FP-180)
 	Line     int
 }
 
@@ -584,13 +586,14 @@ const (
 
 // HTTPStep is a statement about the app's recorded backend traffic.
 type HTTPStep struct {
-	Kind  HTTPKind
-	Ref   ResponseRef
-	Check ResponseCheck // see_response; wait_response uses Status when Check.Kind == CheckStatus
-	Path  string        // store_response: the JSON path
-	Var   string        // store_response: the variable
-	Count int           // see_requests: the expected number
-	Line  int
+	Kind     HTTPKind
+	Ref      ResponseRef
+	Check    ResponseCheck // see_response; wait_response uses Status when Check.Kind == CheckStatus
+	Path     string        // store_response: the JSON path
+	Var      string        // store_response: the variable
+	Count    int           // see_requests: the expected number
+	Optional bool          `json:",omitempty"` // if true, a failing response step is logged and the test goes on (FP-180)
+	Line     int
 }
 
 func (h HTTPStep) nodeType() string { return "http" }

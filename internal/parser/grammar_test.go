@@ -849,6 +849,8 @@ var grammarProductionExamples = []productionExample{
 		want: repeat("perf:check", 8)},
 	{production: "timed-step", src: testBody(`tap "Go" within 2 seconds`, `wait until "Done" appears within 90 seconds`, `see "Y" within 500 ms`, `wait for response "/x" within 5 s`),
 		want: []string{"timed(action:tap)", "timed(wait:appears)", "timed(assert)", "timed(http:wait_response)"}},
+	{production: "wait-optional-step", src: testBody(`wait until "A" appears optional`, `wait for response "/x" optional`, `wait 2 seconds optional`, `wait until "A" appears optional within 5 seconds`),
+		want: []string{"wait:appears", "http:wait_response", "wait:duration", "timed(wait:appears)"}},
 	{production: "wait-response-step", src: testBody(`wait for response GET "/api/orders"`, `wait for response "/api/me" status 200`, `wait response patch "/x"`),
 		want: repeat("http:wait_response", 3)},
 	{production: "see-response-step", src: testBody(`see response GET "/api/me" status 200`, `see response "/api/me" contains "pro"`, `see response "/api/me" json "data.plan" equals "pro"`, `see response "/api/me" json "data.items[0].id" exists`),
