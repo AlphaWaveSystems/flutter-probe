@@ -664,6 +664,8 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 ## MCP Server
 
 **`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 46 tools:
+**`probe mcp`** (the same server is also the standalone `probe-mcp` binary) exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Cursor, any MCP-compatible client) via 45 tools:
+**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 45 tools:
 
 | Category | Tools |
 |---|---|
@@ -704,13 +706,15 @@ The bundle ships the `probe-mcp` binary inside the extension; auto-updates and l
 
 ### Install — Option 2: manual MCP server config
 
+For Cursor or any other MCP-compatible client, point your client at the `probe` you already installed (`"command": "probe-mcp"` with no `args` is an equivalent alias):
 For Cursor or any other MCP-compatible client, install the binary and point your client at it (the JSON below is Cursor's `.cursor/mcp.json`; the table after it has the command or file for each client):
 
 ```json
 {
   "mcpServers": {
     "flutter-probe": {
-      "command": "probe-mcp"
+      "command": "probe",
+      "args": ["mcp"]
     }
   }
 }
@@ -732,9 +736,9 @@ The [MCP Server docs](https://flutterprobe.dev/tools/mcp/#install-per-client) ha
 
 ### HTTP on your own machine (optional)
 
-For a client that connects to a running server, such as an agent in VS Code, `probe-mcp --http 127.0.0.1:7391` serves the same tools at `http://127.0.0.1:7391/mcp`. It is off by default. It listens on loopback only, and every request needs `Authorization: Bearer <token>`. A new token is written on each start to a file only you can read; the path is printed, the token is not. Requests from web pages are refused. See [HTTP transport](https://flutterprobe.dev/tools/mcp/#http-transport) for the token, a VS Code example and the security model.
+For a client that connects to a running server, such as an agent in VS Code, `probe mcp --http 127.0.0.1:7391` serves the same tools at `http://127.0.0.1:7391/mcp`. It is off by default. It listens on loopback only, and every request needs `Authorization: Bearer <token>`. A new token is written on each start to a file only you can read; the path is printed, the token is not. Requests from web pages are refused. See [HTTP transport](https://flutterprobe.dev/tools/mcp/#http-transport) for the token, a VS Code example and the security model.
 
-The legacy `probe mcp-server` subcommand still works but prints a deprecation notice. Full setup guide for Claude Desktop, Cursor, and other MCP clients: [MCP Server docs](https://flutterprobe.dev/tools/mcp/).
+`probe mcp-server` is deprecated (use `probe mcp`): it still works but prints a deprecation notice and will be removed in a future release. Full setup guide for Claude Desktop, Cursor, and other MCP clients: [MCP Server docs](https://flutterprobe.dev/tools/mcp/).
 
 ## Visual Regression
 

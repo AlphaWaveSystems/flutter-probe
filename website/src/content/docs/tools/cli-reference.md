@@ -220,7 +220,7 @@ Nothing is printed when the check fails or the machine is offline. Only a run th
 - stderr is not a terminal (output is piped, written to a file, or sent to `/dev/null`), or `--format json` or `--format junit` is given;
 - the `CI` environment variable is set to anything but `false`;
 - the build is a development build;
-- the command is `probe mcp-server`, or `probe prefs set`, which may be the command that turns the check off, with or without global flags before it;
+- the command is `probe mcp` (or the deprecated `probe mcp-server`), or `probe prefs set`, which may be the command that turns the check off, with or without global flags before it;
 - the folder for the stored answer cannot be written, or the answer file is a link or another non-file; a readable stored answer is still shown, but no request is made.
 
 Turn the check off with `PROBE_NO_UPDATE_CHECK=1` (any value other than `0` or `false`), or with `probe prefs set update-check off`. Either one is enough. The last answer is kept in `update-check.json` in your user configuration folder, private to you. The request goes to `api.github.com`, like any GitHub API request: it carries the FlutterProbe version, the operating system and the processor type in its `User-Agent` header, and GitHub sees your network address.
