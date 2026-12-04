@@ -79,7 +79,23 @@ class ProbePointerInput {
     if (x is! num || y is! num || !x.isFinite || !y.isFinite) {
       throw ProbeError(ProbeError.invalidParams, 'expected finite numbers "$xk" and "$yk"');
     }
+    // `unit: "percent"` reads the pair as a share (0 to 100) of the view's logical size; anything else is logical pixels.
+    if (params['unit'] == 'percent') {
+      final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+      if (view == null) {
+        throw ProbeError(ProbeError.invalidParams, 'no view to take a percent of');
+      }
+      return percentPoint(x.toDouble(), y.toDouble(), view.physicalSize / view.devicePixelRatio);
+    }
     return Offset(x.toDouble(), y.toDouble());
+  }
+
+  /// A point given as a percent (0 to 100) of [size], in the same logical pixels as the rest of the pointer input.
+  static Offset percentPoint(double xPercent, double yPercent, Size size) {
+    if (xPercent < 0 || xPercent > 100 || yPercent < 0 || yPercent > 100) {
+      throw ProbeError(ProbeError.invalidParams, 'a percent point goes from 0 to 100');
+    }
+    return Offset(size.width * xPercent / 100, size.height * yPercent / 100);
   }
 
   static Future<void> tap(Offset at) async {

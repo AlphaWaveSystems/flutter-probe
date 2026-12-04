@@ -412,7 +412,7 @@ statement  = fillers , ( system-dialog-step | line-step ) , NEWLINE
 
 line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step | type-native-step | type-step
            | long-press-step | double-tap-step | clear-step | toggle-step | drag-step
-           | swipe-step | scroll-step
+           | point-step | swipe-point-step | swipe-step | scroll-step
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-defects-step
            | wait-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step
@@ -533,10 +533,16 @@ accept them is listed on each production.
 ### Tap and gestures
 
 ```ebnf
-tap-step         = "tap" , selector , [ if-visible ] , [ optional-mod ] ;
+tap-step         = "tap" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
+point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point ;   (* a place on the screen *)
+element-point    = "at" , percent-point ;                       (* a place inside the target: only percent, because pixels mean nothing inside an element that changes size *)
+point            = percent-point | pixel-point ;
+percent-point    = number , "%" , "," , number , "%" ;           (* a share of the screen (or of the target), each number from 0 to 100 *)
+pixel-point      = number , "," , number ;                       (* logical pixels from the top-left of the screen; both numbers use the same unit *)
+swipe-point-step = "swipe" , "from" , point , "to" , point , [ "over" , INT , "ms" ] ;  (* both points use the same unit; the time is 1 to 10000 ms *)
 tap-native-step  = "tap" , "native" , fillers , text-operand ;           (* Android native UI *)
-long-press-step  = "long press" , selector , [ if-visible ] , [ optional-mod ] ;
-double-tap-step  = "double tap" , selector , [ if-visible ] , [ optional-mod ] ;
+long-press-step  = "long press" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
+double-tap-step  = "double tap" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
 clear-step       = "clear" , selector , [ if-visible ] , [ optional-mod ] ;
 toggle-step      = "toggle" , selector ;
 drag-step        = "drag" , selector , fillers , selector ;

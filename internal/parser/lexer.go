@@ -109,7 +109,7 @@ func (l *Lexer) nextLine() error {
 			l.emit(TOKEN_COLON, ":")
 			l.pos++
 			l.col++
-		case ch == '(' || ch == ')' || ch == ',' || ch == '-':
+		case ch == '(' || ch == ')' || ch == ',' || ch == '-' || ch == '%':
 			l.emit(TOKEN_IDENT, string(ch))
 			l.pos++
 			l.col++

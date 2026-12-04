@@ -56,6 +56,7 @@ func (f *fakeAIClient) Scroll(ctx context.Context, direction string, sel *probel
 }
 func (f *fakeAIClient) LongPress(ctx context.Context, sel probelink.SelectorParam) error { return nil }
 func (f *fakeAIClient) DoubleTap(ctx context.Context, sel probelink.SelectorParam) error { return nil }
+func (f *fakeAIClient) PointerAt(ctx context.Context, p probelink.PointerParams) error { return nil }
 func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error     { return nil }
 
 func (f *fakeAIClient) Screenshot(ctx context.Context, name string) (string, error) {
