@@ -1,4 +1,4 @@
-package main
+package netredact
 
 import (
 	"encoding/json"
@@ -311,7 +311,7 @@ func TestNetRedactorDropsEveryHiddenClassBeforeEveryStep(t *testing.T) {
 	t.Logf("%d probes x %d positions", len(probes), len(netAttacks('x')))
 }
 
-// Every code point, in batches: what the redactor shows contains no character that hiddenRune says is hidden. (The rule itself is
+// Every code point, in batches: what the redactor shows contains no character that HiddenRune says is hidden. (The rule itself is
 // swept in TestHiddenRuleOverEveryCodePoint; this is the redactor using it on every string it shows.)
 func TestNetRedactorShowsNoHiddenCharacterForAnyCodePoint(t *testing.T) {
 	var batch []rune
@@ -327,7 +327,7 @@ func TestNetRedactorShowsNoHiddenCharacterForAnyCodePoint(t *testing.T) {
 			"body":   redactBody(s, 0, "text/plain").Text,
 		} {
 			for _, r := range got {
-				if hiddenRune(r) && r != '\n' {
+				if HiddenRune(r) && r != '\n' {
 					t.Fatalf("%s: U+%04X is shown", name, r)
 				}
 			}
@@ -336,7 +336,7 @@ func TestNetRedactorShowsNoHiddenCharacterForAnyCodePoint(t *testing.T) {
 	}
 	count := 0
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if r >= 0xD800 && r <= 0xDFFF || r == 0 || !hiddenRune(r) {
+		if r >= 0xD800 && r <= 0xDFFF || r == 0 || !HiddenRune(r) {
 			continue
 		}
 		batch = append(batch, r)

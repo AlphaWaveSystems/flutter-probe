@@ -15,6 +15,7 @@ import (
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/contract"
+	"github.com/alphawavesystems/flutter-probe/internal/netredact"
 	"github.com/alphawavesystems/flutter-probe/internal/pact"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	"github.com/alphawavesystems/flutter-probe/internal/record"
@@ -335,17 +336,24 @@ func (set *exchangeSet) pick(f exchangeFilters) []exchange {
 
 // ---- redaction ----
 
-func redactText(s string) string { return sysdialog.ScrubKnown(record.RedactBody(s)) }
+// What the tools return of an exchange passes through internal/netredact, the redactor Studio shows an exchange with and the recordings and
+// the Pact file are written with, and then has the resolved environment values masked.
+func redactText(s string) string { return sysdialog.ScrubKnown(netredact.ExportText(s)) }
+
+// redactBody redacts a body by its content type, so a form, JSON and markup are read as what they are.
+func redactBody(body string, headers map[string]string) string {
+	return sysdialog.ScrubKnown(netredact.ExportBody(body, netredact.HeaderValue(headers, "content-type")))
+}
 
 func redactHeaders(h map[string]string) map[string]string {
-	out := record.RedactHeaders(h)
+	out := netredact.ExportHeaders(h)
 	for k, v := range out {
 		out[k] = sysdialog.ScrubKnown(v)
 	}
 	return out
 }
 
-func redactURL(u string) string { return sysdialog.ScrubKnown(record.RedactURL(u)) }
+func redactURL(u string) string { return sysdialog.ScrubKnown(netredact.ExportURL(u)) }
 
 // cutRunes shortens s to max characters and says how much was cut.
 func cutRunes(s string, max int) (string, bool) {
@@ -430,8 +438,8 @@ func logExchange(x exchange, bodies bool) loggedExchange {
 		Error: redactText(en.Error), RequestHeaders: redactHeaders(en.RequestHeaders), ResponseHeaders: redactHeaders(en.ResponseHeaders),
 		RequestBytes: en.RequestBytes, ResponseBytes: en.ResponseBytes}
 	if bodies {
-		rq, c1 := cutRunes(redactText(en.RequestBody), maxBodyRunes)
-		rs, c2 := cutRunes(redactText(en.ResponseBody), maxBodyRunes)
+		rq, c1 := cutRunes(redactBody(en.RequestBody, en.RequestHeaders), maxBodyRunes)
+		rs, c2 := cutRunes(redactBody(en.ResponseBody, en.ResponseHeaders), maxBodyRunes)
 		le.RequestBody, le.ResponseBody, le.BodyCut = &rq, &rs, c1 || c2
 	}
 	return le

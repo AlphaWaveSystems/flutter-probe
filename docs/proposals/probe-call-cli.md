@@ -25,7 +25,7 @@ Studio asks a person, once per session, per host and port, and shows where the n
 Open: should the file list live in `probe.yaml` (shared with the team, reviewed in a PR) or be flags/environment only (nothing to review, nothing shared)? A list in a repository is a decision a reviewer sees; a flag in a script is not.
 
 ## The redactor (decision needed)
-Studio's answer redaction is in the Studio module (`studio/net_redact.go`, layered on `internal/record`, plus `studio/send_echo.go`, which hides the values that were typed wherever the answer echoes them). A command in the root module cannot import it. Options:
+Studio's answer redaction is in `internal/netredact` (layered on `internal/record`, and also used by the recorder, the MCP tools and the Pact export, so a command in the root module can import it), with the Studio part in `studio/send_echo.go`, which hides the values that were typed wherever the answer echoes them). A command in the root module cannot import it. Options:
 - **A. Extract** the redactors into a root-module package (for example `internal/netredact`) that Studio and the command both import. A pure move with its tests, then both users. The Studio audit that checks the monitor files would follow the package.
 - **B. Reuse only `internal/record`** (the recorder's redactor). Smaller, but weaker than what Studio shows for the same answer: the recorder's floor is a subset, and the command would hide less than Studio.
 - **C. Build the command into the Studio module.** The command would ship with Studio, not with `probe`; the extension would need Studio installed.

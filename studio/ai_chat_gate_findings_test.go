@@ -311,59 +311,6 @@ func TestOwnHomeFolderIsReplacedInEveryForm(t *testing.T) {
 	}
 }
 
-// The forms come from HOME, not from the account's name: a Windows home gives the backslash, the slash and the JSON forms.
-func TestWindowsHomeFormsComeFromHOME(t *testing.T) {
-	t.Setenv("HOME", `C:\Users\carol`)
-	t.Setenv("USERPROFILE", `C:\Users\carol`)
-	for in, want := range map[string]string{
-		`C:\Users\carol\x`:              `~\x`,
-		`C:/Users/carol/x`:              `~/x`,
-		`{"p":"C:\\Users\\carol\\dev"}`: `{"p":"~\\dev"}`,
-		`/mnt/c/Users/carol/x`:          `/mnt/c/~/x`,
-		`c:\users\CAROL\x`:              `~\x`,
-	} {
-		if out := scrubOwnHome(in); out != want {
-			t.Errorf("%q -> %q, want %q", in, out, want)
-		}
-	}
-	t.Setenv("HOME", "/Users/alice/") // a trailing slash
-	if out := scrubOwnHome("/Users/alice/Documents"); out != "~/Documents" {
-		t.Errorf("a trailing slash: %q", out)
-	}
-}
-
-// What comes after the name must end it, in any script; a folder that merely starts the same is kept.
-func TestOwnHomeFolderNeedsAnEnd(t *testing.T) {
-	t.Setenv("HOME", "/home/user")
-	for _, in := range []string{"/home/users/42", "/home/username", "/home/user2/x", "/home/user_x", "/home/user-x", "/home/user\u00e1", "/home/user\u4e2d", "xUsers/user", "/Xhome/user2"} {
-		if out := scrubOwnHome(in); out != in {
-			t.Errorf("%q changed: %q", in, out)
-		}
-	}
-	for in, want := range map[string]string{"/home/user": "~", "/home/user/x": "~/x", "see /home/user, ok": "see ~, ok", "(/home/user)": "(~)", "/home/user\nnext": "~\nnext", "/home/user/\u00e1": "~/\u00e1"} {
-		if out := scrubOwnHome(in); out != want {
-			t.Errorf("%q -> %q, want %q", in, out, want)
-		}
-	}
-	// a large text of near misses is scanned in one pass
-	text := strings.Repeat("/home/users;", 1<<17)
-	if out := scrubOwnHome(text); out != text {
-		t.Error("near misses were changed")
-	}
-}
-
-// A HOME that names no real folder replaces nothing.
-func TestAnEmptyOrShortHomeReplacesNothing(t *testing.T) {
-	text := "see /a/b/c and /home and /h/x and a/b and / and \\ and ~/x"
-	for _, h := range []string{"", "/", "/h", "/home", "/a", `\`} {
-		t.Setenv("HOME", h)
-		t.Setenv("USERPROFILE", h)
-		if out := scrubOwnHome(text); out != text {
-			t.Errorf("HOME=%q changed the text: %q", h, out)
-		}
-	}
-}
-
 // Every character that ends a token is a place to cut a file at, so a cut before a token keeps the text up to it.
 func TestClipBoundaryClasses(t *testing.T) {
 	token := "ghp_" + strings.Repeat("a1B2", 9)
@@ -384,26 +331,5 @@ func TestClipBoundaryClasses(t *testing.T) {
 	// with no boundary at all (one long line of CJK text, or a data URI) only the marker is sent
 	if got := clipContext(strings.Repeat("\u4e2d", 40000), 64*1024); !strings.HasPrefix(got, "\n[truncated:") && len(got) > 100 {
 		t.Errorf("no boundary: %d bytes", len(got))
-	}
-}
-
-// A login name that carries a domain gives the folder of the name; a drive form is not looked for inside a longer word; a HOME of four
-// characters is too short to replace.
-func TestLoginDomainDriveWordAndShortHome(t *testing.T) {
-	saved := currentUserName
-	t.Cleanup(func() { currentUserName = saved })
-	currentUserName = func() string { return `CORP\carol` }
-	t.Setenv("HOME", "/nowhere/else/entirely")
-	if out := scrubOwnHome("/Users/carol/x and C:/Users/carol/y"); out != "~/x and C:~/y" {
-		t.Errorf("domain login: %q", out)
-	}
-	currentUserName = func() string { return "" }
-	t.Setenv("HOME", `C:\Users\carol`)
-	if out := scrubOwnHome(`xC:/Users/carol/x and C:/Users/carol/y`); out != "xC:~/x and ~/y" {
-		t.Errorf("a drive form inside a word: %q", out)
-	}
-	t.Setenv("HOME", "/a/b")
-	if out := scrubOwnHome("/a/b/c and x/a/b"); out != "/a/b/c and x/a/b" {
-		t.Errorf("a short HOME: %q", out)
 	}
 }

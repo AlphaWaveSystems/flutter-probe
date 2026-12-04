@@ -47,7 +47,21 @@ type Client interface {
 
 var _ Client = (probelink.ProbeClient)(nil)
 
-type Options struct{ Dir, RunID, Device, Screenshots, CLIVersion, Platform, OSVersion string }
+type Options struct {
+	Dir, RunID, Device, Screenshots, CLIVersion, Platform, OSVersion string
+	// Exchanges redacts the HTTP exchanges the recording writes. The zero value is this package's own redactor, which the shared one
+	// (internal/netredact) is layered on and so cannot be called from here: the CLI passes netredact.ForRecorder(), and so the recording
+	// of an exchange is redacted by the same rules as Studio shows it and the contract export writes it.
+	Exchanges ExchangeRedactor
+}
+
+// ExchangeRedactor is how a recording redacts one HTTP exchange. A nil member means this package's own redactor for that part.
+type ExchangeRedactor struct {
+	URL     func(raw string) string
+	Headers func(h map[string]string) map[string]string
+	Body    func(body, contentType string) string
+	Text    func(s string) string
+}
 
 type recordingKey struct {
 	file, test string
@@ -117,6 +131,54 @@ func scrubHeaders(h map[string]string) map[string]string {
 		out[k] = sysdialog.ScrubKnown(v)
 	}
 	return out
+}
+
+// exchangeURL, exchangeHeaders, exchangeBody and exchangeText are the parts of an exchange as a recording writes them: redacted by
+// the redactor of the options, then with resolved environment values masked as everywhere else.
+func (r *Recorder) exchangeURL(raw string) string {
+	f := r.opts.Exchanges.URL
+	if f == nil {
+		f = RedactURL
+	}
+	return sysdialog.ScrubKnown(f(raw))
+}
+
+func (r *Recorder) exchangeHeaders(h map[string]string) map[string]string {
+	f := r.opts.Exchanges.Headers
+	if f == nil {
+		return scrubHeaders(h)
+	}
+	out := f(h)
+	for k, v := range out {
+		out[k] = sysdialog.ScrubKnown(v)
+	}
+	return out
+}
+
+func (r *Recorder) exchangeBody(body string, headers map[string]string) string {
+	f := r.opts.Exchanges.Body
+	if f == nil {
+		return scrubText(body)
+	}
+	return sysdialog.ScrubKnown(f(body, headerOf(headers, "content-type")))
+}
+
+func (r *Recorder) exchangeText(s string) string {
+	f := r.opts.Exchanges.Text
+	if f == nil {
+		return scrubText(s)
+	}
+	return sysdialog.ScrubKnown(f(s))
+}
+
+// headerOf is the value of the header called name, compared without regard to case.
+func headerOf(h map[string]string, name string) string {
+	for k, v := range h {
+		if strings.EqualFold(k, name) {
+			return v
+		}
+	}
+	return ""
 }
 
 // deviceCall contains failures (including faulty client panics) within recording.
@@ -270,7 +332,7 @@ func (r *Recorder) EndStep(client Client, ev Event) error {
 		for _, e := range read.Exchanges {
 			r.exchanges++
 			id := fmt.Sprintf("%04d", r.exchanges)
-			exchange := Exchange{ID: id, Seq: e.Seq, Method: e.Method, URL: sysdialog.ScrubKnown(RedactURL(e.URL)), Status: e.Status, DurationMs: e.DurationMs, Mocked: e.Mocked, Error: scrubText(e.Error), RequestHeaders: scrubHeaders(e.RequestHeaders), ResponseHeaders: scrubHeaders(e.ResponseHeaders), RequestBody: scrubText(e.RequestBody), ResponseBody: scrubText(e.ResponseBody), Source: "dart_io"}
+			exchange := Exchange{ID: id, Seq: e.Seq, Method: e.Method, URL: r.exchangeURL(e.URL), Status: e.Status, DurationMs: e.DurationMs, Mocked: e.Mocked, Error: r.exchangeText(e.Error), RequestHeaders: r.exchangeHeaders(e.RequestHeaders), ResponseHeaders: r.exchangeHeaders(e.ResponseHeaders), RequestBody: r.exchangeBody(e.RequestBody, e.RequestHeaders), ResponseBody: r.exchangeBody(e.ResponseBody, e.ResponseHeaders), Source: "dart_io"}
 			err := r.warn("write exchange", r.bundle.WriteExchange(exchange))
 			result = errors.Join(result, err)
 			if err == nil {

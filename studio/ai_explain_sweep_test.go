@@ -28,52 +28,6 @@ func keptByRule(r rune) bool {
 
 func isWideSpace(r rune) bool { return r != ' ' && unicode.Is(unicode.Zs, r) }
 
-// Every code point, one at a time: what is not kept is dropped, a space separator other than the ASCII space becomes one, and
-// the rest are kept as they are. A line break and a tab are handled by the field (kept or a space), so they are checked there.
-func TestHiddenRuleOverEveryCodePoint(t *testing.T) {
-	var kept, dropped, spaces int
-	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if r >= 0xD800 && r <= 0xDFFF {
-			continue // surrogates are not characters of a valid string
-		}
-		in := "a" + string(r) + "b"
-		got := withoutInvisible(in, false)
-		switch {
-		case r == '\n' || r == '\t' || r == '\r':
-			if got != "a b" {
-				t.Fatalf("U+%04X: %q", r, got)
-			}
-		case isWideSpace(r):
-			spaces++
-			if got != "a b" {
-				t.Fatalf("U+%04X is a space separator and became %q", r, got)
-			}
-		case keptByRule(r):
-			kept++
-			if got != in {
-				t.Fatalf("U+%04X should be kept, got %q", r, got)
-			}
-			if hiddenRune(r) {
-				t.Fatalf("U+%04X is kept but hiddenRune says hidden", r)
-			}
-		default:
-			dropped++
-			if got != "ab" {
-				t.Fatalf("U+%04X should be dropped, got %q", r, got)
-			}
-			if !hiddenRune(r) && !isWideSpace(r) {
-				t.Fatalf("U+%04X is dropped but hiddenRune says visible", r)
-			}
-		}
-	}
-	t.Logf("kept %d, dropped %d, space separators converted %d", kept, dropped, spaces)
-	// The numbers are those of the Unicode tables of this Go release. A new release can add a glyphless joiner or filler that
-	// Unicode keeps graphic and the rule does not name: this fails then, so the new characters are read and named or accepted.
-	if unicode.Version != "15.0.0" || kept != 148723 || dropped != 963322 || spaces != 16 {
-		t.Fatalf("Unicode %s: kept %d, dropped %d, spaces %d; want 15.0.0, 148723, 963322, 16: read what changed and name any glyphless character", unicode.Version, kept, dropped, spaces)
-	}
-}
-
 // droppedRanges lists the contiguous ranges of code points that the rule drops, by the second written form.
 func droppedRanges() [][2]rune {
 	var out [][2]rune

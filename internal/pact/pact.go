@@ -6,8 +6,8 @@
 //
 // What a pact holds, and what it never holds:
 //   - the request: method, path, query, the content type and accept headers and the body, run through the same redactor as the
-//     recordings (record.RedactURL, record.RedactBody). No other request header is written, so an Authorization header, a cookie or an
-//     API key never reaches the file; a credential in the URL or in a body is replaced by record.Placeholder.
+//     recordings and Studio (internal/netredact). No other request header is written, so an Authorization header, a cookie or an
+//     API key never reaches the file; a credential in the URL or in a body is replaced by netredact.Placeholder ("<redacted>").
 //   - the response: the status, the media type, and for a JSON body its shape only. Each value is a synthetic example (the string
 //     "string", the number 1, true) checked by type. A value is exact only where the test asserted it with `json "path" equals "..."`.
 //     A body that is not JSON, or that the agent cut at its limit, is left out and not checked.
@@ -28,8 +28,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alphawavesystems/flutter-probe/internal/netredact"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
-	"github.com/alphawavesystems/flutter-probe/internal/record"
 	"github.com/alphawavesystems/flutter-probe/internal/sysdialog"
 )
 
@@ -178,7 +178,7 @@ func (b *Builder) Add(en probelink.HTTPEntry, asserted []string) bool {
 		b.skipped.NoReply++
 		return false
 	}
-	redacted := userinfoPattern.ReplaceAllString(record.RedactURL(en.URL), "$1") // a pact names no user: the verifier sends its own credentials
+	redacted := userinfoPattern.ReplaceAllString(netredact.ExportURL(en.URL), "$1") // a pact names no user: the verifier sends its own credentials
 	u, err := url.Parse(redacted)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		b.skipped.BadURL++
@@ -196,7 +196,7 @@ func (b *Builder) Add(en probelink.HTTPEntry, asserted []string) bool {
 
 	req := Request{Method: method, Path: path, Query: query, Headers: requestHeaders(en.RequestHeaders)}
 	if strings.TrimSpace(en.RequestBody) != "" {
-		req.Body = bodyValue(record.RedactBody(en.RequestBody), headerValue(en.RequestHeaders, "content-type"))
+		req.Body = bodyValue(netredact.ExportBody(en.RequestBody, headerValue(en.RequestHeaders, "content-type")), headerValue(en.RequestHeaders, "content-type"))
 	}
 
 	resp := Response{Status: en.Status}
@@ -430,7 +430,7 @@ func synth(v any, path string, segs []string, inArray bool, exact map[string]boo
 		return []any{synth(t[0], path+"[*]", append(append([]string(nil), segs...), "0"), true, exact, rules)}
 	case string:
 		if !inArray && exact[strings.Join(segs, "\x00")] {
-			return record.RedactBody(t)
+			return netredact.ExportValue(t)
 		}
 		rules[path] = Rule{Matchers: []Matcher{{Match: "type"}}}
 		return "string"
