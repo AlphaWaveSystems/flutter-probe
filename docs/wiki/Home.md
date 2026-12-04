@@ -11,9 +11,11 @@ Welcome to the FlutterProbe wiki. This documentation covers architecture details
 - [Android platform guide](https://flutterprobe.dev/platform/android/) — Android-specific setup and ADB usage
 - [CI/CD with GitHub Actions](https://flutterprobe.dev/ci-cd/github-actions/) — Running FlutterProbe in CI pipelines
 - [Contract testing in CI](https://flutterprobe.dev/ci-cd/contract-testing/) — Publish the Pact file from `--contracts-out`, `can-i-deploy`, the provider verifier and PactFlow bi-directional (not run end to end)
+- [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/) — A required check, a scheduled long run and Slack, email or issue notifications, from your own CI
 - [Device clouds](https://flutterprobe.dev/tools/cloud-farms/) — the five providers the CLI has code for (BrowserStack, SauceLabs, AWS Device Farm, Firebase Test Lab, LambdaTest); none has been verified on a live account yet
 - [Composite Tests](Composite-Tests) — Multi-device coordinated testing
 - [Switching from Maestro](Switching-From-Maestro) — Command map, ids, agent setup and CI for a team moving Maestro flows
+- [Self-Hosted Device Lab](Self-Hosted-Device-Lab) — Runbook for a lab of real devices behind a CI runner: Mac host, USB hub, WiFi mode, Android over adb, naming, cleanup; each step marked verified or untested
 - [Switching from Maestro Cloud](Switching-From-Maestro-Cloud) — What replaces hosted runs, pull request checks, reports, notifications and devices, and which parts are gaps
 - [Troubleshooting](Troubleshooting) — Common issues and solutions
 - [Release pipeline](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/ops/release-pipeline.md) — How a release is cut

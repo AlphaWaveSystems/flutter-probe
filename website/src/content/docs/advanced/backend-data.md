@@ -93,6 +93,10 @@ A mock can drift from the real API without any check noticing. Name your OpenAPI
 
 The same contract also checks what the app really sent and received: `see response GET "/api/orders" matches contract` takes the newest recorded exchange for that url and fails when its status, content type or JSON body is not what the OpenAPI operation allows. It fails as "not checked", and never passes, when it cannot decide: no `contracts.openapi`, a url the contract does not declare, a request that failed with no response, or a body the agent recorded only in part (it keeps the first 64 KiB; the status and the content type are still checked).
 
+## Reading and checking the traffic from an AI agent
+
+The MCP server has the same checks as tools (all JSON, redacted, bounded): `http_log` reads the app's recorded exchanges from a held session or a `--record` folder, `contract_check` checks them against the OpenAPI contract with the checker of `see response ... matches contract`, and `contract_export` writes the Pact file of `--contracts-out`. See [the MCP page](/tools/mcp/).
+
 ## Writing a Pact contract from a run
 
 `probe test --contracts-out pacts/` writes a Pact v3 consumer contract per backend host from the real, non-mocked exchanges of the tests that passed, so the backend team can verify its API against what the app relies on. Credentials are redacted and response values are synthetic examples checked by type; a value is exact only where your test asserted it with `json "path" equals "..."`. See [Writing a Pact contract from a run](/tools/cli-reference/#writing-a-pact-contract-from-a-run) and, for the broker, verifier and `can-i-deploy` steps, [Contract testing in CI](/ci-cd/contract-testing/).

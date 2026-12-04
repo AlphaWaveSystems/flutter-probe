@@ -32,13 +32,16 @@ var allowedNetImports = map[string]bool{
 	modulePath + "internal/record":    true,
 	modulePath + "internal/sysdialog": true,
 	modulePath + "internal/probelink": true,
+	// The contract checker: net_contract.go gives it a response it already holds. Loading a contract reads files, so it is done in
+	// contract_workspace.go, which is not a net_ file.
+	modulePath + "internal/contract": true,
 }
 
 // allowedNetHelpers are the names a net_ file may use from the other files of this package: the text helpers it shares with Explain,
 // the connection it reads the log through, and the app. Anything else declared elsewhere in the package could do anything.
 var allowedNetHelpers = map[string]bool{
 	"hiddenRune": true, "withoutInvisible": true, "capRunes": true, "scrubPersonal": true, "redactCredentials": true, "redactedMark": true,
-	"boundRunes": true, "App": true, "connection": true, "explainTailRun": true, "explainTailCut": true,
+	"boundRunes": true, "netContract": true, "App": true, "connection": true, "explainTailRun": true, "explainTailCut": true,
 }
 
 // monitorNames are the identifiers of the redactor and the exchange methods. A file that mentions one is a monitor file.

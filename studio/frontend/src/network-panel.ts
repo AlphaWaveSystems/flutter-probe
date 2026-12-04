@@ -18,6 +18,7 @@ function text(tag: string, className: string, value: string): HTMLElement {
 function renderList(rows: NetRow[], selected: number, emptyText: string): void {
   const list = $("net-list");
   list.replaceChildren();
+  list.classList.toggle("has-contract", rows.some((r) => !!r.contract));
   if (rows.length === 0) {
     list.append(text("li", "empty", emptyText));
     return;
@@ -28,6 +29,11 @@ function renderList(rows: NetRow[], selected: number, emptyText: string): void {
     li.dataset.seq = String(r.seq);
     if (r.seq === selected) li.className = "selected";
     li.append(text("span", "net-method", v.method), text("span", `net-status-${v.statusClass}`, v.status), text("span", "", v.time), text("span", "", v.size));
+    if (v.contract) {
+      const c = text("span", `net-contract net-contract-${v.contract.cls}`, v.contract.label);
+      c.title = v.contract.title;
+      li.append(c);
+    }
     const url = text("span", "net-url", v.url);
     if (v.mocked) url.append(" ", text("span", "net-mocked", "mocked"));
     url.title = v.url;
@@ -62,9 +68,11 @@ function renderDetail(d: NetDetail | null, message = ""): void {
     return;
   }
   const v = formatRow(d);
+  const contract = v.contract ? [text("div", `net-contract-line net-contract-${v.contract.cls}`, `Contract: ${v.contract.title}`)] : [];
   el.append(
     text("div", "net-url-full", `${d.method} ${d.url}`),
     text("div", "dim", `${v.status} · ${v.time} · ${v.size}${v.mocked ? " · mocked" : ""}${d.seeded ? " · seeded (test)" : ""}${d.error ? " · " + d.error : ""}`),
+    ...contract,
     ...headers("Request headers", d.requestHeaders, d.moreRequestHeaders),
     ...body("Request body", d.requestBody),
     ...headers("Response headers", d.responseHeaders, d.moreResponseHeaders),
