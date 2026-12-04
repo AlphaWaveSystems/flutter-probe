@@ -91,7 +91,7 @@ Studio's Send request, Network tab and Explain failures methods are deliberately
 |---|---|
 | `init_project` | Initialize a new FlutterProbe project (creates `probe.yaml` and `tests/` scaffold) |
 | `validate_project` | Check `probe.yaml` and the `probe_version` pin without a device. Returns a JSON report (`probe.validate/1`): each check is ok, warn or fail, with a fix for any problem |
-| `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. Changes nothing |
+| `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. In a project that uses the annotation packages it adds `gen-pkgs`, `gen-files` and `gen-ci` warnings. Changes nothing |
 
 `write_test` also reads a widget's text into a variable (needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message):
 
@@ -248,7 +248,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `generate_test` | Use AI to generate a .probe test file from a natural language description. |
 | `init_project` | Initialize a new FlutterProbe project in the current working directory. |
 | `validate_project` | Check probe.yaml and the probe_version pin without connecting to a device or running tests. |
-| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices. |
+| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
 | `generate_report` | Generate a standalone HTML test report from a JSON results file. |
