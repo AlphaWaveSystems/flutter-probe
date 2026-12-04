@@ -57,6 +57,10 @@ type TestResult struct {
 	// limit; both are zero when the limit is off, and the reports leave them out then.
 	TimedOut  bool
 	TimeLimit time.Duration
+	// SourceFile and SourceLine are the Dart file and line a generated test comes from, read from the "# Source: file:line"
+	// comment flutter_probe_gen writes above the test. Both are empty for a hand-written test.
+	SourceFile string
+	SourceLine int
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -344,6 +348,14 @@ func (r *Runner) runFile(ctx context.Context, path string) ([]TestResult, error)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
+
+	results, err := r.runParsedFile(ctx, path, prog)
+	annotateSource(results, prog, string(src))
+	return results, err
+}
+
+// runParsedFile runs the tests of a file that is already read and parsed.
+func (r *Runner) runParsedFile(ctx context.Context, path string, prog *parser.Program) ([]TestResult, error) {
 
 	if err := r.loadFileRecipes(ctx, path, prog); err != nil {
 		return nil, err

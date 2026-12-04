@@ -194,6 +194,8 @@ Coming from Maestro Cloud and looking for what replaces hosted runs and pull req
 
 For a required check with failure annotations and a pull request comment, a long scheduled run, and Slack, email or issue notifications on failure, see [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/).
 
+If your tests are written as [Dart annotations](/probescript/annotations/#ci), add a job that runs `dart run build_runner build` and fails when the committed `tests/generated/` differs; `probe doctor` warns when that step is missing.
+
 To have an AI agent read a failed report and propose a patch as a pull request comment (it never pushes or merges), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
 
 To publish the Pact contract that `probe test --contracts-out` writes, ask a Pact Broker whether a version can be deployed, verify the backend against it, or use the PactFlow bi-directional flow, see [Contract testing in CI](/ci-cd/contract-testing/).

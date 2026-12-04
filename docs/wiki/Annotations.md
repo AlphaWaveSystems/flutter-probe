@@ -267,6 +267,32 @@ test "user can log in"
 
 ---
 
+## Source map: from a failure to the Dart line
+
+Every block the generator writes (a test, a recipe, a hook, a composite test) has a comment above it that names the Dart line it comes from:
+
+```
+# Source: lib/screens/login.dart:12
+test "user can log in"
+```
+
+The line is that of the `@ProbeTest` (or `@ProbeRecipe`, `@ProbeCompositeTest`) annotation. For a test or recipe written inside a `@ProbeSuite(tests: [...])` or `recipes: [...]` list, it is the line of that `ProbeTest(...)` or `ProbeRecipe(...)`; the hooks of a suite, and any test the list does not write as a plain `ProbeTest(...)` call (a constant defined elsewhere, a spread), point to the `@ProbeSuite` line. The `# Source: lib/screens/login.dart` header at the top of the file is unchanged.
+
+`probe test` reads these comments. A failed generated test then shows the Dart place under its error in the terminal (`at lib/screens/login.dart:12`), carries `source_file` and `source_line` in the JSON report and the `--stream` events, a `source` property and an `at ...` line in its JUnit `<failure>`, the same line in the HTML report, a `source` entry in the structured result of the MCP tools (`format: "json"`), and a "Generated from lib/screens/login.dart:12" note under the failed test in Studio. A hand-written `.probe` file has no such comments and nothing changes for it.
+
+The map has the granularity of a block: it names the test, not the step. A failing step is still named by the step text and the line of the `.probe` file; there is no per-step Dart line yet, because the steps of an annotation are constants and carry no position.
+## From an AI agent (MCP)
+
+The MCP server (`probe-mcp`) has two tools for this workflow:
+`list_annotated_tests` lists the annotated Dart files, the `tests/generated/`
+file each one writes and whether it is `missing`, `stale` or `current`;
+`generate_annotated_tests` runs `dart run build_runner build` and parse-checks
+every generated file. `write_test` refuses a path inside `tests/generated/`,
+because the next build overwrites it: an agent edits the annotated Dart source
+and generates again. See the MCP guide on flutterprobe.dev.
+
+---
+
 ## Should I commit `tests/generated/`?
 
 Two valid workflows:
@@ -278,6 +304,22 @@ Two valid workflows:
   CI pipeline runs `dart run build_runner build` before `probe test`.
 
 Both work; pick the one that fits your team's review style.
+
+### CI
+
+Either way, CI runs the builder before `probe test`. With `tests/generated/` committed, also fail when the committed files differ from the generated ones:
+
+```bash
+flutter pub get
+dart run build_runner build
+if [ -n "$(git status --porcelain -- tests/generated)" ]; then
+  git --no-pager diff -- tests/generated
+  exit 1
+fi
+probe lint tests/     # parse-check the generated tests, no device needed
+```
+
+A complete GitHub Actions job is in `docs/ci-examples/annotations-generate-check.yml`. The commands were run in a throwaway git repository with one annotated class; the workflow has not run on a hosted runner. `probe doctor` adds `gen-pkgs`, `gen-files` and `gen-ci` warnings for a project that uses the annotation packages. See the [annotations page](https://flutterprobe.dev/probescript/annotations/#ci) for the details and limits.
 
 ---
 

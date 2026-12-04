@@ -96,6 +96,15 @@ of ProbeScript per test, recipe, or hook list.
 that this builder turns into `.probe` files: put the output under `lib/` and run
 `dart run build_runner build`. A step the annotations have no form for yet stays as a
 `// TODO(migrate)` comment. See the [annotations guide](https://flutterprobe.dev/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
+## Source map
+
+Each generated block (test, recipe, hook, composite test) is preceded by a
+`# Source: lib/screen.dart:12` comment with the line of the Dart annotation it
+comes from (for a test written inside a `@ProbeSuite` list, the line of that
+`ProbeTest(...)`). `probe test` reads it and names the Dart line of a failed
+test in the terminal, the JSON, JUnit and HTML reports, the MCP structured
+result and Studio. It is per block, not per step. See the
+[annotations page](https://flutterprobe.dev/probescript/annotations/).
 
 ## License
 

@@ -1,0 +1,66 @@
+# Example only. This file is not under .github/workflows on purpose, so it does not run in the FlutterProbe repository.
+# Copy it to .github/workflows/ in your own app repository and replace the placeholders marked CHANGE ME.
+#
+# For a project whose tests are written as Dart annotations (flutter_probe_annotation and flutter_probe_gen): the .probe
+# files under tests/generated/ come from `dart run build_runner build`. This job does the two things a CI run needs:
+#   1. generates the files, so the tests that run are the tests the annotations describe;
+#   2. when tests/generated/ is committed, fails if the generated files differ from the committed ones (someone changed an
+#      annotation and did not commit the result), and parse-checks the generated tests with `probe lint`.
+# It needs no device or simulator, so it runs on a cheap Linux runner. Run your device job (see pr-gate.yml) after it.
+#
+# If tests/generated/ is in .gitignore, delete the step "Fail when the generated tests are out of date": the files are
+# never committed, so there is nothing to compare, and the generate step is what your device job must run before probe test.
+#
+# What it never does: commit, push, approve or merge. The token can only read the contents.
+#
+# Status: the generate-and-compare commands were run against a throwaway git repository with one annotated class (see
+# the docs page); the workflow as a whole has not run on a hosted runner. Run it once on a throwaway pull request first.
+name: Annotation tests (generate and check)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  annotations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # CHANGE ME: install the Flutter SDK version your app uses (the flutter-action of your choice, or a cached SDK on a
+      # self-hosted runner). `dart` comes with it. Pin the version you tested with.
+
+      - name: Get the packages
+        run: flutter pub get
+
+      # The builder writes tests/generated/<path>.probe next to your lib/ layout. A step that cannot be written (a
+      # misspelled step class, an id with a space) fails the build here and names the annotation.
+      - name: Generate the tests from the annotations
+        run: dart run build_runner build
+
+      - name: Fail when the generated tests are out of date
+        run: |
+          if [ -n "$(git status --porcelain -- tests/generated)" ]; then
+            git status --short -- tests/generated
+            git --no-pager diff -- tests/generated
+            echo "::error title=tests/generated is out of date::Run 'dart run build_runner build' and commit tests/generated."
+            exit 1
+          fi
+
+      # CHANGE ME: pin the version you tested with and add the checksum check the docs describe.
+      - name: Install the probe CLI
+        run: |
+          sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
+          sudo chmod +x /usr/local/bin/probe
+
+      # Parses every .probe file and checks that steps and recipe calls resolve, with no device.
+      - name: Parse-check the tests
+        run: probe lint tests/

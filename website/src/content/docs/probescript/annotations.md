@@ -316,6 +316,30 @@ The generated file starts with a `do not edit` header that includes the source p
 probe test tests/
 ```
 
+## Source map: from a failure to the Dart line
+
+Every block the generator writes (a test, a recipe, a hook, a composite test) has a comment above it that names the Dart line it comes from:
+
+```
+# Source: lib/screens/login.dart:12
+test "user can log in"
+```
+
+The line is that of the `@ProbeTest` (or `@ProbeRecipe`, `@ProbeCompositeTest`) annotation. For a test or recipe written inside a `@ProbeSuite(tests: [...])` or `recipes: [...]` list, it is the line of that `ProbeTest(...)` or `ProbeRecipe(...)`; the hooks of a suite, and any test the list does not write as a plain `ProbeTest(...)` call (a constant defined elsewhere, a spread), point to the `@ProbeSuite` line. The `# Source: lib/screens/login.dart` header at the top of the file is unchanged.
+
+`probe test` reads these comments. A failed generated test then shows the Dart place under its error in the terminal (`at lib/screens/login.dart:12`), carries `source_file` and `source_line` in the JSON report and the `--stream` events, a `source` property and an `at ...` line in its JUnit `<failure>`, the same line in the HTML report, a `source` entry in the structured result of the MCP tools (`format: "json"`), and a "Generated from lib/screens/login.dart:12" note under the failed test in Studio. A hand-written `.probe` file has no such comments and nothing changes for it.
+
+The map has the granularity of a block: it names the test, not the step. A failing step is still named by the step text and the line of the `.probe` file; there is no per-step Dart line yet, because the steps of an annotation are constants and carry no position.
+## From an AI agent (MCP)
+
+An agent on the [MCP server](/tools/mcp/#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen) works on the annotated source, not on the generated file:
+
+- `list_annotated_tests` lists the Dart files that carry `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe` or `@ProbeCompositeTest`, the `tests/generated/` file each one writes, and whether that file is `missing`, `stale` or `current`.
+- `generate_annotated_tests` runs `dart run build_runner build` in the project and parse-checks every generated file with the strict ProbeScript parser.
+- `write_test` refuses a path inside `tests/generated/`, because the next build overwrites it; the agent edits the Dart source and generates again.
+
+Both tools are free and local, like the rest of the MCP server.
+
 ## Should `tests/generated/` be committed?
 
 Both workflows are valid:
@@ -324,6 +348,35 @@ Both workflows are valid:
 - **Gitignore it** — single source of truth lives in the Dart code; CI runs `dart run build_runner build` before `probe test`.
 
 Pick whichever fits your team.
+
+## CI
+
+The `.probe` files come from `dart run build_runner build`, so a CI run has two jobs of its own before `probe test`: make the files, and (when `tests/generated/` is committed) fail if the committed files are not what the annotations produce.
+
+```bash
+flutter pub get
+dart run build_runner build
+# when tests/generated/ is committed: fail on any difference, including a new file
+if [ -n "$(git status --porcelain -- tests/generated)" ]; then
+  git --no-pager diff -- tests/generated
+  exit 1
+fi
+probe lint tests/     # parse-check the generated tests, no device needed
+```
+
+A complete GitHub Actions job with these steps, on a Linux runner and with a read-only token, is in [`docs/ci-examples/annotations-generate-check.yml`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/ci-examples/annotations-generate-check.yml) (it is outside `.github/workflows` on purpose; copy it into your app repository and replace the `CHANGE ME` placeholders). If `tests/generated/` is in `.gitignore`, drop the comparison: there is nothing committed to compare, and your device job must run `dart run build_runner build` before `probe test`.
+
+What was checked: the generate, compare and `probe lint` commands were run in a throwaway git repository with one annotated class. A freshly generated file showed as a difference until it was committed, a second build changed nothing, and changing an annotation without committing showed a difference again. The workflow as a whole has **not** run on a hosted runner, and the Flutter install step is left as a placeholder. Two limits: the comparison sees a file that is new or changed, and it does not say whether a generated file whose source class was deleted is removed by the builder (not tested); and it compares text, so a different `flutter_probe_gen` version between your machine and CI can show a difference when the output format changed, so pin the Flutter version in CI and keep `flutter_probe_gen` at the version you use locally.
+
+`probe doctor` checks the same things on your machine. In a project whose `pubspec.yaml` uses `flutter_probe_annotation` or `flutter_probe_gen` it adds three lines, all warnings (it exits non-zero only for the checks it always had):
+
+| Line | Warns when |
+|---|---|
+| `gen-pkgs` | `flutter_probe_annotation`, `flutter_probe_gen` or `build_runner` is missing from `pubspec.yaml`; the fix is the `dart pub add` command |
+| `gen-files` | there is no `.probe` file under `tests/generated/`; the fix is `dart run build_runner build` |
+| `gen-ci` | a CI file (`.github/workflows/*.yml`, `.gitlab-ci.yml`, `bitbucket-pipelines.yml`, `codemagic.yaml`, `.circleci/config.yml`) exists and none runs `build_runner`, or one does but, with `tests/generated/` committed, none also runs `git diff` or `git status`. No line when the project has no CI file |
+
+The CI line reads the text of the files; it does not run or understand the workflow, so a generate step hidden in a script the workflow calls is not seen.
 
 ## Biometric authentication (v0.9.8+)
 

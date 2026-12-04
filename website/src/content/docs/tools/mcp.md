@@ -38,7 +38,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `get_widget_tree` | Dump the live Flutter widget tree from the running app |
 | `take_screenshot` | Capture the current screen and return it as an image. The `name` is cleaned to a plain file-name fragment (separators, control characters, `..` and characters with a meaning in a script or a file pattern become `_` or are dropped; at most 120 bytes; empty means `mcp_capture`). The picture returned is the newest file named exactly `<name>_<digits>.png` that the capture just wrote (a name that merely starts with the same text does not match, and a failed capture is reported as not found instead of returning an older file). A picture over 2 MB or 2000 px on a side is scaled down; one that would need too much memory to decode is refused. |
 | `read_test` | Read the contents of a `.probe` file |
-| `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file |
+| `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file. A path inside `tests/generated/` is refused (see [Annotation-driven tests](#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen)) |
 | `run_script` | Execute inline ProbeScript without creating a file |
 | `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
 | `run_tests` | Run `.probe` test files (supports composite multi-device tests via `composite_devices`) |
@@ -91,7 +91,7 @@ Studio's Send request, Network tab and Explain failures methods are deliberately
 |---|---|
 | `init_project` | Initialize a new FlutterProbe project (creates `probe.yaml` and `tests/` scaffold) |
 | `validate_project` | Check `probe.yaml` and the `probe_version` pin without a device. Returns a JSON report (`probe.validate/1`): each check is ok, warn or fail, with a fix for any problem |
-| `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. Changes nothing |
+| `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. In a project that uses the annotation packages it adds `gen-pkgs`, `gen-files` and `gen-ci` warnings. Changes nothing |
 
 `write_test` also reads a widget's text into a variable (needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message):
 
@@ -202,6 +202,13 @@ test "swipe the pager"
 
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
 
+### Annotation-driven tests (2 tools)
+
+| Tool | Description |
+|---|---|
+| `list_annotated_tests` (`project`) | List the Dart files of a Flutter project that declare tests as annotations (`@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest`), as JSON: for each file the `tests/generated/<path>.probe` that `flutter_probe_gen` writes for it, the annotation counts, and a `state` of `missing` (not generated yet), `stale` (the Dart file is newer) or `current`. `generator_ready` is false, with the missing packages listed, when `pubspec.yaml` lacks `flutter_probe_annotation`, `flutter_probe_gen` or `build_runner`. Read-only: nothing is written and no build runs. It counts annotation text in `lib/**/*.dart` (comment lines skipped), so a count can be higher than what the build emits |
+| `generate_annotated_tests` (`project`, `delete_conflicting_outputs`) | Run `dart run build_runner build` in the project, then parse-check every generated `.probe` file with the strict ProbeScript parser. Returns JSON with `ok`, the command, the tail of the build output and one entry per generated file (`parses`, `error`). `ok` is true only when the build exited 0 and every generated file parses; a failed build or a file that does not parse is an error result. The command is fixed, runs in the project folder with a 10 minute limit, and needs `dart` on `PATH`. A project without the three packages in `pubspec.yaml` is refused before anything runs. `delete_conflicting_outputs: "true"` adds `--delete-conflicting-outputs`, which overwrites a file in `tests/generated/` that the build did not write; leave it off unless the build asks for it |
+
 ### Syntax (1 tool)
 
 | Tool | Description |
@@ -248,13 +255,15 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `generate_test` | Use AI to generate a .probe test file from a natural language description. |
 | `init_project` | Initialize a new FlutterProbe project in the current working directory. |
 | `validate_project` | Check probe.yaml and the probe_version pin without connecting to a device or running tests. |
-| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices. |
+| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
 | `generate_report` | Generate a standalone HTML test report from a JSON results file. |
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `list_annotated_tests` | List the Dart files of a Flutter project that declare tests as annotations (@ProbeSuite, @ProbeTest, @ProbeRecipe, @ProbeCompositeTest from flutter_probe_annotation), with the tests/generated/<path>.probe file the flutter_probe_gen builder writes for each, as JSON: {project, generator_ready, missing, count, files:[{source, annotations, generated, state}]}. |
+| `generate_annotated_tests` | Run the flutter_probe_gen build (dart run build_runner build) in a Flutter project, so the annotated Dart sources are turned into .probe files under tests/generated/, then parse-check each generated file with the strict ProbeScript parser. |
 | `http_log` | Read the HTTP exchanges the app made (dart:io traffic the agent records), as JSON, newest last: method, url, status, duration, whether a test mock answered it, headers and (include_bodies) bodies. |
 | `contract_check` | Check the app's real HTTP responses against an OpenAPI 3.x contract, with the same checker as the `see response ... |
 | `contract_export` | Write the app's real HTTP traffic as a Pact v3 contract (one JSON file per provider, the host the app called), with the same code as `probe test --contracts-out DIR`. |
@@ -293,7 +302,7 @@ This table is generated from the server's own `tools/list`, so it always matches
     {"name": "sign in", "file": "tests/a.probe", "status": "passed", "duration_ms": 1000},
     {"name": "checkout", "file": "tests/b.probe", "status": "failed", "duration_ms": 5000,
      "error": "step 3: see \"Done\" timed out", "device": "emulator-5554", "attempts": 2, "timed_out": true,
-     "artifacts": ["shots/checkout.png"]},
+     "source": "lib/checkout.dart:42", "artifacts": ["shots/checkout.png"]},
     {"name": "legacy", "file": "tests/c.probe", "status": "skipped", "duration_ms": 0}
   ]
 }
@@ -304,7 +313,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `success` | `true` when the CLI exited 0 and no test failed |
 | `exit_code` | The CLI's exit code (`-1` when it could not be started) |
 | `total`, `passed`, `failed`, `skipped`, `duration_ms` | Counts and the summed test duration |
-| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out` and `artifacts` appear only when they apply |
+| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out`, `source` (the Dart `file:line` a generated test comes from) and `artifacts` appear only when they apply |
 | `job_id`, `state`, `duration_s` | Added by `test_result` |
 
 When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
@@ -403,12 +412,20 @@ tool runs them like any other `.probe` file — pass `tests/` as the `paths`
 argument.
 
 For agents authoring tests in this style:
-- Don't use `write_test` to write to `tests/generated/` directly — those
-  files are regenerated. Use `write_test` to author the **annotated Dart
-  source** instead (the screen class with `@ProbeSuite`).
-- After the user runs `dart run build_runner build`, call `run_tests` as
-  usual. The generated `.probe` files are picked up automatically.
+- `write_test` **refuses** any path inside `tests/generated/` (spelled however: `./`, `..`, upper case or through a symlink), because the next build overwrites the file. Edit the **annotated Dart source** (the screen class with `@ProbeSuite`) with your editor tools instead.
+- `list_annotated_tests` shows which Dart file writes which generated file and whether the generated file is `missing`, `stale` or `current`.
+- `generate_annotated_tests` runs the build (`dart run build_runner build`) and parse-checks the result, so you do not wait for the user to run it (`delete_conflicting_outputs: "true"` adds `--delete-conflicting-outputs`; use it only when the build reports a conflict, because it overwrites a file in `tests/generated/` that the build did not write). Then call `run_tests` as usual; the generated `.probe` files are picked up automatically.
 - `read_test` works on either hand-written or generated files.
+
+```json
+{ "name": "list_annotated_tests", "arguments": { "project": "." } }
+{ "name": "generate_annotated_tests", "arguments": { "project": "." } }
+{ "name": "write_test", "arguments": { "path": "tests/generated/login.probe", "content": "..." } }
+```
+
+The first answers `{"generator_ready": true, "count": 1, "files": [{"source": "lib/screens/login.dart", "generated": "tests/generated/screens/login.probe", "state": "stale", ...}]}`; the second `{"ok": true, "command": "dart run build_runner build", "generated": [{"path": "tests/generated/screens/login.probe", "parses": true}], ...}`; the third is refused with a message that names `generate_annotated_tests`.
+
+Limits: `list_annotated_tests` reads the annotation text, not the resolved annotations, so it can count one the build rejects (the build reports it). `generate_annotated_tests` runs the project's own build code on this machine, as the same command does in a terminal. The refusal covers `write_test`; `generate_test`, `migrate_maestro` and `record` take an output path of their own and do not check it for `tests/generated/`.
 
 ## Requirements
 
@@ -427,7 +444,7 @@ As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bun
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions** and click **Install Extension**.
 3. Pick the downloaded `.mcpb` file. When prompted, select your **Flutter project directory** (the folder containing `probe.yaml` and `tests/`).
-4. Done — all 54 tools are immediately available in any new Claude conversation.
+4. Done — all 56 tools are immediately available in any new Claude conversation.
 
 Auto-updates and lifecycle are handled by Claude Desktop. To update, just install a newer `.mcpb` over the older one.
 

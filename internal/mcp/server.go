@@ -226,7 +226,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name: "write_test",
-		Description: `Create or overwrite a .probe test file. Content is validated (parsed) before writing — a syntax error is returned without creating the file.
+		Description: `Create or overwrite a .probe test file. Content is validated (parsed) before writing — a syntax error is returned without creating the file. A path inside tests/generated is refused: flutter_probe_gen overwrites that folder on every build, so edit the annotated Dart source and call generate_annotated_tests instead (list_annotated_tests shows which source writes which file).
 
 Supports the full ProbeScript syntax:
   Regular tests:   test "name" with tap, see, wait, swipe, type, scroll, etc.
@@ -455,7 +455,7 @@ Key flags for the flags parameter:
 
 For composite multi-device tests use the composite_devices parameter.
 
-Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, artifacts}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
 
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
@@ -622,7 +622,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "doctor",
-		Description: "Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices. Returns a JSON report (schema probe.doctor/1) with ok and one check per line, each with a status (ok, warn or fail) and a fix for any line that is not ok. It changes nothing and lists devices read-only. Use it when a first run fails, or before probe test.",
+		Description: "Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. Returns a JSON report (schema probe.doctor/1) with ok and one check per line, each with a status (ok, warn or fail) and a fix for any line that is not ok. It changes nothing and lists devices read-only. Use it when a first run fails, or before probe test.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -791,6 +791,10 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
 		return s.writeTest(req.ID, args["path"], args["content"])
+	case "list_annotated_tests":
+		return s.listAnnotatedTests(req.ID, args)
+	case "generate_annotated_tests":
+		return s.generateAnnotatedTests(req.ID, args)
 	case "run_script":
 		format, err := resultFormat(args["format"])
 		if err != nil {
@@ -973,6 +977,10 @@ func (s *Server) writeTest(id any, path, content string) *mcpResponse {
 	}
 	if content == "" {
 		return errResp(id, -32602, "content is required")
+	}
+	if isGeneratedPath(path) {
+		msg := generatedRefusal(path)
+		return textResp(id, msg, errors.New(msg))
 	}
 	// Validate ProbeScript syntax before touching the filesystem. A parse error
 	// is returned without creating the file so agents get immediate feedback.

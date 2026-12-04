@@ -81,6 +81,8 @@ func TestToolsList(t *testing.T) {
 		"get_widget_tree", "read_test", "write_test", "run_script", "run_tests",
 		"start_tests", "test_status", "test_result", "cancel_tests",
 		"list_files", "lint", "migrate_maestro", "take_screenshot",
+		// annotation-driven tests
+		"list_annotated_tests", "generate_annotated_tests",
 		// reporting
 		"get_report", "generate_test", "generate_report", "triage_failure", "system_dialog", "perf_trend", "perf_compare",
 		// project management
