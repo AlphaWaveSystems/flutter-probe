@@ -41,52 +41,6 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 
 `get_widget_tree`, `take_screenshot`, `run_script`, and `run_tests` accept an optional `device` argument (serial or UDID) to pin a specific target.
 
-#### Structured results and a compact widget tree
-
-`run_script`, `run_tests`, `start_tests` and `test_result` return the CLI's terminal text by default. Pass `format: "json"` to get one JSON document instead, so an agent reads the outcome without parsing terminal output (the run gets `--format json`; a different `--format` in `flags` is refused). `start_tests` takes the same argument; call `test_result` with `format: "json"` on a job started with it to get the structured result in place of the raw output. A run that did not succeed (a failed test, or no report) is flagged `isError`, as the text mode flags a non-zero exit.
-
-```json
-{
-  "success": false,
-  "exit_code": 1,
-  "total": 3, "passed": 1, "failed": 1, "skipped": 1,
-  "duration_ms": 6000,
-  "results": [
-    {"name": "sign in", "file": "tests/a.probe", "status": "passed", "duration_ms": 1000},
-    {"name": "checkout", "file": "tests/b.probe", "status": "failed", "duration_ms": 5000,
-     "error": "step 3: see \"Done\" timed out", "device": "emulator-5554", "attempts": 2, "timed_out": true,
-     "artifacts": ["shots/checkout.png"]},
-    {"name": "legacy", "file": "tests/c.probe", "status": "skipped", "duration_ms": 0}
-  ]
-}
-```
-
-| Field | Meaning |
-|---|---|
-| `success` | `true` when the CLI exited 0 and no test failed |
-| `exit_code` | The CLI's exit code (`-1` when it could not be started) |
-| `total`, `passed`, `failed`, `skipped`, `duration_ms` | Counts and the summed test duration |
-| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out` and `artifacts` appear only when they apply |
-| `job_id`, `state`, `duration_s` | Added by `test_result` |
-
-When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
-
-`get_widget_tree` returns every widget the framework builds, mostly wrappers with no key, and is large. Pass `compact: "true"` (a string, like every argument) for only the widgets with a key and the controls and text widgets (`Text`, `TextField`, the button classes, `AppBar`, `Scaffold` and similar), one per line as `Type` or `Type key=<key>`, nested by the kept widgets only:
-
-```
-Scaffold key=[<'login_screen'>]
-  Text
-  TextField key=[<'email'>]
-  TextField key=[<'password'>]
-  ElevatedButton key=[<'sign_in_button'>]
-  TextButton key=[<'forgot_password'>]
-  AppBar
-    Text
-```
-
-The agent's text dump has no text values or bounds, so the compact tree has none either.
-
-### Reporting & generation (5 tools)
 ### Reporting & generation (7 tools)
 
 | Tool | Description |
@@ -287,6 +241,51 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `studio_widget_tree` | The widget tree of the app on the device Studio is connected to, as text (what Studio's inspector shows). |
 | `studio_ui_state` | What Studio shows right now, in one read-only call: the connection (connected or not, which device, platform, agent version) and the state of the current or last run (running, finished, the plan and the results so far). |
 <!-- tools-table:end -->
+
+## Structured results and a compact widget tree
+
+`run_script`, `run_tests`, `start_tests` and `test_result` return the CLI's terminal text by default. Pass `format: "json"` to get one JSON document instead, so an agent reads the outcome without parsing terminal output (the run gets `--format json`; a different `--format` in `flags` is refused). `start_tests` takes the same argument; call `test_result` with `format: "json"` on a job started with it to get the structured result in place of the raw output. A run that did not succeed (a failed test, or no report) is flagged `isError`, as the text mode flags a non-zero exit.
+
+```json
+{
+  "success": false,
+  "exit_code": 1,
+  "total": 3, "passed": 1, "failed": 1, "skipped": 1,
+  "duration_ms": 6000,
+  "results": [
+    {"name": "sign in", "file": "tests/a.probe", "status": "passed", "duration_ms": 1000},
+    {"name": "checkout", "file": "tests/b.probe", "status": "failed", "duration_ms": 5000,
+     "error": "step 3: see \"Done\" timed out", "device": "emulator-5554", "attempts": 2, "timed_out": true,
+     "artifacts": ["shots/checkout.png"]},
+    {"name": "legacy", "file": "tests/c.probe", "status": "skipped", "duration_ms": 0}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `success` | `true` when the CLI exited 0 and no test failed |
+| `exit_code` | The CLI's exit code (`-1` when it could not be started) |
+| `total`, `passed`, `failed`, `skipped`, `duration_ms` | Counts and the summed test duration |
+| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out` and `artifacts` appear only when they apply |
+| `job_id`, `state`, `duration_s` | Added by `test_result` |
+
+When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
+
+`get_widget_tree` returns every widget the framework builds, mostly wrappers with no key, and is large. Pass `compact: "true"` (a string, like every argument) for only the widgets with a key and the controls and text widgets (`Text`, `TextField`, the button classes, `AppBar`, `Scaffold` and similar), one per line as `Type` or `Type key=<key>`, nested by the kept widgets only:
+
+```
+Scaffold key=[<'login_screen'>]
+  Text
+  TextField key=[<'email'>]
+  TextField key=[<'password'>]
+  ElevatedButton key=[<'sign_in_button'>]
+  TextButton key=[<'forgot_password'>]
+  AppBar
+    Text
+```
+
+The agent's text dump has no text values or bounds, so the compact tree has none either.
 
 ## `run_tests` flags
 

@@ -274,7 +274,7 @@ func TestMCPGuideStructuredExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rest, ok := strings.Cut(string(doc), "#### Structured results and a compact widget tree")
+	_, rest, ok := strings.Cut(string(doc), "## Structured results and a compact widget tree")
 	if !ok {
 		t.Fatal("the guide has no structured results section")
 	}
