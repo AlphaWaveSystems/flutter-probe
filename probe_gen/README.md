@@ -61,6 +61,13 @@ body. A newline or tab in a text is written as `\n` or `\t`, and every
 `Examples` cell is written quoted. The full list is under "What the generator
 checks" at <https://flutterprobe.dev/probescript/annotations/>.
 
+`If('#promo')` writes `if #promo appears` (a condition that starts with `#` is a
+widget id, checked like any other id). Tests are written in the order of the
+annotations in the source file. Two suites in one file that set the same hook
+fail the build (the hook would run twice around every test), and an annotation
+the generator ignores (a `@ProbeTest` on a method, or a step such as `@Tap(...)`
+used as an annotation) prints a build warning naming it.
+
 Run them with the FlutterProbe CLI:
 
 ```bash
