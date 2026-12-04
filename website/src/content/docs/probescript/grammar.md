@@ -179,6 +179,7 @@ compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long 
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
                  | "clear app data" | "grant all permissions" | "revoke all permissions"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
+                 | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
 ```
 
@@ -425,6 +426,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
            | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
            | store-webview-step | store-text-step | store-step | read-ai-step | deliver-signal-step
@@ -474,7 +476,7 @@ The first matching row wins.
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
 | `allow`, `deny`, `allow permission`, `deny permission` | `permission-step` |
 | `grant`, `revoke`, `grant all permissions`, `revoke all permissions` | `grant-revoke-step` |
-| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `verify external browser`, `add media` | the step of the same name |
+| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
 | `store` followed by `text of` and a selector | `store-text-step` (checked after `store-webview-step`, before `store-step`) |
@@ -884,6 +886,10 @@ set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
 set-appearance-step  = "set appearance" , fillers , ( "light" | "dark" | "auto" | STRING ) ;   (* the STRING must be one of those three; "auto" is refused on iOS when the step runs *)
 set-airplane-step    = "set airplane mode" , [ "to" ] , ( "on" | "off" | STRING ) ;   (* the STRING must be "on" or "off"; a state is not restored at the end of the test *)
+toggle-appearance-step = "toggle appearance" ;            (* light becomes dark and dark becomes light; refused when the night mode is auto (iOS never is) *)
+toggle-airplane-step = "toggle airplane mode" ;          (* on becomes off and off becomes on; an Android emulator only, as set-airplane-step *)
+start-recording-step = "start recording" , [ STRING ] ;  (* records the screen into the video folder; the STRING is the file name without its extension, the test name when omitted *)
+stop-recording-step  = "stop recording" ;                (* ends the recording `start recording` began; a recording left running ends with the test *)
 verify-browser-step  = "verify external browser" , rest-of-line ;       (* "opened" is swallowed *)
 add-media-step       = "add media" , fillers , text-operand ;
 
@@ -962,6 +968,17 @@ test "location and media"
   tap l10n "saveButton"
   set location -33.8688, 151.2093
   add media "fixtures/photo.jpg"
+```
+
+```probe
+test "device state and screen recording"
+  start recording "dark-offline"
+  toggle appearance
+  toggle airplane mode
+  see "You are offline"
+  toggle airplane mode
+  toggle appearance
+  stop recording
 ```
 
 ### Screenshots, diagnostics and variables

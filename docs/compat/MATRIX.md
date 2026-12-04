@@ -394,6 +394,18 @@ An agent that does not report `see_selected` is refused before anything is sent.
 
 `press home`, `background the app [for N seconds]` and `rotate <orientation>` act on the device through adb or simctl, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability; unit tests check the commands they run (`internal/devsettings/nav_test.go`). An Android device or emulator takes all three; an iOS simulator takes `press home` and `background the app` (through the home screen of `simctl`) and skips `rotate` with a warning (simctl has no rotate command); a physical iOS device skips `press home` and `background the app` with a warning. Not yet run on a device or simulator.
 
+## Device steps: toggle and screen recording (FP-240)
+
+`toggle appearance`, `toggle airplane mode`, `start recording ["name"]` and `stop recording` act on the device through adb, simctl and the recorder of `--video`, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability. Unit tests check the commands they run (`internal/devsettings/toggle_test.go`, `internal/runner/toggle_exec_test.go`, `internal/runner/step_recording_test.go`).
+
+| Step | Android emulator | Android physical device | iOS simulator | iOS physical device |
+|---|---|---|---|---|
+| `toggle appearance` | supported (reads `cmd uimode night`; `auto` is refused: nothing to flip) | supported, same commands (not run on one) | supported (`simctl ui <udid> appearance`) | refused with a message (change it in Settings) |
+| `toggle airplane mode` | supported | refused with a message (as `set airplane mode`) | refused with a message (`simctl` has no airplane command) | refused with a message |
+| `start recording` / `stop recording` | supported (`scrcpy` or `screenrecord`, `.mp4`) | supported, same recorder (not run on one) | supported (`simctl io recordVideo`, `.mov`) | not available (the recorder reaches simulators only) |
+
+Run on a named emulator (`Compat-Pixel-API35`, Android 15) and a named simulator (`Compat-iPhone`, iOS 26): both toggles flipped the state twice and came back, the `auto` and iOS airplane refusals returned their messages, and a four-second recording kept a non-empty file on each. Not run on a physical device.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

@@ -315,6 +315,11 @@ Supports the full ProbeScript syntax:
   Airplane mode:   set airplane mode on|off turns an Android emulator's airplane mode on or off. Nothing
                      turns it back, so a test that turns it on must turn it off. Only an emulator (serial
                      emulator-NNNN) takes it; iOS simulators, physical and network devices are refused.
+                     toggle airplane mode and toggle appearance read the state and set the other one (same devices;
+                     an Android night mode of auto has nothing to flip and is refused).
+  Recording:       start recording "name" / stop recording record the device screen into the video folder
+                     and keep the file as an artifact (Android, iOS simulator; a physical iOS device is refused).
+                     The name is the file name without its extension (the test name when omitted).
   Home and rotate: press home presses the Home button (the app goes to the background); background the app for 3 seconds does that, waits (default 1, at most 600) and brings the app back without a restart;
                      rotate portrait|landscape|reverse-portrait|reverse-landscape|left|right turns an Android device (an iOS simulator skips rotate with a warning; a physical iOS device skips the Home steps).
   Keyboard:        press enter — the keyboard action key on the focused text field.
