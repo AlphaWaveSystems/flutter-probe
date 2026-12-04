@@ -601,6 +601,8 @@ export namespace main {
 	    error?: string;
 	    requestBytes: number;
 	    responseBytes: number;
+	    contract?: string;
+	    contractNote?: string;
 	    requestHeaders: NetHeader[];
 	    responseHeaders: NetHeader[];
 	    moreRequestHeaders?: number;
@@ -625,6 +627,8 @@ export namespace main {
 	        this.error = source["error"];
 	        this.requestBytes = source["requestBytes"];
 	        this.responseBytes = source["responseBytes"];
+	        this.contract = source["contract"];
+	        this.contractNote = source["contractNote"];
 	        this.requestHeaders = this.convertValues(source["requestHeaders"], NetHeader);
 	        this.responseHeaders = this.convertValues(source["responseHeaders"], NetHeader);
 	        this.moreRequestHeaders = source["moreRequestHeaders"];
@@ -680,6 +684,8 @@ export namespace main {
 	    error?: string;
 	    requestBytes: number;
 	    responseBytes: number;
+	    contract?: string;
+	    contractNote?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new NetRow(source);
@@ -696,6 +702,8 @@ export namespace main {
 	        this.error = source["error"];
 	        this.requestBytes = source["requestBytes"];
 	        this.responseBytes = source["responseBytes"];
+	        this.contract = source["contract"];
+	        this.contractNote = source["contractNote"];
 	    }
 	}
 	export class NetList {
@@ -704,6 +712,7 @@ export namespace main {
 	    total: number;
 	    shown: number;
 	    rows: NetRow[];
+	    contractOn?: boolean;
 	    seeded?: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -717,6 +726,7 @@ export namespace main {
 	        this.total = source["total"];
 	        this.shown = source["shown"];
 	        this.rows = this.convertValues(source["rows"], NetRow);
+	        this.contractOn = source["contractOn"];
 	        this.seeded = source["seeded"];
 	    }
 	

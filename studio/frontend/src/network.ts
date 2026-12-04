@@ -12,6 +12,10 @@ export interface NetRow {
   error?: string;
   requestBytes: number;
   responseBytes: number;
+  /** "ok", "violation" or "not_checked" when the workspace names a contract (contracts.openapi); absent when it does not. */
+  contract?: string;
+  /** Why, in fixed phrases that quote no value of the response. */
+  contractNote?: string;
 }
 
 export interface NetList {
@@ -21,6 +25,7 @@ export interface NetList {
   shown: number;
   rows: NetRow[];
   seeded?: boolean; // the rows are the test seed of a headless build, not an app's
+  contractOn?: boolean; // the workspace names a contract: the rows carry a contract state and the list shows the column
 }
 
 export interface NetHeader {
@@ -118,6 +123,31 @@ export interface RowView {
   time: string;
   size: string;
   mocked: boolean;
+  /** The contract column: empty when the workspace has no contract. */
+  contract: ContractView | null;
+}
+
+export type ContractClass = "ok" | "violation" | "unchecked";
+
+export interface ContractView {
+  label: string;
+  cls: ContractClass;
+  title: string;
+}
+
+/** The contract column of a row, in the words of the runner's `matches contract` step: ok, does not match (violation), not checked. */
+export function contractView(state: string | undefined, note: string | undefined): ContractView | null {
+  switch (state) {
+    case undefined:
+    case "":
+      return null;
+    case "ok":
+      return { label: "ok", cls: "ok", title: note || "matches the contract" };
+    case "violation":
+      return { label: "violation", cls: "violation", title: note || "does not match the contract" };
+    default:
+      return { label: "not checked", cls: "unchecked", title: note || "not checked" };
+  }
 }
 
 export function formatRow(r: NetRow): RowView {
@@ -130,6 +160,7 @@ export function formatRow(r: NetRow): RowView {
     time: `${r.durationMs} ms`,
     size: formatSize(r.responseBytes),
     mocked: r.mocked === true,
+    contract: contractView(r.contract, r.contractNote),
   };
 }
 
