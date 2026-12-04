@@ -10,6 +10,7 @@ Welcome to the FlutterProbe wiki. This documentation covers architecture details
 - [iOS Integration Guide](iOS-Integration-Guide) — iOS-specific setup, known limitations, and workarounds
 - [Android platform guide](https://flutterprobe.dev/platform/android/) — Android-specific setup and ADB usage
 - [CI/CD with GitHub Actions](https://flutterprobe.dev/ci-cd/github-actions/) — Running FlutterProbe in CI pipelines
+- [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/) — A required check, a scheduled long run and Slack, email or issue notifications, from your own CI
 - [Device clouds](https://flutterprobe.dev/tools/cloud-farms/) — the five providers the CLI has code for (BrowserStack, SauceLabs, AWS Device Farm, Firebase Test Lab, LambdaTest); none has been verified on a live account yet
 - [Composite Tests](Composite-Tests) — Multi-device coordinated testing
 - [Switching from Maestro](Switching-From-Maestro) — Command map, ids, agent setup and CI for a team moving Maestro flows

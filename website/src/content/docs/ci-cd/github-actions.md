@@ -192,4 +192,6 @@ Setting up real devices behind a self-hosted runner (Mac host, USB hub power, Wi
 
 Coming from Maestro Cloud and looking for what replaces hosted runs and pull request checks: [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
+For a required check with failure annotations and a pull request comment, a long scheduled run, and Slack, email or issue notifications on failure, see [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/).
+
 To have an AI agent read a failed report and propose a patch as a pull request comment (it never pushes or merges), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).

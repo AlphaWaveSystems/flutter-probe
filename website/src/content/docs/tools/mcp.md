@@ -998,6 +998,8 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 
 ### Agent in a pipeline
 
+For a long run that an agent starts with `start_tests` and collects later, and for a pull request check and failure notifications from your own CI, see [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/).
+
 For a headless agent that reads a failed report in CI and proposes a patch as a pull request comment (never a push or a merge), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
 
 ## Migrating from `probe mcp-server`

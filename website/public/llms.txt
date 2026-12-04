@@ -48,6 +48,7 @@ Key facts for an AI agent:
 - [Configuration (probe.yaml)](https://flutterprobe.dev/advanced/configuration/)
 
 ## CI integrations
+- PR check, long runs and notifications: https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/ is a recipe page with two example workflows (docs/ci-examples/pr-gate.yml and docs/ci-examples/nightly-notify.yml) for a required check on a pull request (failed tests as annotations, a summary comment, JSON and HTML reports as artifacts), a scheduled long run, and failure notifications by Slack incoming webhook, email over SMTP or a GitHub issue; a background run over MCP uses start_tests, test_status and test_result. There is no hosted service and FlutterProbe sends no notification itself; the workflows have not run on a hosted runner.
 - Agent in CI: a recipe in which a headless AI agent reads a failed JSON report over MCP (`probe mcp`, stdio) and posts a proposed patch as a pull request comment, with a read-only token and no merge or push tool; example workflow `docs/ci-examples/agent-fixes-failing-test.yml`, not yet run green on a hosted runner: https://flutterprobe.dev/ci-cd/agent-fixes-failing-test/
 - GitHub Action source (actions/probe-test), Bitrise Step source (bitrise-step) and a Codemagic recipe (https://flutterprobe.dev/ci-cd/codemagic/) install the released CLI and run `probe test`; written from the vendors' documentation, not yet run on those services.
 
