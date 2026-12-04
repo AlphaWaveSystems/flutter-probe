@@ -305,6 +305,22 @@ Two valid workflows:
 
 Both work; pick the one that fits your team's review style.
 
+### CI
+
+Either way, CI runs the builder before `probe test`. With `tests/generated/` committed, also fail when the committed files differ from the generated ones:
+
+```bash
+flutter pub get
+dart run build_runner build
+if [ -n "$(git status --porcelain -- tests/generated)" ]; then
+  git --no-pager diff -- tests/generated
+  exit 1
+fi
+probe lint tests/     # parse-check the generated tests, no device needed
+```
+
+A complete GitHub Actions job is in `docs/ci-examples/annotations-generate-check.yml`. The commands were run in a throwaway git repository with one annotated class; the workflow has not run on a hosted runner. `probe doctor` adds `gen-pkgs`, `gen-files` and `gen-ci` warnings for a project that uses the annotation packages. See the [annotations page](https://flutterprobe.dev/probescript/annotations/#ci) for the details and limits.
+
 ---
 
 ## Cross-language validation

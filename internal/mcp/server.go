@@ -621,7 +621,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "doctor",
-		Description: "Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices. Returns a JSON report (schema probe.doctor/1) with ok and one check per line, each with a status (ok, warn or fail) and a fix for any line that is not ok. It changes nothing and lists devices read-only. Use it when a first run fails, or before probe test.",
+		Description: "Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. Returns a JSON report (schema probe.doctor/1) with ok and one check per line, each with a status (ok, warn or fail) and a fix for any line that is not ok. It changes nothing and lists devices read-only. Use it when a first run fails, or before probe test.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
