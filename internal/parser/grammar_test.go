@@ -908,7 +908,7 @@ var grammarProductionExamples = []productionExample{
 				t.Fatalf("else alias not parsed: %+v", c)
 			}
 		}},
-	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n", want: []string{"repeat", "repeat"},
+	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n  repeat while \"More\" appears up to 4 times\n    tap \"More\"\n  repeat until #done\n    swipe up\n", want: []string{"repeat", "repeat", "repeat", "repeat"},
 		check: func(t *testing.T, p *parser.Program) {
 			if p.Tests[0].Body[0].(parser.LoopStep).Count != 3 || p.Tests[0].Body[1].(parser.LoopStep).Count != 2 {
 				t.Fatal("repeat counts wrong")

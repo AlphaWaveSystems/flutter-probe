@@ -732,6 +732,13 @@ func (e *Executor) stepDescription(step parser.Step) string {
 	case parser.RecipeCall:
 		return s.Name
 	case parser.LoopStep:
+		if s.Condition != "" {
+			word := "while"
+			if s.Until {
+				word = "until"
+			}
+			return fmt.Sprintf("repeat %s %q appears up to %d times", word, s.Condition, s.Max)
+		}
 		return fmt.Sprintf("repeat %d times", s.Count)
 	case parser.RetryStep:
 		return fmt.Sprintf("retry %d times", s.Count)
@@ -1669,6 +1676,32 @@ func (e *Executor) runWait(ctx context.Context, w parser.WaitStep) error {
 
 // ---- Conditional execution ----
 
+// conditionVisible reports whether text (or a #id) is on screen, checked with a short timeout.
+func (e *Executor) conditionVisible(ctx context.Context, text string) (bool, error) {
+	checkCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
+	defer cancel()
+
+	sel := probelink.SelectorParam{Kind: "text", Text: text, Loose: LooseMatching()}
+	if strings.HasPrefix(text, "#") {
+		sel = probelink.SelectorParam{Kind: "id", Text: text}
+	}
+	err := e.client.See(checkCtx, probelink.SeeParams{
+		Selector: sel,
+	})
+	if err != nil && isConnectionError(err) {
+		// Issue #237: "couldn't check" is not "not visible". With a dead
+		// connection this used to fall through to the else branch, so a
+		// transport drop mid-recipe made every `if X appears` block silently
+		// take the wrong branch before anything ever surfaced the connection
+		// error to runStep's reconnect machinery. Propagate it instead, so
+		// the step is retried after a reconnect and the condition gets
+		// evaluated against a live connection.
+		return false, err
+	}
+	return err == nil, nil
+}
+
+
 func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep) error {
 	if c.Platform != "" {
 		if e.deviceCtx == nil || e.deviceCtx.Platform == "" {
@@ -1689,30 +1722,11 @@ func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep)
 		}
 		return e.RunBody(ctx, c.Else)
 	}
-	// Check visibility with a short timeout
-	checkCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
-	defer cancel()
-
-	sel := probelink.SelectorParam{Kind: "text", Text: c.Condition, Loose: LooseMatching()}
-	if strings.HasPrefix(c.Condition, "#") {
-		sel = probelink.SelectorParam{Kind: "id", Text: c.Condition}
-	}
-	err := e.client.See(checkCtx, probelink.SeeParams{
-		Selector: sel,
-	})
-	if err != nil && isConnectionError(err) {
-		// Issue #237: "couldn't check" is not "not visible". With a dead
-		// connection this used to fall through to the else branch — so a
-		// transport drop mid-recipe made every `if X appears` block silently
-		// take the wrong branch (e.g. `goto feed`'s `otherwise: go back`
-		// navigating away from a perfectly fine screen) before anything ever
-		// surfaced the connection error to runStep's reconnect machinery.
-		// Propagate it instead, exactly as runAction's `if visible` pre-check
-		// already does, so the step is retried after a reconnect and the
-		// condition gets evaluated against a live connection.
+	visible, err := e.conditionVisible(ctx, c.Condition)
+	if err != nil {
 		return err
 	}
-	if err == nil {
+	if visible {
 		// condition is visible — run then branch
 		return e.RunBody(ctx, c.Then)
 	}
@@ -1726,9 +1740,46 @@ func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep)
 // ---- Loop execution ----
 
 func (e *Executor) runLoop(ctx context.Context, l parser.LoopStep) error {
+	if l.Condition != "" {
+		return e.runConditionalLoop(ctx, l)
+	}
 	for i := 0; i < l.Count; i++ {
 		if err := e.RunBody(ctx, l.Body); err != nil {
 			return fmt.Errorf("loop iteration %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+// runConditionalLoop runs `repeat while "X" appears` / `repeat until "X" appears`.
+// The condition is checked before every iteration and the loop never runs more
+// than Max iterations (DefaultLoopMax when the bound was not written), so a test
+// cannot hang. `until` fails when the condition is still not visible after the
+// last allowed iteration; `while` simply ends at the bound.
+func (e *Executor) runConditionalLoop(ctx context.Context, l parser.LoopStep) error {
+	max := l.Max
+	if max < 1 {
+		max = parser.DefaultLoopMax
+	}
+	for i := 0; i < max; i++ {
+		visible, err := e.conditionVisible(ctx, l.Condition)
+		if err != nil {
+			return err
+		}
+		if visible == l.Until {
+			return nil // while: no longer visible; until: now visible
+		}
+		if err := e.RunBody(ctx, l.Body); err != nil {
+			return fmt.Errorf("loop iteration %d: %w", i+1, err)
+		}
+	}
+	if l.Until {
+		visible, err := e.conditionVisible(ctx, l.Condition)
+		if err != nil {
+			return err
+		}
+		if !visible {
+			return fmt.Errorf("repeat until %q: not visible after %d iterations", l.Condition, max)
 		}
 	}
 	return nil

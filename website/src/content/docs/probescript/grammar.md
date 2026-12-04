@@ -1057,11 +1057,16 @@ test "conditionals"
 ### Loops and retries
 
 ```ebnf
-repeat-step = "repeat" , [ INT ] , fillers , [ "times" ] , NEWLINE , body ;   (* count default: 1 *)
+repeat-step = "repeat" , [ INT ] , fillers , [ "times" ] , NEWLINE , body            (* count default: 1 *)
+            | "repeat" , ( "while" | "until" ) , fillers , ( STRING | ID ) , fillers , [ "appears" ] ,
+              [ "up" , "to" , INT , fillers , [ "times" ] ] , NEWLINE , body ;      (* bound default: 10, at least 1 *)
 retry-step  = "retry" , [ INT ] , fillers , [ "times" ] , NEWLINE , body ;    (* attempts default: 1 *)
 ```
 
-`repeat` always runs every iteration. `retry` re-runs the whole block on failure, up to N attempts, and
+`repeat` always runs every iteration. `repeat while "X" appears` checks the text (or `#id`) before each
+iteration and stops when it is gone; `repeat until "X" appears` stops as soon as it shows. Both run at most
+`up to N times` (10 when not written), so a test cannot hang: `until` then fails when the text is still not
+there, `while` just ends at the bound. A dropped connection ends neither loop quietly. `retry` re-runs the whole block on failure, up to N attempts, and
 stops at the first success.
 
 ```probe
@@ -1076,6 +1081,10 @@ test "loops and retries"
     see "Success"
   retry
     tap "Refresh"
+  repeat while "Load more" appears up to 5 times
+    tap "Load more"
+  repeat until "Done" appears
+    swipe up
 ```
 
 ### Dart escape hatch

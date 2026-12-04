@@ -93,3 +93,19 @@ func TestWriteTestDescriptionShowsPlatformBranch(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows the conditional loops and their bound (FP-176).
+func TestWriteTestDescriptionShowsConditionalLoops(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{`repeat while "More" appears up to 5 times`, `repeat until "Done" appears`, "defaults to 10"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not mention %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

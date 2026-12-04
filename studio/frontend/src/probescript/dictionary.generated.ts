@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "a14c924b58fb885bfcc709e875fcf51a26baf8b7f250cba5c6137d8712770e03";
+export const SOURCE_SHA256 = "a9e50722a93f34e5b241544a435b6901bfea30862aedaab00632e6c2b7ce77fb";
 
 export const COMMANDS = [
   {
@@ -573,6 +573,18 @@ export const COMMANDS = [
     "command": "repeat N times",
     "syntax": "repeat 5 times",
     "description": "Loop an indented block N times",
+    "category": "Control Flow"
+  },
+  {
+    "command": "repeat while",
+    "syntax": "repeat while \"Load more\" appears up to 5 times",
+    "description": "Loop while the text is visible, at most N times (default 10)",
+    "category": "Control Flow"
+  },
+  {
+    "command": "repeat until",
+    "syntax": "repeat until \"Done\" appears up to 5 times",
+    "description": "Loop until the text is visible, at most N times (default 10); fails at the bound",
     "category": "Control Flow"
   },
   {

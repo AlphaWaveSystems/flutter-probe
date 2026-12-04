@@ -28,6 +28,8 @@
   "open link": "test",
   "open link ... in the app": "test",
   "read with ai into": "test",
+  "repeat until": "test",
+  "repeat while": "test",
   "retry N times": "test",
   "see ... in webview": "test",
   "see checked": "test",

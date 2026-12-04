@@ -83,6 +83,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "idle",
   "if",
   "if appears",
+  "if platform",
   "if response",
   "kill",
   "kill the app",
@@ -120,6 +121,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "read with ai into",
   "recipe",
   "repeat",
+  "repeat until",
+  "repeat while",
   "respond",
   "restart",
   "restart the app",
@@ -267,6 +270,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "grant all permissions", insert: "grant all permissions" },
   { label: "if", insert: "if \"${1:Dialog}\" appears" },
   { label: "if appears", insert: "if \"${1:Dialog}\" appears" },
+  { label: "if platform", insert: "if platform" },
+  { label: "if platform is android", insert: "if platform is android" },
+  { label: "if platform is ios", insert: "if platform is ios (with otherwise)" },
   { label: "if response", insert: "if response \"${1:/api/me}\" json \"${2:data.plan}\" equals \"${3:pro}\"" },
   { label: "json", insert: "json \"${1:data.plan}\" equals \"${2:pro}\"" },
   { label: "kill the app", insert: "kill the app" },
@@ -292,6 +298,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "read with ai into", insert: "read \"${1:the 6-digit OTP code}\" with ai into otp" },
   { label: "recipe", insert: "recipe \"${1:name}\" (param1, param2)" },
   { label: "repeat N times", insert: "repeat ${1:5} times" },
+  { label: "repeat until", insert: "repeat until \"${1:Done}\" appears up to ${2:5} times" },
+  { label: "repeat while", insert: "repeat while \"${1:Load more}\" appears up to ${2:5} times" },
   { label: "respond", insert: "respond with ${1:200} and body \"${2:[]}\" after ${3:2} seconds" },
   { label: "respond with network failure", insert: "respond with network failure" },
   { label: "restart the app", insert: "restart the app" },
@@ -391,4 +399,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "e5f450e5b23b4e282f4af8a36fe4b963ebac6f5a6f920ae603089ed716917808";
+export const SOURCE_SHA256 = "a9e50722a93f34e5b241544a435b6901bfea30862aedaab00632e6c2b7ce77fb";

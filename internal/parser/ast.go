@@ -417,11 +417,20 @@ func (c ConditionalStep) stepType() string { return "conditional" }
 
 // ---- LoopStep ----
 
+// A conditional loop (`repeat while "X" appears` / `repeat until "X" appears`)
+// has a Condition and runs at most Max iterations, so a test cannot hang;
+// Count is unused for it.
 type LoopStep struct {
-	Count int
-	Body  []Step
-	Line  int
+	Count     int
+	Condition string `json:",omitempty"` // text (or #id) checked before every iteration; empty for `repeat N times`
+	Until     bool   `json:",omitempty"` // true: run until the condition is visible; false: run while it is visible
+	Max       int    `json:",omitempty"` // upper bound on iterations of a conditional loop (DefaultLoopMax when not written)
+	Body      []Step
+	Line      int
 }
+
+// DefaultLoopMax is the iteration bound of a conditional loop that does not write `up to N times`.
+const DefaultLoopMax = 10
 
 func (l LoopStep) nodeType() string { return "loop" }
 func (l LoopStep) GetLine() int     { return l.Line }
