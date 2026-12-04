@@ -171,11 +171,12 @@ var tools = []mcpTool{
 	// ---- Widget tree & file I/O ----
 	{
 		Name:        "get_widget_tree",
-		Description: "Dump the live widget tree from the running Flutter app. Use this to understand the UI structure and discover correct selectors before writing tests.",
+		Description: "Dump the live widget tree from the running Flutter app. Use this to understand the UI structure and discover correct selectors before writing tests. The full tree lists every framework widget and is large; pass compact \"true\" for a much smaller tree of keyed widgets and controls.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"device":  {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"compact": {Type: "string", Description: "\"true\" returns only the widgets with a key and the controls and text widgets (Text, TextField, buttons, AppBar, Scaffold, ...), one per line as Type or Type key=<key>, nested by the kept widgets; a widget without a key prints no key. Default: the full tree"},
 			},
 		},
 	},
@@ -357,7 +358,7 @@ Supports the full ProbeScript syntax:
 	},
 	{
 		Name:        "run_script",
-		Description: "Execute an ad-hoc inline ProbeScript without creating a file. Use this to interactively probe the app, check widget visibility, or execute one-off steps.",
+		Description: "Execute an ad-hoc inline ProbeScript without creating a file. Use this to interactively probe the app, check widget visibility, or execute one-off steps. Pass format \"json\" for a structured result (success, counts, one entry per test with its error) instead of terminal text.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"script"},
@@ -365,6 +366,7 @@ Supports the full ProbeScript syntax:
 				"script": {Type: "string", Description: "Full ProbeScript content to run (e.g. 'test \"check\"\n  see \"Welcome\"')"},
 				"flags":  {Type: "string", Description: "Extra probe test flags (e.g. --timeout 10s)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"format": {Type: "string", Description: formatPropDescription},
 			},
 		},
 	},
@@ -408,6 +410,8 @@ Key flags for the flags parameter:
 
 For composite multi-device tests use the composite_devices parameter.
 
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, artifacts}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
 This call blocks until the run ends. For multi-device runs (--parallel, composite_devices, several devices) or any run that may outlast your tool timeout, use start_tests instead: it returns a job_id at once and you poll test_status.`,
@@ -440,12 +444,13 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "test_result",
-		Description: "The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). Errors while the run is still going: poll test_status first. For machine-readable results pass --format json in start_tests's flags, then call get_report.",
+		Description: "The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). Errors while the run is still going: poll test_status first. For machine-readable results start the run with format \"json\" (or --format json in flags) and pass format \"json\" here for a compact structured result instead of the raw output, or call get_report.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"job_id"},
 			Properties: map[string]mcpProp{
 				"job_id": {Type: "string", Description: "The job_id returned by start_tests"},
+				"format": {Type: "string", Description: "\"json\" returns job_id, state, duration_s and the structured run result (as run_tests format json) built from the run's JSON report, without the raw output; needs a run started with format json. Default: text, the full retained output"},
 			},
 		},
 	},
@@ -721,12 +726,19 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "set_device_setting":
 		return s.runProbeArgs(req.ID, setDeviceSettingArgs(args)...)
 	case "get_widget_tree":
-		return s.getWidgetTree(req.ID, args["device"])
+		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true")
 	case "read_test":
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
 		return s.writeTest(req.ID, args["path"], args["content"])
 	case "run_script":
+		format, err := resultFormat(args["format"])
+		if err != nil {
+			return errResp(req.ID, -32602, err.Error())
+		}
+		if format == formatJSON {
+			return s.runScriptStructured(req.ID, args["script"], args["flags"], args["device"])
+		}
 		return s.runScript(req.ID, args["script"], args["flags"], args["device"])
 	case "run_tests":
 		return s.runTests(req.ID, args)
@@ -846,7 +858,8 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML string, dryRu
 	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
 }
 
-func (s *Server) getWidgetTree(id any, deviceID string) *mcpResponse {
+// getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
+func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpResponse {
 	script := "test \"mcp_widget_tree\"\n  dump widget tree\n"
 	out, err := s.runInlineScript(script, "", deviceID)
 	if err != nil {
@@ -855,6 +868,9 @@ func (s *Server) getWidgetTree(id any, deviceID string) *mcpResponse {
 	tree := extractBlock(out, "[widget_tree]", "[/widget_tree]")
 	if tree == "" {
 		return textResp(id, "Widget tree not available. Ensure the app is running and connected.\n"+out, fmt.Errorf("no tree"))
+	}
+	if compact {
+		tree = compactWidgetTree(tree)
 	}
 	return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
 		"content": []map[string]any{{"type": "text", "text": tree}},
@@ -953,6 +969,9 @@ func (s *Server) runScript(id any, script, flags, deviceID string) *mcpResponse 
 	return textResp(id, out, err)
 }
 
+// formatPropDescription documents the format argument of the run tools.
+const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device). The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
+
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{
 	"paths":             {Type: "string", Description: "Space-separated .probe file paths or directories (default: tests/)"},
@@ -960,6 +979,7 @@ var testRunProps = map[string]mcpProp{
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after tag"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
+	"format":            {Type: "string", Description: formatPropDescription},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
 }
 
@@ -967,6 +987,10 @@ var testRunProps = map[string]mcpProp{
 // command line. Both tools go through it, so the hosted-upload refusal applies
 // to a background run exactly as it does to a blocking one.
 func buildTestArgs(args map[string]string) ([]string, error) {
+	format, err := resultFormat(args["format"])
+	if err != nil {
+		return nil, err
+	}
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
@@ -994,6 +1018,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	for _, spec := range strings.Fields(args["composite_devices"]) {
 		cmdArgs = append(cmdArgs, "--composite-device", spec)
 	}
+	if format == formatJSON {
+		return withJSONFormat(cmdArgs)
+	}
 	return cmdArgs, nil
 }
 
@@ -1001,6 +1028,9 @@ func (s *Server) runTests(id any, args map[string]string) *mcpResponse {
 	cmdArgs, err := buildTestArgs(args)
 	if err != nil {
 		return textResp(id, err.Error(), err)
+	}
+	if f, _ := resultFormat(args["format"]); f == formatJSON {
+		return s.runTestsStructured(id, cmdArgs)
 	}
 	cmd := exec.Command(probeBin(), cmdArgs...)
 	cmd.Env = os.Environ()
