@@ -42,6 +42,10 @@ type Server struct {
 	// Background test runs (jobs.go). Created on first use.
 	jobsOnce sync.Once
 	jobs     *jobRegistry
+
+	// Held device sessions (session.go). Created on first use.
+	sessionsOnce sync.Once
+	sessions     *sessionRegistry
 }
 
 // NewServer creates a Server reading from os.Stdin and writing to os.Stdout.
@@ -216,6 +220,8 @@ Supports the full ProbeScript syntax:
                      see system dialog "Share sheet", tap "Copy", dismiss system dialog.
   Devices:         start_device names every simulator it boots (name arg; created when
                      missing); results carry the device name and id.
+  Held session:    session_open (host, port, token) -> session_step (one step, answer at once) ->
+                     session_close: step-by-step work on one connection, no new process per call.
   Studio:          studio_* tools drive a running Probe Studio started with
                      PROBE_STUDIO_AUTOMATION=1: studio_open_workspace -> studio_list_devices ->
                      studio_connect -> studio_run_file -> poll studio_run_state (current step) ->
@@ -713,6 +719,12 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.runTests(req.ID, args)
 	case "start_tests":
 		return s.startTests(req.ID, args)
+	case "session_open":
+		return s.sessionOpen(req.ID, args)
+	case "session_step":
+		return s.sessionStep(req.ID, args)
+	case "session_close":
+		return s.sessionClose(req.ID, args)
 	case "test_status":
 		return s.testStatus(req.ID, args)
 	case "test_result":

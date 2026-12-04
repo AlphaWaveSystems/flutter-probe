@@ -257,7 +257,10 @@ func (s *Server) registry() *jobRegistry {
 	return s.jobs
 }
 
-func (s *Server) stopJobs() { s.registry().stopAll() }
+func (s *Server) stopJobs() {
+	s.registry().stopAll()
+	s.closeSessions() // held device sessions go with the server too
+}
 
 func (s *Server) lookupJob(id any, args map[string]string) (*testJob, *mcpResponse) {
 	jobID := strings.TrimSpace(args["job_id"])

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A held device session in the MCP server (FP-186)**: `session_open` (host, port, token), `session_step` (one ProbeScript step or a few, checked by the strict parser, run on the held connection) and `session_close` let an agent tap, look and assert step by step on one connection, like Maestro's MCP, instead of a new `probe test` process per call. One session per agent address, at most 8, a step limit (`timeout_seconds`) and an idle close (`idle_seconds`, default 600); the token is never echoed and is masked in every output; the sessions close when the server stops. Design note and the parity table with the `studio_*` tools: `docs/design/mcp-held-session.md`. Not in this slice: connecting by device id (host, port and token only), steps that need device control (restart, clear data, system dialogs, device settings), and a run against a real device (tested with a fake agent connection).
+
 ## [0.32.0] - 2026-12-04
 
 **0.32.0 supersedes 0.31.0.** The 0.31.0 stable tag was never cut (only the `v0.31.0-next.1` canary), so everything listed under 0.31.0 below ships in this release, together with the additions here: ProbeScript and Maestro-converter features (FP-170 to FP-182) and a fix to the `.mcpb` bundle (FP-187).
