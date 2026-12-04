@@ -85,6 +85,11 @@ type Executor struct {
 	stepFile    string          // attribution for StepEvents
 	stepTest    string
 	stepAttempt int
+
+	// `start recording` / `stop recording` (FP-240): the recorder factory, whether the whole test is already recorded, and the state.
+	newStepRecorder func() videoRecorder
+	wholeTestVideo  bool
+	stepRec         stepRecording
 }
 
 // NewExecutor creates an Executor.
@@ -632,6 +637,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("set appearance %s", s.Name)
 		case parser.VerbSetAirplaneMode:
 			return fmt.Sprintf("set airplane mode %s", s.Name)
+		case parser.VerbToggleAppearance:
+			return "toggle appearance"
+		case parser.VerbToggleAirplaneMode:
+			return "toggle airplane mode"
+		case parser.VerbStartRecording, parser.VerbStopRecording:
+			return stepRecordingText(s)
 		case parser.VerbVerifyBrowser:
 			return "verify external browser opened"
 		case parser.VerbEnrollBiometric:
@@ -1160,6 +1171,26 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.SetAirplaneMode(ctx, a.Name == "on")
+
+	case parser.VerbToggleAppearance:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping toggle appearance (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.ToggleAppearance(ctx)
+
+	case parser.VerbToggleAirplaneMode:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping toggle airplane mode (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.ToggleAirplaneMode(ctx)
+
+	case parser.VerbStartRecording:
+		return e.startRecording(ctx, a.Name)
+
+	case parser.VerbStopRecording:
+		return e.stopRecording(ctx)
 
 	case parser.VerbSetLocation:
 		if e.deviceCtx == nil {

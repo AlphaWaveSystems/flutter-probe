@@ -9,7 +9,7 @@ import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
       'Checkout with a saved card',
       tags: ['smoke', 'checkout'],
       steps: [
-        Open(),
+        Restart(),
         Tap(text: 'Sign In'),
         Tap(id: 'email_field'),
         Type('alice@example.com', into: Field(id: 'email_field')),

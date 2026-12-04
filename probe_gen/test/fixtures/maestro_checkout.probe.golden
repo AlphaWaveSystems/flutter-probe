@@ -4,7 +4,7 @@
 # Source: lib/maestro_checkout.dart:8
 test "Checkout with a saved card"
   @smoke @checkout
-  open the app
+  restart the app
   tap "Sign In"
   tap #email_field
   type "alice@example.com" into #email_field
