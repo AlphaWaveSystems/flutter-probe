@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## 0.33.0 - 2026-12-04
+- No change to the agent's protocol or behaviour. The version moves with the CLI release; the handshake still reports the same capabilities as 0.32.0.
+
 ## 0.32.0 - 2026-12-04
 - `see` takes the state check `selected` (a tab, a navigation or bottom navigation destination, a choice, filter or input chip, a list tile) and the check `appearance` with `check_val` `dark` or `light` (the platform brightness, no selector); the handshake reports the `see_selected` capability.
 - Selectors take an `#id` as the operand of `in`, `below`, `above`, `left of` and `right of` (`text_is_id`, `ref_is_id`), and a new `containing` selector finds the widget whose subtree holds a text or an `#id`; the handshake reports the `scoped_selectors` capability.

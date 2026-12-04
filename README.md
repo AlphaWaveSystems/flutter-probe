@@ -553,7 +553,7 @@ Add to your Flutter app's `pubspec.yaml`:
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.9.9
-  flutter_probe_agent: ^0.32.0
+  flutter_probe_agent: ^0.33.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.9.9
@@ -955,7 +955,7 @@ Pin to a specific version for reproducible builds:
 ```yaml
 - name: Install FlutterProbe
   run: |
-    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
+    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.33.0/probe-linux-amd64
     chmod +x probe && sudo mv probe /usr/local/bin/
 ```
 
