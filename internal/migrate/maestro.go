@@ -1906,47 +1906,196 @@ func (c *converter) convertClearState(val interface{}) (string, string) {
 }
 
 // convertLaunchApp converts `launchApp` (bare, a string appId, or a map of options) to `open the app` (with the app id when it is another
-// app than the flow's own), preceded by `clear app data` when clearState is true, `clear keychain` when clearKeychain is true and by any
-// permissions lines; any other option (arguments, ...) becomes a TODO line.
+// app than the flow's own). Every documented option is handled (FP-239): clearState gives `clear app data`, clearKeychain `clear keychain`,
+// permissions the allow/deny lines, stopApp: false the plain `open the app` (which never force-stops a running app), and arguments
+// `open the app with ...` (see convertLaunchArguments). A value or option that has no equivalent becomes a TODO line and a warning.
 func (c *converter) convertLaunchApp(val interface{}) (string, string) {
 	m, ok := val.(map[string]interface{})
 	if !ok {
+		if _, isStr := val.(string); val != nil && !isStr {
+			return withAppID("open the app", ""), fmt.Sprintf("launchApp value %v was not understood and was ignored", val)
+		}
 		return withAppID("open the app", c.otherAppID(val)), ""
 	}
 	var lines []string
 	var warns []string
 	other := c.otherAppID(m)
-	if clear, _ := m["clearState"].(bool); clear {
+	flag := func(key string) bool {
+		v, present := m[key]
+		if !present {
+			return false
+		}
+		b, isBool := v.(bool)
+		if !isBool {
+			lines = append(lines, fmt.Sprintf("# TODO: launchApp %s: %v is not true or false", key, v))
+			warns = append(warns, fmt.Sprintf("launchApp %s value %v is not true or false and was not converted", key, v))
+		}
+		return b
+	}
+	clearState := flag("clearState")
+	if clearState {
 		lines = append(lines, withAppID("clear app data", other))
 	}
-	if kc, _ := m["clearKeychain"].(bool); kc {
+	if flag("clearKeychain") {
 		lines = append(lines, "clear keychain")
 	}
-	if perms, ok := m["permissions"].(map[string]interface{}); ok {
-		pLines, pWarns := convertPermissions(perms)
-		lines = append(lines, pLines...)
-		warns = append(warns, pWarns...)
+	if rawPerms, present := m["permissions"]; present {
+		if perms, isMap := rawPerms.(map[string]interface{}); isMap {
+			pLines, pWarns := convertPermissions(perms)
+			lines = append(lines, pLines...)
+			warns = append(warns, pWarns...)
+		} else {
+			lines = append(lines, fmt.Sprintf("# TODO: launchApp permissions: %v is not a map of permission names to allow or deny", rawPerms))
+			warns = append(warns, "launchApp permissions is not a map of permission names and was not converted")
+		}
 	}
-	lines = append(lines, withAppID("open the app", other))
-	keys := make([]string, 0, len(m))
+	stopApp := true
+	if raw, present := m["stopApp"]; present {
+		if b, isBool := raw.(bool); isBool {
+			stopApp = b
+		} else {
+			lines = append(lines, fmt.Sprintf("# TODO: launchApp stopApp: %v is not true or false", raw))
+			warns = append(warns, fmt.Sprintf("launchApp stopApp value %v is not true or false and was not converted", raw))
+		}
+	}
+	openLines, openWarns, hasArgs := c.convertLaunchArguments(m["arguments"], withAppID("open the app", other))
+	lines = append(lines, openLines...)
+	warns = append(warns, openWarns...)
+	if !stopApp && clearState {
+		warns = append(warns, "launchApp stopApp false with clearState true: clearing the app data stops the app, so the app is not kept running")
+	}
+	if !stopApp && hasArgs {
+		warns = append(warns, "launchApp stopApp false with arguments: launch arguments only take effect on a launch, so `open the app with` restarts the app")
+	}
+	known := map[string]bool{"appId": true, "clearState": true, "clearKeychain": true, "permissions": true, "stopApp": true, "arguments": true}
+	var unknown []string
 	for key := range m {
-		switch key {
-		case "appId", "clearState", "clearKeychain", "permissions":
-			continue
+		if !known[key] {
+			unknown = append(unknown, key)
 		}
-		keys = append(keys, key)
 	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		if key == "arguments" {
-			lines = append(lines, "# TODO: launchApp arguments: write them as `open the app with \"-flag\" \"value\"` (iOS process arguments) or \"key=value\" (Android extras), or set project.launch_arguments in probe.yaml")
-			warns = append(warns, "launchApp arguments were not converted (their form differs per platform)")
-			continue
-		}
+	sort.Strings(unknown)
+	for _, key := range unknown {
 		lines = append(lines, fmt.Sprintf("# TODO: launchApp %s is not supported", key))
 		warns = append(warns, fmt.Sprintf("launchApp %s was not converted", key))
 	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// convertLaunchArguments converts the `arguments` option of launchApp to `open the app with ...`. The two platforms read launch arguments in
+// different forms (Maestro's docs: an iOS app reads `-key value` process arguments through UserDefaults, and a bare flag with
+// ProcessInfo.arguments; an Android app reads intent extras), so the step is written once per platform inside `if platform is ios` /
+// `otherwise` when the forms differ. A string is `-key value` on iOS and the string extra key=value on Android; true is the bare flag key on
+// both; false is no argument at all (an app that reads it as a missing flag sees the same); a number is written as a string and warned about,
+// since an Android extra here is a string or a true boolean. What cannot be written becomes a TODO line and a warning. open is the plain step
+// (with the app id) that is returned alone when there are no arguments; hasArgs reports that `with` arguments were written.
+func (c *converter) convertLaunchArguments(raw interface{}, open string) (lines, warns []string, hasArgs bool) {
+	if raw == nil {
+		return []string{open}, nil, false
+	}
+	args, isMap := raw.(map[string]interface{})
+	if !isMap {
+		lines = append(lines, fmt.Sprintf("# TODO: launchApp arguments: %v is not a map of names to values", raw))
+		return append(lines, open), []string{"launchApp arguments is not a map and was not converted"}, false
+	}
+	keys := make([]string, 0, len(args))
+	for k := range args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var ios, android []string
+	var asString, falseArgs, androidSkipped []string
+	for _, k := range keys {
+		v := args[k]
+		var text string
+		switch t := v.(type) {
+		case string:
+			text = t
+		case bool:
+			if !t {
+				falseArgs = append(falseArgs, k)
+				continue
+			}
+			if !launchArgKeyOK(k, false) {
+				lines = append(lines, fmt.Sprintf("# TODO: launchApp arguments %q cannot be written as a launch argument", k))
+				warns = append(warns, fmt.Sprintf("launchApp argument %q was not converted (its name cannot be a launch argument)", k))
+				continue
+			}
+			ios = append(ios, k)
+			if launchArgKeyOK(k, true) {
+				android = append(android, k)
+			} else {
+				androidSkipped = append(androidSkipped, k)
+			}
+			continue
+		case int, int64, uint64, float64:
+			if f, isF := t.(float64); isF {
+				text = strconv.FormatFloat(f, 'f', -1, 64)
+			} else {
+				text = fmt.Sprintf("%d", t)
+			}
+			asString = append(asString, k)
+		default:
+			lines = append(lines, fmt.Sprintf("# TODO: launchApp arguments %q: %v is not a string, number or boolean", k, v))
+			warns = append(warns, fmt.Sprintf("launchApp argument %q was not converted (its value is not a string, number or boolean)", k))
+			continue
+		}
+		if !launchArgKeyOK(k, false) || text == "" || hasControl(text) {
+			lines = append(lines, fmt.Sprintf("# TODO: launchApp arguments %q cannot be written as a launch argument (an empty value, a control character or a name that is empty or holds = or a space)", k))
+			warns = append(warns, fmt.Sprintf("launchApp argument %q was not converted", k))
+			continue
+		}
+		ios = append(ios, "-"+k, text)
+		if launchArgKeyOK(k, true) {
+			android = append(android, k+"="+text)
+		} else {
+			androidSkipped = append(androidSkipped, k)
+		}
+	}
+	if len(asString) > 0 {
+		warns = append(warns, fmt.Sprintf("launchApp arguments %s are numbers and are passed as strings (an Android app reading a number extra with getInt or getDouble sees none)", strings.Join(asString, ", ")))
+	}
+	if len(falseArgs) > 0 {
+		warns = append(warns, fmt.Sprintf("launchApp arguments %s are false and were left out (a launch argument is a flag that is present or absent)", strings.Join(falseArgs, ", ")))
+	}
+	if len(androidSkipped) > 0 {
+		warns = append(warns, fmt.Sprintf("launchApp arguments %s were written for iOS only (an Android extra name is letters, digits, _ and . and starts with a letter or _)", strings.Join(androidSkipped, ", ")))
+	}
+	step := func(list []string) string {
+		if len(list) == 0 {
+			return open
+		}
+		quoted := make([]string, len(list))
+		for i, a := range list {
+			quoted[i] = strconv.Quote(a)
+		}
+		return open + " with " + strings.Join(quoted, " ")
+	}
+	hasArgs = len(ios) > 0 || len(android) > 0
+	switch {
+	case !hasArgs:
+		lines = append(lines, open)
+	case strings.Join(ios, "\x00") == strings.Join(android, "\x00"):
+		lines = append(lines, step(ios))
+	default:
+		lines = append(lines, "if platform is ios", "  "+step(ios), "otherwise", "  "+step(android))
+	}
+	return lines, warns, hasArgs
+}
+
+// launchArgKeyOK reports whether name can be the name of a launch argument: not empty, no "=" and no space or control character; for an Android
+// extra it is also letters, digits, "_" and "." starting with a letter or "_".
+func launchArgKeyOK(name string, android bool) bool {
+	if name == "" || strings.ContainsAny(name, "= \t") || hasControl(name) {
+		return false
+	}
+	return !android || androidExtraKeyPattern.MatchString(name)
+}
+
+var androidExtraKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
+
+func hasControl(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0
 }
 
 // convertKillOrStop converts `killApp`/`stopApp` (bare, a string appId, or a map with appId) to `kill the app`, with the app id when it is
