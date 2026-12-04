@@ -274,13 +274,23 @@ See [Testing localized apps](/advanced/multi-language/#your-arb-files-l10n-key).
 
 ### environment
 
-Key-value pairs available as environment variables during test execution:
+Key-value pairs that every test starts with as variables. Use them as `<NAME>` placeholders in any step:
 
 ```yaml
 environment:
   TEST_USER: "admin@test.com"
   API_BASE: "http://localhost:8080"
 ```
+
+```
+test "sign in"
+  type "<TEST_USER>" into "Email"
+```
+
+- A `with examples` row (or CSV column) of the same name overrides the entry for that row.
+- The entries are not exported to the process environment; `${NAME}` still reads the real environment of the shell.
+- A value that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output, like a `${NAME}` value.
+- `probe lint` knows these names, so a `<NAME>` from this section is not reported as undefined.
 
 ## Platform-Specific Configs
 
