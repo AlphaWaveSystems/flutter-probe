@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "hide_keyboard"
-  open the app
+  restart the app
   close keyboard

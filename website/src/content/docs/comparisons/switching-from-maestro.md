@@ -100,9 +100,9 @@ The left column is the Maestro command, the right one is what the converter writ
 
 | Maestro | ProbeScript | Notes |
 |---|---|---|
-| `launchApp` | `open the app` | each option converts or is flagged, see "launchApp options" below |
-| `stopApp`, `killApp` | `kill the app` | on the flow's own app; another app id becomes a TODO |
-| `clearState` | `clear app data` | |
+| `launchApp` | `restart the app` | Maestro stops a running app before it launches it, which is what `restart the app` does; each option converts or is flagged, see "launchApp options" below |
+| `stopApp`, `killApp` | `kill the app` | `kill the app "<id>"` for another app (a force stop, never `close the app`, which is the Back key) |
+| `clearState`, `clearState: <id>` | `clear app data`, `clear app data "<id>"` | the bare form and the app id form are the same step, with the id of another app when it is not the flow's own |
 | `tapOn: "Text"` | `tap on "Text"` | |
 | `tapOn: {id: x}` | `tap on #x` | see [ids](#ids) |
 | `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs an agent that reports the `point_input` capability |
@@ -114,7 +114,7 @@ The left column is the Maestro command, the right one is what the converter writ
 | `extendedWaitUntil` | `wait until "..." appears within N seconds` | `notVisible` becomes `disappears`; `A\|B` of plain texts becomes `wait until any of "A", "B" appears`; `optional: true` is not kept |
 | `scroll`, `scrollDown`, `scrollUp` | `scroll down`, `scroll up` | |
 | `scrollUntilVisible` | `scroll down until "X" appears` | direction is kept; `timeout`, `speed` and `visibilityPercentage` are not |
-| `swipe` (direction) | `swipe left` | `from: {text|id}` becomes `swipe left on "X"`; `start`/`end` points become `swipe from 50%,80% to 50%,20%` |
+| `swipe` (direction) | `swipe left` | `from: {text|id}` becomes `swipe left on "X"` (a `point` inside the element and a direction swipe's `duration` are not kept, with a warning); `start`/`end` points become `swipe from 50%,80% to 50%,20%`, with `duration` as `over N ms`; a `start` without an `end` is a TODO, never a plain swipe |
 | `back` | `go back` | |
 | `pressKey` | `go back`, `press enter`, `press home` | `Tab`, `Escape`, `Backspace`, `Space` and arrows become `press <key>`; any other key is a TODO |
 | `hideKeyboard` | `close keyboard` | |
@@ -123,14 +123,14 @@ The left column is the Maestro command, the right one is what the converter writ
 | `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s |
 | `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android` |
 | `repeat: {times}` | `repeat N times` | |
-| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so) |
-| `retry` | `retry N times` | |
-| `takeScreenshot` | `take screenshot "name"` | `cropOn` and `label` are not kept |
-| `assertScreenshot` | `compare screenshot "name"` | a per-assertion threshold moves to `visual.threshold` in `probe.yaml` |
-| `openLink` | `open link "..."` | |
+| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `while: {true: <script>}` is a TODO, never `repeat 1 times` |
+| `retry: {maxRetries: N}` | `retry N+1 times` | Maestro's `maxRetries` counts the repeats after the first run (default 1, at most 3, so up to 4 runs); ProbeScript's `retry N times` counts every attempt. A value over 3 is capped as Maestro does, with a warning |
+| `takeScreenshot` | `take screenshot "name"` | the name is `path`; `cropOn` and `label` are not kept |
+| `assertScreenshot` | `compare screenshot "name"` | the name is `path` without `.png`; `thresholdPercentage` moves to `visual.threshold` in `probe.yaml` and `cropOn` is not kept, each with a warning |
+| `openLink` | `open link "..."` | `autoVerify` and `browser` are not kept, with a warning |
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
-| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
-| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
+| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines, `grant all permissions`, `revoke all permissions` | `all` is the grant or revoke all step; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
+| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
 | `inputRandomText` and its siblings | a `type` of a generated value | |
 | `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |
@@ -176,14 +176,14 @@ With it, `tap`, `type`, `see` and the other target steps retry a missing target 
 
 ### launchApp options
 
-Every option in Maestro's `launchApp` reference converts to a ProbeScript step, or becomes a `# TODO` line plus a warning that is counted in the summary. None is dropped silently. The steps for the options come before `open the app`, in this order.
+Every option in Maestro's `launchApp` reference converts to a ProbeScript step, or becomes a `# TODO` line plus a warning that is counted in the summary. None is dropped silently. The steps for the options come before the step that starts the app, in this order.
 
 | `launchApp` option | ProbeScript | Notes |
 |---|---|---|
-| `appId` | `open the app "<id>"` | no id when it is the flow's own app. Other options (`clearState`) then act on that app too |
-| `clearState: true` | `clear app data` | `clearState: false` adds nothing |
+| `appId` | `restart the app`, or `kill the app "<id>"` and `open the app "<id>"` for another app | `restart the app` takes no id. Other options (`clearState`) then act on that app too |
+| `clearState: true` | `clear app data` | `clear app data` starts the app again and reconnects, so no further launch step follows unless `permissions`, `clearKeychain` or `arguments` need one. `clearState: false` adds nothing |
 | `clearKeychain: true` | `clear keychain` | resets the keychain of an iOS simulator only |
-| `stopApp: false` | `open the app` | `open the app` never force-stops a running app, so it brings it forward. With `clearState: true` or with `arguments` the app is restarted anyway, and a warning says so. `stopApp: true` is Maestro's default and converts like a bare `launchApp` (a flow that must restart a running app writes `restart the app`) |
+| `stopApp: false` | `open the app` | `open the app` never force-stops a running app, so it brings it forward. With `clearState: true` or with `arguments` the app is restarted anyway, and a warning says so. `stopApp: true` is Maestro's default and converts like a bare `launchApp`: `restart the app` |
 | `permissions` | `allow permission "<name>"`, `deny permission "<name>"`, `grant all permissions`, `revoke all permissions` | `unset` has no ProbeScript step: TODO and warning |
 | `arguments` | `open the app with "..."` | see below |
 

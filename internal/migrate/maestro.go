@@ -1457,13 +1457,30 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 					return fmt.Sprintf("# TODO: swipe needs a direction (up, down, left or right), got %q", dir),
 						"swipe without a usable direction was not converted"
 				}
-				if from, ok := m["from"]; ok {
-					if sel := tapFieldSelector(from); sel != "" {
-						return fmt.Sprintf("swipe %s on %s", dir, sel), ""
-					}
-					return fmt.Sprintf("swipe %s", dir), "swipe from: selector has no id or text; the start element was not kept"
+				var warns []string
+				if _, has := m["duration"]; has {
+					warns = append(warns, "swipe duration was not preserved (a direction swipe has no duration; `swipe from P to P over N ms` takes one)")
 				}
-				return fmt.Sprintf("swipe %s", dir), ""
+				if from, ok := m["from"]; ok {
+					target := from
+					if fm, isMap := from.(map[string]interface{}); isMap && fm["point"] != nil {
+						// The point inside the element has no form next to a direction: the swipe starts at the element's centre, which is Maestro's default.
+						trimmed := make(map[string]interface{}, len(fm))
+						for k, v := range fm {
+							if k != "point" {
+								trimmed[k] = v
+							}
+						}
+						target = trimmed
+						warns = append(warns, "swipe from: point was not preserved — the swipe starts at the centre of the element")
+					}
+					if sel := tapFieldSelector(target); sel != "" {
+						return fmt.Sprintf("swipe %s on %s", dir, sel), strings.Join(warns, "; ")
+					}
+					warns = append(warns, "swipe from: selector has no id or text; the start element was not kept")
+					return fmt.Sprintf("swipe %s", dir), strings.Join(warns, "; ")
+				}
+				return fmt.Sprintf("swipe %s", dir), strings.Join(warns, "; ")
 			}
 			return "swipe down", ""
 
@@ -1562,11 +1579,13 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				if name == "" {
 					name, _ = v["name"].(string)
 				}
+				var dropped []string
 				for _, k := range []string{"cropOn", "label"} {
 					if v[k] != nil {
-						warn = "takeScreenshot " + k + " was not preserved"
+						dropped = append(dropped, "takeScreenshot "+k+" was not preserved")
 					}
 				}
+				warn = strings.Join(dropped, "; ")
 			}
 			if name == "" {
 				name = "screenshot"
@@ -1622,15 +1641,10 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			}
 
 		case "retry":
-			// Maps directly onto ProbeScript's own `retry N times` block —
-			// re-run the whole nested body from the top on failure, up to
-			// maxRetries attempts, stopping at the first success. Unlike
-			// `repeat`, which always runs every iteration.
+			// Maestro's maxRetries counts the repeats after the first run (default 1, at most 3: its loop is `while (attempt <= maxRetries)`),
+			// so maxRetries: 3 runs the commands up to 4 times. ProbeScript's `retry N times` counts every attempt, so N is maxRetries + 1.
 			if m, ok := val.(map[string]interface{}); ok {
-				maxRetries, _ := m["maxRetries"].(int)
-				if maxRetries == 0 {
-					maxRetries = 1
-				}
+				maxRetries, retryWarns := maestroMaxRetries(m["maxRetries"])
 				commands := m["commands"]
 				if file, ok := m["file"].(string); ok {
 					if _, hasCommands := m["commands"]; !hasCommands {
@@ -1638,7 +1652,8 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 					}
 				}
 				body, warns := c.convertNestedSteps(commands)
-				line := fmt.Sprintf("retry %d times", maxRetries)
+				warns = append(retryWarns, warns...)
+				line := fmt.Sprintf("retry %d times", maxRetries+1)
 				if body != "" {
 					line += "\n" + body
 				}
@@ -1654,26 +1669,39 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			if !ok {
 				break
 			}
+			if other := c.otherAppID(m); other != "" {
+				// allow/deny permission act on the app under test only: the other app's permissions would be set on the wrong app.
+				return fmt.Sprintf("# TODO: setPermissions for %s — ProbeScript permission steps only act on the app under test", other),
+					fmt.Sprintf("setPermissions for another app (%s) was not converted", other)
+			}
 			lines, warns := convertPermissions(perms)
 			return strings.Join(lines, "\n"), strings.Join(warns, "; ")
 
 		case "assertScreenshot":
 			name := "screenshot"
-			warn := ""
+			var warns []string
 			switch v := val.(type) {
 			case string:
 				if v != "" {
-					name = v
+					name = strings.TrimSuffix(v, ".png")
 				}
 			case map[string]interface{}:
-				if n, ok := v["name"].(string); ok && n != "" {
+				// Maestro's keys are path (the reference image, with its extension) and thresholdPercentage; name is kept for older flows.
+				if n, ok := v["path"].(string); ok && n != "" {
+					name = strings.TrimSuffix(n, ".png")
+				} else if n, ok := v["name"].(string); ok && n != "" {
 					name = n
 				}
-				if _, hasThreshold := v["threshold"]; hasThreshold {
-					warn = "assertScreenshot's per-assertion threshold was not preserved — set visual.threshold in probe.yaml instead"
+				for _, k := range []string{"thresholdPercentage", "threshold"} {
+					if _, has := v[k]; has {
+						warns = append(warns, fmt.Sprintf("assertScreenshot %s was not preserved — the match threshold is visual.threshold in probe.yaml (Maestro's default is 95 percent)", k))
+					}
+				}
+				if v["cropOn"] != nil {
+					warns = append(warns, "assertScreenshot cropOn was not preserved — the whole screen is compared (use `compare screenshot \"name\" of \"text\"` after taking the baseline the same way)")
 				}
 			}
-			return fmt.Sprintf("compare screenshot %q", name), warn
+			return fmt.Sprintf("compare screenshot %q", name), strings.Join(warns, "; ")
 
 		case "ifdef", "skipOn", "onlyOn":
 			return fmt.Sprintf("# %s: %v — conditional platform checks require manual migration", key, val),
@@ -1913,9 +1941,9 @@ func (c *converter) convertLaunchApp(val interface{}) (string, string) {
 	m, ok := val.(map[string]interface{})
 	if !ok {
 		if _, isStr := val.(string); val != nil && !isStr {
-			return withAppID("open the app", ""), fmt.Sprintf("launchApp value %v was not understood and was ignored", val)
+			return strings.Join(relaunchLines(""), "\n"), fmt.Sprintf("launchApp value %v was not understood and was ignored", val)
 		}
-		return withAppID("open the app", c.otherAppID(val)), ""
+		return strings.Join(relaunchLines(c.otherAppID(val)), "\n"), ""
 	}
 	var lines []string
 	var warns []string
@@ -1958,7 +1986,27 @@ func (c *converter) convertLaunchApp(val interface{}) (string, string) {
 			warns = append(warns, fmt.Sprintf("launchApp stopApp value %v is not true or false and was not converted", raw))
 		}
 	}
-	openLines, openWarns, hasArgs := c.convertLaunchArguments(m["arguments"], withAppID("open the app", other))
+	_, hasPerms := m["permissions"]
+	clearKeychain := false
+	if b, isBool := m["clearKeychain"].(bool); isBool {
+		clearKeychain = b
+	}
+	var openLines, openWarns []string
+	var hasArgs bool
+	switch {
+	case m["arguments"] != nil:
+		openLines, openWarns, hasArgs = c.convertLaunchArguments(m["arguments"], withAppID("open the app", other))
+	case !stopApp:
+		// stopApp: false brings a backgrounded app forward without a restart, which is the plain open.
+		openLines = []string{withAppID("open the app", other)}
+	case clearState && other == "" && !hasPerms && !clearKeychain:
+		// `clear app data` of the app under test already launches it again and reconnects the agent.
+	case clearState && other != "":
+		openLines = []string{withAppID("open the app", other)}
+	default:
+		// Maestro stops a running app before it launches it (stopApp defaults to true): that is `restart the app`.
+		openLines = relaunchLines(other)
+	}
 	lines = append(lines, openLines...)
 	warns = append(warns, openWarns...)
 	if !stopApp && clearState {
@@ -1980,6 +2028,40 @@ func (c *converter) convertLaunchApp(val interface{}) (string, string) {
 		warns = append(warns, fmt.Sprintf("launchApp %s was not converted", key))
 	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// maestroMaxRetries reads retry's maxRetries: Maestro defaults a missing or non-numeric value to 1 and caps it at 3. A value it cannot read as
+// a number is the default with a warning; a value over the cap, or below zero, is clamped with one.
+func maestroMaxRetries(v interface{}) (int, []string) {
+	const defaultRetries, capRetries = 1, 3
+	if v == nil {
+		return defaultRetries, nil
+	}
+	n, ok := toFloat64(v)
+	if str, isStr := v.(string); isStr {
+		if i, err := strconv.Atoi(strings.TrimSpace(str)); err == nil {
+			n, ok = float64(i), true
+		}
+	}
+	if !ok {
+		return defaultRetries, []string{fmt.Sprintf("retry maxRetries %v is not a number; Maestro uses its default of %d", v, defaultRetries)}
+	}
+	switch {
+	case n > capRetries:
+		return capRetries, []string{fmt.Sprintf("retry maxRetries %v is above Maestro's limit of %d, which it applies too", v, capRetries)}
+	case n < 0:
+		return 0, []string{fmt.Sprintf("retry maxRetries %v is below 0 and was read as 0", v)}
+	}
+	return int(n), nil
+}
+
+// relaunchLines is Maestro's default launchApp (stopApp: true): the running app is stopped and started again. For the app under test that is
+// `restart the app`; `restart the app` takes no app id, so another app is killed and then opened.
+func relaunchLines(other string) []string {
+	if other == "" {
+		return []string{"restart the app"}
+	}
+	return []string{withAppID("kill the app", other), withAppID("open the app", other)}
 }
 
 // convertLaunchArguments converts the `arguments` option of launchApp to `open the app with ...`. The two platforms read launch arguments in
@@ -2139,7 +2221,7 @@ func toFloat64(v interface{}) (float64, bool) {
 func convertStringStep(cmd string) (string, string) {
 	switch cmd {
 	case "launchApp":
-		return "open the app", ""
+		return "restart the app", ""
 	case "stopApp", "killApp":
 		return "kill the app", ""
 	case "clearState":

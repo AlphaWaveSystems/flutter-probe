@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "scroll_until"
-  open the app
+  restart the app
   scroll down until "Footer" appears
