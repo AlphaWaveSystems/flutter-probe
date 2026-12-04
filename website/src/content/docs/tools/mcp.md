@@ -95,6 +95,16 @@ test "total matches"
   fail "unreachable"                     # stops the test, failed, with this message
 ```
 
+`write_test` also branches on the platform of the connected device (`android` or `ios`; `otherwise` is optional):
+
+```probe
+test "allow tracking"
+  if platform is ios
+    tap "Allow"
+  otherwise
+    tap "While using the app"
+```
+
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):
 
 ```probe

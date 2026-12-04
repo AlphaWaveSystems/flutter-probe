@@ -385,6 +385,10 @@ An agent that does not report `see_selected` is refused before anything is sent.
 
 `assert "<a>" equals|does not equal|contains|does not contain|is empty|is not empty` and `fail "message"` compare and stop on text the script holds. They find, tap, type, scroll and read nothing on the device and need no agent capability; pair them with `store text of ... as name` to check what a widget shows. Cover: `internal/parser/assert_value_test.go`, `internal/runner/assert_value_step_test.go`, `grammar_test.go`.
 
+## Platform branch (FP-174)
+
+`if platform is android|ios` reads the platform of the connected device from the runner. It finds, taps, types, scrolls and reads nothing on the device and needs no agent capability.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

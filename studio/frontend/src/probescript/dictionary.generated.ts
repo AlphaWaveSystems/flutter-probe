@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "e5f450e5b23b4e282f4af8a36fe4b963ebac6f5a6f920ae603089ed716917808";
+export const SOURCE_SHA256 = "a14c924b58fb885bfcc709e875fcf51a26baf8b7f250cba5c6137d8712770e03";
 
 export const COMMANDS = [
   {
@@ -795,6 +795,12 @@ export const COMMANDS = [
     "command": "store response",
     "syntax": "store response \"/api/me\" json \"data.plan\" as plan",
     "description": "Keep a value from the body in `<plan>`",
+    "category": "Backend Responses"
+  },
+  {
+    "command": "if platform",
+    "syntax": "if platform is android · if platform is ios (with otherwise)",
+    "description": "Branch on the connected device's platform",
     "category": "Backend Responses"
   },
   {

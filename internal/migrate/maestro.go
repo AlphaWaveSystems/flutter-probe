@@ -832,7 +832,8 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 
 // convertConditionalRunFlow converts `runFlow: {when: {visible|notVisible: "X"},
 // commands: [...]}` (or `file:` instead of `commands:`) into an `if "X" appears`
-// block (`otherwise` for notVisible). Other conditions (platform, script) stay TODOs.
+// block (`otherwise` for notVisible), and `when: {platform: iOS|Android}` into `if platform is ios|android`.
+// Other conditions (script, or platform combined with another condition) stay TODOs.
 func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string, string) {
 	when, _ := mp["when"].(map[string]interface{})
 	var body string
@@ -847,6 +848,14 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	}
 	if body == "" {
 		body = "  log \"nothing to do\""
+	}
+	if raw, ok := when["platform"].(string); ok && len(when) == 1 {
+		plat := strings.ToLower(strings.TrimSpace(raw))
+		if plat == "android" || plat == "ios" {
+			return fmt.Sprintf("if platform is %s\n%s", plat, body), strings.Join(warns, "; ")
+		}
+		return fmt.Sprintf("# TODO: runFlow when platform %q has no ProbeScript equivalent (only android and ios) — inline the commands by hand", raw),
+			"conditional runFlow for platform " + raw + " was not converted"
 	}
 	for key, neg := range map[string]bool{"visible": false, "notVisible": true} {
 		raw, ok := when[key].(string)

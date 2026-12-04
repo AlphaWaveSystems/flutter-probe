@@ -1022,12 +1022,15 @@ A block statement is a header line followed by an indented block (`body`).
 
 ```ebnf
 if-step = "if" , fillers , ( text-operand , fillers , [ "appears" ]
-                          | "response" , response-ref , response-check ) , NEWLINE , body ,
+                          | "response" , response-ref , response-check
+                          | "platform" , fillers , ( "android" | "ios" | string ) ) , NEWLINE , body ,
           [ ( "otherwise" | "else" ) , NEWLINE , body ] ;
 ```
 
 The condition is a text (or `#id`) that may be on screen, or the newest recorded backend response matching a
-[response reference](#backend-responses) (`if response "/api/me" json "data.plan" equals "pro"`; false when there is none). `otherwise` / `else` must follow the `if`
+[response reference](#backend-responses) (`if response "/api/me" json "data.plan" equals "pro"`; false when there is none), or the platform of the connected device (`if platform is android` / `if platform is ios`; the value is
+`android` or `ios`, bare or quoted; any other value is a parse error, and a run with no connected device fails the step instead of picking a branch).
+`otherwise` / `else` must follow the `if`
 body directly, at the same indentation as the `if`.
 
 ```probe
@@ -1038,6 +1041,10 @@ test "conditionals"
     tap "Continue"
   otherwise
     tap "Sign In"
+  if platform is ios
+    tap "Allow"
+  otherwise
+    tap "While using the app"
   if #promo_banner appears
     tap "Close"
   else

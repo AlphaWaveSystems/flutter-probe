@@ -704,6 +704,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		if s.Response != nil {
 			return fmt.Sprintf("if response %s %s", refString(s.Response.Ref), describeCheck(s.Response.Check))
 		}
+		if s.Platform != "" {
+			return "if platform is " + s.Platform
+		}
 		return fmt.Sprintf("if %q appears", s.Condition)
 	case parser.PerfStep:
 		switch s.Kind {
@@ -1667,6 +1670,15 @@ func (e *Executor) runWait(ctx context.Context, w parser.WaitStep) error {
 // ---- Conditional execution ----
 
 func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep) error {
+	if c.Platform != "" {
+		if e.deviceCtx == nil || e.deviceCtx.Platform == "" {
+			return fmt.Errorf("if platform is %s: no connected device to ask", c.Platform)
+		}
+		if string(e.deviceCtx.Platform) == c.Platform {
+			return e.RunBody(ctx, c.Then)
+		}
+		return e.RunBody(ctx, c.Else)
+	}
 	if c.Response != nil {
 		ok, err := e.evalResponseCond(ctx, *c.Response)
 		if err != nil {
