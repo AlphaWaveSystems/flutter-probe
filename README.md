@@ -545,18 +545,18 @@ run dart:
 
 Co-locate `.probe` tests with the Flutter widgets they exercise. Two Dart packages handle this:
 
-- **`flutter_probe_annotation`** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a fully type-checked step DSL (all 31 ProbeScript verbs, all 6 selector kinds, hooks, loops, conditionals, recipes, examples, multi-device composite tests).
+- **`flutter_probe_annotation`** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 54 step classes and 10 selector classes (hooks, loops, conditionals, recipes, examples, multi-device composite tests).
 - **`flutter_probe_gen`** — a `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
 Add to your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.6
+  flutter_probe_annotation: ^0.9.9
   flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.6
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -589,7 +589,7 @@ dart run build_runner build
 probe test tests/        # picks up tests/generated/login_screen.probe
 ```
 
-Test definitions are now type-checked by `flutter analyze` — a misspelt step name is a compile error rather than a runtime surprise. Selectors stay in sync with widget code because they live in the same file. The generated `.probe` file goes through the same parser, agent, and reporter as a hand-written one.
+What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs. The generator also fails the build for a step it cannot resolve. Selectors live in the same file as the widget, so they are easy to update together, but nothing links them to it. The generated `.probe` file goes through the same parser, agent, and reporter as a hand-written one.
 
 **v0.9.6** completes the annotation surface: full composite-test DSL (`@ProbeCompositeTest`, `Device`, `OnDevice`, `Sync`), id/selector-based `See`/`DontSee`, `WaitUntil.idAppears`, and composable `state` + `containing` + `matching` assertions. Plus fixes for two emitter bugs (`Mock` paths and `See` suffix dropping).
 
@@ -989,6 +989,8 @@ probe test tests/ \
 ## Migrating from Other Frameworks
 
 Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
+
+Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
 `probe-convert` translates tests from 7 formats at 100% construct coverage:
 
