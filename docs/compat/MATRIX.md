@@ -399,3 +399,7 @@ An agent that does not report `see_selected` is refused before anything is sent.
 None recorded yet; none has been assessed.
 
 `#id` names (lookup by the widget's `ValueKey`) may hold `-`, `.` and `:` between name characters (for example `#submit-btn`, `#screen:login`); the lexer reads them as one id (FP-172, covered by `internal/parser/lexer_names_test.go`).
+
+## Authoring surfaces
+
+The widget families above say what FlutterProbe can drive. Which places a ProbeScript test can be *written* in (the grammar, the annotation DSL, the VS Code snippets, the Studio dictionary, the MCP cheat sheet) is a different matrix, one row per grammar production, in [`AUTHORING.md`](AUTHORING.md); it is generated from the sources and checked by a test.
