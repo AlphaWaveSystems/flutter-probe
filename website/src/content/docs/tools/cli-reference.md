@@ -217,6 +217,10 @@ Known limits. A follow-up will address these:
 - A `use` line inside a used file is not checked for a missing file. Only the `use` lines of the file given to lint are.
 - A `#` followed by a space starts a comment, as it does elsewhere in ProbeScript, so `tap #` reads as `tap` with no target. Lint does not report it.
 
+#### Checking recorded responses
+
+`see response GET "/api/orders" matches contract` applies the same check to a response the app really received (`dart:io` traffic recorded by the agent, agent 0.22+) instead of a mock: the newest matching exchange, against `contracts.openapi`. It fails with the same messages (operation, contract file, place in the body) and also when it cannot check: no `contracts.openapi`, a url the contract does not declare, a failed request with no response, or a body the agent cut at 64 KiB. `if response ... matches contract` is false in those cases. See [Backend responses](/probescript/grammar/#backend-responses).
+
 ## probe record
 
 Record user interactions and generate ProbeScript.

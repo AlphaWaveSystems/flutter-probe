@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/alphawavesystems/flutter-probe/internal/contract"
 	"image"
 	"io"
 	mathrand "math/rand"
@@ -74,6 +75,9 @@ type Executor struct {
 	perfBudgetMs         float64            // slow-frame budget for measuring windows (0 = agent default)
 	perf                 perfState          // open measuring window and finished measurements
 	http                 httpState          // recorded backend traffic bookkeeping (`wait for response`, mocks)
+	contractFiles        []string           // contracts.openapi, resolved; read on the first `matches contract` step (FP-211)
+	contractSpec         *contract.Spec     // the loaded contract
+	contractErr          error              // why contractSpec could not be loaded
 	launchTimeout        time.Duration      // bounds restart/clear-data force-stop+relaunch+reconnect (default 120s, from agent.launch_timeout)
 
 	recorder    StepRecorder
@@ -1727,7 +1731,6 @@ func (e *Executor) conditionVisible(ctx context.Context, text string) (bool, err
 	}
 	return err == nil, nil
 }
-
 
 func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep) error {
 	if c.Platform != "" {

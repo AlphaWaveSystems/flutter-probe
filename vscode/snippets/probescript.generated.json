@@ -247,7 +247,7 @@
   "see response": {
     "prefix": "see response \"/api/me\" status 200",
     "body": "see response \"${1:/api/me}\" status ${2:200}",
-    "description": "Check the newest matching response"
+    "description": "Check the newest matching response; matches contract checks status, content type and body against contracts.openapi (a body cut at 64 KiB or a url the contract does not declare is \"not checked\" and fails)"
   },
   "see response ... below": {
     "prefix": "see response \"/api/x\" below 800 ms",

@@ -3087,7 +3087,7 @@ func (p *Parser) parseResponseRef() ResponseRef {
 	return ref
 }
 
-// parseResponseCheck parses `status N`, `contains "x"`, `json "path" equals "v"`, `json "path" exists`.
+// parseResponseCheck parses `status N`, `matches contract`, `contains "x"`, `json "path" equals "v"`, `json "path" exists`.
 func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 	p.skipFillers()
 	switch {
@@ -3116,6 +3116,10 @@ func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 			ms *= 1000
 		}
 		return ResponseCheck{Kind: CheckTime, Status: ms}, nil
+	case p.peekLiteral("matches") && strings.EqualFold(p.peekAt(1).Literal, "contract"):
+		p.advance() // matches
+		p.advance() // contract
+		return ResponseCheck{Kind: CheckContract}, nil
 	case p.peekLiteral("json"):
 		p.advance()
 		p.skipFillers()
@@ -3138,7 +3142,7 @@ func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 		}
 		return ResponseCheck{Kind: CheckJSONEquals, Text: path, Equals: p.advance().Literal}, nil
 	}
-	return ResponseCheck{}, fmt.Errorf("line %d: expected status N, contains \"text\" or json \"path\" equals \"value\" after the response", line)
+	return ResponseCheck{}, fmt.Errorf("line %d: expected status N, contains \"text\", json \"path\" equals \"value\" or matches contract after the response", line)
 }
 
 // parseWaitResponse: `wait for response GET "/api/orders" [status 200]` (wait + fillers consumed).

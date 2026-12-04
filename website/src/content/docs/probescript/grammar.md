@@ -1219,7 +1219,8 @@ http-method    = "get" | "post" | "put" | "delete" | "patch" | "head" | "options
 response-check = "status" , INT
                | "below" , number , [ "ms" | "milliseconds" | "s" | "seconds" ]       (* the response took less *)
                | "contains" , STRING
-               | "json" , STRING , ( "equals" , ( STRING | number ) | "exists" ) ;
+               | "json" , STRING , ( "equals" , ( STRING | number ) | "exists" )
+               | "matches" , "contract" ;                                              (* status, content type and body against contracts.openapi *)
 
 wait-response-step  = "wait" , fillers , "response" , response-ref , [ "status" , INT ] , [ optional-mod ] ;
 see-response-step   = "see" , fillers , "response" , response-ref , response-check , [ optional-mod ] ;
@@ -1232,7 +1233,14 @@ clear-requests-step = "clear" , "recorded" , ( "request" | "requests" ) ;
 The `STRING` of a reference is a path with `*` wildcards that must match the whole path (`"/api/orders"` does not match
 `/api/orders/42`; use `"/api/orders/*"`), or a full URL when it contains `://`; the query is ignored unless the pattern
 contains `?`. The method is optional. `response`, `request`, `requests`, `status`, `json`, `equals`, `exists`, `recorded` and
-`no` are plain words recognised only in these positions.
+`no`, `matches` and `contract` are plain words recognised only in these positions.
+
+`see response <ref> matches contract` checks the newest matching exchange against the OpenAPI 3.x file(s) named by `contracts.openapi`
+in `probe.yaml` (the same check as [`probe lint --contract`](/tools/cli-reference/#checking-mocks-against-an-openapi-contract), applied to
+what the app really sent and received): the operation (method and path template), that the status and content type are declared and that
+a JSON body matches the response schema. It fails when the response disagrees with the contract, and it fails as **not checked** when
+it cannot decide: no `contracts.openapi`, a url the contract does not declare, a request that failed with no response, or a body the
+agent cut at 64 KiB (the status and content type are still checked first). `if response <ref> matches contract` is false in those cases too.
 
 `wait for response` waits for a matching exchange that no earlier `wait for response` has taken (so
 `tap` then `wait for response` works even when the answer came quickly); `see response`, `store response` and
@@ -1246,6 +1254,7 @@ test "premium users see the premium badge"
   wait for response GET "/api/me" status 200
   store response "/api/me" json "data.plan" as plan
   see exactly 1 request GET "/api/me"
+  see response GET "/api/orders" matches contract    # needs contracts.openapi in probe.yaml
   if response "/api/me" json "data.plan" equals "pro"
     see "Premium"
   otherwise

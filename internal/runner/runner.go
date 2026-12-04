@@ -217,6 +217,7 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetImplicitWait(r.cfg.Defaults.ImplicitWait)
 	exec.SetPerfFrameBudget(r.cfg.Perf.FrameBudgetMs)
 	exec.SetAI(r.cfg.AI)
+	exec.SetContractFiles(r.cfg.ContractPaths())
 	exec.useNote = r.missingUsesNote()
 	exec.OnStep(r.onStep)
 	exec.recorder = r.recorder
