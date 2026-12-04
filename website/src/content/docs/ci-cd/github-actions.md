@@ -187,3 +187,5 @@ A file's shard comes from its path inside the repository, so every job that chec
 ## Docker (Self-Hosted)
 
 A Docker setup is available in `docker/` for self-hosted CI with Android emulators. This is useful for teams running their own CI infrastructure.
+
+To have an AI agent read a failed report and propose a patch as a pull request comment (it never pushes or merges), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
