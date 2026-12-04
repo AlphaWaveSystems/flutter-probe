@@ -1,0 +1,70 @@
+# One line per MCP tool of internal/mcp (the `tools/list` of probe-mcp), kept by hand. The generated page docs/compat/MCP-TOOLS.md is built from it
+# by scripts/mcp_tools_matrix_test.go, and internal/mcp/tools_offline_test.go reads it to check what each class promises.
+#
+#   tool | offline | needs a device | note
+#
+# offline: how far the tool is verified without a device, through the JSON-RPC entry point (tools/call)
+#   offline    the tool's own logic runs to a real result on files in a temp folder; nothing is stood in for
+#   stand-in   the tool runs to a result against a stand-in for what it wraps (a stand-in probe CLI, a fake agent, a fake Studio, a fake
+#              device manager or host command runner, a fake dart); the argument building and the shape of the answer are checked, the
+#              real peer is not
+#   arguments  only the argument checks and the error path run offline: the host tool the handler needs (adb, xcrun, emulator) is absent
+# needs a device: yes (the tool acts on a simulator, an emulator or a phone), no, or partly (the note says which part)
+#
+# The last column is not about quality: no tool has been run on a device through the MCP by this check. A device run is a separate, open task.
+list_devices | stand-in | yes | fake device manager
+list_simulators | arguments | yes | reads simctl through the real SimCtl, which has no stand-in
+list_avds | arguments | yes | reads the emulator tool through the real ADB wrapper, which has no stand-in
+start_device | stand-in | yes | fake device manager; nothing is booted
+shutdown_device | arguments | yes | the real simctl and adb wrappers have no stand-in
+set_device_setting | stand-in | yes | stand-in probe CLI; the argument list of `probe device set` is checked
+get_widget_tree | stand-in | yes | stand-in probe CLI printing a widget tree block
+read_test | offline | no |
+write_test | offline | no | strict parser check before the write; refuses tests/generated
+run_script | stand-in | yes | stand-in probe CLI
+run_tests | stand-in | yes | stand-in probe CLI; the refusals of hosted upload and --yes run for real
+start_tests | stand-in | yes | stand-in probe CLI as a background job
+test_status | stand-in | no | the job registry runs for real on a job of the stand-in CLI
+test_result | stand-in | no | as test_status
+cancel_tests | stand-in | no | as test_status
+list_files | stand-in | no | stand-in probe CLI
+migrate_maestro | offline | no | inline Maestro YAML converted by the real converter
+lint | stand-in | no | stand-in probe CLI
+take_screenshot | stand-in | yes | the capture is a stand-in that writes a picture; the real capture needs a device
+get_report | offline | no |
+perf_trend | stand-in | no | stand-in probe CLI
+perf_compare | stand-in | no | stand-in probe CLI
+generate_test | stand-in | no | stand-in probe CLI; the real tool needs the configured AI model
+init_project | stand-in | no | stand-in probe CLI
+validate_project | stand-in | no | stand-in probe CLI
+doctor | stand-in | no | stand-in probe CLI
+cheat_sheet | offline | no |
+update_status | offline | no | a development build makes no request
+generate_report | stand-in | no | stand-in probe CLI
+triage_failure | stand-in | no | stand-in probe CLI; the real tool needs the configured AI model
+system_dialog | stand-in | yes | stand-in probe CLI
+record | stand-in | yes | stand-in probe CLI that writes the recorded file
+list_annotated_tests | offline | no | a project of Dart sources in a temp folder
+generate_annotated_tests | stand-in | no | fake dart; no build runs
+http_log | offline | partly | a recording folder is read for real; the live source (session_id) needs an app on a device
+contract_check | offline | partly | as http_log
+contract_export | offline | partly | as http_log
+device_logs | stand-in | yes | fake host command runner; the command line is checked
+set_permissions | stand-in | yes | fake host command runner; the command line is checked
+session_open | stand-in | yes | fake agent client
+session_step | stand-in | yes | fake agent client
+session_close | stand-in | yes | fake agent client
+studio_open_workspace | stand-in | no | fake Studio automation endpoint; the real Probe Studio is not run
+studio_list_devices | stand-in | yes | as studio_open_workspace
+studio_connect | stand-in | yes | as studio_open_workspace
+studio_run_file | stand-in | yes | as studio_open_workspace
+studio_run_script | stand-in | yes | as studio_open_workspace
+studio_cancel | stand-in | yes | as studio_open_workspace
+studio_run_state | stand-in | yes | as studio_open_workspace
+studio_results | stand-in | yes | as studio_open_workspace
+studio_screenshot | stand-in | yes | as studio_open_workspace
+studio_widget_tree | stand-in | yes | as studio_open_workspace
+studio_list_dir | stand-in | no | as studio_open_workspace
+studio_read_file | stand-in | no | as studio_open_workspace
+studio_disconnect | stand-in | yes | as studio_open_workspace
+studio_ui_state | stand-in | yes | as studio_open_workspace
