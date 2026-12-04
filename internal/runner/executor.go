@@ -574,6 +574,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "clear app data"
 		case parser.VerbClearKeychain:
 			return "clear keychain"
+		case parser.VerbPressHome:
+			return "press home"
+		case parser.VerbBackgroundApp:
+			return fmt.Sprintf("background the app for %g seconds", float64(s.DurationMs)/1000)
+		case parser.VerbRotate:
+			return "rotate " + s.Name
 		case parser.VerbAllowPermission:
 			return fmt.Sprintf("allow permission %q", s.Name)
 		case parser.VerbDenyPermission:
@@ -911,7 +917,25 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return err
 
 	case parser.VerbRotate:
+		// FP-179: the agent's rotate is a no-op, so on a device the step goes through the device layer.
+		if e.deviceCtx != nil {
+			return e.deviceCtx.Rotate(ctx, a.Name)
+		}
 		return e.client.DeviceAction(ctx, "rotate", a.Name)
+
+	case parser.VerbPressHome:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping press home (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.PressHome(ctx)
+
+	case parser.VerbBackgroundApp:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping background the app (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.BackgroundApp(ctx, time.Duration(a.DurationMs)*time.Millisecond)
 
 	case parser.VerbToggle:
 		// Campaign finding: the agent's `toggle` DeviceAction has always

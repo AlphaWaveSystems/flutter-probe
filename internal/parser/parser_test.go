@@ -652,14 +652,15 @@ func TestParser_PressKey(t *testing.T) {
 	}
 	// Anything else that starts with press is a recipe call, as it always was: a word that is not a key, a string, a key
 	// with more words after it, or no word at all.
-	for _, src := range []string{"press home", "press", `press "Tab"`, "press tab now", "press the tab"} {
+	for _, src := range []string{"press home screen", "press", `press "Tab"`, "press tab now", "press the tab"} {
 		prog := mustParse(t, testBody(src))
 		if _, ok := prog.Tests[0].Body[0].(parser.RecipeCall); !ok {
 			t.Errorf("%q: got %#v, want a recipe call", src, prog.Tests[0].Body[0])
 		}
 	}
-	if _, err := parser.ParseFile(testBody("press home")); err != nil {
-		t.Errorf("press home: %v, want it parsed as a recipe call", err)
+	// FP-179: exactly `press home` is the Home step.
+	if a := firstAction(t, mustParse(t, testBody("press home")).Tests[0].Body); a.Verb != parser.VerbPressHome {
+		t.Errorf("press home: verb %q, want press_home", a.Verb)
 	}
 }
 

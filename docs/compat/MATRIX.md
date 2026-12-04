@@ -389,6 +389,10 @@ An agent that does not report `see_selected` is refused before anything is sent.
 
 `if platform is android|ios` reads the platform of the connected device from the runner. It finds, taps, types, scrolls and reads nothing on the device and needs no agent capability.
 
+## Device steps: Home, background and rotate (FP-179)
+
+`press home`, `background the app [for N seconds]` and `rotate <orientation>` act on the device through adb or simctl, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability; unit tests check the commands they run (`internal/devsettings/nav_test.go`). An Android device or emulator takes all three; an iOS simulator takes `press home` and `background the app` (through the home screen of `simctl`) and skips `rotate` with a warning (simctl has no rotate command); a physical iOS device skips `press home` and `background the app` with a warning. Not yet run on a device or simulator.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

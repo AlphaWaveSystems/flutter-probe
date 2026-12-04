@@ -110,6 +110,22 @@ func TestWriteTestDescriptionShowsConditionalLoops(t *testing.T) {
 	t.Fatal("write_test is not in tools")
 }
 
+// write_test's description shows the Home, background and rotate steps (FP-179).
+func TestWriteTestDescriptionShowsHomeBackgroundRotate(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{"press home", "background the app for 3 seconds", "rotate portrait|landscape|reverse-portrait|reverse-landscape"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not mention %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}
+
 // write_test's description shows launch arguments, another app as a target and the keychain-only reset (FP-178).
 func TestWriteTestDescriptionShowsLaunchArgumentsAndAppTargets(t *testing.T) {
 	for _, tool := range tools {

@@ -1477,12 +1477,14 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return "go back", ""
 			case "enter":
 				return "press enter", ""
+			case "home":
+				return "press home", "" // FP-179
 			case "tab", "escape", "backspace", "space", "up", "down", "left", "right":
 				return "press " + k, ""
 			default:
 				// ProbeScript has no other key steps; a made-up step would fail as an
 				// unknown recipe call at runtime.
-				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
+				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
 					fmt.Sprintf("pressKey %s was not converted", key)
 			}
 
@@ -1789,10 +1791,14 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			switch strings.ToUpper(fmt.Sprint(o)) {
 			case "PORTRAIT":
 				return "rotate portrait", ""
-			case "LANDSCAPE_LEFT", "LANDSCAPE_RIGHT", "LANDSCAPE":
-				return "rotate landscape", "setOrientation LANDSCAPE_LEFT/RIGHT both become `rotate landscape`"
+			case "LANDSCAPE_LEFT", "LANDSCAPE":
+				return "rotate landscape", ""
+			case "LANDSCAPE_RIGHT":
+				return "rotate reverse-landscape", ""
+			case "UPSIDE_DOWN":
+				return "rotate reverse-portrait", ""
 			}
-			return fmt.Sprintf("# TODO: setOrientation %q has no ProbeScript equivalent (portrait or landscape only)", fmt.Sprint(o)), "setOrientation value was not converted"
+			return fmt.Sprintf("# TODO: setOrientation %q has no ProbeScript equivalent (portrait, landscape, reverse-landscape or reverse-portrait)", fmt.Sprint(o)), "setOrientation value was not converted"
 
 		case "travel":
 			m, _ := val.(map[string]interface{})

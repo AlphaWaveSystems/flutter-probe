@@ -219,6 +219,10 @@ a later step sets it back (`set appearance light`). `auto` is refused on iOS: th
 uses it fails with a message that says so. A physical iOS device is refused; change its appearance in Settings > Display & Brightness.
 `see appearance dark` (or `light`) asserts the mode the device is in, on a simulator or a physical device.
 
+## Home, background and rotate
+
+On a simulator `press home` and `background the app` launch the home screen with `simctl launch <udid> com.apple.springboard`; the app returns with `simctl launch` and keeps its state. A physical device skips both with a warning. `rotate` prints a warning and does nothing on iOS, because `simctl` has no rotate command. Not yet checked on a simulator.
+
 ## Airplane mode
 
 Not supported. An iOS simulator has no airplane mode command (`simctl` cannot turn the network off), so `set airplane mode` fails

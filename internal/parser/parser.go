@@ -437,6 +437,12 @@ func (p *Parser) parseStepInner() (Step, error) {
 		p.consumeNewline()
 		return ActionStep{Verb: VerbGoBack, Line: tok.Line}, nil
 	case TOKEN_PRESS:
+		if p.pressHomeLine() {
+			p.advance() // press
+			p.advance() // home
+			p.consumeNewline()
+			return ActionStep{Verb: VerbPressHome, Line: tok.Line}, nil
+		}
 		if p.pressKeyLine() {
 			return p.parseActionPressKey()
 		}
@@ -559,6 +565,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 		p.advance()
 		return nil, nil
 	default:
+		if p.backgroundLine() {
+			return p.parseBackgroundApp()
+		}
 		if p.failLine() {
 			return p.parseFail()
 		}
@@ -946,6 +955,61 @@ func (p *Parser) pressKeyLine() bool {
 	}
 	end := p.peekAt(2).Type
 	return end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF
+}
+
+// pressHomeLine reports whether the line at the cursor is exactly `press home` (FP-179). Any other line that starts with press stays a
+// recipe call, so only a recipe named exactly "press home" loses to the step. It consumes nothing.
+func (p *Parser) pressHomeLine() bool {
+	key := p.peekAt(1)
+	if key.Type == TOKEN_STRING || strings.ToLower(key.Literal) != "home" {
+		return false
+	}
+	end := p.peekAt(2).Type
+	return end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF
+}
+
+// backgroundLine reports whether the line is `background [the] app ...` (FP-179): the first word, then optional fillers, then the word app.
+// A recipe called "background colour" keeps working. It consumes nothing.
+func (p *Parser) backgroundLine() bool {
+	first := p.peek()
+	if first.Type == TOKEN_STRING || strings.ToLower(first.Literal) != "background" {
+		return false
+	}
+	i := 1
+	for IsFiller(p.peekAt(i).Type) {
+		i++
+	}
+	t := p.peekAt(i)
+	return t.Type == TOKEN_APP || (t.Type != TOKEN_STRING && strings.ToLower(t.Literal) == "app")
+}
+
+// parseBackgroundApp handles `background the app [for N seconds]`: Home, a pause of N seconds (default 1), then the app returns to the front.
+func (p *Parser) parseBackgroundApp() (Step, error) {
+	line := p.peek().Line
+	p.advance() // background
+	p.skipFillers()
+	p.advance() // app
+	ms := 1000
+	if t := p.peek(); t.Type != TOKEN_STRING && strings.ToLower(t.Literal) == "for" {
+		p.advance()
+		n := p.peek()
+		if n.Type != TOKEN_INT && n.Type != TOKEN_FLOAT {
+			return nil, fmt.Errorf("line %d: \"background the app for\" needs a number of seconds, for example: background the app for 3 seconds", line)
+		}
+		val, err := strconv.ParseFloat(p.advance().Literal, 64)
+		if err != nil || val < 0 || val > 600 {
+			return nil, fmt.Errorf("line %d: background time must be from 0 to 600 seconds", line)
+		}
+		ms = int(val * 1000)
+		if p.peek().Type == TOKEN_SECONDS || p.peek().Type == TOKEN_SECOND {
+			p.advance()
+		}
+	}
+	if t := p.peek(); t.Type != TOKEN_NEWLINE && t.Type != TOKEN_DEDENT && t.Type != TOKEN_EOF {
+		return nil, fmt.Errorf("line %d: unexpected %q after \"background the app\" (use: background the app [for N seconds])", line, t.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbBackgroundApp, DurationMs: ms, Line: line}, nil
 }
 
 // parseActionPressKey handles `press <key>` once pressKeyLine has said the line is one: it consumes the two words and the line.

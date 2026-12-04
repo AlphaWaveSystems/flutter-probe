@@ -416,7 +416,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
            | wait-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
-           | go-back-step | press-enter-step | press-key-step | shake-step | pause-step | log-step | rotate-step
+           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
            | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | verify-browser-step | add-media-step
@@ -481,6 +481,8 @@ The first matching row wins.
 | `see` followed by a performance phrase (`memory below`, `cpu below`, `slow frames below`, ...) and a number | `see-metric-step` (before the other `see` forms) |
 | `if`, `repeat`, `retry`, `run`, `when`, `travel` | `if-step`, `repeat-step`, `retry-step`, `dart-step`, `mock-step`, `travel-step` |
 | an empty line (NEWLINE) | nothing (ignored) |
+| `press home`: exactly these two words | `press-home-step` |
+| `background` followed by optional fillers and `app` | `background-app-step` (any other line starting with `background` is a recipe call, as before) |
 | `press <key>`: `press` directly followed by one of the eight keys and then the end of the line | `press-key-step` (`press enter` is above); any other line that starts with `press` is a recipe call, as before |
 | anything else, including `pinch`, `sync` outside composite tests, unknown words | `recipe-call-step` |
 
@@ -858,7 +860,9 @@ press-enter-step = "press enter" ;                  (* the keyboard action key o
 shake-step      = "shake" ;
 pause-step      = "pause" ;
 log-step        = "log" , [ STRING ] ;
-rotate-step     = "rotate" , fillers , [ WORD | STRING ] ;           (* default: portrait; landscape | portrait *)
+press-home-step = "press home" ;                                    (* the Home button: the app goes to the background *)
+background-app-step = "background" , fillers , "app" , [ "for" , NUMBER , [ "seconds" | "second" ] ] ;   (* Home, wait (default 1 second, at most 600), the app returns to the front without a restart *)
+rotate-step     = "rotate" , fillers , [ WORD | STRING ] ;           (* default: portrait; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)
 
 permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" ) , fillers ,
                     [ "permission" | "permissions" ] , fillers , STRING , fillers ,
@@ -883,7 +887,7 @@ number     = INT | FLOAT ;
   through the OS intent / URL handler instead of the external browser.
 - `open "x"` (anything after `open` that is not `app` or `link`) is a recipe call.
 - `close` takes the word `keyboard`, the word `app`, or a quoted name.
-- `rotate` lower-cases its argument; `landscape` and `portrait` are the ones the runtime understands.
+- `rotate` lower-cases its argument. On an Android device or emulator it sets the screen rotation through adb (portrait, landscape, reverse-portrait, reverse-landscape; `left` is landscape, `right` is reverse-landscape) and turns auto-rotate off. On an iOS simulator it prints a warning and does nothing, because simctl has no rotate command.
 - `coordinate` is `latitude, longitude`. The comma may be omitted only when the longitude is positive
   (`37 -122` is rejected, `37, -122` is fine). Values are validated at run time, not by the parser.
 
@@ -914,6 +918,8 @@ test "app lifecycle"
   rotate landscape
   rotate portrait
   rotate
+  press home
+  background the app for 3 seconds
 ```
 
 ```probe
@@ -1493,7 +1499,7 @@ The grammar above follows the parser.
 | `Press` and `Pinch` DSL steps (Annotations) | `press <key>` is a step for tab, escape, backspace, space, up, down, left and right on a line of its own (a recipe named exactly one of those keys is shadowed); other `press` lines are recipe calls; `pinch` is a reserved word with no statement | `go back` |
 | a `Dart` block "executes arbitrary Dart" (Syntax) | code is re-assembled from tokens; characters such as `=`, `;`, `.` and braces never reach the agent | keep Dart snippets to token-safe code |
 | `ordinal ... in "Container"` (Annotations: `Ordinal(2, 'Item', container: 'List')`) | the container is parsed but dropped | use a positional selector |
-| `rotate landscape` / `rotate portrait` (Dictionary) | any word or string is accepted; unknown values are only rejected at run time | `landscape` or `portrait` |
+| `rotate landscape` / `rotate portrait` (Dictionary) | any word or string is accepted; unknown values are rejected at run time | `portrait`, `landscape`, `reverse-portrait`, `reverse-landscape`, `left`, `right` |
 
 ## Keyword reference
 

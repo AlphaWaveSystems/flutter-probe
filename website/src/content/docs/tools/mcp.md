@@ -115,6 +115,17 @@ test "second app and keychain"
   clear keychain
 ```
 
+`write_test` also writes the Home button, a stay in the background and a rotation (Android; an iOS simulator skips `rotate` with a warning):
+
+```probe
+test "state survives the background"
+  rotate landscape
+  background the app for 3 seconds
+  press home
+  open the app
+  rotate portrait
+```
+
 It also writes loops that run while, or until, a text is visible. The bound is optional and defaults to 10, so a test cannot hang:
 
 ```probe

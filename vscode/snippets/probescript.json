@@ -139,6 +139,20 @@
     ],
     "description": "Restart the app with launch arguments"
   },
+  "Press home": {
+    "prefix": "presshome",
+    "body": [
+      "press home"
+    ],
+    "description": "Press the Home button: the app goes to the background"
+  },
+  "Background the app": {
+    "prefix": "backgroundapp",
+    "body": [
+      "background the app for ${1:3} seconds"
+    ],
+    "description": "Home, wait, then the app returns to the front"
+  },
   "Clear keychain": {
     "prefix": "clearkeychain",
     "body": [
