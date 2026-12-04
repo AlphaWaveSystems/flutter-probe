@@ -46,6 +46,11 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "files.readonlyInclude": {
+        "**/tests/generated/**": true
+      }
+    },
     "languages": [
       {
         "id": "probescript",
@@ -99,6 +104,26 @@
       {
         "command": "flutterprobe.runProfile",
         "title": "FlutterProbe: Configure Run Options"
+      },
+      {
+        "command": "flutterprobe.runAnnotatedTest",
+        "title": "FlutterProbe: Run Generated Tests of This Dart File",
+        "icon": "$(play)"
+      },
+      {
+        "command": "flutterprobe.regenerateAnnotatedTests",
+        "title": "FlutterProbe: Regenerate Tests from Dart Annotations",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "flutterprobe.openGeneratedTest",
+        "title": "FlutterProbe: Open Generated Test File",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "flutterprobe.openDartSource",
+        "title": "FlutterProbe: Go to Dart Source of Generated Test",
+        "icon": "$(go-to-file)"
       },
       {
         "command": "flutterprobe.lintFile",
@@ -226,6 +251,22 @@
         },
         {
           "command": "flutterprobe.insertTapStep",
+          "when": "editorLangId == probescript"
+        },
+        {
+          "command": "flutterprobe.runAnnotatedTest",
+          "when": "editorLangId == dart"
+        },
+        {
+          "command": "flutterprobe.regenerateAnnotatedTests",
+          "when": "editorLangId == dart || editorLangId == probescript"
+        },
+        {
+          "command": "flutterprobe.openGeneratedTest",
+          "when": "editorLangId == dart"
+        },
+        {
+          "command": "flutterprobe.openDartSource",
           "when": "editorLangId == probescript"
         }
       ],

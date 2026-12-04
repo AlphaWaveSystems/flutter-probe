@@ -512,6 +512,24 @@
    ]
   },
   {
+   "method": "GeneratedFileInfo",
+   "category": "readsWorkspace",
+   "does": "Reads a .probe file inside the open workspace and returns its generated flag (the file is in a tests/generated folder, so Save refuses it) and the Dart source of each block from its '# Source: lib/x.dart:N' comments; reads no Dart file.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "files"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestGeneratedFileInfoReadsTheSourceMap",
+    "TestGeneratedFileInfoOfAHandWrittenFile",
+    "TestGeneratedFileInfoKeepsTheReadGuards"
+   ]
+  },
+  {
    "method": "GetAPIKey",
    "category": "secrets",
    "does": "Reports whether an AI API key is saved; never returns the key.",
@@ -780,6 +798,25 @@
    ]
   },
   {
+   "method": "OpenDartSource",
+   "category": "readsWorkspace",
+   "does": "Opens the Dart file a generated block comes from at its line in the editor on this computer (the code command of VS Code, started with fixed arguments and no shell). The reference must be a relative lib/x.dart:N inside the open workspace, a regular .dart file after links are resolved; nothing is read or written, and with no editor command the answer names the reference.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "files",
+    "devices"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestOpenDartSourceOpensTheLine",
+    "TestOpenDartSourceRefusesWhatIsNotAWorkspaceDartFile",
+    "TestOpenDartSourceNamesTheReferenceWhenNoEditorStarts"
+   ]
+  },
+  {
    "method": "PairWiFi",
    "category": "device",
    "does": "Trades the pairing code shown on a phone for its agent token, connects with it and saves it in the keychain; the token never reaches the window.",
@@ -921,6 +958,26 @@
     "TestReadFileNeedsAnAbsolutePath",
     "TestReadFileRefusesDotDotSegments",
     "TestApp_WriteFile_ReadFile_RoundTrip"
+   ]
+  },
+  {
+   "method": "RegenerateTests",
+   "category": "writesWorkspace",
+   "does": "Runs the fixed command dart run build_runner build in the open workspace, so flutter_probe_gen rewrites the .probe files under tests/generated from the Dart annotations. It runs the project's own build code (as the same command does in a terminal), holds the run slot (no overlap with a run; Cancel stops it), stops after 10 minutes and refuses a workspace whose pubspec.yaml lacks flutter_probe_annotation, flutter_probe_gen or build_runner.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "files",
+    "devices"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestRegenerateTestsRunsTheFixedBuild",
+    "TestRegenerateTestsReportsAFailedBuildAsAResult",
+    "TestRegenerateTestsRefusesWithoutTheGenerator",
+    "TestRegenerateTestsDoesNotOverlapARun"
    ]
   },
   {
@@ -1356,7 +1413,7 @@
   {
    "method": "WriteFile",
    "category": "writesWorkspace",
-   "does": "Saves an open .probe file in place inside the open workspace: it replaces the file's content through a new file in the same folder that is flushed and renamed over it (a failed write leaves the file as it was), and creates missing folders; a path with a hidden part below the workspace (a folder or file name starting with a dot, .git included) and a content over 1 MiB are refused. A new file is made with CreateFile, which never replaces one.",
+   "does": "Saves an open .probe file in place inside the open workspace: it replaces the file's content through a new file in the same folder that is flushed and renamed over it (a failed write leaves the file as it was), and creates missing folders; a path with a hidden part below the workspace (a folder or file name starting with a dot, .git included) and a content over 1 MiB are refused. A new file is made with CreateFile, which never replaces one. A file in a tests/generated folder below the workspace is refused: flutter_probe_gen writes it from the Dart annotations.",
    "callers": [
     "window",
     "bridge"
@@ -1368,7 +1425,9 @@
    "tests": [
     "TestWriteFileNeedsAnAbsolutePath",
     "TestWriteFileRefusesANonProbeName",
-    "TestWriteFileRefusesAReadOnlyFile"
+    "TestWriteFileRefusesAReadOnlyFile",
+    "TestSaveIntoGeneratedIsRefused",
+    "TestSaveOfAHandWrittenFileStillWorks"
    ]
   }
  ],

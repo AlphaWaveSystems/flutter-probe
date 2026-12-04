@@ -12,6 +12,7 @@ package srcmap
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -70,3 +71,50 @@ func (m Map) At(line int) (Loc, bool) {
 
 // Len is the number of blocks the map covers.
 func (m Map) Len() int { return len(m.byLine) }
+
+// Block is one entry of the map: the generated line a block header is on and the Dart place it comes from.
+type Block struct {
+	Line int // 1-based line of the block header in the generated file
+	Loc  Loc
+}
+
+// Blocks lists every entry of the map in file order. It is what an editor needs to jump from a place in the generated file to its Dart source.
+func (m Map) Blocks() []Block {
+	out := make([]Block, 0, len(m.byLine))
+	for line, loc := range m.byLine {
+		out = append(out, Block{Line: line, Loc: loc})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Line < out[j].Line })
+	return out
+}
+
+// Enclosing returns the entry of the block that holds generated line (1-based): the last header at or above it. A line above the first block has none.
+func (m Map) Enclosing(line int) (Block, bool) {
+	var best Block
+	found := false
+	for l, loc := range m.byLine {
+		if l <= line && (!found || l > best.Line) {
+			best = Block{Line: l, Loc: loc}
+			found = true
+		}
+	}
+	return best, found
+}
+
+// ParseRef splits a "lib/screens/login.dart:12" reference (Loc.String) back into its parts. It refuses a reference with no line, a line below 1, or
+// an empty file.
+func ParseRef(ref string) (Loc, bool) {
+	i := strings.LastIndex(ref, ":")
+	if i <= 0 {
+		return Loc{}, false
+	}
+	n, err := strconv.Atoi(ref[i+1:])
+	if err != nil || n < 1 {
+		return Loc{}, false
+	}
+	file := strings.TrimSpace(ref[:i])
+	if file == "" {
+		return Loc{}, false
+	}
+	return Loc{File: file, Line: n}, true
+}

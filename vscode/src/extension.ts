@@ -12,6 +12,8 @@ import { SessionManagerProvider } from './providers/sessionManager';
 import { TestExplorerProvider } from './providers/testExplorer';
 import { registerTestingController } from './testing/testController';
 import { ProbeCodeLensProvider } from './providers/codelens';
+import { AnnotatedDartCodeLensProvider, GeneratedProbeCodeLensProvider } from './providers/annotationCodeLens';
+import { registerAnnotationCommands } from './commands/annotations';
 import { DiagnosticsProvider } from './providers/diagnostics';
 import { ProbeCompletionProvider } from './providers/completions';
 import { RunProfilePanel } from './views/runProfile';
@@ -78,6 +80,13 @@ export function activate(context: vscode.ExtensionContext): void {
       { language: 'probescript' },
       codeLensProvider
     )
+  );
+
+  // Annotation-driven tests: lenses on @ProbeTest in Dart files (Run, Regenerate, Open generated) and on the blocks of generated .probe files (Dart source)
+  registerAnnotationCommands(context);
+  context.subscriptions.push(
+    vscode.languages.registerCodeLensProvider({ language: 'dart', scheme: 'file' }, new AnnotatedDartCodeLensProvider(context)),
+    vscode.languages.registerCodeLensProvider({ language: 'probescript', scheme: 'file' }, new GeneratedProbeCodeLensProvider(context)),
   );
 
   // Diagnostics (lint-on-save)

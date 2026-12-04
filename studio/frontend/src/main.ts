@@ -33,6 +33,7 @@ import { clearStepExplainCard, initResults, offerStepExplain, runIsGoing, stepEx
 import { isTextEntry } from "./typing-target";
 import { runScopeArgs, type RunMode } from "./run-scope";
 import { toast } from "./toast";
+import { bannerFor, jumpTarget, openLabel, regenerateToast, type GeneratedInfo } from "./generated-file";
 
 import {
   CancelRun,
@@ -71,6 +72,9 @@ import {
   ExplainAvailability,
   ExplainPreviewed,
   ExplainStepPreviewed,
+  GeneratedFileInfo,
+  OpenDartSource,
+  RegenerateTests,
   PreviewExplain,
   PreviewExplainStep,
   PreviewSelectorFix,
@@ -393,13 +397,94 @@ async function onFileClick(path: string, isDir: boolean) {
 // openProbeFile puts a file in the editor. It asks about unsaved changes first, reads the file through ReadFile (Studio refuses a path
 // outside the workspace, with a .. segment, through a link out of it, and a file that is not there) and changes nothing until that has
 // worked. It returns whether the file is open now.
+// generatedInfoOf asks what the file is: a file in tests/generated is the product of Dart annotations (read-only), and any file may carry a source map. A failed
+// answer is the same as no map: the file opens as a hand-written one and the write guard in Go still refuses a save into tests/generated.
+async function generatedInfoOf(path: string): Promise<GeneratedInfo | undefined> {
+  try {
+    return await GeneratedFileInfo(path);
+  } catch (err) {
+    console.error("GeneratedFileInfo failed", err);
+    return undefined;
+  }
+}
+
+let generatedBlocks: GeneratedInfo["blocks"] = [];
+
+// showGeneratedBanner puts the editor in the state of the open file: read-only with a banner for a generated file, a pointer for a mapped one, nothing
+// for a hand-written one (and for the scratch buffer, a recording or a closed workspace, which pass no info).
+function showGeneratedBanner(info: GeneratedInfo | undefined): void {
+  const banner = bannerFor(info);
+  generatedBlocks = info?.blocks ?? [];
+  editor.updateOptions({ readOnly: info?.generated === true });
+  $("generated-banner").hidden = !banner.show;
+  $("generated-text").textContent = banner.text;
+  ($("btn-open-source") as HTMLButtonElement).disabled = !banner.canOpen;
+  ($("btn-regenerate") as HTMLButtonElement).hidden = info?.generated !== true;
+  refreshOpenSourceLabel();
+}
+
+function refreshOpenSourceLabel(): void {
+  const target = jumpTarget(generatedBlocks, editor.getPosition()?.lineNumber ?? 1);
+  $("btn-open-source").textContent = openLabel(target);
+}
+
+editor.onDidChangeCursorPosition(() => {
+  if (generatedBlocks.length > 0) refreshOpenSourceLabel();
+});
+
+async function openSource(ref: string): Promise<void> {
+  try {
+    await OpenDartSource(ref);
+  } catch (err) {
+    // No editor could be started: the reference is put where a person can paste it, and the message names it.
+    const msg = String(err).replace(/^Error:\s*/, "");
+    try {
+      await navigator.clipboard.writeText(ref);
+      toast(`${msg} (copied ${ref})`, "info", 6000);
+    } catch {
+      toast(msg, "info", 6000);
+    }
+  }
+}
+
+$("btn-open-source").addEventListener("click", () => {
+  const target = jumpTarget(generatedBlocks, editor.getPosition()?.lineNumber ?? 1);
+  if (target) void openSource(target.source);
+});
+
+$("btn-regenerate").addEventListener("click", async () => {
+  const btn = $("btn-regenerate") as HTMLButtonElement;
+  btn.disabled = true;
+  toast("Regenerating the tests from the Dart annotations...", "info", 2500);
+  try {
+    const res = await RegenerateTests();
+    const t = regenerateToast(res);
+    toast(t.text, t.kind, t.kind === "error" ? 9000 : 3000);
+    if (res.ok && currentPath) {
+      // The file on disk was rewritten: show the new text (the editor holds nothing unsaved, a generated file is read-only).
+      const path = currentPath;
+      const content = await ReadFile(path);
+      model.setValue(content);
+      showGeneratedBanner(await generatedInfoOf(path));
+      setDirty(false);
+      void refreshFiles(currentDir);
+    }
+  } catch (err) {
+    toast(String(err).replace(/^Error:\s*/, ""), "error", 7000);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 async function openProbeFile(path: string): Promise<boolean> {
   if (dirty && !(await askDiscard())) return false;
   try {
     const content = await ReadFile(path);
+    const generated = await generatedInfoOf(path);
     model.setValue(content);
     currentPath = path;
     $("editor-filename").textContent = path;
+    showGeneratedBanner(generated);
     setDirty(false);
     runLint();
     scheduleProblems();
@@ -489,6 +574,7 @@ async function closeWorkspace(): Promise<void> {
   model.setValue("");
   currentPath = null;
   $("editor-filename").textContent = "untitled.probe";
+  showGeneratedBanner(undefined);
   setDirty(false);
   updateRunButton();
   showWorkspaceClose();
@@ -2618,6 +2704,7 @@ $("btn-record").addEventListener("click", async () => {
     recordingHead = recordingHeader(new Date().toLocaleString());
     model.setValue(recordingHead);
     currentPath = null;
+    showGeneratedBanner(undefined);
     $("editor-filename").textContent = "recorded.probe";
     setDirty(true);
     setRecording(true);

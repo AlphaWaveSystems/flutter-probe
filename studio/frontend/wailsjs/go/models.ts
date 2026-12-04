@@ -487,6 +487,56 @@ export namespace main {
 	        this.isDir = source["isDir"];
 	    }
 	}
+	export class GeneratedBlock {
+	    line: number;
+	    source: string;
+	    file: string;
+	    dartLine: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new GeneratedBlock(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.line = source["line"];
+	        this.source = source["source"];
+	        this.file = source["file"];
+	        this.dartLine = source["dartLine"];
+	    }
+	}
+	export class GeneratedInfo {
+	    generated: boolean;
+	    blocks: GeneratedBlock[];
+	
+	    static createFrom(source: any = {}) {
+	        return new GeneratedInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.generated = source["generated"];
+	        this.blocks = this.convertValues(source["blocks"], GeneratedBlock);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class LintProblem {
 	    line: number;
 	    warning: boolean;
@@ -765,6 +815,22 @@ export namespace main {
 	        this.line = source["line"];
 	        this.text = source["text"];
 	        this.reason = source["reason"];
+	    }
+	}
+	export class RegenerateResult {
+	    ok: boolean;
+	    output: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RegenerateResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.output = source["output"];
+	        this.message = source["message"];
 	    }
 	}
 	export class ReplaceStepCheck {

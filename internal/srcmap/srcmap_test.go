@@ -64,3 +64,48 @@ func TestHandWrittenFileHasAnEmptyMap(t *testing.T) {
 		t.Errorf("a hand-written file must map to nothing, got %d entries", m.Len())
 	}
 }
+
+func TestBlocksListEveryEntryInFileOrder(t *testing.T) {
+	m := Parse("# Source: lib/a.dart\n\n# Source: lib/a.dart:7\ntest \"one\"\n  tap \"x\"\n\n# Source: lib/a.dart:20\nrecipe \"two\"\n  tap \"y\"\n")
+	got := m.Blocks()
+	if len(got) != 2 || got[0].Line != 4 || got[0].Loc.String() != "lib/a.dart:7" || got[1].Line != 8 || got[1].Loc.String() != "lib/a.dart:20" {
+		t.Fatalf("Blocks = %+v", got)
+	}
+	if b := Parse("test \"a\"\n").Blocks(); len(b) != 0 {
+		t.Errorf("a hand-written file has no blocks, got %+v", b)
+	}
+}
+
+func TestEnclosingFindsTheBlockThatHoldsALine(t *testing.T) {
+	m := Parse("# Source: lib/a.dart:7\ntest \"one\"\n  tap \"x\"\n# Source: lib/a.dart:20\ntest \"two\"\n  tap \"y\"\n")
+	cases := []struct {
+		line int
+		want string
+		ok   bool
+	}{
+		{1, "", false}, // the comment above the first header belongs to no block yet
+		{2, "lib/a.dart:7", true},
+		{3, "lib/a.dart:7", true},
+		{4, "lib/a.dart:7", true},
+		{5, "lib/a.dart:20", true},
+		{99, "lib/a.dart:20", true},
+	}
+	for _, c := range cases {
+		b, ok := m.Enclosing(c.line)
+		if ok != c.ok || (ok && b.Loc.String() != c.want) {
+			t.Errorf("Enclosing(%d) = %v, %v; want %q, %v", c.line, b.Loc, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestParseRefIsTheInverseOfString(t *testing.T) {
+	loc, ok := ParseRef(Loc{File: "lib/screens/login.dart", Line: 12}.String())
+	if !ok || loc.File != "lib/screens/login.dart" || loc.Line != 12 {
+		t.Fatalf("ParseRef = %+v, %v", loc, ok)
+	}
+	for _, bad := range []string{"", "lib/a.dart", "lib/a.dart:0", "lib/a.dart:x", ":5", "  :5", "lib/a.dart:-3"} {
+		if l, ok := ParseRef(bad); ok {
+			t.Errorf("ParseRef(%q) = %+v, want a refusal", bad, l)
+		}
+	}
+}

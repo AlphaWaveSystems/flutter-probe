@@ -15,11 +15,19 @@ export interface ReportRow {
   skipped: boolean;
   durationMs: number;
   error?: string;
+  /** The Dart place a generated test comes from (flutter_probe_gen), when the report names it. */
+  source?: DartSource;
+}
+
+/** A place in a Dart file; line is 1-based, as the report writes it. */
+export interface DartSource {
+  file: string;
+  line: number;
 }
 
 export type TestOutcome =
   | { status: 'passed'; durationMs: number }
-  | { status: 'failed'; durationMs: number; message: string }
+  | { status: 'failed'; durationMs: number; message: string; source?: DartSource }
   | { status: 'skipped' };
 
 const TEST_LINE = /^test\s+"([^"]+)"/;
@@ -60,6 +68,9 @@ function toRow(value: unknown): ReportRow {
     skipped: r.skipped === true,
     durationMs: typeof r.duration_ms === 'number' ? r.duration_ms : 0,
     error: typeof r.error === 'string' && r.error !== '' ? r.error : undefined,
+    ...(typeof r.source_file === 'string' && r.source_file !== '' && Number.isInteger(r.source_line) && (r.source_line as number) >= 1
+      ? { source: { file: r.source_file, line: r.source_line as number } }
+      : {}),
   };
 }
 
@@ -73,7 +84,7 @@ export function outcomeOf(rows: ReportRow[], name: string): TestOutcome | undefi
   const durationMs = mine.reduce((sum, r) => sum + r.durationMs, 0);
   const failed = mine.find(r => !r.passed && !r.skipped);
   if (failed) {
-    return { status: 'failed', durationMs, message: failed.error ?? 'the test failed' };
+    return { status: 'failed', durationMs, message: failed.error ?? 'the test failed', ...(failed.source ? { source: failed.source } : {}) };
   }
   if (mine.every(r => r.skipped)) {
     return { status: 'skipped' };

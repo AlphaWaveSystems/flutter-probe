@@ -33,7 +33,8 @@
     "check:contrast": "node tools/contrast.mjs --check",
     "test:result-notes": "node --test result-notes-tests/",
     "test:still-waiting": "node --test still-waiting-tests/",
-    "test:recording": "node --test recording-tests/"
+    "test:recording": "node --test recording-tests/",
+    "test:generated-file": "node --test generated-file-tests/"
   },
   "dependencies": {
     "monaco-editor": "^0.57.0"
