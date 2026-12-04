@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -22,6 +23,9 @@ var doctorCmd = &cobra.Command{
 	Short: "Check that this project and machine are ready for probe test",
 	Long: `doctor checks what a first run needs, and says what is missing and how to fix it: probe.yaml, the tests
 folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the devices they can see.
+When pubspec.yaml uses flutter_probe_annotation or flutter_probe_gen, it also checks the annotation setup: build_runner and the
+generator in pubspec.yaml, generated tests under tests/generated/, and a CI step that runs build_runner and (for committed
+generated files) fails on a difference. Those are warnings.
 It changes nothing. It exits non-zero only when a required check fails: probe.yaml or the tests folder.`,
 	Example: `  probe doctor
   probe doctor --config probe.yaml`,
@@ -51,6 +55,8 @@ type doctorEnv struct {
 	lookPath func(file string) (string, error)
 	tests    func(dir string) ([]string, error)
 	devices  func(ctx context.Context, cfg *config.Config) ([]device.Device, error)
+	readFile func(path string) ([]byte, error)      // pubspec.yaml, .gitignore and CI files, relative to the project
+	glob     func(pattern string) ([]string, error) // CI files
 }
 
 // runDoctorChecks runs every check in order. The checks after probe.yaml still run when it is broken, using the
@@ -63,7 +69,8 @@ func runDoctorChecks(ctx context.Context, env doctorEnv, cfgPath string) []docto
 	cfg, cfgCheck := checkConfig(env, path)
 	checks := []doctorCheck{cfgCheck, checkTests(env), checkFlutter(env, cfg)}
 	checks = append(checks, checkPlatformTools(env, cfg)...)
-	return append(checks, checkDevices(ctx, env, cfg))
+	checks = append(checks, checkDevices(ctx, env, cfg))
+	return append(checks, checkAnnotations(env)...)
 }
 
 // doctorFailures counts the checks that must be fixed before probe test can run.
@@ -216,6 +223,8 @@ func realDoctorEnv(cmd *cobra.Command) doctorEnv {
 		load:     func() (*config.Config, error) { return loadConfig(cmd) },
 		lookPath: exec.LookPath,
 		tests:    func(dir string) ([]string, error) { return runner.CollectFiles([]string{dir}) },
+		readFile: os.ReadFile,
+		glob:     filepath.Glob,
 		devices: func(ctx context.Context, cfg *config.Config) ([]device.Device, error) {
 			// The same rule as probe test: a tools.* path from probe.yaml is run only when it passes it.
 			paths, err := runToolPaths(cfg, "", "", false)
