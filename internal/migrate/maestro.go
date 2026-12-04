@@ -49,6 +49,13 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		} else {
 			lastField = ""
 		}
+		if fixed, fw := fixExpressions(line); len(fw) > 0 || fixed != line {
+			line = fixed
+			if len(fw) > 0 {
+				warn = ""
+				warns = append(warns, fw...)
+			}
+		}
 		if warn != "" {
 			warns = append(warns, warn)
 		}
@@ -197,6 +204,48 @@ func recipeNameFor(path string) string {
 	return "flow " + strings.ToLower(strings.TrimSpace(base))
 }
 
+var bareExprLineRE = regexp.MustCompile(`^(\s*(?:-\s+)?[A-Za-z0-9_.]+:\s+)(\$\{.*\})\s*$`)
+
+// quoteBareExpressions wraps `key: ${...}` values in single quotes.
+func quoteBareExpressions(doc string) string {
+	lines := strings.Split(doc, "\n")
+	for i, l := range lines {
+		if m := bareExprLineRE.FindStringSubmatch(l); m != nil {
+			lines[i] = m[1] + "'" + strings.ReplaceAll(m[2], "'", "''") + "'"
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// copyTarget describes what a copyTextFrom value selects.
+func copyTarget(val interface{}) string {
+	switch v := val.(type) {
+	case string:
+		return v
+	case map[string]interface{}:
+		if id, ok := v["id"].(string); ok {
+			return "#" + id
+		}
+		if t, ok := v["text"].(string); ok {
+			return strconv.Quote(t)
+		}
+	}
+	return "(selector)"
+}
+
+// scriptTarget names the file of a runScript value (`runScript: a.js` or `{file: a.js}`).
+func scriptTarget(val interface{}) string {
+	switch v := val.(type) {
+	case string:
+		return v
+	case map[string]interface{}:
+		if f, ok := v["file"].(string); ok {
+			return f
+		}
+	}
+	return ""
+}
+
 // ConvertFile reads a Maestro YAML file and writes a .probe file.
 func ConvertFile(inputPath, outputPath string) (string, error) {
 	return ConvertFileWith(inputPath, outputPath, Options{})
@@ -312,7 +361,11 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 
 		var raw interface{}
 		if err := yaml.Unmarshal([]byte(doc), &raw); err != nil {
-			return "", nil, err
+			// An unquoted `key: ${...}` whose body holds `: ` or `#` is not valid YAML; Maestro
+			// accepts it, so quote those values and try again.
+			if err2 := yaml.Unmarshal([]byte(quoteBareExpressions(doc)), &raw); err2 != nil {
+				return "", nil, err
+			}
 		}
 
 		switch v := raw.(type) {
@@ -372,9 +425,16 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 }
 
 // envPlaceholders lists the distinct ${NAME} placeholders in s.
-func envPlaceholders(s string) []string {
+func envPlaceholders(text string) []string {
 	seen := map[string]bool{}
 	var names []string
+	var kept []string
+	for _, l := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			kept = append(kept, l)
+		}
+	}
+	s := strings.Join(kept, "\n")
 	for {
 		i := strings.Index(s, "${")
 		if i < 0 {
@@ -385,6 +445,10 @@ func envPlaceholders(s string) []string {
 			break
 		}
 		n := s[i+2 : i+j]
+		if !plainIdentRE.MatchString(n) {
+			s = s[i+j+1:]
+			continue
+		}
 		if !seen[n] {
 			seen[n] = true
 			names = append(names, n)
@@ -392,6 +456,49 @@ func envPlaceholders(s string) []string {
 		s = s[i+j+1:]
 	}
 	return names
+}
+
+var plainIdentRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// exprRE matches a ${...} reference.
+var exprRE = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+// literalExprRE matches a JavaScript literal inside ${...}: 'text', "text" or a number.
+var literalExprRE = regexp.MustCompile(`^\s*(?:'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
+
+// fixExpressions handles ${...} references that are not plain environment names. A literal
+// ('abc', 42) is folded to its value. Anything else is JavaScript (output.x, maestro.copiedText,
+// 'a' + Math.random()), which ProbeScript cannot evaluate, so its line becomes a TODO instead of
+// a literal environment lookup that would never match.
+func fixExpressions(line string) (string, []string) {
+	var warns []string
+	parts := strings.Split(line, "\n")
+	for i, l := range parts {
+		if strings.HasPrefix(strings.TrimSpace(l), "#") {
+			continue
+		}
+		bad := ""
+		l = exprRE.ReplaceAllStringFunc(l, func(m string) string {
+			inner := m[2 : len(m)-1]
+			if plainIdentRE.MatchString(inner) {
+				return m
+			}
+			if g := literalExprRE.FindStringSubmatch(inner); g != nil {
+				return g[1] + g[2] + g[3]
+			}
+			if bad == "" {
+				bad = m
+			}
+			return m
+		})
+		if bad != "" {
+			indent := l[:len(l)-len(strings.TrimLeft(l, " \t"))]
+			l = indent + "# TODO: " + bad + " is a JavaScript expression, which ProbeScript does not evaluate — compute the value in a `run dart:` block or store it with `store \"...\" as name`: " + strings.TrimSpace(l)
+			warns = append(warns, fmt.Sprintf("JavaScript expression %s is not supported; the step was left as a TODO", bad))
+		}
+		parts[i] = l
+	}
+	return strings.Join(parts, "\n"), warns
 }
 
 // writeIndented writes line to sb, prefixing every line of a (possibly
@@ -1086,8 +1193,22 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "evalScript":
 			src, _ := val.(string)
 			src = strings.Join(strings.Fields(src), " ")
-			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — rewrite it as ProbeScript or a `run dart:` block: %s", src),
+			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store \"value\" as name`, or compute it in a `run dart:` block: %s", src),
 				"evalScript requires manual conversion"
+
+		case "runScript":
+			return fmt.Sprintf("# TODO: runScript %s runs JavaScript, which ProbeScript does not — port it to ProbeScript steps or a `run dart:` block", scriptTarget(val)),
+				"runScript requires manual conversion"
+
+		case "assertTrue":
+			src, _ := val.(string)
+			src = strings.Join(strings.Fields(src), " ")
+			return fmt.Sprintf("# TODO: assertTrue %s is a JavaScript condition — use `see`/`if` on what is on screen, or check the value in a `run dart:` block", src),
+				"assertTrue requires manual conversion"
+
+		case "copyTextFrom":
+			return fmt.Sprintf("# TODO: copyTextFrom %s — read the text with `run dart:` and keep it with `store \"...\" as name`", copyTarget(val)),
+				"copyTextFrom requires manual conversion"
 
 		case "setAirplaneMode":
 			state, ok := airplaneState(val)

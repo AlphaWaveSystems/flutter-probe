@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `probe migrate maestro` (and the `migrate_maestro` MCP tool) treats JavaScript in a flow honestly. A `${...}` that is not a plain name (`${output.x}`, `${maestro.copiedText}`, `${'a' + Math.random()}`) is no longer written as an environment lookup that never matches and no longer listed under "uses Maestro env variables": a literal (`${'abc'}`, `${42}`) is folded to its value, anything else turns the step into a TODO that says why. `runScript`, `assertTrue` and `copyTextFrom` get TODOs that name the closest ProbeScript feature, `evalScript` does too, and an unquoted `key: ${...}` value that is not valid YAML on its own is quoted and parsed.
 - `probe test --exclude-tags <tags>` skips tests that carry any of the tags (comma-separated), and `--tag` now takes several comma-separated tags. Tag matching ignores case and a leading `@`, so `--tag @Smoke` matches a test tagged `smoke` (it used to select nothing). A test that carries more than one of the selected tags now runs once, not once per tag. The `run_tests` and `start_tests` MCP tools get an `exclude_tags` parameter, and their `tag` parameter takes the same forms.
 - A short demo flow, `native-test-apps/flutter/probe-tests/demo/demo.probe`, and a recording of it running on a Samsung Galaxy S21 (real output, real timing), in the README and on the home page.
 
