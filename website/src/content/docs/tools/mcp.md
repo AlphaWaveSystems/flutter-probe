@@ -95,6 +95,16 @@ test "total matches"
   fail "unreachable"                     # stops the test, failed, with this message
 ```
 
+`write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
+
+```probe
+test "optional waits"
+  wait until "Promo" appears optional within 5 seconds
+  wait for response "/api/promo" optional
+  read "the 6-digit code" with ai into otp optional
+  see "Save" is enabled within 10 seconds     # retried until the button is enabled
+```
+
 `write_test` also branches on the platform of the connected device (`android` or `ios`; `otherwise` is optional):
 
 ```probe

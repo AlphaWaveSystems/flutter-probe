@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "4d0df3e30448acd963aaf145730fbfcea0e852f8fa5db04b0b5240f8be12135f";
+export const SOURCE_SHA256 = "1bf9c17db7ef0d98abae93634e1c0206da6ab32e0ea426236a07f6aa6298844f";
 
 export const COMMANDS = [
   {
@@ -672,6 +672,18 @@ export const COMMANDS = [
     "category": "Optional Steps"
   },
   {
+    "command": "wait optional",
+    "syntax": "wait until \"Banner\" appears optional within 5 seconds · wait for response \"/api/x\" optional",
+    "description": "A wait (any `wait ...` form, `wait for response`, `see response`) that times out is a warning and the test goes on",
+    "category": "Optional Steps"
+  },
+  {
+    "command": "ai optional",
+    "syntax": "read \"the code\" with ai into otp optional · assert no defects with ai optional",
+    "description": "The AI step is attempted; a failure is a warning",
+    "category": "Optional Steps"
+  },
+  {
     "command": "test",
     "syntax": "test \"name\"",
     "description": "Define a test case",
@@ -800,7 +812,7 @@ export const COMMANDS = [
   {
     "command": "within",
     "syntax": "wait until \"Done\" appears within 90 seconds · tap \"Go\" within 2 seconds · see \"Y\" within 500 ms",
-    "description": "Per-step timeout and implicit-wait window. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/)",
+    "description": "Per-step timeout and implicit-wait window; a state check (`see \"Save\" is enabled within 10 seconds`) is retried inside it. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/)",
     "category": "Time budget"
   },
   {

@@ -330,7 +330,18 @@ func (p *Parser) parseStep() (Step, error) {
 	p.skipFillers()
 	line := p.peek().Line
 	within, hasWithin := p.takeWithin()
+	optional := p.takeOptionalOnWaitLine()
 	step, err := p.parseStepInner()
+	if err == nil && optional {
+		switch w := step.(type) {
+		case WaitStep:
+			w.Optional = true
+			step = w
+		case HTTPStep:
+			w.Optional = true
+			step = w
+		}
+	}
 	if err != nil || !hasWithin {
 		return step, err
 	}
@@ -339,6 +350,29 @@ func (p *Parser) parseStep() (Step, error) {
 		return TimedStep{Inner: step, Within: within, Line: line}, nil
 	}
 	return nil, fmt.Errorf("line %d: \"within ...\" is not supported on this kind of step (use it on tap, type, see, wait, system dialog and response steps)", line)
+}
+
+// takeOptionalOnWaitLine removes a trailing `optional` from a `wait ...` or `see response ...` line and reports it (FP-180).
+// Those forms skip the words they do not know, so the modifier is taken off the line before they are parsed and set on the step afterwards.
+func (p *Parser) takeOptionalOnWaitLine() bool {
+	first := p.peek()
+	if first.Type == TOKEN_STRING {
+		return false
+	}
+	isWait := strings.EqualFold(first.Literal, "wait")
+	isSeeResp := strings.EqualFold(first.Literal, "see") && p.peekAt(1).Type != TOKEN_STRING && strings.EqualFold(p.peekAt(1).Literal, "response")
+	if !isWait && !isSeeResp {
+		return false
+	}
+	end := p.pos
+	for end < len(p.tokens) && p.tokens[end].Type != TOKEN_NEWLINE && p.tokens[end].Type != TOKEN_EOF {
+		end++
+	}
+	if end-p.pos < 2 || p.tokens[end-1].Type != TOKEN_OPTIONAL {
+		return false
+	}
+	p.tokens = append(p.tokens[:end-1], p.tokens[end:]...)
+	return true
 }
 
 // takeWithin removes a trailing `within N seconds|second|s|ms|milliseconds` from the
@@ -1446,8 +1480,9 @@ func (p *Parser) parseAssertNoDefects() (Step, error) {
 		return nil, fmt.Errorf(`line %d: "assert no visual defects" requires "with ai" — there is no non-AI equivalent`, line)
 	}
 
+	opt := p.checkOptional()
 	p.consumeNewline()
-	return AssertNoDefectsStep{Line: line}, nil
+	return AssertNoDefectsStep{Optional: opt, Line: line}, nil
 }
 
 // ---- Wait ----
@@ -2767,8 +2802,9 @@ func (p *Parser) parseActionRead() (Step, error) {
 		return nil, fmt.Errorf(`line %d: expected a variable name after "into"`, line)
 	}
 
+	opt := p.checkOptional()
 	p.consumeNewline()
-	return ActionStep{Verb: VerbReadWithAI, Text: query, Name: varName, Line: line}, nil
+	return ActionStep{Verb: VerbReadWithAI, Text: query, Name: varName, Optional: opt, Line: line}, nil
 }
 
 // parseDeliverSignal parses:

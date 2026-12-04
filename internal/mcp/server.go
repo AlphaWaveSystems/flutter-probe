@@ -231,7 +231,9 @@ Supports the full ProbeScript syntax:
   Waiting:         steps have a timeout (--timeout, default 30s); --implicit-wait 7s retries a
                      missing target; "... within 90 seconds" gives one step its own budget
                      (wait until "X" appears within 90 seconds | wait for response ... within 5
-                     seconds); optional / if visible / if "X" appears fail gracefully; retry 3
+                     seconds); within also retries a state check (see "Save" is enabled within 10 seconds); optional
+                     (also on wait until, wait for response, see response, read ... with ai and
+                     assert no defects with ai) / if visible / if "X" appears fail gracefully; retry 3
                      times re-runs a block; defaults.retry_failed_tests re-runs a failing test.
   Backend data:    the agent records the app's dart:io HTTP traffic: wait for response GET
                      "/api/orders" status 200 | see response "/api/me" json "data.plan" equals

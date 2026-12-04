@@ -141,3 +141,19 @@ func TestWriteTestDescriptionShowsLaunchArgumentsAndAppTargets(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows `optional` on wait/AI/response steps and the state-check retry inside within (FP-180).
+func TestWriteTestDescriptionShowsOptionalAndStateRetry(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{"within also retries a state check", `see "Save" is enabled within 10 seconds`, "wait for response, see response, read ... with ai"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

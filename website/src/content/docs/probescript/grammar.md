@@ -414,7 +414,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | long-press-step | double-tap-step | clear-step | toggle-step | drag-step
            | point-step | swipe-point-step | swipe-step | scroll-step
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
-           | wait-step
+           | wait-step | wait-optional-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
@@ -431,6 +431,8 @@ timed-step = line-step , "within" , ( INT | FLOAT ) , ( "seconds" | "second" | "
              (* a line-step except recipe-call-step, with its own time budget *)
 
 block-step = if-step | repeat-step | retry-step | dart-step | mock-step | travel-step ;
+
+wait-optional-step = wait-step , optional-mod ;                  (* FP-180: any `wait ...` line may end with `optional`: a wait that times out is a warning, not a failure *)
 
 wait-step  = wait-webview-step | wait-until-step | wait-any-step | wait-idle-step | wait-animations-step
            | wait-network-step | wait-duration-step | wait-id-step | wait-page-step ;
@@ -731,7 +733,7 @@ test "webview steps"
 
 ```ebnf
 assert-defects-step = "assert" , fillers , "no" , fillers , [ "visual" , fillers ] ,
-                      "defects" , "with" , "ai" ;                   (* "no", "visual", "defects", "ai": lower case *)
+                      "defects" , "with" , "ai" , [ optional-mod ] ;                   (* "no", "visual", "defects", "ai": lower case *)
 assert-value-step   = "assert" , fillers , STRING , fillers , value-check ;   (* FP-171: compares text the script holds, never the screen; both sides expand <variable> placeholders *)
 value-check         = ( "equals" | "equal" ) , fillers , STRING
                     | ( "does" , "not" , ( "equal" | "contain" | "contains" ) | "not" , ( "equals" | "equal" | "contains" ) ) , fillers , STRING
@@ -739,7 +741,7 @@ value-check         = ( "equals" | "equal" ) , fillers , STRING
                     | [ "not" , fillers ] , "empty" ;                   (* "is" is a filler, so `is empty` and `is not empty` read as written *)
 fail-step           = "fail" , STRING ;                                 (* FP-171: the test fails at once with the message, which expands placeholders *)
 read-ai-step        = "read" , fillers , text-operand , fillers , "with" , "ai" , "into" , fillers ,
-                      ( WORD | STRING ) ;
+                      ( WORD | STRING ) , [ optional-mod ] ;
 ```
 
 `see "..." with ai` is described under [Assertions](#assertions). All three steps need `ai:` configured in
@@ -1156,6 +1158,10 @@ test "http mocking"
 
 `within` gives one step its own time budget: it becomes the step's timeout and the window in which a missing target is
 retried (like `--implicit-wait` for that step only). It is a plain word recognised only at the end of a line.
+Inside `within`, a state check (`see "Save" is enabled`, `is checked`, `is selected`, `is focused`, `is filled`, `is empty`,
+`contains "x"`) whose target is on screen but not in the asked state yet is retried until the budget is spent, so
+`see "Save" is enabled within 10 seconds` waits for the button to turn enabled. Without `within` a state check is
+evaluated once.
 
 ```probe
 test "time budgets"
@@ -1215,8 +1221,8 @@ response-check = "status" , INT
                | "contains" , STRING
                | "json" , STRING , ( "equals" , ( STRING | number ) | "exists" ) ;
 
-wait-response-step  = "wait" , fillers , "response" , response-ref , [ "status" , INT ] ;
-see-response-step   = "see" , fillers , "response" , response-ref , response-check ;
+wait-response-step  = "wait" , fillers , "response" , response-ref , [ "status" , INT ] , [ optional-mod ] ;
+see-response-step   = "see" , fillers , "response" , response-ref , response-check , [ optional-mod ] ;
 store-response-step = "store" , fillers , "response" , response-ref , "json" , STRING , fillers , "as" ,
                       fillers , ( WORD | STRING ) ;
 see-requests-step   = "see" , ( "exactly" , INT | "no" ) , fillers , ( "request" | "requests" ) , response-ref ;
