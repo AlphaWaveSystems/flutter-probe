@@ -898,8 +898,25 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "swipe":
 			if m, ok := val.(map[string]interface{}); ok {
+				if m["start"] != nil || m["end"] != nil {
+					// A point swipe has no ProbeScript form; `swipe down` would swipe the wrong way.
+					return "# TODO: swipe start/end points have no ProbeScript equivalent — use `swipe up|down|left|right`, optionally `on \"target\"`",
+						"swipe with start/end points was not converted (ProbeScript has no coordinate swipe)"
+				}
 				dir, _ := m["direction"].(string)
-				return fmt.Sprintf("swipe %s", strings.ToLower(dir)), ""
+				dir = strings.ToLower(dir)
+				switch dir {
+				case "up", "down", "left", "right":
+				default:
+					return fmt.Sprintf("# TODO: swipe needs a direction (up, down, left or right), got %q", dir),
+						"swipe without a usable direction was not converted"
+				}
+				if from, ok := m["from"]; ok {
+					if sel := tapFieldSelector(from); sel != "" {
+						return fmt.Sprintf("swipe %s on %s", dir, sel), ""
+					}
+				}
+				return fmt.Sprintf("swipe %s", dir), ""
 			}
 			return "swipe down", ""
 
@@ -974,11 +991,26 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return recipe, warn
 
 		case "takeScreenshot":
-			name, _ := val.(string)
+			name := ""
+			warn := ""
+			switch v := val.(type) {
+			case string:
+				name = v
+			case map[string]interface{}:
+				name, _ = v["path"].(string)
+				if name == "" {
+					name, _ = v["name"].(string)
+				}
+				for _, k := range []string{"cropOn", "label"} {
+					if v[k] != nil {
+						warn = "takeScreenshot " + k + " was not preserved"
+					}
+				}
+			}
 			if name == "" {
 				name = "screenshot"
 			}
-			return fmt.Sprintf("take screenshot %q", name), ""
+			return fmt.Sprintf("take screenshot %q", name), warn
 
 		case "evalScript":
 			src, _ := val.(string)
@@ -1070,8 +1102,23 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				fmt.Sprintf("'%s' requires manual platform condition", key)
 
 		case "openLink":
-			link, _ := val.(string)
-			return fmt.Sprintf("open %q", link), ""
+			link := ""
+			warn := ""
+			switch v := val.(type) {
+			case string:
+				link = v
+			case map[string]interface{}:
+				link, _ = v["link"].(string)
+				for _, k := range []string{"autoVerify", "browser"} {
+					if v[k] != nil {
+						warn = "openLink " + k + " was not preserved"
+					}
+				}
+			}
+			if link == "" {
+				return "# TODO: openLink without a link was not converted", "openLink without a link was not converted"
+			}
+			return fmt.Sprintf("open link %q", link), warn
 
 		case "setLocation":
 			m, ok := val.(map[string]interface{})
