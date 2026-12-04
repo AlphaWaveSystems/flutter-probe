@@ -688,7 +688,7 @@ Every CLI feature is accessible from MCP. Key capabilities an agent can use:
 
 ### Install — Option 1: Claude Desktop Extension (recommended)
 
-Each release publishes a one-click `.mcpb` extension for Claude Desktop. No `brew install`, no JSON config, no PATH setup.
+Each release publishes a one-click `.mcpb` extension for Claude Desktop. No `brew install`, no JSON config, no PATH setup (the bundle includes the `probe` CLI next to `probe-mcp`).
 
 1. Download the bundle for your platform from the [latest release](https://github.com/AlphaWaveSystems/flutter-probe/releases/latest):
    - `flutter-probe-darwin-arm64.mcpb` — Apple Silicon Macs

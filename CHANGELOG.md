@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The `.mcpb` bundle now carries the `probe` CLI (FP-187)**: the bundle shipped only `probe-mcp`, while most tools run `probe`, so on a machine without `probe` on `PATH` (Claude Desktop does not inherit the shell `PATH`) they failed even though the docs promised no PATH setup. `scripts/build-mcpb.sh` now takes the `probe` binary as a fifth argument and packs it next to `probe-mcp` (the release workflow passes it); `probe-mcp` looks for `probe` in its own directory first, then `PATH`, and when neither has it the tool error says where it looked. Docs (README, MCP guide, `mcpb/README.md`) updated. Takes effect with the next release; the bundle was not installed in Claude Desktop here.
+
 ### Added
 
 - **"Switching from Maestro" guide (FP-182)**: a new page, `comparisons/switching-from-maestro` (also `docs/wiki/Switching-From-Maestro.md`), for a team moving Maestro flows: the command and selector map as `probe migrate maestro` writes it today (every example is real converter output), how a Maestro `id:` becomes `#id` (an exact string `ValueKey` or `Semantics(identifier:)`; ids with `-` `.` `:` are valid in ProbeScript but the converter still leaves them as a TODO), the one-time agent setup, `--implicit-wait 7s`, the gap list (JavaScript, `copyTextFrom`, `launchApp` arguments, `index`/`traits` selector keys, regex selectors) and the CI equivalents. Linked from the sidebar, Why FlutterProbe, probe-convert, the MCP page (`migrate_maestro`), the README, the wiki and `llms.txt`. Documentation only; no code changed.
