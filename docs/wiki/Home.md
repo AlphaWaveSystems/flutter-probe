@@ -12,6 +12,7 @@ Welcome to the FlutterProbe wiki. This documentation covers architecture details
 - [CI/CD with GitHub Actions](https://flutterprobe.dev/ci-cd/github-actions/) — Running FlutterProbe in CI pipelines
 - [Device clouds](https://flutterprobe.dev/tools/cloud-farms/) — the five providers the CLI has code for (BrowserStack, SauceLabs, AWS Device Farm, Firebase Test Lab, LambdaTest); none has been verified on a live account yet
 - [Composite Tests](Composite-Tests) — Multi-device coordinated testing
+- [Switching from Maestro](Switching-From-Maestro) — Command map, ids, agent setup and CI for a team moving Maestro flows
 - [Troubleshooting](Troubleshooting) — Common issues and solutions
 - [Release pipeline](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/ops/release-pipeline.md) — How a release is cut
 - [Security policy](https://github.com/AlphaWaveSystems/flutter-probe/security/policy) — Security practices and vulnerability reporting

@@ -922,6 +922,8 @@ probe test tests/ \
 
 ## Migrating from Other Frameworks
 
+Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
+
 `probe-convert` translates tests from 7 formats at 100% construct coverage:
 
 ```bash

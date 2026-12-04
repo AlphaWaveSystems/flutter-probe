@@ -1,0 +1,13 @@
+# Switching from Maestro
+
+The full guide, with the command map, the id rules, the agent setup, what the converter cannot do and the CI equivalents, is on the documentation site: [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/).
+
+In short:
+
+- `probe migrate maestro .maestro/ --output tests/` converts the flows, lints each output file and prints a verdict per file. It exits non-zero when a file fails. The `migrate_maestro` MCP tool does the same for an AI agent.
+- A Maestro `id:` becomes `#id` and matches a string `ValueKey` or a `Semantics(identifier:)` of the app exactly. An id with `-`, `.` or `:` is valid in ProbeScript, but the converter leaves it as a TODO for you to write.
+- The agent (`flutter_probe_agent`) is built into the app and switched on with `--dart-define=PROBE_AGENT=true`; Maestro tests the unmodified app.
+- Maestro waits for elements implicitly. Run `probe test tests/ --implicit-wait 7s` (or set `defaults.implicit_wait` in `probe.yaml`).
+- JavaScript (`evalScript`, `runScript`, a JavaScript `assertTrue`), `copyTextFrom`, `launchApp` arguments and a few selector keys (`index`, `traits`, sizes) become `# TODO` lines.
+
+Related: [Troubleshooting](Troubleshooting), [Development Setup](Development-Setup).
