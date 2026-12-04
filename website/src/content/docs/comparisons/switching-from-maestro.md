@@ -213,7 +213,7 @@ Left as a `# TODO` line (and counted in the summary) rather than converted:
 - **Regular-expression selectors** (above) and **ids with a regular expression**.
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
 - **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.
-- **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so export the variable before `probe test`. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets.
+- **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so pass it with `probe test -e NAME=value`, export it, or put it in the `environment:` block of probe.yaml (in that order of precedence). A Maestro fallback written as JavaScript maps to `${NAME:-default}`, which you write by hand. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets.
 - **Maestro Cloud**: it runs Maestro flows only; it is not a FlutterProbe provider. See [cloud device farms](/tools/cloud-farms/) and [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
 A file with an unresolved helper, or one that fails lint, is reported as failed and sets the exit code; a file with only TODO lines is reported as "converted with N TODOs" and the TODOs are yours to finish. Nothing is dropped without a warning, with one exception to watch for: a regular expression that is really a literal (`"Item .*"`) is reduced to its literal text (`"Item "`) without a TODO.
@@ -229,7 +229,7 @@ A file with an unresolved helper, or one that fails lint, is reported as failed 
 | Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |
 | Split a suite over jobs | sharding options of the CLI | `--shard 2/4` (the same file always lands in the same shard) |
 | Several devices on one runner | one run per device | `--parallel` or `--devices <serials>` |
-| Secrets and values | `-e NAME=value` | export `NAME`, use `${NAME}` in a step |
+| Secrets and values | `-e NAME=value` | `probe test -e NAME=value`, or export `NAME`, or `environment:` in probe.yaml; use `${NAME}` or `${NAME:-default}` in a step |
 
 The app needs a build with the agent in the CI job before `probe test` starts; the [GitHub Actions](/ci-cd/github-actions/) page has complete iOS and Android workflows and a ready-made composite action, and [Codemagic](/ci-cd/codemagic/) is covered too. Pin the CLI with `probe_version` in `probe.yaml` so a runner on another release fails before it touches a device. If you ran on Maestro Cloud, see [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/) for hosted runs, pull request checks and devices.
 

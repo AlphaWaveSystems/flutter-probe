@@ -1156,6 +1156,8 @@ probe test tests/ --parallel
 probe test tests/ --shard 1/3 --device emulator-5554
 ```
 
+Pass values to a run with `-e` (repeatable): `probe test tests/ -e USER=ana -e API=http://localhost:8080`, then write `${USER}` or `${USER:-guest}` (a default for an unset or empty value) in a step. A value comes from `-e`, else the shell's environment, else the `environment:` block of `probe.yaml`; `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in.
+
 ### How do I speed up CI?
 
 Use matrix sharding — 3 parallel CI jobs each running 1/3 of the test files:

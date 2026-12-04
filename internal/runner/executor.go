@@ -78,6 +78,7 @@ type Executor struct {
 	contractFiles        []string           // contracts.openapi, resolved; read on the first `matches contract` step (FP-211)
 	contractSpec         *contract.Spec     // the loaded contract
 	contractErr          error              // why contractSpec could not be loaded
+	envLayers            EnvLayers          // where ${NAME} values come from besides the process environment
 	launchTimeout        time.Duration      // bounds restart/clear-data force-stop+relaunch+reconnect (default 120s, from agent.launch_timeout)
 
 	recorder    StepRecorder
@@ -2129,18 +2130,22 @@ func (e *Executor) finishResolve(s string) string {
 	return s
 }
 
-// expandEnv replaces ${NAME} with the value of the environment variable NAME
+// expandEnv replaces ${NAME} and ${NAME:-default} with the value of NAME, looked up by lookupEnv
 // (the braced form only: a bare $ stays text, so "$5" and "$name" are untouched).
+// With :- the default is used when NAME is unset or empty, like the shell's ${NAME:-default}; the default ends at the first }.
 // The values are recorded with sysdialog.NoteEnvValue, so every printed line and error that can carry a noted value masks it (a short value from an ordinary name is not noted; see there).
 // The step line shows the template (see stepDescription), never the value. An unset
-// variable is left as written, with a one-time warning.
+// variable without a default is left as written, with a one-time warning.
 func (e *Executor) expandEnv(s string) string {
 	if !strings.Contains(s, "${") {
 		return s
 	}
 	return envRef.ReplaceAllStringFunc(s, func(m string) string {
-		name := m[2 : len(m)-1]
-		v, ok := os.LookupEnv(name)
+		name, def, hasDef := parseEnvRef(m)
+		v, ok := e.lookupEnv(name)
+		if hasDef && (!ok || v == "") {
+			return def
+		}
 		if !ok {
 			if e.envWarned == nil {
 				e.envWarned = map[string]bool{}
@@ -2156,7 +2161,51 @@ func (e *Executor) expandEnv(s string) string {
 	})
 }
 
-var envRef = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
+// envRef matches ${NAME} and ${NAME:-default} (the default is any text up to the first }).
+var envRef = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}`)
+
+// parseEnvRef splits a match of envRef into the variable name and the default of the :- form.
+func parseEnvRef(m string) (name, def string, hasDef bool) {
+	inner := m[2 : len(m)-1]
+	name, def, hasDef = strings.Cut(inner, ":-")
+	return name, def, hasDef
+}
+
+// EnvLayers is where ${NAME} values come from besides the process environment. The order, highest first, is
+// Flag (probe test -e NAME=VALUE), the process environment, File (the probe.yaml environment: block), then the built-ins
+// PROBE_DEVICE_ID and PROBE_SHARD_INDEX.
+type EnvLayers struct {
+	Flag       map[string]string
+	File       map[string]string
+	ShardIndex int // 1-based shard of --shard N/M; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+}
+
+// SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
+func (e *Executor) SetEnv(l EnvLayers) { e.envLayers = l }
+
+// lookupEnv resolves a ${NAME} name: flag > process environment > probe.yaml environment: > built-ins.
+func (e *Executor) lookupEnv(name string) (string, bool) {
+	if v, ok := e.envLayers.Flag[name]; ok {
+		return v, true
+	}
+	if v, ok := os.LookupEnv(name); ok {
+		return v, true
+	}
+	if v, ok := e.envLayers.File[name]; ok {
+		return v, true
+	}
+	switch name {
+	case "PROBE_DEVICE_ID":
+		if e.deviceCtx != nil && e.deviceCtx.Serial != "" {
+			return e.deviceCtx.Serial, true
+		}
+	case "PROBE_SHARD_INDEX":
+		if e.envLayers.ShardIndex > 0 {
+			return strconv.Itoa(e.envLayers.ShardIndex), true
+		}
+	}
+	return "", false
+}
 
 // scrubEnv masks the environment values that expanded steps recorded, in an error before it is shown. It is the same
 // sysdialog.ScrubKnown every other printed line uses, so a value another executor in this process expanded is masked too.

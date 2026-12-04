@@ -15,9 +15,21 @@ test "login"
   type "${TEST_PASSWORD}" into #password_field
 ```
 
+Where the value comes from, first match wins: `probe test -e NAME=VALUE` (repeatable), the shell's environment, then the
+`environment:` block of `probe.yaml` ([configuration](/advanced/configuration/#environment)). The same names work inside
+every recipe a test calls with `use`. Two built-ins are always available: `${PROBE_DEVICE_ID}` (the serial or UDID of
+the device the test runs on) and `${PROBE_SHARD_INDEX}` (the `N` of `--shard N/M`, unset when not sharded).
+
+`${NAME:-default}` uses `default` when `NAME` is unset or empty, like the shell (the default ends at the first `}`):
+
+```probe
+test "login"
+  type "${TEST_EMAIL:-qa@example.com}" into #email_field
+```
+
 Only the braced form is expanded (a `$5` price stays text). The step line in the output shows `${TEST_EMAIL}`, never the
-value, and the values are scrubbed from error messages and reports. An unset variable is left as written, with a
-warning on stderr. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
+value, and the values are scrubbed from error messages and reports. An unset variable without a default is left as written, with a
+warning on stderr. A value given with `-e` that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output like any other `${NAME}` value; a secret is still better passed through the shell environment, since a value on the command line shows in the process list. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
 `probe migrate maestro` leaves Maestro's `${VAR}` placeholders as they are for exactly this reason.
 
 ## Basic Example
