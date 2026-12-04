@@ -69,3 +69,16 @@ func TestCategory(t *testing.T) {
 		}
 	}
 }
+
+// Only a comment line counts as a TODO: step text that merely contains the marker does not.
+func TestMigrateReportCountsOnlyCommentTODOs(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "t.yaml"), []byte("- launchApp\n- tapOn: \"press # TODO now\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := DiscoverYAMLFiles([]string{src})
+	rep := Migrate(files, out, config.Default())
+	if rep.Files[0].TODOs != 0 || rep.Converted != 1 {
+		t.Fatalf("text containing the marker is not a TODO: %+v", rep.Files[0])
+	}
+}
