@@ -8,9 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`probe mcp`: the MCP server inside the one `probe` binary (FP-190)**: `probe mcp` starts the same server as the standalone `probe-mcp` (stdio by default, `--http host:port` for HTTP, same options and environment variables, `--help` for the text), so one install is enough. Both run one shared entry point (`mcp.Main`) and a test checks that `probe mcp`, `probe mcp-server` and `probe-mcp` answer the same `tools/list`. `probe-mcp` is kept as an alias, so existing client configurations and the `.mcpb` bundle are unchanged. Docs now show `"command": "probe", "args": ["mcp"]` first.
+
 - **MCP server `instructions` and a `cheat_sheet` tool (FP-189)**: `probe-mcp` now sends `instructions` in its `initialize` answer (how to start: `cheat_sheet`, `doctor`, `list_devices`, `get_widget_tree`, then the held session or `write_test` and `run_tests`), and a new read-only `cheat_sheet` tool returns the reserved words and a runnable example of every ProbeScript step form, with an optional `section` filter. The sheet (`internal/mcp/cheat_sheet.md`, embedded) is generated from the grammar page `grammar.md`; `TestCheatSheetUpToDate` fails when it is stale (regenerate with `UPDATE_CHEAT_SHEET=1 go test ./internal/mcp -run TestCheatSheetUpToDate`), and every example is parse-checked with the strict parser. The MCP server now has 45 tools. The extra `instructions` field in `initialize` is additive; clients that ignore it are unaffected.
 
 - **A held device session in the MCP server (FP-186)**: `session_open` (host, port, token), `session_step` (one ProbeScript step or a few, checked by the strict parser, run on the held connection) and `session_close` let an agent tap, look and assert step by step on one connection, like Maestro's MCP, instead of a new `probe test` process per call. One session per agent address, at most 8, a step limit (`timeout_seconds`) and an idle close (`idle_seconds`, default 600); the token is never echoed and is masked in every output; the sessions close when the server stops. Design note and the parity table with the `studio_*` tools: `docs/design/mcp-held-session.md`. Not in this slice: connecting by device id (host, port and token only), steps that need device control (restart, clear data, system dialogs, device settings), and a run against a real device (tested with a fake agent connection).
+
+### Deprecated
+
+- **`probe mcp-server` is deprecated (FP-190)**: use `probe mcp`. `probe mcp-server` still runs the same server and now also takes `--http`, but prints a deprecation notice on stderr (never on stdout, where the protocol runs) and will be removed in a future release. To migrate, change `"args": ["mcp-server"]` to `"args": ["mcp"]` in your MCP client configuration, or use `"command": "probe-mcp"`.
 
 ## [0.32.0] - 2026-12-04
 

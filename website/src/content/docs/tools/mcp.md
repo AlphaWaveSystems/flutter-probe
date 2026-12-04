@@ -3,9 +3,9 @@ title: MCP Server
 description: Connect FlutterProbe to Claude Desktop, Cursor, and other AI agents via the Model Context Protocol.
 ---
 
-FlutterProbe ships an MCP (Model Context Protocol) server as a standalone binary called `probe-mcp` that exposes your entire test suite as tools callable by AI agents. Once connected, Claude Desktop, Cursor, or any MCP-compatible client can manage devices, write and run tests, record interactions, generate reports, and inspect results — all without leaving the AI chat.
+FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe mcp` from the `probe` binary you already installed (the standalone `probe-mcp` binary is the same server and keeps working), that exposes your entire test suite as tools callable by AI agents. Once connected, Claude Desktop, Cursor, or any MCP-compatible client can manage devices, write and run tests, record interactions, generate reports, and inspect results — all without leaving the AI chat.
 
-> **As of v0.6.0**, the MCP server is a separate binary `probe-mcp`. The legacy `probe mcp-server` subcommand still works but prints a deprecation notice on stderr. Update your MCP client configuration to point at `probe-mcp` directly.
+> **`probe mcp` is the supported entry point.** It runs the same server as the standalone `probe-mcp` binary (stdio by default, `--http` for HTTP) and answers the same `tools/list`, so one install is enough. `probe-mcp` stays as an alias for existing client configurations and the `.mcpb` bundle. `probe mcp-server` is deprecated: it still runs the same server but prints a deprecation notice on stderr and will be removed in a future release.
 
 ## What the MCP server exposes
 
@@ -288,11 +288,14 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
 {
   "mcpServers": {
     "flutter-probe": {
-      "command": "probe-mcp"
+      "command": "probe",
+      "args": ["mcp"]
     }
   }
 }
 ```
+
+`"command": "probe-mcp"` (no `args`) works the same.
 
 If `probe-mcp` is not in your shell `PATH` (common when Claude Desktop doesn't inherit your shell environment), use the absolute path:
 
@@ -628,10 +631,10 @@ Change:
 to:
 
 ```json
-{ "command": "probe-mcp" }
+{ "command": "probe", "args": ["mcp"] }
 ```
 
-The tools, protocol, and behavior are identical. The legacy form continues to work but prints a deprecation notice.
+The tools, protocol, and behavior are identical. `probe mcp-server` continues to work for now, prints a deprecation notice on stderr (never on stdout, where the protocol runs), and will be removed in a future release. `{ "command": "probe-mcp" }` is an equivalent alias of `probe mcp`.
 
 ## Troubleshooting
 

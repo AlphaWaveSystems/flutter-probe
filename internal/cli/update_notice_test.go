@@ -36,6 +36,9 @@ func TestUpdateNoticeSkipRules(t *testing.T) {
 		{"junit output", []string{"test", "--format=junit"}, none, true, "0.28.1", true},
 		{"text output keeps the notice", []string{"test", "--format", "text"}, none, true, "0.28.1", false},
 		{"the MCP stdio server", []string{"mcp-server"}, none, true, "0.28.1", true},
+		{"probe mcp", []string{"mcp"}, none, true, "0.28.1", true},
+		{"probe mcp over HTTP", []string{"mcp", "--http", "127.0.0.1:0"}, none, true, "0.28.1", true},
+		{"a test file named mcp keeps the notice", []string{"test", "mcp"}, none, true, "0.28.1", false},
 	}
 	for _, c := range cases {
 		reason := updateNoticeSkip(c.args, c.getenv, c.terminal, c.version)
