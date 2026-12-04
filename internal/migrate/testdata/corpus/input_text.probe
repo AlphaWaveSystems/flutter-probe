@@ -1,6 +1,6 @@
 # Converted from Maestro — app: com.example.shop
 
 test "input_text"
-  open the app
+  restart the app
   tap on "Search"
   type "running shoes" into "Search"

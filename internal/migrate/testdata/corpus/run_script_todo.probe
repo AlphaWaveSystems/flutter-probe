@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "run_script_todo"
-  open the app
+  restart the app
   # TODO: runScript helper.js runs JavaScript, which ProbeScript does not — port it to ProbeScript steps or a `run dart:` block

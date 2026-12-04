@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "eval_script_todo"
-  open the app
+  restart the app
   # TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store "value" as name`, or compute it in a `run dart:` block: ${output.x = 1}

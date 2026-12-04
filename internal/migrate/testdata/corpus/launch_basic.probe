@@ -1,4 +1,4 @@
 # Converted from Maestro — app: com.example.shop
 
 test "launch_basic"
-  open the app
+  restart the app
