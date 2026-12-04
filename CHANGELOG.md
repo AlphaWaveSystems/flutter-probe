@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-04
+
+**0.32.0 supersedes 0.31.0.** The 0.31.0 stable tag was never cut (only the `v0.31.0-next.1` canary), so everything listed under 0.31.0 below ships in this release, together with the additions here: ProbeScript and Maestro-converter features (FP-170 to FP-182) and a fix to the `.mcpb` bundle (FP-187).
+
+Known gaps in this release: the Maestro `launchApp` `arguments` option is not converted to a launch argument, `rotate` on iOS only warns, the FP-180 converter mapping is unchanged (the new `optional` and `within` forms are ProbeScript only), and none of these features has been run on a physical device yet.
+
 ### Fixed
 
 - **The `.mcpb` bundle now carries the `probe` CLI (FP-187)**: the bundle shipped only `probe-mcp`, while most tools run `probe`, so on a machine without `probe` on `PATH` (Claude Desktop does not inherit the shell `PATH`) they failed even though the docs promised no PATH setup. `scripts/build-mcpb.sh` now takes the `probe` binary as a fifth argument and packs it next to `probe-mcp` (the release workflow passes it); `probe-mcp` looks for `probe` in its own directory first, then `PATH`, and when neither has it the tool error says where it looked. Docs (README, MCP guide, `mcpb/README.md`) updated. Takes effect with the next release; the bundle was not installed in Claude Desktop here.
