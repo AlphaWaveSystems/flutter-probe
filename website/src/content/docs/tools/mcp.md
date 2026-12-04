@@ -71,6 +71,12 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 |---|---|
 | `session_open` (`host`, `port`, `token`), `session_step` (`session_id`, `step`), `session_close` | A held live session for step-by-step work, like Maestro's MCP: `session_open` connects once to an agent (a phone on the network, or a forwarded port on `127.0.0.1`), `session_step` runs one ProbeScript step (or a few lines, strictly parsed) and answers at once with what it printed and whether it passed, `session_close` hangs up. One session per agent address, closed after `idle_seconds` (default 600) without a step or when the server stops. The token is never echoed and is masked in every output. Not yet: connecting by device id, and steps that need device control (restart the app, clear app data, system dialogs). Example: `session_open` with `host: "192.168.1.20"`, `token: "..."`, then `session_step` with `step: tap on "Login"`, then `session_step` with `step: see "Welcome"` |
 
+### Backend traffic and contracts (3 tools)
+
+| Tool | Description |
+|---|---|
+| `http_log` (`session_id` or `recording`, `filter`, `method`, `status`, `mocked`, `since`, `last`, `include_bodies`), `contract_check` (`spec`, `session_id` or `recording` or one exchange of your own), `contract_export` (`dir`, `consumer`, `session_id` or `recording`) | The app's recorded HTTP traffic and what FlutterProbe does with it against a contract. All three answer JSON, read the traffic from exactly one source (a held session's live log with `session_id`, or a folder written by `probe test --record` with `recording`: one recording bundle, or a folder of them such as `reports/recordings`), and redact what they return with the redactor of `--record` (credential headers and query parameters, secret-looking values in bodies, any token of the run). `http_log` returns the newest exchanges (default 20, at most 100; every body cut at 2000 characters; the whole answer at 48 KiB) with `matched`, `shown` and `truncated` so a cut is never silent. `contract_check` checks the real (non-mocked) responses against an OpenAPI 3.x contract with the checker of `see response ... matches contract`: it returns `ok`, the counts (`matched`, `mismatched`, `not_checked`, `skipped_mocked`) and the mismatches with the operation, the contract file and the place in the body (`$.items[0].id`). A response that cannot be checked (a failed request, a url the contract does not declare, a body cut at 64 KiB) is `not_checked`, never a match, and `ok` is true only when something was checked and everything matches. The contract is `spec` (a file, or several separated by commas) or `contracts.openapi` of `probe.yaml`. `contract_export` writes the Pact v3 files of `probe test --contracts-out` with the same code into `dir`; it exports whatever the source holds (the flag keeps only tests that passed), so read `http_log` first. Free and local, like every tool of this server |
+
 ### Probe Studio automation (14 tools)
 
 | Tool | Description |
@@ -249,6 +255,9 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
+| `http_log` | Read the HTTP exchanges the app made (dart:io traffic the agent records), as JSON, newest last: method, url, status, duration, whether a test mock answered it, headers and (include_bodies) bodies. |
+| `contract_check` | Check the app's real HTTP responses against an OpenAPI 3.x contract, with the same checker as the `see response ... |
+| `contract_export` | Write the app's real HTTP traffic as a Pact v3 contract (one JSON file per provider, the host the app called), with the same code as `probe test --contracts-out DIR`. |
 | `device_logs` | Read the recent system log of one named emulator, simulator or Android device: Android runs adb logcat -d, an iOS simulator runs simctl spawn log show. |
 | `set_permissions` | Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. |
 | `session_open` | Open a held live session to a FlutterProbe agent and keep the connection, so you can run steps one at a time with session_step and look at the result before the next one (like Maestro's MCP). |
@@ -418,7 +427,7 @@ As of v0.9.4, every release includes a `.mcpb` Claude Desktop Extension that bun
    - `flutter-probe-win32-amd64.mcpb` — Windows x86_64
 2. In Claude Desktop, open **Settings → Extensions** and click **Install Extension**.
 3. Pick the downloaded `.mcpb` file. When prompted, select your **Flutter project directory** (the folder containing `probe.yaml` and `tests/`).
-4. Done — all 51 tools are immediately available in any new Claude conversation.
+4. Done — all 54 tools are immediately available in any new Claude conversation.
 
 Auto-updates and lifecycle are handled by Claude Desktop. To update, just install a newer `.mcpb` over the older one.
 
@@ -940,6 +949,16 @@ Claude: [studio_open_workspace] path: /Users/me/app
 ```
 
 Each script is checked with the strict parser first and runs as a normal Studio run (the same events, so the steps show in the window as they run); a script the parser refuses is reported and nothing runs. For one step at a time with no Studio, use `session_open` and `session_step`.
+
+### Checking the app's traffic against its contract
+
+> "Did the checkout calls of that run match our OpenAPI file? If they do, write a Pact file for the provider team."
+
+1. `run_tests` with `flags: "--record"` — the run writes a recording per test attempt under `reports/recordings/` (or open a held session with `session_open` and take the steps with `session_step`; the live log is read with `session_id` instead)
+2. `http_log` with `recording: "reports/recordings"`, `filter: "/api/orders"`, `status: "4xx"` — the failing calls first, redacted, with their sizes; add `include_bodies: "true"` to read a body
+3. `contract_check` with `recording: "reports/recordings"`, `spec: "api/openapi.yaml"` — `{"ok": false, "checked": 12, "matched": 11, "mismatched": 1, ...}` and the mismatch: `GET /api/orders/{id}`, `api/openapi.yaml`, `$.items[0].total: expected number, got string "9.50"`
+4. Fix the mock or the app, run again, `contract_check` until `ok` is true
+5. `contract_export` with `recording: "reports/recordings"`, `dir: "reports/pacts"` — `{"written": [{"path": "reports/pacts/Shop-api.example.com.json", "provider": "api.example.com", "interactions": 11}], ...}`; hand the file to the `pact-broker` CLI or a provider verifier
 
 ### Reaching rows below the fold
 
