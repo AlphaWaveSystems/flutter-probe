@@ -261,6 +261,8 @@ when the app calls PATCH "/api/profile"
 
 Mocks are effective (agent 0.22+): the app's `dart:io` HTTP client receives them. They last for one test and survive `restart the app`.
 
+To keep a mock from drifting away from the real API, `probe lint --contract` checks it against an OpenAPI file: see [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
+
 ## Performance
 
 ```

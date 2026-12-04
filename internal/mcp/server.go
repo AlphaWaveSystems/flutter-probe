@@ -498,11 +498,12 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "lint",
-		Description: "Validate .probe files without running them. Fails on a step or recipe call that resolves to nothing and on a selector that can never match; warns on unresolved placeholders, unknown use files, count or zero-state text checks, and a recipe declared with a name that a call cannot reach (it starts with a ProbeScript keyword or a filler word the parser drops, or has capital letters). It also checks hook and composite test bodies, which `probe test --dry-run` does not.",
+		Description: "Validate .probe files without running them. Fails on a step or recipe call that resolves to nothing and on a selector that can never match; warns on unresolved placeholders, unknown use files, count or zero-state text checks, and a recipe declared with a name that a call cannot reach (it starts with a ProbeScript keyword or a filler word the parser drops, or has capital letters). It also checks hook and composite test bodies, which `probe test --dry-run` does not. With contract \"true\" every `when ... respond` mock is also checked against the OpenAPI 3.x files named by contracts.openapi in probe.yaml: the status and content type must be declared and the JSON body must match the response schema (a mock that drifted from the API fails, with its line; a url the contract does not declare, and a schema part that is not checked such as oneOf, only warn).",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"paths": {Type: "string", Description: "Space-separated paths to lint (default: tests/)"},
+				"paths":    {Type: "string", Description: "Space-separated paths to lint (default: tests/)"},
+				"contract": {Type: "string", Description: "\"true\" also checks each mock against the OpenAPI files in contracts.openapi of probe.yaml (the same as probe lint --contract); fails when none is configured"},
 			},
 		},
 	},
@@ -774,7 +775,11 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "migrate_maestro":
 		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["dry_run"] == "true")
 	case "lint":
-		out, err := s.runProbe("lint", args["paths"], "", "", "")
+		extra := ""
+		if args["contract"] == "true" {
+			extra = "--contract"
+		}
+		out, err := s.runProbe("lint", args["paths"], "", extra, "")
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
 		return s.takeScreenshot(req.ID, args["name"], args["device"])

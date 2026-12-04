@@ -84,6 +84,8 @@ shows the URL the app asked for. They apply to matching requests from then on, l
 is restarted by `restart the app`. Register them before the step that triggers the request. Use `before each test` for mocks every
 test needs.
 
+A mock can drift from the real API without any check noticing. Name your OpenAPI file in `contracts.openapi` of `probe.yaml` and run `probe lint --contract`: it fails a mock whose status, content type or JSON body the contract does not allow. See [Checking mocks against an OpenAPI contract](/tools/cli-reference/#checking-mocks-against-an-openapi-contract).
+
 ## Putting it together
 
 ```

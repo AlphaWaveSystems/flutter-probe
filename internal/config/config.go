@@ -49,6 +49,7 @@ type Config struct {
 	L10n      L10nConfig       `yaml:"l10n"`
 	Perf      PerfConfig       `yaml:"perf"`
 	Hosted    HostedConfig     `yaml:"hosted"`
+	Contracts ContractsConfig  `yaml:"contracts"`
 	Env       map[string]string `yaml:"environment"`
 
 	// ProbeVersion pins the FlutterProbe CLI release the project is tested with: an exact release ("0.25.1") or a
@@ -80,6 +81,53 @@ type PerfConfig struct {
 	// FrameBudgetMs is the build+raster time above which a frame counts as slow (default 16.7, one
 	// 60 Hz interval; use 8.3 for 120 Hz, or a looser value for debug builds). Needs agent 0.25+.
 	FrameBudgetMs float64 `yaml:"frame_budget_ms"`
+}
+
+// ContractsConfig points `probe lint --contract` at the API contracts the mocks are checked against (FP-210).
+type ContractsConfig struct {
+	// OpenAPI lists OpenAPI 3.x documents (JSON or YAML). A single path or a list is accepted. A relative path is relative to the
+	// folder of this probe.yaml.
+	OpenAPI StringList `yaml:"openapi"`
+}
+
+// StringList is a YAML value that is either one string or a list of strings.
+type StringList []string
+
+// UnmarshalYAML accepts `key: path` as well as `key: [a, b]`.
+func (l *StringList) UnmarshalYAML(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		var s string
+		if err := n.Decode(&s); err != nil {
+			return err
+		}
+		*l = StringList{s}
+		return nil
+	case yaml.SequenceNode:
+		var out []string
+		if err := n.Decode(&out); err != nil {
+			return err
+		}
+		*l = out
+		return nil
+	}
+	return fmt.Errorf("line %d: expected a path or a list of paths", n.Line)
+}
+
+// ContractPaths returns contracts.openapi with each relative path resolved against the folder of the probe.yaml it was read from
+// (or the working directory when there is none).
+func (c *Config) ContractPaths() []string {
+	var out []string
+	for _, p := range c.Contracts.OpenAPI {
+		if p == "" {
+			continue
+		}
+		if !filepath.IsAbs(p) && c.Source != "" {
+			p = filepath.Join(filepath.Dir(c.Source), p)
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // L10nConfig points `l10n "key"` at the app's ARB files.
