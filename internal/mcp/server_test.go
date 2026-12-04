@@ -88,7 +88,7 @@ func TestToolsList(t *testing.T) {
 		// update check
 		"update_status",
 		// Probe Studio automation
-		"studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_cancel",
+		"studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
 		// held device session
 		"session_open", "session_step", "session_close",

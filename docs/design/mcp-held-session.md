@@ -50,7 +50,7 @@ A session is a `probelink` connection plus a `runner.Executor`, owned by the `pr
 |---|---|---|
 | Connection owner | a running Probe Studio (`PROBE_STUDIO_AUTOMATION=1`) | the `probe-mcp` process |
 | Connect | `studio_connect` (device id or host/port/token) | `session_open` (host/port/token only) |
-| Run steps | `studio_run_file` (a file, polled with `studio_run_state`) | `session_step` (one step or a few, answer at once) |
+| Run steps | `studio_run_file` (a file) or `studio_run_script` (inline steps), polled with `studio_run_state` | `session_step` (one step or a few, answer at once) |
 | Screenshot, tree | `studio_screenshot`, `studio_widget_tree` | `session_step` with `take a screenshot` / `dump the widget tree` |
 | Cancel | `studio_cancel` | the step timeout; `session_close` |
 | Needs a window | yes | no |
