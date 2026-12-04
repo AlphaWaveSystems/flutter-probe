@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "assert_id"
+  open the app
+  see #title

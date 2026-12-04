@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "open_link"
+  open the app
+  open link "shop://items/42"

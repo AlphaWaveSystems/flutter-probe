@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "env_variable"
+  open the app
+  type "${USER_NAME}"

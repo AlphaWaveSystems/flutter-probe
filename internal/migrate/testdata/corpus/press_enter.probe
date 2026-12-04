@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "press_enter"
+  open the app
+  press enter

@@ -1,0 +1,6 @@
+appId: com.example.shop
+---
+- launchApp:
+    permissions:
+      camera: allow
+      location: deny

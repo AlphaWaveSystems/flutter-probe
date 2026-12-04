@@ -1,0 +1,6 @@
+# Converted from Maestro — app: com.example.shop
+
+test "retry_block"
+  open the app
+  retry 2 times
+    tap on "Load"

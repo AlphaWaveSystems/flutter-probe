@@ -1,0 +1,6 @@
+appId: com.example.shop
+---
+- launchApp
+- tapOn:
+    text: "Item"
+    index: 1

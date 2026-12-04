@@ -1,0 +1,7 @@
+appId: com.example.shop
+---
+- launchApp
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "Next"

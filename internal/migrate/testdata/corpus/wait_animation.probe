@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "wait_animation"
+  open the app
+  wait for idle

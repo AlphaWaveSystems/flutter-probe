@@ -1,0 +1,4 @@
+appId: com.example.shop
+---
+- launchApp
+- tapOn: "Add to cart"

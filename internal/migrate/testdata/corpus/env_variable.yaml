@@ -1,0 +1,6 @@
+appId: com.example.shop
+env:
+  USER_NAME: alice
+---
+- launchApp
+- inputText: ${USER_NAME}

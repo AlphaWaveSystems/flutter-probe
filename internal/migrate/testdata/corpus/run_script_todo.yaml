@@ -1,0 +1,4 @@
+appId: com.example.shop
+---
+- launchApp
+- runScript: helper.js

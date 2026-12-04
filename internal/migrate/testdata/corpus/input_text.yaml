@@ -1,0 +1,5 @@
+appId: com.example.shop
+---
+- launchApp
+- tapOn: "Search"
+- inputText: "running shoes"

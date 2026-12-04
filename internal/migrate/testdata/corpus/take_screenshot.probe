@@ -1,0 +1,5 @@
+# Converted from Maestro — app: com.example.shop
+
+test "take_screenshot"
+  open the app
+  take screenshot "home"
