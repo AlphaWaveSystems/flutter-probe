@@ -3,7 +3,9 @@ title: "Run Flutter end-to-end tests in GitHub Actions"
 description: "Run FlutterProbe tests on an Android emulator in GitHub Actions: install the CLI from a release, build the app with the agent, run the suite, publish JUnit results and keep reports as artifacts."
 ---
 
-This workflow builds a Flutter app with the FlutterProbe agent, starts an Android emulator, runs your `.probe` tests and publishes JUnit results. It uses the released CLI binary, so you do not build FlutterProbe from source. Action versions and the emulator API level change over time: check them against the action's own documentation. The `actions/probe-test` directory in the FlutterProbe repository wraps the install and run steps as a reusable action (see the [GitHub Actions](/ci-cd/github-actions/) page).
+This workflow builds a Flutter app with the FlutterProbe agent, starts an Android emulator, runs your `.probe` tests and publishes JUnit results. It uses the released CLI binary, so you do not build FlutterProbe from source. Action versions and the emulator API level change over time: check them against the action's own documentation.
+
+**Status: untested on a hosted runner.** This workflow has not run green on a GitHub-hosted runner, and no recorded run is linked. It is checked offline: it parses, passes `actionlint` and uses only `probe` commands and flags that the CLI has (`scripts/docs_ci_recipes_test.go`). Run it once on a throwaway branch before you rely on it. The `actions/probe-test` directory in the FlutterProbe repository wraps the install and run steps as a reusable action (see the [GitHub Actions](/ci-cd/github-actions/) page).
 
 ## The workflow
 
@@ -23,7 +25,7 @@ jobs:
 
       - name: Install the probe CLI
         run: |
-          curl -fsSL -o probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.28.1/probe-linux-amd64
+          curl -fsSL -o probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
           chmod +x probe
           ./probe version
 

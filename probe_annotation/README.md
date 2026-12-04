@@ -108,6 +108,12 @@ There are 98 step classes. Common ones:
 
 See the full step reference in the package source under `lib/src/steps.dart`. ProbeScript forms with no annotation yet are listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` in the repository; a repository test fails when a grammar production has neither a step class (`probe_gen/test/grammar_annotation_map.txt`) nor a line in that file.
 
+## Migrating Maestro flows
+
+`probe migrate maestro --format annotations` (experimental) writes Maestro flows as annotated Dart
+with these classes. A step none of them can express yet stays as a `// TODO(migrate)` comment. See the
+[annotations guide](https://flutterprobe.dev/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
+
 ## License
 
 MIT — © 2026 Alpha Wave Systems S.A. de C.V.

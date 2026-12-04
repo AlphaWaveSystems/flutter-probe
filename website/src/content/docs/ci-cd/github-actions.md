@@ -24,8 +24,10 @@ probe_version: 0.32.x   # any 0.32 patch release; write 0.32.0 to pin one exact 
 
 ## Using the ready-made action
 
-The `actions/probe-test` directory in the repository is a ready-made composite action that installs the CLI from a release, runs `probe test` and attaches the JUnit report; copy it to its own repository to use or publish it (see its README). The workflows below show the same steps written out. The CLI is installed from a release asset (pin the version); the releases publish no checksum file, but GitHub records a SHA-256 digest for every asset, which the `actions/probe-test` action checks (the workflows below skip the check for brevity; add it before relying on them). These workflows were adapted from the project's own and have not been re-run on hosted runners as written: check the action versions against their documentation. The macOS asset below is for Apple Silicon runners; use `probe-darwin-amd64` on Intel.
->
+The `actions/probe-test` directory in the repository is a ready-made composite action that installs the CLI from a release, runs `probe test` and attaches the JUnit report; copy it to its own repository to use or publish it (see its README). The workflows below show the same steps written out. The CLI is installed from a release asset (pin the version); the releases publish no checksum file, but GitHub records a SHA-256 digest for every asset, which the `actions/probe-test` action checks (the workflows below skip the check for brevity; add it before relying on them). The macOS asset below is for Apple Silicon runners; use `probe-darwin-amd64` on Intel.
+
+**Status: untested on a hosted runner.** The two workflows below (iOS simulator, Android emulator) have **not** run green on a GitHub-hosted runner, and no recorded run is linked here; do not read this page as a verified recipe. What has been checked, offline and by `scripts/docs_ci_recipes_test.go`: each workflow parses and passes `actionlint` (when it is installed), every `probe` command and flag in it exists in the CLI built from this repository, the pinned release is the current minor, and no `script:` line of the emulator step ends in a backslash (see below). Run each workflow once on a throwaway branch, with a test that fails on purpose, before you rely on it, and check the action versions against their documentation.
+
 ## iOS Simulator Workflow
 
 ```yaml
@@ -53,19 +55,20 @@ jobs:
           DEVICE=$(xcrun simctl list devices available -j | \
             jq -r '.devices | to_entries[] | .value[] | select(.name | contains("iPhone")) | .udid' | head -1)
           xcrun simctl boot "$DEVICE"
-          echo "DEVICE_UDID=$DEVICE" >> $GITHUB_ENV
+          xcrun simctl bootstatus "$DEVICE" -b
+          echo "DEVICE_UDID=$DEVICE" >> "$GITHUB_ENV"
 
       - name: Build & launch app
         run: |
-          cd your-flutter-app
+          flutter pub get
           flutter build ios --debug --simulator --dart-define=PROBE_AGENT=true
-          xcrun simctl install $DEVICE_UDID build/ios/iphonesimulator/YourApp.app
-          xcrun simctl launch $DEVICE_UDID com.example.yourapp
+          xcrun simctl install "$DEVICE_UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$DEVICE_UDID" com.example.yourapp
 
       - name: Run E2E tests
         run: |
           probe test tests/ \
-            --device $DEVICE_UDID \
+            --device "$DEVICE_UDID" \
             --timeout 60s -v -y \
             --video \
             --format json -o reports/results.json
@@ -82,19 +85,34 @@ jobs:
           path: reports/
 ```
 
+The app is at the repository root, as in the Android workflow; for an app in a subfolder, add `working-directory: your-flutter-app` to the build and test steps and `your-flutter-app/reports/` to the upload path. `flutter build ios --simulator` names the bundle `Runner.app` unless the Xcode target was renamed. `xcrun simctl bootstatus -b` waits until the simulator has finished booting; an install right after `boot` can fail.
+
 ## Android Emulator Workflow
 
 ```yaml
+name: E2E Tests (Android)
+on: [push, pull_request]
+
+jobs:
   android-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
 
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
             https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
           sudo chmod +x /usr/local/bin/probe
+
+      - name: Build the app with the agent
+        run: |
+          flutter pub get
+          flutter build apk --debug --dart-define=PROBE_AGENT=true
 
       - name: Enable KVM
         run: |
@@ -106,15 +124,11 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
+          arch: x86_64
           script: |
-            adb install -r your-app-debug.apk
+            adb install -r build/app/outputs/flutter-apk/app-debug.apk
             adb shell am start -n com.example.yourapp/.MainActivity
-            sleep 10
-            probe test tests/ \
-              --device emulator-5554 \
-              --timeout 60s -v -y \
-              --video \
-              --format json -o reports/results.json
+            probe test tests/ --device emulator-5554 --timeout 60s -v -y --video --format json -o reports/results.json
             probe report --input reports/results.json -o reports/report.html
 
       - uses: actions/upload-artifact@v4
@@ -123,6 +137,8 @@ jobs:
           name: android-reports
           path: reports/
 ```
+
+Keep every command of the emulator step on one line. The action runs each line of `script:` as its own command and gives a trailing backslash no meaning (read from the action's `script-parser.ts`, 2026-12-04), so a command split over lines with `\` runs as two broken commands. The action waits for the emulator to boot before it runs the script. Change `com.example.yourapp` to your app id.
 
 ## JUnit Integration
 

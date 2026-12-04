@@ -88,6 +88,12 @@ void main() {
 
   test('system dialog steps', () => runGolden('system_dialogs'));
 
+  // The Dart is what `probe migrate maestro --format annotations` writes for
+  // internal/migrate/testdata/annotations/checkout.yaml (a Go test keeps the
+  // two identical); steps with no annotation form are TODO comments in it.
+  test('compiles and generates the output of probe migrate maestro --format annotations',
+      () => runGolden('maestro_checkout'));
+
   test('press emits the eight keys, enter and home',
       () => runGolden('press_keys'));
 

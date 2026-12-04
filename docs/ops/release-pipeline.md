@@ -133,6 +133,7 @@ git grep -n "flutter_probe_agent: *\^0" -- README.md website probe_agent/README.
   never published, and the pages said `^0.27.0` while pub.dev had 0.26.1. Until the publish succeeds the snippets keep the version that is on
   pub.dev. The install guide leads with `flutter pub add dev:flutter_probe_agent`, which always resolves to what pub.dev has. Historic blog
   posts are left alone.
+- **CI recipe pins.** The GitHub Actions page, the Android tutorial, `actions/probe-test` (README, action input and examples) and `docs/ci-examples/*.yml` pin a CLI release (`releases/download/vX.Y.Z/`, `version: 'X.Y.Z'`, `probe_version`). `go test ./scripts/ -run TestCIRecipePins` fails when one is not the current minor of `VERSION` or is newer than it. Set them to the new release in the release PR; these are the recipes that are not yet verified on a hosted runner, so keep their "untested on a hosted runner" notice until a recorded run is linked.
 - **Canary and tag examples** in `docs/ops/release-pipeline.md` and `.github/workflows/dogfood-gate.yml` use the current `X.Y.Z-next.N`; the
   install guide ("Try a canary build") uses the placeholder `vX.Y.Z-next.N`, so it needs no change.
 - **Release assets.** After the release run, list the assets of the new release: the install guide promises a Studio archive per platform, the

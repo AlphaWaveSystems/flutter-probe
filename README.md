@@ -622,7 +622,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe ios-driver install\|status\|stop` | Manage the iOS system-dialog driver (XCUITest runner) |
 | `probe ai doctor` | Optional: check the configured `ai:` provider |
 | `probe triage --input results.json` | Optional: explain failures with the configured model (advisory) |
-| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
+| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
 | `probe version` | Print CLI version |
 | `probe license activate <key>` / `probe license status` | Store and verify an offline-verified (Ed25519) license key for hosted features (local use never needs one) |
 | `probe-convert` | Convert tests from other frameworks |
@@ -918,6 +918,9 @@ No need to clone this repo in your own CI pipelines. Download the pre-built bina
 
 ```yaml
 # .github/workflows/e2e.yml
+name: E2E
+on: [pull_request]
+
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -935,11 +938,7 @@ jobs:
         with:
           api-level: 33
           script: |
-            probe test tests/ \
-              --device emulator-5554 \
-              --format junit \
-              -o results.xml \
-              --timeout 60s -v -y
+            probe test tests/ --device emulator-5554 --format junit -o results.xml --timeout 60s -v -y
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
@@ -949,12 +948,14 @@ jobs:
           path: results.xml
 ```
 
+Keep each command of the emulator step on one line: the action runs every line of `script:` as its own command, so a trailing `\` does not continue a command. These workflows have not been run on a hosted runner (see [GitHub Actions](https://flutterprobe.dev/ci-cd/github-actions/)).
+
 Pin to a specific version for reproducible builds:
 
 ```yaml
 - name: Install FlutterProbe
   run: |
-    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/latest/download/probe-linux-amd64
+    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
     chmod +x probe && sudo mv probe /usr/local/bin/
 ```
 
