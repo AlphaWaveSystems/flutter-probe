@@ -48,7 +48,7 @@ func implicitWaitable(step parser.Step) bool {
 			return true
 		}
 	case parser.AssertStep:
-		return !s.Negated && !s.Native && !s.Optional && s.Count == 0
+		return !s.Negated && !s.Native && !s.Optional && s.Count == 0 && s.Appearance == ""
 	}
 	return false
 }

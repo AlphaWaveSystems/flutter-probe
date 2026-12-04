@@ -47,6 +47,7 @@ const (
 	StateFocused  // has keyboard focus
 	StateFilled   // a text field that holds at least one character (the text itself is never read out)
 	StateEmpty    // a text field that holds no character
+	StateSelected // a tab, navigation destination, chip or list tile that is the selected one (FP-175)
 )
 
 // ---- Node interface ----
@@ -276,7 +277,9 @@ type AssertStep struct {
 	Any      []string       // see any of "A", "B": passes when any alternative is on screen (don't see any of: none is)
 	Native   bool           // see native "..." — matched against uiautomator's text/resource-id, not the Flutter agent
 	WebView  *WebViewTarget // see "..." in webview / see css:"..." in webview: matched inside a WebView page, not by the Dart agent
-	Line     int
+	// Appearance is "dark" or "light" for `see appearance dark|light` (FP-175): the platform brightness, with no selector. Omitted from the JSON of every other assertion.
+	Appearance string `json:",omitempty"`
+	Line       int
 }
 
 func (a AssertStep) nodeType() string { return "assert" }

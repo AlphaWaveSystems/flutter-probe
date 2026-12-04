@@ -863,7 +863,7 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 		{"tapOn with id and a second scoping key keeps both dropped", "---\n- tapOn: {id: x, below: \"Email\", above: \"Foot\"}\n", []string{"selector key(s) above, below not converted"}, false, true},
 		{"plain string selector", "---\n- tapOn: \"Plain\"\n", nil, true, false},
 		{"text only assertion", "---\n- assertVisible: {text: \"X\"}\n", nil, true, false},
-		{"assertVisible with selected dropped", "---\n- assertVisible: {text: \"X\", selected: true}\n", []string{"selector key(s) selected not converted"}, false, true},
+		{"assertVisible with traits dropped", "---\n- assertVisible: {text: \"X\", traits: \"button\"}\n", []string{"selector key(s) traits not converted"}, false, true},
 		{"optional only selector", "---\n- tapOn: {text: \"X\", optional: true}\n", nil, true, false},
 	}
 	for _, tc := range cases {
@@ -940,7 +940,8 @@ func TestConvertYAML_AssertVisibleStateFilters(t *testing.T) {
 		{"focused true (text)", "---\n- assertVisible:\n    text: \"F\"\n    focused: true\n", `see "F" is focused`, ""},
 		{"focused false (id)", "---\n- assertVisible:\n    id: f_btn\n    focused: false\n", `don't see #f_btn is focused`, ""},
 		{"first of enabled/checked wins", "---\n- assertVisible:\n    text: \"X\"\n    enabled: true\n    checked: true\n", `see "X" is enabled`, "checked"},
-		{"selected stays dropped", "---\n- assertVisible:\n    text: \"X\"\n    selected: true\n", `see "X"`, "selected"},
+		{"selected true (text)", "---\n- assertVisible:\n    text: \"Home\"\n    selected: true\n", `see "Home" is selected`, ""},
+		{"selected false (id)", "---\n- assertVisible:\n    id: tab_home\n    selected: false\n", `don't see #tab_home is selected`, ""},
 		{"assertNotVisible unchanged", "---\n- assertNotVisible:\n    text: \"X\"\n    enabled: false\n", `don't see "X"`, "enabled"},
 	}
 	for _, c := range cases {

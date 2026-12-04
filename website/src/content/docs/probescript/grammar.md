@@ -631,11 +631,12 @@ test "typing"
 see-step      = "see" , ( see-tail , [ "with" , "ai" ] | see-any-tail ) , [ optional-mod ] ;
 dont-see-step = ( "don't see" | "dont see" ) , ( see-tail | see-any-tail ) , [ optional-mod ] ;
 see-any-tail  = fillers , "any" , fillers , [ "of" ] , alt-list ;       (* passes when any alternative is on screen; don't see: when none is *)
+see-appearance-step = ( "see" | "don't see" | "dont see" ) , "appearance" , ( "dark" | "light" ) , [ optional-mod ] ;   (* the platform brightness, no selector *)
 see-native-step = ( "see" | "don't see" | "dont see" ) , "native" , fillers , text-operand ;
 
 see-tail      = fillers , [ "exactly" , [ INT ] , fillers ] , selector ,
                 { "button" | "field" | filler } , [ state-check ] , [ "matching" , text-operand ] ;
-state-check   = "enabled" | "disabled" | "checked" | "focused" | "filled" | "empty" | "contains" , text-operand ;
+state-check   = "enabled" | "disabled" | "checked" | "focused" | "selected" | "filled" | "empty" | "contains" , text-operand ;
 ```
 
 - At most **one** `state-check` is allowed, optionally followed by one `matching` pattern (a regular expression).
@@ -651,6 +652,8 @@ test "assertions"
   see "Submit" is disabled
   see "Terms" is checked
   see "Email" is focused
+  see "Home" is selected
+  see appearance dark
   see #password_field is filled
   see #password_field is empty
   see "Price" contains "$9.99"

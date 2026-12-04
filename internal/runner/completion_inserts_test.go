@@ -28,6 +28,7 @@ func TestCompletionInsertsOfStateChecksParseToTheStateCheck(t *testing.T) {
 		"see checked":  parser.StateChecked,
 		"see focused":  parser.StateFocused,
 		"see filled":   parser.StateFilled,
+		"see selected": parser.StateSelected,
 		"see empty":    parser.StateEmpty,
 		"see contains": parser.StateContains,
 	}

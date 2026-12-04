@@ -754,7 +754,7 @@ func stateFilter(step MaestroStep) (key string, on bool, ok bool) {
 	if !hasID && !hasText {
 		return "", false, false
 	}
-	for _, key := range []string{"enabled", "checked", "focused"} {
+	for _, key := range []string{"enabled", "checked", "focused", "selected"} {
 		if v, ok := m[key].(bool); ok {
 			return key, v, true
 		}
@@ -795,6 +795,12 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 				line = fmt.Sprintf("see %s is focused", sel)
 			} else {
 				line = fmt.Sprintf("don't see %s is focused", sel)
+			}
+		case "selected":
+			if on {
+				line = fmt.Sprintf("see %s is selected", sel)
+			} else {
+				line = fmt.Sprintf("don't see %s is selected", sel)
 			}
 		}
 		warn = ""
@@ -1923,6 +1929,10 @@ func convertStringStep(cmd string) (string, string) {
 		return randomTypeStep(cmd, nil)
 	case "startRecording", "stopRecording":
 		return recordingTODO(cmd)
+	case "assertDarkMode":
+		return "see appearance dark", ""
+	case "assertLightMode":
+		return "see appearance light", ""
 	case "toggleDarkMode", "toggleAirplaneMode":
 		return fmt.Sprintf("# TODO: %s flips the current state and ProbeScript only sets it — use `%s`", cmd, map[string]string{"toggleDarkMode": "set appearance dark|light", "toggleAirplaneMode": "set airplane mode on|off"}[cmd]),
 			cmd + " was not converted (no toggle step; set the state explicitly)"

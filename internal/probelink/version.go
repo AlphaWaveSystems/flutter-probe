@@ -163,6 +163,20 @@ func checkSeeFilled(h *HandshakeResult) error {
 // seeNeedsFilledCapability reports whether a state check of a see step is one that needs CapabilitySeeFilled.
 func seeNeedsFilledCapability(check string) bool { return check == "filled" || check == "empty" }
 
+// CapabilitySeeSelected is reported by an agent that evaluates the `selected` state check and the `appearance` check of a `see` step
+// (`see "Home" is selected`, `see appearance dark`). An agent without it does not know the two words and answers ok for every element:
+// a state it does not know counts as met. So the CLI refuses the step before it sends it.
+const CapabilitySeeSelected = "see_selected"
+
+// checkSeeSelected returns the refusal for a `see ... is selected` or `see appearance` step when the agent's handshake does not report
+// CapabilitySeeSelected, and nil when it does.
+func checkSeeSelected(h *HandshakeResult) error {
+	return checkCapability(h, CapabilitySeeSelected, "see ... is selected / see appearance", "the release that adds see ... is selected")
+}
+
+// seeNeedsSelectedCapability reports whether a state check of a see step is one that needs CapabilitySeeSelected.
+func seeNeedsSelectedCapability(check string) bool { return check == "selected" || check == "appearance" }
+
 // checkPressKey returns the refusal for a `press <key>` step when the agent's handshake does not report CapabilityPressKey,
 // and nil when it does.
 func checkPressKey(h *HandshakeResult) error {

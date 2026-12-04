@@ -63,6 +63,8 @@ see "Submit" is enabled            # widget state
 see "Terms" is checked             # checkbox state
 see #email is filled               # a text field holds at least one character (never reads it)
 see #email is empty                # a text field holds no character
+see "Home" is selected             # a tab, navigation destination, chip or list tile is the selected one
+see appearance dark                # the device is in dark mode (also light)
 see "Price" contains "$9.99"       # partial text match
 ```
 
@@ -365,6 +367,12 @@ The device's own light or dark mode, not one app's. The app is not relaunched; a
 Settings. See [Android](/platform/android/#appearance) and [iOS](/platform/ios/).
 
 Text after the value is not rejected. The line ends after the value, and the rest is read as the next statement, the same as after `set language`.
+
+To check the mode, `see appearance dark` (or `light`) reads the platform brightness through the agent, so it follows `set appearance` and also a mode the person changed by hand. It is the device's setting, not the theme the app draws with: an app that forces its own theme still answers with what the device is set to. `don't see appearance dark` asserts the other mode. `auto` is a setting, not a state a device reports, so `see appearance auto` is a parse error. It needs a `probe_agent` that reports `see_selected`; an older agent is refused before the step is sent.
+
+### Selected state
+
+`see "Home" is selected` (and `don't see "Home" is selected`) says whether a tab (`TabBar`), a navigation or bottom navigation destination (`NavigationBar`, `BottomNavigationBar`), a `ChoiceChip`, `FilterChip` or `InputChip`, or a `ListTile` with `selected: true` is the selected one. Any other widget is refused with "is not a selectable control": the agent never answers "not selected" for something that has no selected state. Name the control by its text or its `#id`. It needs a `probe_agent` that reports `see_selected`.
 
 ## Device Airplane Mode
 

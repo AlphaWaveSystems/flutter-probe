@@ -109,7 +109,7 @@ func substringCountWarnings(owner string, steps []parser.Step) []LintFinding {
 				}
 				continue
 			}
-			if st.Negated || st.Native || st.WithAI || anchoredPattern(st.Pattern) || len(st.Any) > 0 || st.Sel.Kind != parser.SelectorText {
+			if st.Negated || st.Native || st.WithAI || st.Appearance != "" || anchoredPattern(st.Pattern) || len(st.Any) > 0 || st.Sel.Kind != parser.SelectorText {
 				continue
 			}
 			warns = appendSubstringCountWarning(warns, owner, st.Line, st.Sel.Text)
