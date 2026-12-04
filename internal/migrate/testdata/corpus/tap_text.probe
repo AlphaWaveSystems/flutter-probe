@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "tap_text"
-  open the app
+  restart the app
   tap on "Add to cart"

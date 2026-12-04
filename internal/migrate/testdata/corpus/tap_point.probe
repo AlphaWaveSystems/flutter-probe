@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "tap_point"
-  open the app
+  restart the app
   tap at 50%,50%

@@ -284,6 +284,31 @@
     ],
     "description": "Turn an Android emulator's airplane mode on or off; nothing restores it"
   },
+  "Toggle appearance": {
+    "prefix": "toggleappearance",
+    "body": [
+      "toggle appearance",
+      "$0"
+    ],
+    "description": "Flip the device's light or dark mode"
+  },
+  "Toggle airplane mode": {
+    "prefix": "toggleairplane",
+    "body": [
+      "toggle airplane mode",
+      "$0"
+    ],
+    "description": "Flip an Android emulator's airplane mode; nothing restores it"
+  },
+  "Record part of a test": {
+    "prefix": "startrecording",
+    "body": [
+      "start recording \"${1:name}\"",
+      "$0",
+      "stop recording"
+    ],
+    "description": "Record the device screen between start recording and stop recording"
+  },
   "ARB label": {
     "prefix": "l10n",
     "body": [

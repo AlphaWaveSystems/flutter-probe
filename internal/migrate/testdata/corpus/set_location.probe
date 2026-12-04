@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "set_location"
-  open the app
+  restart the app
   set location 52.5, 13.4

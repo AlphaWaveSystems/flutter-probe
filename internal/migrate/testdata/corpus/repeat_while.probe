@@ -1,7 +1,7 @@
 # Converted from Maestro — app: com.example.shop
 
 test "repeat_while"
-  open the app
+  restart the app
   repeat while "Load more" appears up to 5 times
     tap on "Load more"
   repeat until "Done" appears

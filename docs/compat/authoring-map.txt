@@ -79,6 +79,10 @@ set-location-step :: ^set location\b :: :: SetLocation
 set-language-step :: ^set language\b :: :: SetLanguage
 set-appearance-step :: ^set appearance\b :: :: SetAppearance
 set-airplane-step :: ^set airplane\b :: :: SetAirplaneMode
+toggle-appearance-step :: ^toggle appearance\b :: :: -
+toggle-airplane-step :: ^toggle airplane mode\b :: :: -
+start-recording-step :: ^start recording\b :: :: -
+stop-recording-step :: ^stop recording\b :: :: -
 verify-browser-step :: ^verify external browser\b :: :: VerifyExternalBrowser
 add-media-step :: ^add media\b :: :: AddMedia
 take-screenshot-step :: ^take screenshot\b :: :: TakeScreenshot

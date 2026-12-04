@@ -407,6 +407,10 @@ func (l *Lexer) tryCompound(first string) TokenType {
 		{[]string{"set", "language"}, TOKEN_SET_LANGUAGE},
 		{[]string{"set", "appearance"}, TOKEN_SET_APPEARANCE},
 		{[]string{"set", "airplane", "mode"}, TOKEN_SET_AIRPLANE},
+		{[]string{"toggle", "appearance"}, TOKEN_TOGGLE_APPEARANCE},
+		{[]string{"toggle", "airplane", "mode"}, TOKEN_TOGGLE_AIRPLANE},
+		{[]string{"start", "recording"}, TOKEN_START_RECORDING},
+		{[]string{"stop", "recording"}, TOKEN_STOP_RECORDING},
 		{[]string{"verify", "external", "browser"}, TOKEN_VERIFY_BROWSER},
 		{[]string{"add", "media"}, TOKEN_ADD_MEDIA},
 	}

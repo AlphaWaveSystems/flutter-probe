@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "airplane_mode"
-  open the app
+  restart the app
   set airplane mode on

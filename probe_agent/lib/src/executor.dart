@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch;
 import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
@@ -1849,19 +1850,31 @@ class ProbeExecutor {
           await SystemNavigator.pop();
         }
       case 'rotate':
-        // Rotation handled at system level; notify app
-        break;
-      case 'toggle':
-        // Dark mode toggle etc.
-        break;
       case 'shake':
-        break;
+      case 'toggle':
+        // FP-248: these three used to be `break` and answered ok, so a step that rotated, shook or toggled nothing
+        // passed. The agent runs inside the app and cannot turn or shake the device, and `toggle` is a tap the CLI
+        // sends itself. The CLI performs rotate and shake from the host (adb, the Simulator app); an action that
+        // still reaches the agent has no host to do it, so it fails and says why.
+        throw ProbeError(ProbeError.invalidParams, unsupportedDeviceActionMessage(action, defaultTargetPlatform.name));
       default:
         // An action this agent does not know is an error, not a pass: the CLI would otherwise report the step done
         // without anything having happened. The CLI only sends actions listed above, so this is not reached by one.
         throw ProbeError(ProbeError.invalidParams,
             'unknown device action "$action": this probe_agent does not support it; update probe_agent');
     }
+  }
+
+  /// The error text for a device action the agent cannot perform from inside the app (FP-248): it names the action and the
+  /// platform, and says who can do it instead. Public so a test can check the wording without a device.
+  static String unsupportedDeviceActionMessage(String action, String platform) {
+    final how = switch (action) {
+      'rotate' => 'turning the screen is done by the probe CLI from the host (adb on Android, the Simulator app on an iOS simulator)',
+      'shake' => 'shaking is done by the probe CLI from the host (the emulator sensor on an Android emulator, the Simulator app on an iOS simulator)',
+      _ => 'a toggle is a tap, which the probe CLI sends itself',
+    };
+    return '$action is not supported on $platform by the agent: $how. It reaches the agent only when the CLI runs '
+        'without a device (cloud mode) or on a physical device it cannot reach; run the step on an emulator or simulator.';
   }
 
   // ---- Screenshot ----

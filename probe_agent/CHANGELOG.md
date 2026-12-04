@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Changed: the `rotate`, `shake` and `toggle` device actions return an error (`rotate is not supported on <platform> by the agent: ...`) instead of answering ok and doing nothing. The CLI performs rotate and shake from the host and sends toggle as a tap, so a normal run never reaches the agent with them.
 
 ## 0.33.0 - 2026-12-04
 - No change to the agent's protocol or behaviour. The version moves with the CLI release; the handshake still reports the same capabilities as 0.32.0.
