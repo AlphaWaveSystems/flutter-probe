@@ -663,7 +663,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 
 ## MCP Server
 
-**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Cursor, any MCP-compatible client) via 45 tools:
+**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 45 tools:
 
 | Category | Tools |
 |---|---|
@@ -704,7 +704,7 @@ The bundle ships the `probe-mcp` binary inside the extension; auto-updates and l
 
 ### Install — Option 2: manual MCP server config
 
-For Cursor or any other MCP-compatible client, install the binary and point your client at it:
+For Cursor or any other MCP-compatible client, install the binary and point your client at it (the JSON below is Cursor's `.cursor/mcp.json`; the table after it has the command or file for each client):
 
 ```json
 {
@@ -715,6 +715,20 @@ For Cursor or any other MCP-compatible client, install the binary and point your
   }
 }
 ```
+
+Set `PROBE_PROJECT_DIR` (or the client's working directory) to your Flutter project. Each row was checked against the client's official page:
+
+| Client | Add `probe-mcp` with | Official page |
+|---|---|---|
+| Claude Code | `claude mcp add --transport stdio flutter-probe -- probe-mcp` | [docs](https://code.claude.com/docs/en/mcp) |
+| Codex | `codex mcp add flutter-probe -- probe-mcp` | [docs](https://developers.openai.com/codex/mcp) |
+| Gemini CLI | `gemini mcp add flutter-probe probe-mcp` | [docs](https://geminicli.com/docs/tools/mcp-server/) |
+| GitHub Copilot (VS Code, JetBrains) | `{"servers": {"flutter-probe": {"command": "probe-mcp"}}}` in `.vscode/mcp.json` or the JetBrains `mcp.json` | [docs](https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/extend-copilot-chat-with-mcp) |
+| Cursor | the JSON above in `.cursor/mcp.json` | [docs](https://cursor.com/docs/mcp) |
+| Windsurf | the JSON above in `mcp_config.json` (Cascade, Open MCP config file) | [docs](https://docs.windsurf.com/plugins/cascade/mcp) |
+| JetBrains AI Assistant | Settings, Tools, AI Assistant, Model Context Protocol (MCP), Add, paste the JSON above | [docs](https://www.jetbrains.com/help/ai-assistant/mcp.html) |
+
+The [MCP Server docs](https://flutterprobe.dev/tools/mcp/#install-per-client) have the full snippet for each client, the TOML for Codex and the HTTP form for the clients whose page documents it.
 
 ### HTTP on your own machine (optional)
 
