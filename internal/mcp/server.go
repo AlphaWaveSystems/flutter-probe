@@ -436,6 +436,7 @@ Key flags for the flags parameter:
   --locales de,ja,ar          run the whole suite once per language (reports get the tag in the name)
   --format junit              JUnit XML (add --junit-attempts to list every attempt of a re-run test, --junit-suffix/--junit-label to tell devices apart; --junit-artifacts to list each test's artifacts as relative "artifact:" lines; --property key=value, repeatable, adds a suite property)
   --measure-all               measure every test (a window per test) with no script edits
+  --contracts-out DIR         write a Pact v3 contract per provider (a JSON file each) into DIR from the app's real, non-mocked HTTP exchanges in the tests that passed; credentials are redacted, response values are synthetic examples checked by type (exact only where a test compared them with json "path" equals)
   --record                    record each step locally (screenshots, widget trees and app-client HTTP exchanges); recordings are never uploaded
   --record-dir DIR            recording base directory (default: reports_folder/recordings)
   --perf-baseline FILE        fail tests whose measurements regress against FILE (--perf-update-baseline writes it, --perf-tolerance 20)

@@ -337,9 +337,18 @@ The `run_tests` tool has named parameters for common options (`paths`, `tag`, `e
 | `--disable-animations` | Set a tiny `timeDilation` (0.001) so animations end within a frame |
 | `-y`, `--yes` | Refused over MCP. `--yes` is the person's consent to a destructive step such as `clear app data`, so a `-y` in any argument (`flags`, `paths`, `tag`, `device`, `composite_devices`) is refused. Run such a test from a terminal with `probe test --yes`. A short flag group that contains a `y`, such as `-vy`, is refused too, since it can carry `-y`. |
 | `--video` | Record device screen during the run |
+| `--contracts-out DIR` | Write a Pact v3 contract per provider (a JSON file each) into `DIR` from the app's real, non-mocked HTTP exchanges in the tests that passed. Credentials are redacted; response values are synthetic examples checked by type, exact only where a test compared them with `json "path" equals`. Hand the files to the `pact-broker` CLI or a provider verifier |
 | `--record` | Write a step-by-step recording of each test attempt under `reports_folder/recordings/`: steps, screenshots, widget trees, the app's Dart HTTP calls (credentials redacted) and an offline viewer. Local only; never uploaded. `--record-dir DIR` changes the folder |
 | `--stream` | Emit one ndjson line per test as it completes (requires `--format json`) |
 | `--ai-heal` | Optional, advisory: with an `ai:` block in `probe.yaml`, add a `selector_proposal` to each selector step that ran into its timeout in the JSON report. Not applied and not verified; the step stays failed and results do not change |
+
+For example, an agent that wants the contract the app relies on runs the suite and then reads the files:
+
+```json
+{ "tool": "run_tests", "arguments": { "paths": "tests/", "flags": "--contracts-out reports/pacts" } }
+```
+
+The text result ends with `pact (v3.0.0) written: reports/pacts/<consumer>-<provider>.json (N interaction(s), provider <host>)`; the agent reads the files from that folder.
 
 > **Tip for agents:** pass `-v` in `flags` when a test is failing and you need to understand which step is slow or stuck. The `⏱` progress ticks and `⚠` timeout warnings appear in `run_tests` output and tell you exactly where time is being spent before the failure.
 
