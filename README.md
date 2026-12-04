@@ -987,6 +987,8 @@ probe test tests/ \
 
 Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
 
+Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Runbook](https://flutterprobe.dev/ci-cd/self-hosted-device-lab/) covers the Mac host, USB hub power, WiFi mode for iPhones, device naming and a self-hosted runner, and marks each step as verified or untested.
+
 Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
 `probe-convert` translates tests from 7 formats at 100% construct coverage:
