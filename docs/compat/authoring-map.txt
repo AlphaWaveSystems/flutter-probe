@@ -1,0 +1,117 @@
+# The hand-kept map behind docs/compat/AUTHORING.md. One production of website/src/content/docs/probescript/grammar.md per line:
+#
+#   production :: include :: exclude :: classes
+#
+# include / exclude  Go regular expressions (RE2, no look-around) tried against the lower-case text of a form as a user types it: the first
+#                    line of a VS Code snippet, a Studio dictionary command or syntax, a line of a ```probe block of the MCP cheat sheet.
+#                    A form belongs to the production when include matches and exclude (if any) does not. "?" in include means the forms
+#                    of this production are not looked up (a recipe call has no fixed text): the three cells read "not assessed".
+# classes            the step classes of probe_annotation/lib/src/steps.dart that write the production, comma separated; "-" for none
+#                    (the production must then be in probe_gen/test/grammar_exclusions.txt); "?" for not assessed; Name[note] adds a note.
+#
+# A line "(none) :: :: :: Class" names a step class that no production writes.
+#
+# scripts/authoring_surfaces_test.go checks this file: every class named exists, every concrete step class is named by some line, every
+# production it names exists in grammar.md and every step production of grammar.md has a line.
+tap-step :: ^tap\b :: native|\bat\b|webview|system dialog :: Tap
+point-step :: ^(tap|double tap|long press) at\b :: :: -
+swipe-point-step :: ^swipe from\b :: :: -
+tap-native-step :: ^tap native\b :: :: TapNative
+long-press-step :: ^long press\b :: \bat\b :: LongPress
+double-tap-step :: ^double tap\b :: \bat\b :: DoubleTap
+clear-step :: ^clear\b :: app data|keychain|recorded :: Clear
+toggle-step :: ^toggle\b :: :: Toggle
+drag-step :: ^drag\b :: :: Drag
+swipe-step :: ^swipe\b :: ^swipe from :: Swipe
+scroll-step :: ^scroll\b :: :: Scroll
+type-step :: ^type\b :: native|webview|system field :: Type
+type-native-step :: ^type native\b :: :: TypeNative
+see-step :: ^see\b :: native|webview|system dialog|appearance|request|response|memory|cpu|slow frames|frame time|slowest frame :: See,SeeWithAi,SeeAnyOf
+dont-see-step :: ^(don't see|dont see)\b :: native|webview|system dialog|appearance :: DontSee,DontSeeAnyOf
+see-appearance-step :: ^(see|don't see|dont see) appearance\b :: :: SeeAppearance
+see-native-step :: ^(see|don't see|dont see) native\b :: :: SeeNative,DontSeeNative
+tap-webview-step :: ^tap\b.*webview :: :: TapInWebView
+type-webview-step :: ^type\b.*webview :: :: TypeInWebView
+see-webview-step :: ^(see|don't see|dont see)\b.*webview :: :: SeeInWebView,DontSeeInWebView
+wait-webview-step :: ^wait until\b.*webview :: :: WaitUntilInWebView
+store-webview-step :: ^store text of\b.*(css|webview) :: :: StoreWebViewText
+store-text-step :: ^store text of\b :: css|webview :: StoreText
+assert-defects-step :: ^assert no\b :: :: AssertNoDefects
+assert-value-step :: ^assert\b :: ^assert no\b :: AssertValue
+fail-step :: ^fail\b :: :: Fail
+read-ai-step :: ^read\b.*with ai :: :: ReadWithAi
+wait-duration-step :: ^wait (\d|n\b) :: :: WaitFor
+wait-until-step :: ^wait until\b :: webview|any of|idle|network|system dialog|response :: WaitUntil
+wait-any-step :: ^wait until any of\b :: :: WaitUntilAnyOf
+wait-idle-step :: ^wait (until )?idle\b :: :: ?
+wait-animations-step :: ^wait (for )?animation :: :: WaitForAnimations
+wait-network-step :: ^wait (until|for) network\b :: :: WaitForNetworkIdle
+wait-id-step :: ^wait #\w :: :: ?
+wait-page-step :: ^wait (for )?(the )?page\b :: :: WaitForPageLoad
+wait-response-step :: ^wait (for )?response\b :: :: WaitForResponse
+system-tap-step :: ^tap\b.*system dialog :: :: TapSystemDialog
+system-type-step :: ^type\b.*system field :: :: TypeSystemField
+system-see-step :: ^(see|don't see|dont see) system dialog\b :: :: SeeSystemDialog,DontSeeSystemDialog
+system-wait-step :: ^wait\b.*system dialog :: :: WaitSystemDialog
+system-dismiss-step :: ^dismiss system dialog\b :: :: DismissSystemDialog
+system-sandbox-step :: ^sign in sandbox tester\b :: :: SignInSandboxTester
+open-app-step :: ^open (the )?app\b :: :: Open
+open-link-step :: ^open link\b :: :: OpenLink
+close-step :: ^close\b :: :: Close
+restart-step :: ^restart\b :: :: Restart
+kill-step :: ^kill\b :: :: Kill
+clear-data-step :: ^clear app data\b :: :: ClearAppData
+clear-keychain-step :: ^clear keychain\b :: :: ClearKeychain
+go-back-step :: ^go back\b :: :: GoBack
+press-key-step :: ^press\b :: enter|home :: Press[deprecated]
+press-enter-step :: ^press enter\b :: :: Press[deprecated]
+press-home-step :: ^press home\b :: :: Press[deprecated]
+shake-step :: ^shake\b :: :: Shake
+pause-step :: ^pause\b :: :: Pause
+log-step :: ^log\b :: :: Log
+background-app-step :: ^background\b :: :: BackgroundApp
+rotate-step :: ^rotate\b :: :: Rotate
+permission-step :: ^(allow|deny) permission\b :: :: AllowPermission,DenyPermission
+grant-revoke-step :: ^(grant|revoke)\b :: :: GrantAllPermissions,RevokeAllPermissions
+copy-step :: ^copy\b :: :: CopyToClipboard
+paste-step :: ^paste\b :: :: PasteFromClipboard
+set-location-step :: ^set location\b :: :: SetLocation
+set-language-step :: ^set language\b :: :: SetLanguage
+set-appearance-step :: ^set appearance\b :: :: SetAppearance
+set-airplane-step :: ^set airplane\b :: :: SetAirplaneMode
+verify-browser-step :: ^verify external browser\b :: :: VerifyExternalBrowser
+add-media-step :: ^add media\b :: :: AddMedia
+take-screenshot-step :: ^take screenshot\b :: :: TakeScreenshot
+compare-screenshot-step :: ^compare screenshot\b :: :: CompareScreenshot
+dump-tree-step :: ^dump\b :: :: DumpWidgetTree
+save-logs-step :: ^save (device )?logs\b :: :: SaveLogs
+store-step :: ^store\b :: text of|response :: Store
+deliver-signal-step :: ^deliver signal\b :: :: DeliverSignal
+biometric-step :: ^biometric\b :: :: BiometricMatch,BiometricNoMatch
+enroll-biometric-step :: ^enroll biometric\b :: :: EnrollBiometric
+http-call-step :: ^call\b :: :: CallHttp
+if-step :: ^if\b :: :: If
+repeat-step :: ^repeat\b :: :: Repeat
+retry-step :: ^retry\b :: :: Retry
+dart-step :: ^run dart\b :: :: RunDart
+mock-step :: ^when the app calls\b :: :: Mock
+start-measuring-step :: ^start measuring\b :: :: StartMeasuring
+stop-measuring-step :: ^stop measuring\b :: :: StopMeasuring
+see-metric-step :: ^see (memory|cpu|slow frames|frame time|slowest frame)\b :: :: SeeMetric
+see-response-step :: ^see response\b :: :: SeeResponse
+store-response-step :: ^store response\b :: :: StoreResponse
+see-requests-step :: ^see (exactly|no)\b.*request :: :: SeeRequests
+clear-requests-step :: ^clear recorded request :: :: ClearRecordedRequests
+travel-step :: ^travel\b :: :: -
+recipe-call-step :: ? :: :: RecipeStep
+sync-step :: ^sync\b :: :: Sync
+composite-def :: ^composite test\b :: :: OnDevice
+optional-mod :: \boptional$ :: :: Optional
+timed-step :: \bwithin (\d|n\b) :: :: Within
+if-visible :: \bif visible$ :: :: ?
+element-point :: \bat \d+% :: :: -
+swipe-start :: \bfrom \d+ percent :: :: -
+swipe-distance :: \bover \d+ percent :: :: -
+waypoint-line :: ? :: :: -
+containing-suffix :: \bcontaining\b :: :: -
+(none) :: :: :: Pinch[deprecated; the parser has no pinch step]
