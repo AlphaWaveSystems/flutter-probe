@@ -18,7 +18,7 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `list_avds` | List Android Virtual Device names available to launch |
 | `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. Devices are always named so results are tied to a device |
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
-| `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
+| `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
 | `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
 | `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` (Android), `photos` (iOS) or `all`; values are checked before anything runs |
 
@@ -170,7 +170,7 @@ test "second app and keychain"
   clear keychain
 ```
 
-`write_test` also writes the Home button, a stay in the background and a rotation (Android; an iOS simulator skips `rotate` with a warning):
+`write_test` also writes the Home button, a stay in the background and a rotation (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning):
 
 ```probe
 test "state survives the background"
@@ -235,7 +235,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `list_avds` | List Android Virtual Device (AVD) names available on the host. |
 | `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID). |
 | `shutdown_device` | Shut down an iOS simulator (provide udid) or an Android emulator (provide serial). |
-| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android only) or open_url (a deep link). |
+| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or open_url (a deep link). |
 | `get_widget_tree` | Dump the live widget tree from the running Flutter app. |
 | `read_test` | Read the contents of a .probe test file. |
 | `write_test` | Create or overwrite a .probe test file. |

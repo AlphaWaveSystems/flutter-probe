@@ -191,3 +191,25 @@ func TestWriteTestDescriptionShowsJSONTypeChecks(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// An iOS simulator is turned by rotate (FP-238), so neither the write_test nor the set_device_setting description may
+// still say it skips rotate or that orientation is Android only.
+func TestRotateDescriptionsSayAnIOSSimulatorTurns(t *testing.T) {
+	want := map[string][]string{
+		"write_test":         {"turns an Android device or an iOS simulator", "Accessibility permission"},
+		"set_device_setting": {"orientation (Android; on an iOS simulator it turns the Simulator window", "Accessibility permission"},
+	}
+	for _, tool := range tools {
+		for _, w := range want[tool.Name] {
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("%s description does not mention %q", tool.Name, w)
+			}
+		}
+		if tool.Name == "write_test" && strings.Contains(tool.Description, "skips rotate with a warning") {
+			t.Error("write_test description still says an iOS simulator skips rotate")
+		}
+		if tool.Name == "set_device_setting" && strings.Contains(tool.Description, "orientation (Android only)") {
+			t.Error("set_device_setting description still says orientation is Android only")
+		}
+	}
+}
