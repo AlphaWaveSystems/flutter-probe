@@ -29,7 +29,7 @@ FlutterProbe ships an MCP (Model Context Protocol) server as a standalone binary
 | `read_test` | Read the contents of a `.probe` file |
 | `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file |
 | `run_script` | Execute inline ProbeScript without creating a file |
-| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file, a summary of the TODOs left by category and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); conversion warnings come back in the result as `warning:` lines, never on stdout |
+| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); conversion warnings come back in the result as `warning:` lines, never on stdout |
 | `run_tests` | Run `.probe` test files (supports composite multi-device tests via `composite_devices`) |
 | `list_files` | List all `.probe` files in a directory |
 | `lint` | Validate `.probe` file syntax without running (warns on a recipe declared with a name that a call cannot reach: one that starts with a ProbeScript keyword such as `log in as` or with a filler word such as `on`, or has capital letters) |
@@ -494,6 +494,13 @@ To pull a specific piece of text off the screen into a variable — an OTP code,
 4. If a step fails, the error carries `line N`, the step, and the visible texts/keys at that moment — read those instead of guessing
 
 `scroll down` reveals later content; `scroll up` goes back toward the top.
+
+### Migrating a Maestro flow
+
+> "Convert this Maestro flow and tell me what is left to fix."
+
+1. `migrate_maestro` with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings
+2. Fix the TODO lines, then `write_test` the result, or call `migrate_maestro` again with `source` and `output` to write the files
 
 ### HTML report from CI results
 

@@ -27,6 +27,9 @@ type FileReport struct {
 	Output   string   `json:"output,omitempty"`
 	Verdict  string   `json:"verdict"`
 	TODOs    int      `json:"todos"`
+	TODOList []string `json:"todo_lines,omitempty"`
+	// Probe is the converted ProbeScript; it is set only for a dry run.
+	Probe    string   `json:"probe,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	Errors   []string `json:"errors,omitempty"`
 }
@@ -45,6 +48,12 @@ type Report struct {
 // the reference rules, against cfg) and returns the report. A file that does not convert, does
 // not parse or has a lint error is failed. It writes nothing to stdout.
 func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
+	return MigrateWith(files, outputDir, cfg, false)
+}
+
+// MigrateWith is Migrate with a dry run: nothing is written, and each file's report carries the
+// converted ProbeScript in Probe. The output is still linted, from the text.
+func MigrateWith(files []YAMLFile, outputDir string, cfg *config.Config, dryRun bool) Report {
 	opts := OptionsFor(files)
 	rep := Report{Files: []FileReport{}, Categories: map[string]int{}}
 	for _, f := range files {
@@ -54,7 +63,10 @@ func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
 			outPath = filepath.Join(outputDir, f.RelDir, base+".probe")
 		}
 		fr := FileReport{Source: f.Path}
-		out, warns, err := ConvertFileCollect(f.Path, outPath, opts)
+		probe, out, warns, err := ConvertFileText(f.Path, outPath, opts)
+		if err == nil && !dryRun {
+			err = writeProbe(out, probe)
+		}
 		fr.Warnings = warns
 		if err != nil {
 			fr.Verdict = VerdictFailed
@@ -64,15 +76,18 @@ func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
 			continue
 		}
 		fr.Output = out
-		src, _ := os.ReadFile(out)
-		for _, line := range strings.Split(string(src), "\n") {
+		if dryRun {
+			fr.Probe = probe
+		}
+		for _, line := range strings.Split(probe, "\n") {
 			t := strings.TrimSpace(line)
 			if strings.HasPrefix(t, todoPrefix) {
 				fr.TODOs++
+				fr.TODOList = append(fr.TODOList, t)
 				rep.Categories[category(t)]++
 			}
 		}
-		lr, lerr := runner.LintFile(cfg, out)
+		lr, lerr := runner.LintSource(cfg, out, probe)
 		if lerr != nil {
 			fr.Errors = append(fr.Errors, "lint: "+lerr.Error())
 		}
@@ -98,6 +113,13 @@ func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
 		rep.Files = append(rep.Files, fr)
 	}
 	return rep
+}
+
+func writeProbe(path, probe string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(probe), 0o644)
 }
 
 // category names what a TODO line is about: the command it mentions first.

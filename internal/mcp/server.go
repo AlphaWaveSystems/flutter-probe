@@ -447,13 +447,14 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing.`,
 		InputSchema: mcpSchema{
-			Type:     "object",
-			Required: []string{"source"},
+			Type: "object",
 			Properties: map[string]mcpProp{
-				"source": {Type: "string", Description: "Maestro flow file or directory to convert (directories are walked recursively)"},
-				"output": {Type: "string", Description: "Output directory for .probe files (default: alongside each source file)"},
+				"source":  {Type: "string", Description: "Maestro flow file or directory to convert (directories are walked recursively)"},
+				"output":  {Type: "string", Description: "Output directory for .probe files (default: alongside each source file)"},
+				"yaml":    {Type: "string", Description: "Inline Maestro YAML to convert instead of a file; nothing is written and the ProbeScript is returned in the result (source is then not needed)"},
+				"dry_run": {Type: "string", Description: "\"true\" converts and lints without writing any file; each file's `probe` field holds the ProbeScript"},
 			},
 		},
 	},
@@ -705,7 +706,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["path"], "", "--list", "")
 		return textResp(req.ID, out, err)
 	case "migrate_maestro":
-		return s.migrateMaestro(req.ID, args["source"], args["output"])
+		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["dry_run"] == "true")
 	case "lint":
 		out, err := s.runProbe("lint", args["paths"], "", "", "")
 		return textResp(req.ID, out, err)
@@ -767,9 +768,22 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 
 // migrateMaestro converts Maestro YAML flows to ProbeScript, sharing the
 // exact discovery + conversion code the CLI's `probe migrate maestro` uses.
-func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
-	if source == "" {
-		return errResp(id, -32602, "migrate_maestro: source is required")
+func (s *Server) migrateMaestro(id any, source, output, inlineYAML string, dryRun bool) *mcpResponse {
+	if source == "" && inlineYAML == "" {
+		return errResp(id, -32602, "migrate_maestro: source is required (or pass yaml)")
+	}
+	if inlineYAML != "" {
+		// Inline YAML is converted from a scratch file and never written next to anything: the result
+		// carries the ProbeScript, as for a dry run.
+		dir, err := os.MkdirTemp("", "probe-migrate-")
+		if err != nil {
+			return errResp(id, -32603, err.Error())
+		}
+		defer os.RemoveAll(dir)
+		if err := os.WriteFile(filepath.Join(dir, "flow.yaml"), []byte(inlineYAML), 0o600); err != nil {
+			return errResp(id, -32603, err.Error())
+		}
+		source, dryRun = dir, true
 	}
 	files, err := migrate.DiscoverYAMLFiles([]string{source})
 	if err != nil {
@@ -783,7 +797,7 @@ func (s *Server) migrateMaestro(id any, source, output string) *mcpResponse {
 		cfg = config.Default()
 	}
 	// The same report the CLI prints; nothing is written to stdout, which carries the JSON-RPC stream.
-	rep := migrate.Migrate(files, output, cfg)
+	rep := migrate.MigrateWith(files, output, cfg, dryRun)
 	data, _ := json.MarshalIndent(rep, "", "  ")
 	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
 }
