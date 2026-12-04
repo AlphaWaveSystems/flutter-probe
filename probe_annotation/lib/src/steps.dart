@@ -74,14 +74,17 @@ class LongPress extends Step {
       : assert(text != null || id != null || selector != null);
 }
 
-/// Emits: `press home` / `press back` / `press <key>`.
+/// Emits: `press <key>`, and `press enter` for the keyboard action key.
 ///
-/// Not yet supported by the FlutterProbe runtime — the Go-side parser has
-/// no `press` case and the emitted text will be misparsed as a recipe
-/// call. Will be re-enabled in a future release that wires runtime support.
-@Deprecated('Not yet supported by the runtime — coming in a future release')
+/// [key] is one of `tab`, `escape`, `backspace`, `space`, `up`, `down`,
+/// `left`, `right` (the eight keys the agent presses through the focus
+/// system or the focused text field), `enter` (the keyboard action key on
+/// the focused text field) or `home` (the Home button: the app goes to the
+/// background). Any other key fails the build with an error naming the step
+/// and the key, because ProbeScript would read the line as a recipe call.
+/// Use [GoBack] for the platform back gesture.
 class Press extends Step {
-  final String key; // home | back | volume_up | volume_down | …
+  final String key; // tab | escape | backspace | space | up | down | left | right | enter | home
   const Press(this.key);
 }
 

@@ -364,7 +364,6 @@ Every fixture in `flutter_probe_gen`'s test suite is round-tripped through the G
 
 A few step types are exposed in the DSL but currently **not supported** by the runtime — using them in your tests will produce a "command not implemented" error at runtime:
 
-- `Press('home')` / `Press('back')` — marked `@Deprecated` in v0.9.6. Will be enabled once the Go parser and Dart agent support platform key presses.
-- `Pinch(zoomIn: true)` — same status.
+- `Pinch(zoomIn: true)` — marked `@Deprecated` in v0.9.6. It will be enabled once the Go parser and Dart agent support pinch gestures.
 
-Use `GoBack()` (which is fully supported) in place of `Press('back')`.
+`Press(key)` is supported for `tab`, `escape`, `backspace`, `space`, `up`, `down`, `left`, `right`, `enter` and `home`. There is no `press back`: use `GoBack()` for the platform back gesture.
