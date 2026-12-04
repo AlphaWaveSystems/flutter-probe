@@ -92,6 +92,8 @@ func TestToolsList(t *testing.T) {
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
 		// held device session
 		"session_open", "session_step", "session_close",
+		// syntax
+		"cheat_sheet",
 	}
 	if len(got) != len(want) {
 		t.Errorf("tool count = %d, want %d (got names: %v)", len(got), len(want), keys(got))

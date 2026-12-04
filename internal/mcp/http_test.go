@@ -497,7 +497,9 @@ func TestStdioBytesUnchanged(t *testing.T) {
 	Version = "dev"
 	defer func() { Version = old }()
 	got := stdioLine(t, `{"jsonrpc":"2.0","id":1,"method":"initialize"}`)
-	want := `{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"protocolVersion":"2024-11-05","serverInfo":{"name":"probe-mcp","version":"dev"}}}` + "\n"
+	ins, _ := json.Marshal(serverInstructions) // FP-189: the only addition to initialize
+	want := `{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"tools":{}},"instructions":` + string(ins) +
+		`,"protocolVersion":"2024-11-05","serverInfo":{"name":"probe-mcp","version":"dev"}}}` + "\n"
 	if got != want {
 		t.Errorf("initialize over stdio:\n got  %q\n want %q", got, want)
 	}
