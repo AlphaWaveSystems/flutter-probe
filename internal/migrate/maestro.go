@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -95,13 +97,75 @@ func tapFieldSelector(v interface{}) string {
 			return ""
 		}
 		if id, ok := t["id"].(string); ok {
-			return "#" + id
+			clean, ok := cleanID(id)
+			if !ok {
+				return ""
+			}
+			return "#" + clean
 		}
 		if text, ok := t["text"].(string); ok {
 			return fmt.Sprintf("%q", text)
 		}
 	}
 	return ""
+}
+
+// androidIDPrefix is the `package:id/` resource prefix Maestro ids carry on Android.
+var androidIDPrefix = regexp.MustCompile(`^[A-Za-z0-9_.]+:id/`)
+
+// cleanID turns a Maestro id into the name of a ProbeScript `#id` selector. It
+// strips a leading `pkg:id/`. ok is false when what is left is not a plain
+// identifier (letters, digits, underscore): ids with - . : / and regular
+// expressions cannot be written as `#id` (it would fail lint, parse as another
+// selector, or never match), so the caller emits a TODO instead.
+func cleanID(id string) (string, bool) {
+	id = androidIDPrefix.ReplaceAllString(id, "")
+	if id == "" {
+		return "", false
+	}
+	for _, r := range id {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+			return "", false
+		}
+	}
+	return id, true
+}
+
+// normalizeStepIDs rewrites the `id:` of the step's selector (and of an element,
+// visible or notVisible selector inside it) to its clean form, in place. When an
+// id cannot be written as `#id` it returns the TODO line and a warning that name
+// it, and the step is not converted.
+func normalizeStepIDs(step MaestroStep) (string, string) {
+	keys := make([]string, 0, len(step))
+	for k := range step {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		m, ok := step[key].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		sels := []map[string]interface{}{m}
+		for _, sub := range []string{"element", "visible", "notVisible"} {
+			if sm, ok := m[sub].(map[string]interface{}); ok {
+				sels = append(sels, sm)
+			}
+		}
+		for _, sel := range sels {
+			id, ok := sel["id"].(string)
+			if !ok {
+				continue
+			}
+			clean, ok := cleanID(id)
+			if !ok {
+				return fmt.Sprintf("# TODO: %s id %q cannot be written as a ProbeScript #id (ids hold only letters, digits and _; an id with - . : / or a regular expression does not match) — rename the widget's Semantics identifier or select it by text", key, id),
+					fmt.Sprintf("%s id %q cannot be converted: ProbeScript #id holds only letters, digits and _", key, id)
+			}
+			sel["id"] = clean
+		}
+	}
+	return "", ""
 }
 
 // converter carries the state of converting one flow file: where it lives (to
@@ -397,6 +461,9 @@ func stateFilter(step MaestroStep) (key string, on bool, ok bool) {
 }
 
 func (c *converter) convertStep(step MaestroStep) (string, string) {
+	if todo, warn := normalizeStepIDs(step); todo != "" {
+		return todo, warn
+	}
 	if todo, warn := unsupportedSelectorTODO(step); todo != "" {
 		return todo, warn
 	}
