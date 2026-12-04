@@ -194,6 +194,8 @@ type converter struct {
 	flowEnv []string
 	// recipeFiles are the helper flows this run converts (a directory run); nil for a single file.
 	recipeFiles map[string]bool
+	// workspace is the Maestro workspace config, nil when there is none.
+	workspace *Workspace
 }
 
 // Options tunes ConvertFileWith.
@@ -204,6 +206,9 @@ type Options struct {
 	// Converted holds the absolute paths of every YAML file being converted in this
 	// run; a runFlow target outside it gets a warning (it will not exist as .probe).
 	Converted map[string]bool
+	// Workspace carries the Maestro workspace config; its onFlowStart/onFlowComplete hooks
+	// become `before each test`/`after each test` hooks in every converted flow.
+	Workspace *Workspace
 }
 
 // recipeNameFor is the recipe name a helper flow file gets: "flow <file name>".
@@ -371,7 +376,7 @@ func ConvertFileText(inputPath, outputPath string, opts Options) (probe, outPath
 	}
 
 	abs, _ := filepath.Abs(inputPath)
-	c := &converter{baseDir: filepath.Dir(inputPath), converted: opts.Converted, recipeNames: recipeNameMap(opts.RecipeFiles), recipeFiles: opts.RecipeFiles}
+	c := &converter{baseDir: filepath.Dir(inputPath), converted: opts.Converted, recipeNames: recipeNameMap(opts.RecipeFiles), recipeFiles: opts.RecipeFiles, workspace: opts.Workspace}
 	c.selfRecipe = c.recipeNames[abs]
 	name := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
 	probe, warnings, err = c.convertDoc(string(src), name, opts.RecipeFiles[abs])
@@ -394,7 +399,14 @@ func OptionsFor(files []YAMLFile) Options {
 		abs, _ := filepath.Abs(f.Path)
 		converted[abs] = true
 	}
-	return Options{RecipeFiles: RunFlowTargets(files), Converted: converted}
+	opts := Options{RecipeFiles: RunFlowTargets(files), Converted: converted}
+	for _, f := range files {
+		if f.Workspace != nil {
+			opts.Workspace = f.Workspace
+			break
+		}
+	}
+	return opts
 }
 
 // RunFlowTargets returns the absolute paths of every YAML file the given flows
@@ -466,6 +478,13 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	var appID string
 	var steps []MaestroStep
 	var warnings []string
+	var flowName string
+	var tags []string
+	var startHook, completeHook []interface{}
+	if c.workspace != nil && !asRecipe {
+		startHook = append(startHook, c.workspace.OnFlowStart...)
+		completeHook = append(completeHook, c.workspace.OnFlowComplete...)
+	}
 
 	for _, doc := range docs {
 		doc = strings.TrimSpace(doc)
@@ -486,6 +505,22 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		case map[string]interface{}:
 			if id, ok := v["appId"].(string); ok {
 				appID = id
+			}
+			if n, ok := v["name"].(string); ok && strings.TrimSpace(n) != "" {
+				flowName = strings.TrimSpace(n)
+			}
+			if tl, ok := v["tags"].([]interface{}); ok {
+				for _, t := range tl {
+					if ts, ok := t.(string); ok {
+						if ts = tagWord(ts); ts != "" {
+							tags = append(tags, ts)
+						}
+					}
+				}
+			}
+			if !asRecipe {
+				startHook = append(startHook, hookSteps(v["onFlowStart"])...)
+				completeHook = append(completeHook, hookSteps(v["onFlowComplete"])...)
 			}
 			if env, ok := v["env"].(map[string]interface{}); ok {
 				for k := range env {
@@ -536,6 +571,31 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; export them before `probe test` and ProbeScript expands ${NAME} from the environment", strings.Join(c.flowEnv, ", ")))
 	}
 
+	for _, h := range []struct {
+		header string
+		steps  []interface{}
+	}{{"before each test", startHook}, {"after each test", completeHook}} {
+		if len(h.steps) == 0 {
+			continue
+		}
+		var hs []MaestroStep
+		for _, item := range h.steps {
+			switch s := item.(type) {
+			case map[string]interface{}:
+				hs = append(hs, MaestroStep(s))
+			case string:
+				hs = append(hs, MaestroStep{"_cmd": s})
+			}
+		}
+		lines, hw := c.convertSeq(hs)
+		warnings = append(warnings, hw...)
+		sb.WriteString(h.header + "\n")
+		for _, line := range lines {
+			writeIndented(&sb, "  ", line)
+		}
+		sb.WriteString("\n")
+	}
+
 	if asRecipe {
 		rn := c.selfRecipe
 		if rn == "" {
@@ -543,7 +603,13 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		}
 		sb.WriteString(fmt.Sprintf("recipe %q\n", rn))
 	} else if name != "" {
+		if flowName != "" {
+			name = flowName
+		}
 		sb.WriteString(fmt.Sprintf("test %q\n", name))
+		if len(tags) > 0 {
+			sb.WriteString("  @" + strings.Join(tags, " @") + "\n")
+		}
 	} else {
 		sb.WriteString("test \"migrated flow\"\n")
 	}
@@ -1853,6 +1919,9 @@ func numToStr(v interface{}) (string, bool) {
 type YAMLFile struct {
 	Path   string
 	RelDir string
+	// Workspace is the Maestro workspace config (config.yaml) of the directory the file was
+	// found under; nil when there is none.
+	Workspace *Workspace
 }
 
 // DiscoverYAMLFiles resolves a set of [dir|file] arguments into concrete
@@ -1871,12 +1940,32 @@ func DiscoverYAMLFiles(args []string) ([]YAMLFile, error) {
 			yamlFiles = append(yamlFiles, YAMLFile{Path: path, RelDir: "."})
 			continue
 		}
+		// A directory with a config.yaml is a Maestro workspace: its `flows` globs decide
+		// which files Maestro runs, so the same set is converted.
+		ws, ok, werr := LoadWorkspace(path)
+		if werr != nil {
+			return nil, werr
+		}
+		if ok {
+			sel, serr := ws.Select()
+			if serr != nil {
+				return nil, serr
+			}
+			for _, f := range sel {
+				f.Workspace = ws
+				yamlFiles = append(yamlFiles, f)
+			}
+			continue
+		}
 		err = filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
 			}
 			if !strings.HasSuffix(d.Name(), ".yaml") && !strings.HasSuffix(d.Name(), ".yml") {
 				return nil
+			}
+			if !IsFlowYAML(p) {
+				return nil // a stray config or data file, not a flow
 			}
 			relDir, relErr := filepath.Rel(path, filepath.Dir(p))
 			if relErr != nil {
@@ -1946,4 +2035,15 @@ func randomTypeStep(cmd string, val interface{}) (string, string) {
 		return fmt.Sprintf(`type "<random.text(%d)>"`, length), ""
 	}
 	return `type "<random.text>"`, ""
+}
+
+// tagWord makes a Maestro tag usable as a ProbeScript @tag: letters, digits, "-" and "_".
+func tagWord(t string) string {
+	t = strings.TrimPrefix(strings.TrimSpace(t), "@")
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_' {
+			return r
+		}
+		return '-'
+	}, t)
 }

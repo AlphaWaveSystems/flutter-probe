@@ -611,3 +611,35 @@ func TestMigrateMaestro_RunFlowBecomesRecipe(t *testing.T) {
 		t.Errorf("the caller must use the recipe file:\n%s", main)
 	}
 }
+
+func TestMigrateMaestro_WorkspaceConfigSelectsFlowsAndWritesProbeYAML(t *testing.T) {
+	src, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	files := map[string]string{
+		"config.yaml": "flows:\n  - \"keep/*\"\nexcludeTags: [slow]\nonFlowStart:\n  - launchApp\n",
+		"keep/a.yaml": "appId: com.example.app\ntags: [smoke]\n---\n- tapOn: \"Go\"\n",
+		"skip/b.yaml": "appId: com.example.app\n---\n- tapOn: \"No\"\n",
+	}
+	for rel, body := range files {
+		p := filepath.Join(src, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text := migrateText(t, map[string]any{"source": src, "output": out})
+	if !strings.Contains(text, "1 converted") || strings.Contains(text, "b.yaml") {
+		t.Errorf("only the flows glob should convert:\n%s", text)
+	}
+	if !strings.Contains(text, `"probe_yaml"`) || !strings.Contains(text, "--exclude-tags slow") {
+		t.Errorf("report lacks the probe.yaml and notes:\n%s", text)
+	}
+	if _, err := os.Stat(filepath.Join(out, "probe.yaml")); err != nil {
+		t.Errorf("probe.yaml not written: %v", err)
+	}
+	probe, _ := os.ReadFile(filepath.Join(out, "keep", "a.probe"))
+	if !strings.Contains(string(probe), "before each test") || !strings.Contains(string(probe), "@smoke") {
+		t.Errorf("hook or tag missing:\n%s", probe)
+	}
+}
