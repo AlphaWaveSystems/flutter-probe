@@ -13,6 +13,7 @@ Welcome to the FlutterProbe wiki. This documentation covers architecture details
 - [Device clouds](https://flutterprobe.dev/tools/cloud-farms/) — the five providers the CLI has code for (BrowserStack, SauceLabs, AWS Device Farm, Firebase Test Lab, LambdaTest); none has been verified on a live account yet
 - [Composite Tests](Composite-Tests) — Multi-device coordinated testing
 - [Switching from Maestro](Switching-From-Maestro) — Command map, ids, agent setup and CI for a team moving Maestro flows
+- [Self-Hosted Device Lab](Self-Hosted-Device-Lab) — Runbook for a lab of real devices behind a CI runner: Mac host, USB hub, WiFi mode, Android over adb, naming, cleanup; each step marked verified or untested
 - [Switching from Maestro Cloud](Switching-From-Maestro-Cloud) — What replaces hosted runs, pull request checks, reports, notifications and devices, and which parts are gaps
 - [Troubleshooting](Troubleshooting) — Common issues and solutions
 - [Release pipeline](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/ops/release-pipeline.md) — How a release is cut

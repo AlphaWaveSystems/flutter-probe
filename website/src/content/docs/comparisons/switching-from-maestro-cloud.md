@@ -52,7 +52,7 @@ Without a hosted fleet, a lab you run yourself is the way to get real devices in
 
 - **Android over adb.** The CLI bridges the device with `adb forward` and talks to the agent through it; any device `adb devices` lists works the same way on a USB-connected lab machine. See [Android](/platform/android/). `--device <serial>` picks the device, `--devices a,b` runs several in parallel.
 - **iPhone over WiFi.** A physical iPhone needs a profile build with `PROBE_WIFI=true` and the device address passed with `--host`. See [iOS](/platform/ios/#physical-iphone-over-wifi-cli-and-studio-what-must-be-true).
-- **A runner that holds them.** Register the lab machine as a self-hosted runner of your CI and run the same `probe test` command there. This combination has not been run by this project: the pieces (adb, WiFi agent, the CLI) are each tested locally, the self-hosted runner setup is yours to check.
+- **A runner that holds them.** Register the lab machine as a self-hosted runner of your CI and run the same `probe test` command there. This combination has not been run by this project: the pieces (adb, WiFi agent, the CLI) are each tested locally, the self-hosted runner setup is yours to check. The [Self-Hosted Device Lab Runbook](/ci-cd/self-hosted-device-lab/) walks through the lab step by step and marks each step as verified or untested.
 - **Docker for Android emulators.** `docker/` in the repository has a Dockerfile for Ubuntu with the Flutter and Android SDKs. Nothing built from it is published, it has **not been verified** (its own README says so), and containers cannot run the iOS simulator.
 
 Keep a short list of what the lab is: name every device a result ran on. Reports already record the device name and id, so a failure points at one device.
@@ -74,7 +74,7 @@ If you need rented devices today and cannot run a relay, this is a real gap: the
 - No built-in notifications.
 - No farm provider is verified, and the relay they need is not shipped.
 - The GitHub Actions workflows and the composite action have not run on a hosted runner as written.
-- A self-hosted runner with real devices is not a tested configuration.
+- A self-hosted runner with real devices is not a tested configuration (the [runbook](/ci-cd/self-hosted-device-lab/) says which steps are untested).
 
 If one of these blocks your move, [open an issue](https://github.com/AlphaWaveSystems/flutter-probe/issues) that says which, so it is counted.
 

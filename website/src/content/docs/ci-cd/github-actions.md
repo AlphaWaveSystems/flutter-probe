@@ -188,6 +188,8 @@ A file's shard comes from its path inside the repository, so every job that chec
 
 A Docker setup is available in `docker/` for self-hosted CI with Android emulators. This is useful for teams running their own CI infrastructure.
 
+Setting up real devices behind a self-hosted runner (Mac host, USB hub power, WiFi mode for iPhones, device naming, cleanup): [Self-Hosted Device Lab Runbook](/ci-cd/self-hosted-device-lab/).
+
 Coming from Maestro Cloud and looking for what replaces hosted runs and pull request checks: [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
 To have an AI agent read a failed report and propose a patch as a pull request comment (it never pushes or merges), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
