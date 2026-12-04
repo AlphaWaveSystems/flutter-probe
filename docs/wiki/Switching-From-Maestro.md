@@ -8,6 +8,7 @@ In short:
 - A Maestro `id:` becomes `#id` and matches a string `ValueKey` or a `Semantics(identifier:)` of the app exactly. An id with `-`, `.` or `:` is valid in ProbeScript, but the converter leaves it as a TODO for you to write.
 - The agent (`flutter_probe_agent`) is built into the app and switched on with `--dart-define=PROBE_AGENT=true`; Maestro tests the unmodified app.
 - Maestro waits for elements implicitly. Run `probe test tests/ --implicit-wait 7s` (or set `defaults.implicit_wait` in `probe.yaml`).
-- JavaScript (`evalScript`, `runScript`, a JavaScript `assertTrue`), `copyTextFrom`, `launchApp` arguments and a few selector keys (`index`, `traits`, sizes) become `# TODO` lines.
+- `launchApp` options convert (`clearState`, `clearKeychain`, `stopApp`, `permissions`, `arguments`, `appId`); `arguments` become `open the app with ...`, written once per platform inside `if platform is ios` / `otherwise` because iOS and Android read launch arguments in different forms, and anything that cannot convert is a `# TODO` line with a warning. The full mapping is on the Switching from Maestro page of the website.
+- JavaScript (`evalScript`, `runScript`, a JavaScript `assertTrue`), `copyTextFrom`, a `launchApp` permission set to `unset` and a few selector keys (`index`, `traits`, sizes) become `# TODO` lines.
 
 Related: [Troubleshooting](Troubleshooting), [Development Setup](Development-Setup).

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Maestro migration: `launchApp` `arguments` and every other `launchApp` option convert or are flagged (FP-239)**: `probe migrate maestro` (and the `migrate_maestro` MCP tool) dropped the `arguments` of `launchApp` into a TODO. They now become `open the app with "..."`. iOS and Android read launch arguments in different forms (an iOS app reads `-key value` process arguments, an Android app reads intent extras), so when the two differ the step is written once per platform inside `if platform is ios` / `otherwise`: a string is `-key value` and `key=value`, `true` is the bare flag `key` on both, `false` is left out with a warning, a number is written as a string with a warning, a name that is no Android extra name is written for iOS only with a warning. All documented options (`appId`, `clearState`, `clearKeychain`, `stopApp`, `permissions`, `arguments`) are covered by a table-driven test that also parses each output with the strict parser: `stopApp: false` is the plain `open the app` (with a warning when `clearState` or `arguments` restart the app anyway), and a value that is not a boolean, a `permissions` or `arguments` that is not a map, an `arguments` value that cannot be a launch argument (a list, an empty string, a name with `=`), a permission set to `unset` (no ProbeScript step) and an option Maestro does not document each become a `# TODO` line and a counted warning. The mapping is on the Switching from Maestro page, the wiki page and the `migrate_maestro` tool description and MCP page. No grammar change (`open the app with` already exists). Not changed: the separate `tools/probe-convert` tool still writes a plain `open the app` for `launchApp`. Backward compatible, except that the output for `launchApp` with `arguments` or a non-boolean option now differs from the old TODO line.
+
 ## [0.33.0] - 2026-12-04
 
 0.33.0 adds contract testing, a larger MCP server and a Dart-annotation authoring path.

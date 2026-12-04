@@ -100,7 +100,7 @@ The left column is the Maestro command, the right one is what the converter writ
 
 | Maestro | ProbeScript | Notes |
 |---|---|---|
-| `launchApp` | `open the app` | `clearState: true` adds `clear app data` first. `launchApp` `arguments` are not converted yet (see the gap list) |
+| `launchApp` | `open the app` | each option converts or is flagged, see "launchApp options" below |
 | `stopApp`, `killApp` | `kill the app` | on the flow's own app; another app id becomes a TODO |
 | `clearState` | `clear app data` | |
 | `tapOn: "Text"` | `tap on "Text"` | |
@@ -174,11 +174,41 @@ With it, `tap`, `type`, `see` and the other target steps retry a missing target 
 
 ## What the converter cannot do
 
+### launchApp options
+
+Every option in Maestro's `launchApp` reference converts to a ProbeScript step, or becomes a `# TODO` line plus a warning that is counted in the summary. None is dropped silently. The steps for the options come before `open the app`, in this order.
+
+| `launchApp` option | ProbeScript | Notes |
+|---|---|---|
+| `appId` | `open the app "<id>"` | no id when it is the flow's own app. Other options (`clearState`) then act on that app too |
+| `clearState: true` | `clear app data` | `clearState: false` adds nothing |
+| `clearKeychain: true` | `clear keychain` | resets the keychain of an iOS simulator only |
+| `stopApp: false` | `open the app` | `open the app` never force-stops a running app, so it brings it forward. With `clearState: true` or with `arguments` the app is restarted anyway, and a warning says so. `stopApp: true` is Maestro's default and converts like a bare `launchApp` (a flow that must restart a running app writes `restart the app`) |
+| `permissions` | `allow permission "<name>"`, `deny permission "<name>"`, `grant all permissions`, `revoke all permissions` | `unset` has no ProbeScript step: TODO and warning |
+| `arguments` | `open the app with "..."` | see below |
+
+`arguments` are read differently on the two platforms (Maestro's docs: an iOS app reads `-key value` process arguments through `UserDefaults` and a bare flag with `ProcessInfo.processInfo.arguments`, an Android app reads intent extras), so when the two forms differ the converter writes the step once per platform:
+
+```probe
+if platform is ios
+  open the app with "-foo" "bar" "-fooInt" "3" "isFooEnabled"
+otherwise
+  open the app with "foo=bar" "fooInt=3" "isFooEnabled"
+```
+
+- A string is `-key value` on iOS and the string extra `key=value` on Android.
+- `true` is the bare flag `key` on both.
+- `false` is left out (a launch argument is a flag that is present or absent, so an app that reads it as a missing flag sees the same), with a warning.
+- A number is written as a string, with a warning: an Android app that reads a number extra (`getInt`, `getDouble`) sees none.
+- A name that is not an Android extra name (letters, digits, `_` and `.`, starting with a letter or `_`) is written for iOS only, with a warning.
+- `open the app with` force-stops the app and starts it again, because launch arguments only take effect on a launch. The arguments of `project.launch_arguments` in `probe.yaml` are added to the ones of the step.
+- With `--format annotations` the `if platform is ios` block stays a `// TODO(migrate)` comment, as it does for any `if platform` step.
+
 Left as a `# TODO` line (and counted in the summary) rather than converted:
 
 - **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`.
 - **`copyTextFrom`**: read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
-- **`launchApp` `arguments`**: ProbeScript can pass launch arguments (`open the app with "-ui_test" "mode=fast"`, or `project.launch_arguments` in `probe.yaml`), but the converter does not write them yet, and iOS and Android take them in different forms.
+- **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
 - **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
 - **Regular-expression selectors** (above) and **ids with a regular expression**.
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
