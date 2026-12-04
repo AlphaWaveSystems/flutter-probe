@@ -8,7 +8,7 @@ Annotations let you keep test definitions next to the widget code they exercise.
 - **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 98 step classes and 11 selector classes.
 - **[`flutter_probe_gen`](https://pub.dev/packages/flutter_probe_gen)** — `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
-Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs. The generator also fails the build for a step it cannot resolve.
+Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs, unless the id is a shared `const` that the widget also uses (see [Bind ids to your widget keys](#bind-ids-to-your-widget-keys)). The generator also fails the build for a step it cannot resolve.
 
 ## Install
 
@@ -220,6 +220,32 @@ Tap(selector: InContainer('Email', container: 'LoginForm'))
 Tap(selector: L10nSel('saveButton'))  // l10n "saveButton": text from the app's ARB files
 ```
 
+## Bind ids to your widget keys
+
+An `id:` is a string, so `Tap(id: 'email_fieldd')` builds and fails only when the test runs. The annotations are `const` expressions, so they can read a constant. Write each key once, use it for the widget and for the test, and a renamed or misspelled key stops the build:
+
+```dart
+// lib/keys.dart: the one place the keys are written
+abstract final class LoginKeys {
+  static const email = 'email_field';
+  static const submit = 'submit_button';
+}
+
+// the widget
+TextField(key: const ValueKey(LoginKeys.email))
+
+// the test
+@ProbeSuite(name: 'Login', tests: [
+  ProbeTest('types an email', steps: [
+    Tap(id: LoginKeys.email),            // tap #email_field
+    See.id(LoginKeys.submit),            // see #submit_button
+  ]),
+])
+class LoginScreen {}
+```
+
+Rename `email` in `LoginKeys` and `Tap(id: LoginKeys.email)` is an analyzer error, and `build_runner` fails without writing a `.probe` file; the same for `LoginKeys.emailFieldd`. It works wherever an id is accepted (`Tap`, `Field(id:)`, `IdSel`, `See.id`, `WaitUntil.idAppears`) because the generator reads the constant's value. What this does not bind: a string you type (`Tap(id: 'email_field')`), text labels and field names, and a `ValueKey` that the widget builds from something other than that constant. Verified by golden and build tests in `probe_gen/test` (`shared_keys`); not run against a real app in this change.
+
 ## See / DontSee — composable assertions (v0.9.6+)
 
 `state`, `containing`, and `matching` can all coexist on a single `See`:
@@ -289,6 +315,16 @@ The generated file starts with a `do not edit` header that includes the source p
 ```bash
 probe test tests/
 ```
+
+## From an AI agent (MCP)
+
+An agent on the [MCP server](/tools/mcp/#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen) works on the annotated source, not on the generated file:
+
+- `list_annotated_tests` lists the Dart files that carry `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe` or `@ProbeCompositeTest`, the `tests/generated/` file each one writes, and whether that file is `missing`, `stale` or `current`.
+- `generate_annotated_tests` runs `dart run build_runner build` in the project and parse-checks every generated file with the strict ProbeScript parser.
+- `write_test` refuses a path inside `tests/generated/`, because the next build overwrites it; the agent edits the Dart source and generates again.
+
+Both tools are free and local, like the rest of the MCP server.
 
 ## Should `tests/generated/` be committed?
 

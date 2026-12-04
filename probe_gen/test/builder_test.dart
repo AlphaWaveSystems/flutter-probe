@@ -105,6 +105,101 @@ void main() {
   test('If("#id") writes an id condition; tests keep the source order',
       () => runGolden('source_order_and_id_conditions'));
 
+  test('ids can come from one shared const (FP-226)',
+      () => runGolden('shared_keys'));
+
+  // A screen whose tests read their ids from a keys file, as an app does when
+  // its widgets are built with `ValueKey(LoginKeys.email)`.
+  const keysFile = """
+abstract final class LoginKeys {
+  static const email = 'email_field';
+  static const submit = 'submit_button';
+}
+""";
+  String screenUsing(String emailConst) => """
+import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
+import 'login_keys.dart';
+
+@ProbeSuite(
+  name: 'Login',
+  tests: [
+    ProbeTest('types an email', steps: [
+      Tap(id: LoginKeys.$emailConst),
+      Tap(id: LoginKeys.submit),
+    ]),
+  ],
+)
+class LoginScreen {}
+""";
+
+  Future<TestBuilderResult> buildScreen(
+      String keys, String screen, List<String> severe,
+      {Map<String, Object>? outputs}) async {
+    final annotation = await annotationPackageAssets();
+    return testBuilder(
+      probeBuilder(BuilderOptions.empty),
+      {
+        ...annotation,
+        'pkg|lib/login_keys.dart': keys,
+        'pkg|lib/login_screen.dart': screen,
+      },
+      outputs: outputs,
+      rootPackage: 'pkg',
+      onLog: (r) {
+        if (r.level.value >= 1000) severe.add(r.message);
+      },
+    );
+  }
+
+  test('an id read from a const in another file is written as that id',
+      () async {
+    final severe = <String>[];
+    final result = await buildScreen(keysFile, screenUsing('email'), severe,
+        outputs: {
+          'pkg|tests/generated/login_screen.probe': decodedMatches(allOf(
+            contains('  tap #email_field\n'),
+            contains('  tap #submit_button\n'),
+          )),
+        });
+    expect(severe, isEmpty);
+    expect(result.succeeded, isTrue);
+  });
+
+  // The "rename breaks the build" case: the keys file renames `email`, the
+  // test still reads `LoginKeys.email`, and the build fails with no .probe file
+  // written, where a plain string 'email_field' would keep building.
+  test('renaming a const key breaks the build, no .probe file is written',
+      () async {
+    final severe = <String>[];
+    final renamed = keysFile.replaceFirst('email =', 'emailAddress =');
+    final result = await buildScreen(renamed, screenUsing('email'), severe);
+    expect(result.succeeded, isFalse);
+    expect(result.outputs, isEmpty);
+    expect(severe.join('\n'), contains('ProbeSuite'));
+  });
+
+  test('a misspelled const key (emailFieldd) fails the build', () async {
+    final severe = <String>[];
+    final result =
+        await buildScreen(keysFile, screenUsing('emailFieldd'), severe);
+    expect(result.succeeded, isFalse);
+    expect(result.outputs, isEmpty);
+    expect(severe, isNotEmpty);
+  });
+
+  test('a plain misspelled string id still builds (the string is not bound)',
+      () async {
+    // The documented limit: only a const key is bound to a widget key.
+    final severe = <String>[];
+    final result = await buildScreen(
+        keysFile,
+        screenUsing('email').replaceFirst(
+            'Tap(id: LoginKeys.email)', "Tap(id: 'email_fieldd')"),
+        severe);
+    expect(severe, isEmpty);
+    expect(result.succeeded, isTrue);
+  });
+
   test('skips files with no FlutterProbe annotations', () async {
     final annotation = await annotationPackageAssets();
     await testBuilder(

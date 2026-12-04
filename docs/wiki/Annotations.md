@@ -18,7 +18,9 @@ tests. Annotations:
   argument name, or an argument of the wrong type, fails at
   `flutter analyze`, not at runtime. The strings are not checked: an id,
   label or field name is a plain string, not bound to your widgets' keys
-  or text, so a wrong one still fails when the test runs.
+  or text, so a wrong one still fails when the test runs. An id written as a shared
+  `const` that the widget also uses is the exception: renaming it breaks
+  the build (see "Bind ids to your widget keys" on the website page).
 - Emit a `#id` selector for every `id:` you write, which the test runner
   already prefers.
 - Don't change the rest of the FlutterProbe pipeline — the generated
@@ -262,6 +264,18 @@ the source path:
 test "user can log in"
   …
 ```
+
+---
+
+## From an AI agent (MCP)
+
+The MCP server (`probe-mcp`) has two tools for this workflow:
+`list_annotated_tests` lists the annotated Dart files, the `tests/generated/`
+file each one writes and whether it is `missing`, `stale` or `current`;
+`generate_annotated_tests` runs `dart run build_runner build` and parse-checks
+every generated file. `write_test` refuses a path inside `tests/generated/`,
+because the next build overwrites it: an agent edits the annotated Dart source
+and generates again. See the MCP guide on flutterprobe.dev.
 
 ---
 
