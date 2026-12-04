@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -908,11 +909,13 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "pressKey":
 			key, _ := val.(string)
-			switch strings.ToLower(key) {
+			switch k := pressKeyName(key); k {
 			case "back":
 				return "go back", ""
-			case "enter", "return":
+			case "enter":
 				return "press enter", ""
+			case "tab", "escape", "backspace", "space", "up", "down", "left", "right":
+				return "press " + k, ""
 			default:
 				// ProbeScript has no other key steps; a made-up step would fail as an
 				// unknown recipe call at runtime.
@@ -1084,6 +1087,123 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("set location %s, %s", lat, lng), ""
 			}
 
+		case "addMedia":
+			var files []string
+			switch v := val.(type) {
+			case []interface{}:
+				for _, f := range v {
+					if str, ok := f.(string); ok && str != "" {
+						files = append(files, str)
+					}
+				}
+			case map[string]interface{}:
+				if l, ok := v["files"].([]interface{}); ok {
+					for _, f := range l {
+						if str, ok := f.(string); ok && str != "" {
+							files = append(files, str)
+						}
+					}
+				}
+			case string:
+				if v != "" {
+					files = append(files, v)
+				}
+			}
+			if len(files) == 0 {
+				return "# TODO: addMedia without files was not converted", "addMedia without files was not converted"
+			}
+			lines := make([]string, len(files))
+			for i, f := range files {
+				lines[i] = fmt.Sprintf("add media %q", f)
+			}
+			return strings.Join(lines, "\n"), ""
+
+		case "assertWithAI":
+			m, _ := val.(map[string]interface{})
+			text, _ := m["assertion"].(string)
+			if text == "" {
+				return "# TODO: assertWithAI without an assertion was not converted", "assertWithAI without an assertion was not converted"
+			}
+			line := fmt.Sprintf("see %q with ai", text)
+			if opt, _ := m["optional"].(bool); opt {
+				line += " optional"
+			}
+			return line, ""
+
+		case "assertNoDefectsWithAI":
+			return "assert no defects with ai", ""
+
+		case "extractTextWithAI":
+			m, _ := val.(map[string]interface{})
+			query, _ := m["query"].(string)
+			name, _ := m["outputVariable"].(string)
+			if query == "" || name == "" {
+				return "# TODO: extractTextWithAI needs a query and an outputVariable and was not converted", "extractTextWithAI without a query or outputVariable was not converted"
+			}
+			return fmt.Sprintf("read %q with ai into %q", query, name), ""
+
+		case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName":
+			return randomTypeStep(key, val)
+
+		case "setClipboard":
+			text, _ := val.(string)
+			if m, ok := val.(map[string]interface{}); ok {
+				text, _ = m["text"].(string)
+			}
+			return fmt.Sprintf("copy %q to clipboard", text), ""
+
+		case "setDarkMode":
+			switch fmt.Sprint(val) {
+			case "true", "enabled", "dark", "on":
+				return "set appearance dark", ""
+			case "false", "disabled", "light", "off":
+				return "set appearance light", ""
+			}
+			return fmt.Sprintf("# TODO: setDarkMode %q — expected enabled or disabled", fmt.Sprint(val)), "setDarkMode value was not converted"
+
+		case "setOrientation":
+			o := val
+			if m, ok := val.(map[string]interface{}); ok {
+				o = m["orientation"]
+			}
+			switch strings.ToUpper(fmt.Sprint(o)) {
+			case "PORTRAIT":
+				return "rotate portrait", ""
+			case "LANDSCAPE_LEFT", "LANDSCAPE_RIGHT", "LANDSCAPE":
+				return "rotate landscape", "setOrientation LANDSCAPE_LEFT/RIGHT both become `rotate landscape`"
+			}
+			return fmt.Sprintf("# TODO: setOrientation %q has no ProbeScript equivalent (portrait or landscape only)", fmt.Sprint(o)), "setOrientation value was not converted"
+
+		case "travel":
+			m, _ := val.(map[string]interface{})
+			pts, _ := m["points"].([]interface{})
+			var lines []string
+			for _, p := range pts {
+				parts := strings.Split(fmt.Sprint(p), ",")
+				if len(parts) != 2 {
+					lines = nil
+					break
+				}
+				lat, e1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+				lng, e2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+				if e1 != nil || e2 != nil {
+					lines = nil
+					break
+				}
+				lines = append(lines, fmt.Sprintf("  %s, %s", strconv.FormatFloat(lat, 'f', -1, 64), strconv.FormatFloat(lng, 'f', -1, 64)))
+			}
+			if len(lines) == 0 {
+				return "# TODO: travel needs points of the form \"lat, lng\" and was not converted", "travel without usable points was not converted"
+			}
+			warn := ""
+			if m["speed"] != nil {
+				warn = "travel speed was not carried over (ProbeScript takes a duration with `over N seconds`)"
+			}
+			return "travel to\n" + strings.Join(lines, "\n"), warn
+
+		case "startRecording", "stopRecording":
+			return recordingTODO(key)
+
 		default:
 			return fmt.Sprintf("# TODO: migrate '%s' — not automatically convertible", key),
 				fmt.Sprintf("unknown Maestro command: %s", key)
@@ -1226,8 +1346,25 @@ func convertStringStep(cmd string) (string, string) {
 		return "wait for idle", ""
 	case "assertScreenshot":
 		return `compare screenshot "screenshot"`, ""
+	case "scroll", "scrollDown":
+		return "scroll down", ""
+	case "scrollUp":
+		return "scroll up", ""
+	case "eraseText":
+		return "clear", "eraseText approximated as clear (whole field, not N characters from cursor)"
+	case "pasteText":
+		return "paste from clipboard", ""
+	case "assertNoDefectsWithAI":
+		return "assert no defects with ai", ""
+	case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName":
+		return randomTypeStep(cmd, nil)
+	case "startRecording", "stopRecording":
+		return recordingTODO(cmd)
+	case "toggleDarkMode", "toggleAirplaneMode":
+		return fmt.Sprintf("# TODO: %s flips the current state and ProbeScript only sets it — use `%s`", cmd, map[string]string{"toggleDarkMode": "set appearance dark|light", "toggleAirplaneMode": "set airplane mode on|off"}[cmd]),
+			cmd + " was not converted (no toggle step; set the state explicitly)"
 	default:
-		return "# " + cmd, "unknown string command: " + cmd
+		return fmt.Sprintf("# TODO: migrate '%s' — not automatically convertible", cmd), "unknown string command: " + cmd
 	}
 }
 
@@ -1350,4 +1487,60 @@ func DiscoverYAMLFiles(args []string) ([]YAMLFile, error) {
 		}
 	}
 	return yamlFiles, nil
+}
+
+// pressKeyName normalises a Maestro pressKey name ("Arrow Up", "Backspace", "Enter") to the lower-case ProbeScript key.
+func pressKeyName(key string) string {
+	k := strings.ToLower(strings.TrimSpace(key))
+	k = strings.TrimPrefix(k, "arrow ")
+	k = strings.TrimPrefix(k, "arrow_")
+	switch k {
+	case "return":
+		return "enter"
+	case "esc":
+		return "escape"
+	}
+	return k
+}
+
+// recordingTODO is the line for startRecording and stopRecording: ProbeScript has no recording step (video is recorded by
+// the `--video` flag of `probe test`), so a call would fail as an unknown recipe at run time.
+func recordingTODO(cmd string) (string, string) {
+	return fmt.Sprintf("# TODO: %s has no ProbeScript step — record a run with `probe test --video`", cmd),
+		cmd + " was not converted (ProbeScript has no recording step)"
+}
+
+// randomTypeStep converts inputRandomText, inputRandomNumber, inputRandomEmail and inputRandomPersonName to a `type` of the
+// matching <random.*> placeholder. length (text, number) is carried over: text length is the placeholder argument, a number of
+// n digits is the range 10^(n-1) to 10^n-1 (n up to 9).
+func randomTypeStep(cmd string, val interface{}) (string, string) {
+	length := 0
+	if m, ok := val.(map[string]interface{}); ok {
+		if f, ok := toFloat64(m["length"]); ok && f > 0 {
+			length = int(f)
+		}
+	}
+	switch cmd {
+	case "inputRandomEmail":
+		return `type "<random.email>"`, ""
+	case "inputRandomPersonName":
+		return `type "<random.name>"`, ""
+	case "inputRandomNumber":
+		if length < 1 || length > 9 {
+			return `type "<random.number>"`, ""
+		}
+		lo := 1
+		for i := 1; i < length; i++ {
+			lo *= 10
+		}
+		hi := lo*10 - 1
+		if length == 1 {
+			lo = 0
+		}
+		return fmt.Sprintf(`type "<random.number(%d,%d)>"`, lo, hi), ""
+	}
+	if length > 0 {
+		return fmt.Sprintf(`type "<random.text(%d)>"`, length), ""
+	}
+	return `type "<random.text>"`, ""
 }
