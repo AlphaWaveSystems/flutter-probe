@@ -12,6 +12,12 @@ kept honest by a conformance test (`internal/parser/grammar_test.go`) that:
 - fails when a keyword, compound keyword or filler word is added to or removed from `token.go`
   without this page being updated.
 
+A second test (`scripts/grammar_annotation_coverage_test.go`) keeps the [annotation DSL](/probescript/annotations/)
+in step with this page: every statement production (a `-step` production that is not only a choice between other
+productions) is mapped to the annotation step class that writes it in `probe_gen/test/grammar_annotation_map.txt`, or
+is listed with a reason in `probe_gen/test/grammar_exclusions.txt`. A production with neither, an entry for a class or
+production that no longer exists, and a production in both files fail the build.
+
 The [Syntax](/probescript/syntax/) and [Dictionary](/probescript/dictionary/) pages are the friendly
 reference; where they disagree with the parser, see [Where the docs and the parser disagree](#where-the-docs-and-the-parser-disagree).
 
