@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **MCP install snippets for Claude Code, Codex, Gemini CLI, GitHub Copilot, Windsurf and JetBrains AI Assistant (FP-188)**: the MCP guide (`tools/mcp`, new section "Install per client") and the README now have a table with the command or file for each client and the official page it was checked against, a stdio snippet for each, and an HTTP form (token from `PROBE_MCP_HTTP_TOKEN` through the client's environment) for Claude Code, Codex, Cursor and Windsurf. HTTP is left out for Gemini CLI and JetBrains AI Assistant because their pages do not document environment variables in `headers`, or `headers` at all. `llms.txt` lists the same. A test (`internal/mcp/docs_clients_test.go`) checks that each client has a table row with its official URL and a snippet naming `probe-mcp`, that the JSON snippets parse, and that every "N tools" claim in the docs equals the tool count `probe-mcp` reports. Documentation only; no behaviour changed.
+
 ## [0.32.0] - 2026-12-04
 
 **0.32.0 supersedes 0.31.0.** The 0.31.0 stable tag was never cut (only the `v0.31.0-next.1` canary), so everything listed under 0.31.0 below ships in this release, together with the additions here: ProbeScript and Maestro-converter features (FP-170 to FP-182) and a fix to the `.mcpb` bundle (FP-187).

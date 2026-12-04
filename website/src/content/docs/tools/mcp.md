@@ -1,6 +1,6 @@
 ---
 title: MCP Server
-description: Connect FlutterProbe to Claude Desktop, Cursor, and other AI agents via the Model Context Protocol.
+description: Connect FlutterProbe to Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains and other AI agents via the Model Context Protocol.
 ---
 
 FlutterProbe ships an MCP (Model Context Protocol) server as a standalone binary called `probe-mcp` that exposes your entire test suite as tools callable by AI agents. Once connected, Claude Desktop, Cursor, or any MCP-compatible client can manage devices, write and run tests, record interactions, generate reports, and inspect results — all without leaving the AI chat.
@@ -263,7 +263,7 @@ Auto-updates and lifecycle are handled by Claude Desktop. To update, just instal
 
 ## Install — Option 2: manual MCP server config
 
-Use this path for Cursor, Claude Code, or any MCP-compatible client other than Claude Desktop, or if you prefer to keep the binary on `$PATH`.
+Use this path for Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, or any MCP-compatible client other than Claude Desktop, or if you prefer to keep the binary on `$PATH`. The [per-client table](#install-per-client) lists the official page for each.
 
 Verify the binary is accessible:
 
@@ -331,6 +331,122 @@ In Cursor, open **Settings → MCP** (or edit `.cursor/mcp.json` at the repo roo
 
 Restart Cursor after saving.
 
+### Install per client
+
+Every client starts `probe-mcp` itself over stdio. The server must run in your Flutter project (the folder with `probe.yaml` and `tests/`): where a client lets you set an environment variable or a working directory, the snippets below set `PROBE_PROJECT_DIR` or `cwd` to `/path/to/my-flutter-app`; replace it with your own path. Each row names the official page the snippet was checked against.
+
+| Client | Add it with | Official page |
+|---|---|---|
+| Claude Code | `claude mcp add`, or `.mcp.json` | [MCP in Claude Code](https://code.claude.com/docs/en/mcp) |
+| Codex (CLI and IDE) | `codex mcp add`, or `~/.codex/config.toml` | [Codex MCP](https://developers.openai.com/codex/mcp) |
+| Gemini CLI | `gemini mcp add`, or `settings.json` | [Gemini CLI MCP servers](https://geminicli.com/docs/tools/mcp-server/) |
+| GitHub Copilot (VS Code, JetBrains) | `mcp.json` | [Extend Copilot Chat with MCP](https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/extend-copilot-chat-with-mcp) |
+| Cursor | `.cursor/mcp.json` | [Cursor MCP](https://cursor.com/docs/mcp) |
+| Windsurf | `mcp_config.json` | [Windsurf Cascade MCP](https://docs.windsurf.com/plugins/cascade/mcp) |
+| JetBrains AI Assistant | Settings, then paste JSON | [JetBrains AI Assistant MCP](https://www.jetbrains.com/help/ai-assistant/mcp.html) |
+
+Claude Desktop is covered above. The Cursor snippet is the one above.
+
+#### Claude Code
+
+```bash
+claude mcp add --transport stdio --env PROBE_PROJECT_DIR=/path/to/my-flutter-app flutter-probe -- probe-mcp
+```
+
+The `--` separates Claude Code's own options from the command. The default scope is `local`; add `--scope project` to write the server to `.mcp.json` for your team, or `--scope user` for all your projects. In `.mcp.json` the same server is:
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "command": "probe-mcp",
+      "env": { "PROBE_PROJECT_DIR": "/path/to/my-flutter-app" }
+    }
+  }
+}
+```
+
+#### Codex
+
+```bash
+codex mcp add flutter-probe --env PROBE_PROJECT_DIR=/path/to/my-flutter-app -- probe-mcp
+```
+
+This writes a table to `~/.codex/config.toml` (a trusted project can use `.codex/config.toml`). You can write it yourself:
+
+```toml
+[mcp_servers.flutter-probe]
+command = "probe-mcp"
+cwd = "/path/to/my-flutter-app"
+```
+
+#### Gemini CLI
+
+```bash
+gemini mcp add -e PROBE_PROJECT_DIR=/path/to/my-flutter-app flutter-probe probe-mcp
+```
+
+The default scope is `project` (`.gemini/settings.json`); `--scope user` writes `~/.gemini/settings.json`. The same entry by hand:
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "command": "probe-mcp",
+      "cwd": "/path/to/my-flutter-app"
+    }
+  }
+}
+```
+
+#### GitHub Copilot (VS Code and JetBrains)
+
+In VS Code, add this to `.vscode/mcp.json` in your workspace, then click **Start** above the server and pick **Agent** in Copilot Chat. In a JetBrains IDE, open Copilot's Agent mode, click the tools icon, choose **Configure your MCP server** and add the same entry to the `mcp.json` it opens.
+
+```json
+{
+  "servers": {
+    "flutter-probe": {
+      "command": "probe-mcp",
+      "env": { "PROBE_PROJECT_DIR": "/path/to/my-flutter-app" }
+    }
+  }
+}
+```
+
+On Copilot Business and Enterprise, an administrator must enable the "MCP servers in Copilot" policy. For HTTP in VS Code see [VS Code](#vs-code) below.
+
+#### Windsurf
+
+Open the config with Cascade's **Open MCP config file** action. On macOS and Linux Windsurf's page names `~/.config/devin/mcp_config.json` for that action (`%AppData%/devin/mcp_config.json` on Windows), and `~/.codeium/windsurf/mcp_config.json` for the editor's own discovery; the file format is the same.
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "command": "probe-mcp",
+      "env": { "PROBE_PROJECT_DIR": "/path/to/my-flutter-app" }
+    }
+  }
+}
+```
+
+#### JetBrains AI Assistant
+
+Go to **Settings | Tools | AI Assistant | Model Context Protocol (MCP)**, click **Add**, paste the JSON, then click **OK** and **Apply**. The page documents a **Working directory** field for a stdio server instead of `env`: set it to your Flutter project.
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "command": "probe-mcp"
+    }
+  }
+}
+```
+
+If you already configured Claude Desktop, **Import from Claude** in the same dialog adds its servers.
+
 ## HTTP transport
 
 By default `probe-mcp` talks over stdio: the client starts it and owns it. For a client that connects to a running server instead, such as an agent inside VS Code, `probe-mcp` can also serve the same tools over HTTP on your own machine. It is off unless you start it this way:
@@ -395,6 +511,65 @@ Add the server to `.vscode/mcp.json` in your workspace. The `inputs` entry makes
 ```
 
 VS Code stores the value you enter, so with the default token you enter it again after each restart of `probe-mcp`. To avoid that, start the server with your own `PROBE_MCP_HTTP_TOKEN`. Keep the `127.0.0.1` literal in the URL, not `localhost`: a name can be made to resolve to another address, the literal cannot. VS Code has more than one MCP configuration format; see its [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration) for the one your version uses. The `type`, `url` and `headers` fields are the same in each.
+
+### Other clients over HTTP
+
+Start the server with a token you choose, and give the client the same value through its environment, so no token is written into a config file. Set `PROBE_MCP_HTTP_TOKEN` in the shell that starts `probe-mcp` and in the one that starts the client:
+
+```bash
+export PROBE_MCP_HTTP_TOKEN=$(openssl rand -base64 32)
+probe-mcp --http 127.0.0.1:7391
+```
+
+Claude Code (`.mcp.json`; the page documents `${VAR}` in `headers`):
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "type": "http",
+      "url": "http://127.0.0.1:7391/mcp",
+      "headers": { "Authorization": "Bearer ${PROBE_MCP_HTTP_TOKEN}" }
+    }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`; `bearer_token_env_var` names the variable that holds the token):
+
+```toml
+[mcp_servers.flutter-probe]
+url = "http://127.0.0.1:7391/mcp"
+bearer_token_env_var = "PROBE_MCP_HTTP_TOKEN"
+```
+
+Cursor (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "url": "http://127.0.0.1:7391/mcp",
+      "headers": { "Authorization": "Bearer ${env:PROBE_MCP_HTTP_TOKEN}" }
+    }
+  }
+}
+```
+
+Windsurf (`mcp_config.json`; a remote server uses `serverUrl`):
+
+```json
+{
+  "mcpServers": {
+    "flutter-probe": {
+      "serverUrl": "http://127.0.0.1:7391/mcp",
+      "headers": { "Authorization": "Bearer ${env:PROBE_MCP_HTTP_TOKEN}" }
+    }
+  }
+}
+```
+
+Not shown, because the client's page does not document what is needed: Gemini CLI does not say that it expands environment variables in `headers`, and the JetBrains AI Assistant page shows a remote `url` with no `headers`. Use stdio there.
 
 ### Security model
 
