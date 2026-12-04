@@ -85,8 +85,8 @@ INT     = digit , { digit } ;
 FLOAT   = digit , { digit } , "." , digit , { digit } ;
 ORDINAL = digit , { digit } , ( "st" | "nd" | "rd" | "th" ) ;   (* lower case, not followed by another letter *)
 
-ID      = "#" , ( letter | "_" ) , { letter | digit | "_" } ;
-TAG     = "@" , { letter | digit | "_" } ;
+ID      = "#" , ( letter | "_" ) , { letter | digit | "_" | ( ( "-" | "." | ":" ) , ( letter | digit | "_" ) ) } ;
+TAG     = "@" , { letter | digit | "_" | ( "-" , ( letter | digit | "_" ) ) } ;
 COLON   = ":" ;
 PUNCT   = "(" | ")" | "," | "-" ;
 
