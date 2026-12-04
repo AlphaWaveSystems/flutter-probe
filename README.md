@@ -663,8 +663,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 
 ## MCP Server
 
-**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 41 tools:
-**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Cursor, any MCP-compatible client) via 45 tools:
+**`probe-mcp`** is a standalone binary that exposes all FlutterProbe capabilities to AI agents (Claude Desktop, Claude Code, Codex, Gemini CLI, Copilot, Cursor, Windsurf, JetBrains, any MCP-compatible client) via 45 tools:
 
 | Category | Tools |
 |---|---|
