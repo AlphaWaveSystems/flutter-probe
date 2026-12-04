@@ -6,12 +6,15 @@ import { spawn } from 'child_process';
 import { getProbeCommand, settingsSecretEnv } from '../probe';
 import { ALL_SECRETS, childEnv } from '../secretArgs';
 import { getWorkspaceRoot } from '../config';
+import { resolveInside } from '../annotations/annotatedTests';
+import { packageRootOf } from '../providers/annotationCodeLens';
 import {
   ReportRow,
   TestDeclaration,
   TestOutcome,
   fileRunArgs,
   lastLines,
+  DartSource,
   outcomeOf,
   parseReport,
   parseTestDeclarations,
@@ -153,6 +156,16 @@ function selectedByFile(controller: vscode.TestController, request: vscode.TestR
   return [...groups.values()];
 }
 
+function dartLocation(generated: vscode.Uri, source: DartSource): vscode.Location | undefined {
+  const root = packageRootOf(generated.fsPath);
+  const file = root ? resolveInside(root, source.file) : undefined;
+  if (!file || !fs.existsSync(file)) {
+    return undefined;
+  }
+  const pos = new vscode.Position(source.line - 1, 0);
+  return new vscode.Location(vscode.Uri.file(file), new vscode.Range(pos, pos));
+}
+
 function reportOutcome(run: vscode.TestRun, item: vscode.TestItem, outcome: TestOutcome | undefined): void {
   if (!outcome) {
     run.errored(item, new vscode.TestMessage('the report has no result for this test'));
@@ -166,9 +179,15 @@ function reportOutcome(run: vscode.TestRun, item: vscode.TestItem, outcome: Test
       run.skipped(item);
       return;
     case 'failed': {
-      const message = new vscode.TestMessage(outcome.message);
+      const source = outcome.source;
+      const message = new vscode.TestMessage(source ? `${outcome.message}\n(generated from ${source.file}:${source.line})` : outcome.message);
       if (item.uri && item.range) {
         message.location = new vscode.Location(item.uri, item.range);
+      }
+      // A generated test names the Dart line it comes from: the failure then points there, where the annotation is edited, not at the generated file.
+      const dart = source && item.uri ? dartLocation(item.uri, source) : undefined;
+      if (dart) {
+        message.location = dart;
       }
       run.failed(item, message, outcome.durationMs);
       return;

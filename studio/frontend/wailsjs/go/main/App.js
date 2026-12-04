@@ -114,6 +114,10 @@ export function ForgetWiFiToken(arg1) {
   return window['go']['main']['App']['ForgetWiFiToken'](arg1);
 }
 
+export function GeneratedFileInfo(arg1) {
+  return window['go']['main']['App']['GeneratedFileInfo'](arg1);
+}
+
 export function GetAPIKey() {
   return window['go']['main']['App']['GetAPIKey']();
 }
@@ -174,6 +178,10 @@ export function LoadWorkspaceSettings(arg1) {
   return window['go']['main']['App']['LoadWorkspaceSettings'](arg1);
 }
 
+export function OpenDartSource(arg1) {
+  return window['go']['main']['App']['OpenDartSource'](arg1);
+}
+
 export function PairWiFi(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['PairWiFi'](arg1, arg2, arg3, arg4);
 }
@@ -200,6 +208,10 @@ export function PreviewSelectorFix(arg1) {
 
 export function ReadFile(arg1) {
   return window['go']['main']['App']['ReadFile'](arg1);
+}
+
+export function RegenerateTests() {
+  return window['go']['main']['App']['RegenerateTests']();
 }
 
 export function RunFile(arg1) {
