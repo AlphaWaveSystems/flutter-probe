@@ -48,6 +48,10 @@ A `.probe` file is written next to each annotated source file:
 lib/screens/login_screen.dart   →  tests/generated/screens/login_screen.probe
 ```
 
+A step that cannot be resolved (for example a misspelled `Tapp(...)` or a missing
+import) fails the build with an error naming the annotation; no file is written
+for it. Fix the annotation and rebuild.
+
 Run them with the FlutterProbe CLI:
 
 ```bash

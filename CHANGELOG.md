@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The flutterprobe.dev home page has a Studio section (the pairing walk-through video, what Studio does, links to the Studio page and the download) and a Studio card under "Everything you need". Website only; no change to the tool.
 
 ### Fixed
+- **`probe_gen` fails the build on an unresolved step**: a misspelled step such as `Tapp(...)`, an unknown step type or a missing import used to be dropped, and `build_runner` exited 0 with an empty `test "unnamed"`. The build now fails with an error naming the annotation and the annotated element, and writes no `.probe` file for it.
 - **`probe_gen` emitters**: `See` with both a state and `containing` is emitted as two assertions (the grammar reads one state word per line), and `WaitForNetworkIdle` emits `wait for network idle`. A new test lints every probe_gen golden with the real linter. (FP-219)
 - **`probe_gen` examples at column 0**: `Examples(...)` (inline table and `source:` CSV) was emitted indented inside the test body, so the parser read the rows as steps and the generated file failed `probe lint`. It is now emitted as `with examples:` after the body at column 0; the golden is updated and lints.
 - **`probe generate` (AI) data-driven tests**: the system prompt showed the `Examples:` table indented inside the test body, so generated files failed `probe lint` (the rows were read as steps). It now teaches `with examples:` at column 0 after the test body, and a test parses the prompt's own example. (FP-218)
