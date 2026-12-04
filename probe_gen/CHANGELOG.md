@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fixed:** an unresolved step (for example `Tapp(...)`), an unknown step type or selector, or a missing import fails the build with an error naming the annotation and element; no empty or partial `.probe` file is written for it.
 - **Fixed:** `See` with a state and `containing` emits two assertions (state, then `contains`); `WaitForNetworkIdle` emits `wait for network idle`. Both lines were rejected by the parser.
 - **Fixed:** `Examples` (inline table and CSV `source:`) is emitted as `with examples:` at column 0 after the test body. Indented, the parser read the rows as steps and `probe lint` failed.
 - The pubspec `description` is shorter (under 180 characters, as pub.dev asks).

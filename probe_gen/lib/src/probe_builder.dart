@@ -47,21 +47,30 @@ class ProbeBuilder implements Builder {
       // ignore: deprecated_member_use
       for (final annotation in element.metadata.annotations) {
         final value = annotation.computeConstantValue();
-        if (value == null) continue;
+        if (value == null) {
+          // A Probe annotation whose constant cannot be evaluated (a
+          // misspelled step such as `Tapp(...)`, a missing import) must fail
+          // the build, never be skipped.
+          final src = annotation.toSource();
+          if (_probeAnnotation.hasMatch(src)) {
+            throw InvalidGenerationSourceError(
+              'FlutterProbe: ${src.split('(').first} on '
+              '"${element.displayName}" has a step or value that could not '
+              'be resolved (check spelling and imports). No test was '
+              'generated for it.',
+              element: element,
+            );
+          }
+          continue;
+        }
         final typeName = _typeNameOf(value);
-        switch (typeName) {
-          case 'ProbeSuite':
-            emitter.emitSuite(value);
-            break;
-          case 'ProbeTest':
-            emitter.emitTest(value);
-            break;
-          case 'ProbeRecipe':
-            emitter.emitRecipe(value);
-            break;
-          case 'ProbeCompositeTest':
-            emitter.emitCompositeTest(value);
-            break;
+        try {
+          _emit(emitter, typeName, value);
+        } on ProbeGenException catch (e) {
+          throw InvalidGenerationSourceError(
+            'FlutterProbe: @$typeName on "${element.displayName}": $e',
+            element: element,
+          );
         }
       }
     }
@@ -81,6 +90,22 @@ class ProbeBuilder implements Builder {
         'unexpected input path: $path');
     final relative = path.substring(4, path.length - 5);
     return AssetId(input.package, 'tests/generated/$relative.probe');
+  }
+}
+
+final _probeAnnotation =
+    RegExp(r'^@?Probe(Suite|Test|Recipe|CompositeTest)\b');
+
+void _emit(ProbeEmitter emitter, String typeName, DartObject value) {
+  switch (typeName) {
+    case 'ProbeSuite':
+      emitter.emitSuite(value);
+    case 'ProbeTest':
+      emitter.emitTest(value);
+    case 'ProbeRecipe':
+      emitter.emitRecipe(value);
+    case 'ProbeCompositeTest':
+      emitter.emitCompositeTest(value);
   }
 }
 

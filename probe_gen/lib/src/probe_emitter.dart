@@ -8,6 +8,17 @@ library;
 
 import 'package:analyzer/dart/constant/value.dart';
 
+/// Thrown when an annotation holds a step or selector the generator cannot
+/// turn into ProbeScript. The builder turns it into a build error that names
+/// the annotated element, so the build fails instead of writing a test that
+/// silently lacks the step.
+class ProbeGenException implements Exception {
+  ProbeGenException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// Returns the simple class name of a constant value's type. Works across
 /// the analyzer 7→8+ element-model migration — uses `getDisplayString()`
 /// rather than the deprecated `type.element?.name` accessor.
@@ -70,7 +81,7 @@ class ProbeEmitter {
   }
 
   void emitTest(DartObject test) {
-    final name = _str(test, 'name') ?? 'unnamed';
+    final name = _requiredName(test);
     final tags = _strList(test, 'tags');
     final steps = _stepList(test, 'steps');
     final examples = test.getField('examples');
@@ -90,7 +101,7 @@ class ProbeEmitter {
   }
 
   void emitRecipe(DartObject recipe) {
-    final name = _str(recipe, 'name') ?? 'unnamed';
+    final name = _requiredName(recipe);
     final params = _strList(recipe, 'params');
     final steps = _stepList(recipe, 'steps');
     final paramSig = params.isEmpty ? '' : ' (${params.join(', ')})';
@@ -116,7 +127,7 @@ class ProbeEmitter {
   /// (rendered from [OnDevice] entries) and `sync "label"` lines
   /// (rendered from [Sync] entries).
   void emitCompositeTest(DartObject composite) {
-    final name = _str(composite, 'name') ?? 'unnamed';
+    final name = _requiredName(composite);
     final tags = _strList(composite, 'tags');
     final devices = _objList(composite, 'devices');
     final body = _objList(composite, 'body');
@@ -426,8 +437,12 @@ class ProbeEmitter {
         break;
 
       default:
-        // Unknown step — emit as a line comment so the file still parses.
-        _buf.writeln('$indent# unknown step: $type');
+        // An unresolved or unsupported step must never become a silent
+        // comment: the build fails and names the step.
+        throw ProbeGenException(type.isEmpty
+            ? 'a step could not be resolved (is it spelled correctly and '
+                'imported from flutter_probe_annotation?)'
+            : 'unsupported step type "$type"');
     }
   }
 
@@ -584,7 +599,8 @@ class ProbeEmitter {
         final c = _str(sel, 'container') ?? '';
         return '"${_escape(t)}" in "${_escape(c)}"';
       default:
-        return '"<unknown selector>"';
+        throw ProbeGenException(
+            'a selector could not be resolved (type "$type")');
     }
   }
 
@@ -609,7 +625,7 @@ class ProbeEmitter {
 
   List<String> _strList(DartObject obj, String field) {
     final list = obj.getField(field)?.toListValue();
-    if (list == null) return const [];
+    if (list == null) throw _unresolved(field);
     return list.map((e) => e.toStringValue() ?? '').toList();
   }
 
@@ -618,9 +634,19 @@ class ProbeEmitter {
 
   List<DartObject> _objList(DartObject obj, String field) {
     final list = obj.getField(field)?.toListValue();
-    if (list == null) return const [];
+    if (list == null) throw _unresolved(field);
     return list;
   }
+
+  String _requiredName(DartObject obj) {
+    final n = _str(obj, 'name');
+    if (n == null) throw _unresolved('name');
+    return n;
+  }
+
+  ProbeGenException _unresolved(String field) => ProbeGenException(
+      'the "$field" value could not be resolved (a misspelled step or '
+      'selector, or a missing import); no test was generated');
 
   String _httpMethod(DartObject obj, String field) {
     final name = _enumName(obj.getField(field));

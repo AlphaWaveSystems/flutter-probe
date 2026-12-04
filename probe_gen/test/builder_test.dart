@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:build/build.dart';
 import 'package:build_test/build_test.dart';
+import 'package:build/build.dart' show BuilderOptions;
 import 'package:flutter_probe_gen/builder.dart';
 import 'package:test/test.dart';
 
@@ -97,5 +98,45 @@ class PlainWidget {}
       outputs: const {},
       rootPackage: 'pkg',
     );
+  });
+
+  Future<List<String>> severeLogs(String source) async {
+    final annotation = await annotationPackageAssets();
+    final severe = <String>[];
+    final result = await testBuilder(
+      probeBuilder(BuilderOptions.empty),
+      {...annotation, 'pkg|lib/bad.dart': source},
+      rootPackage: 'pkg',
+      onLog: (r) {
+        if (r.level.value >= 1000) severe.add(r.message);
+      },
+    );
+    // Nothing may be written for a failed annotation.
+    expect(result.succeeded, isFalse);
+    expect(result.outputs, isEmpty);
+    return severe;
+  }
+
+  test('an unresolved step (Tapp) fails the build and names the annotation',
+      () async {
+    final logs = await severeLogs('''
+import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
+
+@ProbeTest(name: 'bad', steps: [Open(), Tapp(TextSel('Go'))])
+void bad() {}
+''');
+    expect(logs, isNotEmpty);
+    expect(logs.join('\n'), contains('ProbeTest'));
+    expect(logs.join('\n'), contains('bad'));
+  });
+
+  test('a failed annotation in a suite writes no output', () async {
+    final logs = await severeLogs('''
+import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
+
+@ProbeSuite(tests: [ProbeTest(name: 'a', steps: [Open(), Nope()])])
+class S {}
+''');
+    expect(logs, isNotEmpty);
   });
 }
