@@ -61,4 +61,4 @@ workflows:
 - **Probe Cloud (preview).** `--upload-report` is optional and the hosted service is not live yet. See [Probe Cloud (preview)](/tools/probe-cloud-preview/). An upload never fails the build.
 - **Verification.** The releases publish no checksum file, but GitHub records a SHA-256 digest for every release asset (the `digest` field of the [Releases API](https://docs.github.com/en/rest/releases/assets)); the script compares the download with it and stops on a difference. Pin `PROBE_VERSION` and review release notes before upgrading.
 
-See also [GitHub Actions](/ci-cd/github-actions/) and the [cloud device farm status](/tools/cloud-farms/).
+See also [GitHub Actions](/ci-cd/github-actions/), [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/) and the [cloud device farm status](/tools/cloud-farms/).

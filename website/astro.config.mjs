@@ -83,6 +83,7 @@ export default defineConfig({
             { label: 'GitHub Actions', slug: 'ci-cd/github-actions' },
             { label: 'Codemagic', slug: 'ci-cd/codemagic' },
             { label: 'Reports', slug: 'ci-cd/reports' },
+            { label: 'Agent fixes a failing test', slug: 'ci-cd/agent-fixes-failing-test' },
             { label: 'Results in other tools', slug: 'ci-cd/analytics-tools' },
           ],
         },
