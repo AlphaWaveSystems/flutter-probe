@@ -24,7 +24,7 @@ func updateNoticeSkip(args []string, getenv func(string) string, stderrIsTermina
 	}
 	for i, a := range args {
 		switch {
-		case a == "mcp-server":
+		case a == "mcp-server" || (a == "mcp" && i == 0):
 			return "the MCP server"
 		case a == "--format" && i+1 < len(args) && machineFormat(args[i+1]):
 			return "--format " + args[i+1]
