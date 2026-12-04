@@ -204,7 +204,7 @@ A file's shard comes from its path inside the repository, so every job that chec
 
 A Docker setup is available in `docker/` for self-hosted CI with Android emulators. This is useful for teams running their own CI infrastructure.
 
-Setting up real devices behind a self-hosted runner (Mac host, USB hub power, WiFi mode for iPhones, device naming, cleanup): [Self-Hosted Device Lab Runbook](/ci-cd/self-hosted-device-lab/).
+Setting up real devices behind a self-hosted runner (Mac host, USB hub power, WiFi mode for iPhones, device naming, cleanup): [Self-Hosted Device Lab Runbook](/ci-cd/self-hosted-device-lab/). A Genymotion SaaS device or a Docker-Android emulator that adb reaches over the network: [Genymotion SaaS and Docker-Android](/ci-cd/genymotion-and-docker-android/).
 
 Coming from Maestro Cloud and looking for what replaces hosted runs and pull request checks: [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 

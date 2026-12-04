@@ -54,6 +54,7 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		Tags     []string `json:"tags,omitempty"`
 		Perf     []perf.Metrics `json:"perf,omitempty"`
 		TimedOut  bool           `json:"timed_out,omitempty"`          // the test ran past its limit
+		Source    string         `json:"source,omitempty"`             // file:line of the Dart annotation a generated test comes from
 		TimeLimit float64        `json:"time_limit_seconds,omitempty"` // the limit it ran under, only when set
 	}
 	var rows []resultJSON
@@ -80,6 +81,7 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 			rj.Error = r.Error.Error()
 		}
 		rj.TimedOut = r.TimedOut
+		rj.Source = r.SourceRef()
 		if r.TimeLimit > 0 {
 			rj.TimeLimit = r.TimeLimit.Seconds()
 		}
@@ -317,7 +319,8 @@ function render(results) {
       }
       return '<img src="'+src+'" loading="lazy">';
     }).join('');
-    const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>' : '';
+    const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
+    const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
     const perfHtml = (r.perf||[]).map(m => {
       const rows = [

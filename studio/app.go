@@ -1281,6 +1281,9 @@ type RunResult struct {
 	TimeLimitSeconds float64 `json:"timeLimitSeconds,omitempty"`
 	// CrashHint says an Android test failed with a lost connection while crash evidence was off: the window can say how to turn it on.
 	CrashHint bool `json:"crashHint,omitempty"`
+	// Source is the Dart file and line ("lib/screen.dart:12") a generated test comes from, read from the source map flutter_probe_gen writes into the
+	// .probe file; empty for a hand-written test. The window shows it as a note under a failed test.
+	Source string `json:"source,omitempty"`
 	// Attempts is how many times the test ran, set only when defaults.retry_failed_tests ran it more than once. EarlierFailures are the failed
 	// attempts before the last one, in order, with their error cleaned to one line. Like the fields above they are for the window only.
 	Attempts        int           `json:"attempts,omitempty"`

@@ -232,3 +232,22 @@ func TestAttemptFieldsAreNotInWhatTheProviderGets(t *testing.T) {
 		}
 	}
 }
+
+// A failed generated test carries the Dart file:line it comes from to the window; a hand-written one carries none, and the text passes the last
+// guard.
+func TestRunResultForCopiesTheDartSource(t *testing.T) {
+	a := &App{}
+	a.SetWorkspace("/work/space")
+	gen := runner.TestResult{TestName: "t", File: "tests/generated/login.probe", Error: errors.New("boom"), SourceFile: "lib/login.dart", SourceLine: 6}
+	if rr := a.runResultFor(gen, nil); rr.Source != "lib/login.dart:6" {
+		t.Errorf("source = %q", rr.Source)
+	}
+	hand := runner.TestResult{TestName: "t", File: "tests/a.probe", Error: errors.New("boom")}
+	if rr := a.runResultFor(hand, nil); rr.Source != "" {
+		t.Errorf("a hand-written test has no source, got %q", rr.Source)
+	}
+	odd := runner.TestResult{TestName: "t", File: "x.probe", Error: errors.New("boom"), SourceFile: "lib/a\nb\u202e.dart", SourceLine: 3}
+	if rr := a.runResultFor(odd, nil); strings.ContainsAny(rr.Source, "\n\u202e") {
+		t.Errorf("the source was not cleaned: %q", rr.Source)
+	}
+}

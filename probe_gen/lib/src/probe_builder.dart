@@ -10,6 +10,7 @@ import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'probe_emitter.dart';
+import 'source_lines.dart';
 
 class ProbeBuilder implements Builder {
   /// Maps `lib/<anything>.dart` → `tests/generated/<anything>.probe`.
@@ -55,6 +56,13 @@ class ProbeBuilder implements Builder {
         return byPosition != 0 ? byPosition : index[a]!.compareTo(index[b]!);
       });
 
+    // Where each generator annotation starts in the Dart file, for the source
+    // map. The analyzer and the parser list them in the same order; if the
+    // counts differ (a part file, an annotation the parser reads differently)
+    // no line is written, and the header still names the file.
+    final located = _locate(source, ordered);
+    var nextAnnotation = 0;
+
     for (final element in ordered) {
       // analyzer 8+ wraps annotations in a Metadata object; pre-8 returned
       // a List<ElementAnnotation> directly. We're pinned to >=8.
@@ -88,8 +96,9 @@ class ProbeBuilder implements Builder {
           }
           continue;
         }
+        final at = located == null ? null : located[nextAnnotation++].lines;
         try {
-          _emit(emitter, typeName, value);
+          _emit(emitter, typeName, value, at);
         } on ProbeGenException catch (e) {
           throw InvalidGenerationSourceError(
             'FlutterProbe: @$typeName on "${element.displayName}": $e',
@@ -196,17 +205,40 @@ void _warnIgnoredMembers(BuildStep buildStep, Element element) {
   }
 }
 
-void _emit(ProbeEmitter emitter, String typeName, DartObject value) {
+void _emit(ProbeEmitter emitter, String typeName, DartObject value,
+    SourceLines? at) {
   switch (typeName) {
     case 'ProbeSuite':
-      emitter.emitSuite(value);
+      emitter.emitSuite(value, at: at);
     case 'ProbeTest':
-      emitter.emitTest(value);
+      emitter.emitTest(value, line: at?.line);
     case 'ProbeRecipe':
-      emitter.emitRecipe(value);
+      emitter.emitRecipe(value, line: at?.line);
     case 'ProbeCompositeTest':
-      emitter.emitCompositeTest(value);
+      emitter.emitCompositeTest(value, line: at?.line);
   }
+}
+
+/// The parsed position of every generator annotation in [elements], in the
+/// order [ProbeBuilder.build] visits them, or null when the parser and the
+/// analyzer disagree about which annotations there are.
+List<LocatedAnnotation>? _locate(String source, List<Element> elements) {
+  final expected = <String>[];
+  for (final element in elements) {
+    // ignore: deprecated_member_use
+    for (final annotation in element.metadata.annotations) {
+      final value = annotation.computeConstantValue();
+      if (value == null) continue;
+      final typeName = _typeNameOf(value);
+      if (_generatorAnnotations.contains(typeName)) expected.add(typeName);
+    }
+  }
+  final found = locateAnnotations(source, _generatorAnnotations);
+  if (found.length != expected.length) return null;
+  for (var i = 0; i < found.length; i++) {
+    if (found[i].typeName != expected[i]) return null;
+  }
+  return found;
 }
 
 /// Builder factory entry point referenced by `build.yaml`.

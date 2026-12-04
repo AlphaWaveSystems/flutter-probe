@@ -30,7 +30,7 @@ const reportMixed = `{
   "metadata": {"os": "darwin"},
   "results": [
     {"name": "sign in", "file": "tests/a.probe", "passed": true, "skipped": false, "duration_ms": 1000},
-    {"name": "checkout", "file": "tests/b.probe", "passed": false, "skipped": false, "duration_ms": 5000, "error": "step 3: see \"Done\" timed out", "attempts": 2, "timed_out": true, "device_id": "emulator-5554", "artifacts": ["shots/checkout.png"], "perf": [{"x": 1}]},
+    {"name": "checkout", "file": "tests/b.probe", "passed": false, "skipped": false, "duration_ms": 5000, "error": "step 3: see \"Done\" timed out", "attempts": 2, "timed_out": true, "source_file": "lib/checkout.dart", "source_line": 42, "device_id": "emulator-5554", "artifacts": ["shots/checkout.png"], "perf": [{"x": 1}]},
     {"name": "legacy", "file": "tests/c.probe", "passed": false, "skipped": true, "duration_ms": 0}
   ]
 }
