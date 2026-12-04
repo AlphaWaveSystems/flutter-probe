@@ -221,13 +221,19 @@ uses it fails with a message that says so. A physical iOS device is refused; cha
 
 ## Home, background and rotate
 
-On a simulator `press home` and `background the app` launch the home screen with `simctl launch <udid> com.apple.springboard`; the app returns with `simctl launch` and keeps its state. A physical device skips both with a warning. `rotate` prints a warning and does nothing on iOS, because `simctl` has no rotate command. Not yet checked on a simulator.
+On a simulator `press home` and `background the app` launch the home screen with `simctl launch <udid> com.apple.springboard`; the app returns with `simctl launch` and keeps its state. A physical device skips both with a warning. `rotate` turns a simulator, although `simctl` has no rotate command: probe reads the orientation the Simulator app holds for the device (`defaults read com.apple.iphonesimulator DevicePreferences`), presses Rotate Left (Command+Left) or Rotate Right (Command+Right) on that device's window through System Events as many times as it takes, and reads the orientation back, failing the step if the simulator did not get there. `landscape` is the device turned counter-clockwise (Rotate Left), `reverse-landscape` clockwise, `reverse-portrait` upside down. The app gets the orientation change and lays itself out again, if its supported orientations allow it. It needs the Simulator app open with a window for that simulator (`open -a Simulator --args -CurrentDeviceUDID <udid>`) and the macOS Accessibility permission for the program that runs probe (System Settings > Privacy & Security > Accessibility); without either the step fails and says which. It briefly raises that window and gives the focus back. A physical iPhone skips `rotate` with a warning. Checked on a simulator (iOS 26.5, Xcode 26.6).
 
 ## Airplane mode
 
 Not supported. An iOS simulator has no airplane mode command (`simctl` cannot turn the network off), so `set airplane mode` fails
 on it with a message and changes nothing. A physical device is refused too. Use an Android emulator for this step, or change the
 network state from the harness.
+
+## Toggle appearance and screen recording
+
+`toggle appearance` reads the simulator's mode with `xcrun simctl ui <udid> appearance` and sets the other one. A physical device is refused. `toggle airplane mode` fails on a simulator, like
+`set airplane mode`. `start recording` / `stop recording` record the simulator with `xcrun simctl io <udid> recordVideo` into `<name>.mov`. A physical device cannot be recorded this
+way: use `--video` on a simulator, or the device's own screen recording. Checked on an iOS 26 simulator (`Compat-iPhone`).
 
 ## Device Media
 

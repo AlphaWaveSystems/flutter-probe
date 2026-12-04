@@ -82,7 +82,7 @@ background the app for 3 seconds # Home, wait, then the app returns to the front
 rotate landscape                 # portrait | landscape | reverse-portrait | reverse-landscape | left | right
 ```
 
-`background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` prints a warning and does nothing there (simctl has no rotate command). A physical iOS device skips `press home` and `background the app` with a warning. These steps have not been run on a device yet.
+`background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` turns it through the Simulator app's Rotate Left and Rotate Right shortcuts (simctl has no rotate command; see the iOS page for what it needs). A physical iOS device skips all three with a warning. Rotate has been run on an iOS simulator; the others have not been run on a device yet.
 
 ## Permission Management
 

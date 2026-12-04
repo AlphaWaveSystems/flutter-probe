@@ -142,15 +142,19 @@ const (
 	TOKEN_ALL        // "all"
 
 	// New E2E commands (v0.4.0)
-	TOKEN_KILL           // "kill"
-	TOKEN_COPY           // "copy"
-	TOKEN_PASTE          // "paste"
-	TOKEN_SET_LOCATION   // compound: "set location"
-	TOKEN_SET_LANGUAGE   // compound: "set language"
-	TOKEN_SET_APPEARANCE // compound: "set appearance"
-	TOKEN_SET_AIRPLANE   // compound: "set airplane mode"
-	TOKEN_VERIFY_BROWSER // compound: "verify external browser"
-	TOKEN_CALL           // "call"
+	TOKEN_KILL              // "kill"
+	TOKEN_COPY              // "copy"
+	TOKEN_PASTE             // "paste"
+	TOKEN_SET_LOCATION      // compound: "set location"
+	TOKEN_SET_LANGUAGE      // compound: "set language"
+	TOKEN_SET_APPEARANCE    // compound: "set appearance"
+	TOKEN_SET_AIRPLANE      // compound: "set airplane mode"
+	TOKEN_TOGGLE_APPEARANCE // compound: "toggle appearance"
+	TOKEN_TOGGLE_AIRPLANE   // compound: "toggle airplane mode"
+	TOKEN_START_RECORDING   // compound: "start recording"
+	TOKEN_STOP_RECORDING    // compound: "stop recording"
+	TOKEN_VERIFY_BROWSER    // compound: "verify external browser"
+	TOKEN_CALL              // "call"
 
 	// Relational selectors (v0.5.7)
 	TOKEN_BELOW // "below"

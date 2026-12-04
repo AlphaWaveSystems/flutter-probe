@@ -29,7 +29,7 @@ Maestro Cloud's own feature list and limits are Maestro's to state: check [its d
 | Recordings, screenshots and reports to look at later | `--format json`, `--video`, then `probe report` writes a self-contained HTML folder; upload the folder as a CI artifact. See [Reports](/ci-cd/reports/). | Tested path (report generation); artifact upload documented, not re-run |
 | Notifications (chat, email) when a run fails | FlutterProbe sends none itself. Steps in your workflow do it when the job fails: a Slack incoming webhook, an email over your own SMTP server, or a GitHub issue. See [Pull request check, long runs and notifications](/ci-cd/pr-gate-and-notifications/). | Documented, not re-run |
 | Parallel runs to shorten the suite | `--shard 2/4` in a CI matrix splits files over jobs; `--parallel` or `--devices <serials>` runs on several devices of one machine (one platform per run). See [GitHub Actions](/ci-cd/github-actions/#test-sharding) and the [CLI reference](/tools/cli-reference/). | Tested path |
-| Run by tag or label | `--tag smoke`, `--exclude-tags slow`. | Tested path |
+| Run by tag or label | `--include-tags smoke` (or `--tag smoke`), `--exclude-tags slow`. | Tested path |
 | Retry a flaky run | `--retry-failed 2`; the pass is reported with its attempt count. | Tested path |
 | A fleet of Android and iOS devices you do not own | See "Rented devices" below. | Implemented, not verified, needs a relay that is not in the repository |
 | Devices you own | See "Your own devices" below. | Tested path for local devices; a CI runner holding them is untested |

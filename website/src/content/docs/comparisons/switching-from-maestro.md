@@ -131,6 +131,8 @@ The left column is the Maestro command, the right one is what the converter writ
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
 | `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
 | `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
+| `toggleAirplaneMode`, `toggleDarkMode` | `toggle airplane mode`, `toggle appearance` | |
+| `startRecording: name`, `stopRecording` | `start recording "name"`, `stop recording` | the file name is kept without its extension; a folder in the path is dropped (a warning says so) and the video goes to the run's video folder |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
 | `inputRandomText` and its siblings | a `type` of a generated value | |
 | `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |
@@ -224,7 +226,7 @@ A file with an unresolved helper, or one that fails lint, is reported as failed 
 |---|---|---|
 | Run a folder | `maestro test .maestro/` | `probe test tests/` |
 | One report format for CI | JUnit output | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`) |
-| Tags | tag include and exclude filters | `--tag smoke`, `--exclude-tags slow` (several comma-separated; case and a leading `@` are ignored) |
+| Tags | `--include-tags` / `--exclude-tags`, `includeTags` / `excludeTags` in `config.yaml` | `--include-tags smoke` (`--tag` is the same), `--exclude-tags slow`; comma = OR, repeatable, include first then exclude, as Maestro does; `defaults.include_tags` / `defaults.exclude_tags` in `probe.yaml`, and a flag overrides the file. Case and a leading `@` are ignored |
 | Waiting for slow screens | built in | `--implicit-wait 7s` |
 | Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |
 | Split a suite over jobs | sharding options of the CLI | `--shard 2/4` (the same file always lands in the same shard) |

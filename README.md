@@ -498,9 +498,11 @@ Change the app language from a test or per run: `set language "de"`, `probe test
 
 Set the device's light or dark mode from a test with `set appearance dark` (or `light`; `auto` on Android). The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 
-`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device (an iOS simulator skips it with a warning).
+`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission).
 
-Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off.
+Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off. `toggle airplane mode` and `toggle appearance` flip the current state instead of setting it.
+
+Record part of a test with `start recording "checkout"` and `stop recording`: the screen goes to the run's video folder and the file is kept as an artifact (Android, iOS simulator).
 
 One suite for every language. Select by `#key` (language-independent); use `--match-loose` (or `defaults.match: loose`) to fold
 case, accents, typographic apostrophes and whitespace in text selectors (`anderungen SPEICHERN` matches `Änderungen speichern`);
@@ -609,7 +611,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe validate` | Check `probe.yaml` and the `probe_version` pin without connecting to a device; exits non-zero when a check fails |
 | `probe doctor` | Check that this project and machine are ready for `probe test`, and say how to fix what is missing |
 | `probe test [path]` | Run tests (file, directory, or glob) |
-| `probe test --tag smoke` | Run tests by tag (`--exclude-tags wip,slow` skips tagged tests) |
+| `probe test --include-tags smoke` | Run tests by tag (`--tag` is the same; `--exclude-tags wip,slow` skips tagged tests; both repeatable) |
 | `probe test --format json -o results.json` | Output JSON results |
 | `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
 | `probe record` | Record interactions → generate ProbeScript |
@@ -639,8 +641,8 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--record` | off | Write a step-by-step recording of each test attempt under `reports_folder/recordings` (steps, screenshots, widget trees, the app's Dart HTTP calls with credentials redacted, and an offline viewer). Local only; never uploaded |
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |
-| `--tag <tags>` | — | Run only tests with one of these tags (comma-separated; case and a leading `@` ignored) |
-| `--exclude-tags <tags>` | — | Skip tests with any of these tags |
+| `--include-tags <tags>` | — | Run only tests with one of these tags (comma-separated = OR, repeatable; case and a leading `@` ignored). `--tag` / `-t` is the same flag. `defaults.include_tags` in `probe.yaml` sets a default |
+| `--exclude-tags <tags>` | — | Skip tests with any of these tags (comma-separated, repeatable), applied after the include tags. `defaults.exclude_tags` sets a default |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |
 | `--agent-port <n>` | `48686` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators can't collide. A failed dial names the process holding the port |
@@ -676,7 +678,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `list_avds` | List Android Virtual Device (AVD) names available on the host. |
 | `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID). |
 | `shutdown_device` | Shut down an iOS simulator (provide udid) or an Android emulator (provide serial). |
-| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android only) or open_url (a deep link). |
+| `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or open_url (a deep link). |
 | `get_widget_tree` | Dump the live widget tree from the running Flutter app. |
 | `read_test` | Read the contents of a .probe test file. |
 | `write_test` | Create or overwrite a .probe test file. |

@@ -29,7 +29,7 @@ test "critical login flow"
   see "Dashboard"
 ```
 
-Run tagged tests with `probe test tests/ --tag smoke`, and skip tagged tests with `--exclude-tags wip`. Tag matching ignores case and a leading `@`.
+Run tagged tests with `probe test tests/ --include-tags smoke` (`--tag smoke` is the same), and skip tagged tests with `--exclude-tags wip`. Both flags take comma-separated tags (OR) and can be repeated; the include tags are applied first, then the excluded ones. `defaults.include_tags` and `defaults.exclude_tags` in `probe.yaml` set defaults, and a flag replaces its list. Tag matching ignores case and a leading `@`.
 
 ## Selectors
 
@@ -319,7 +319,7 @@ dump tree                          # dump widget tree for debugging
 save logs                          # save app logs
 press enter                        # keyboard action key on the focused field (Maestro pressKey: Enter)
 go back                            # pop the current route (no-op + warning at the root; use "close the app" to exit); takes no arguments, so words after it on the same line are a separate step
-rotate landscape                   # rotate the device (Android; iOS simulator: warns and skips)
+rotate landscape                   # rotate the device (Android, iOS simulator; a physical iPhone warns and skips)
 press home                         # the Home button: the app goes to the background
 background the app for 3 seconds   # Home, wait, then the app returns to the front
 shake                              # simulate device shake gesture
@@ -431,6 +431,35 @@ Genymotion, other network emulators and cloud farm devices. Airplane mode would 
 the serial alone, so an `emulator-NNNN` serial is accepted wherever the device runs, and a run that marks a device physical refuses it
 whatever its serial. Text after the value is read as the next statement, the same as
 after `set appearance`.
+
+### Toggling the state
+
+```
+toggle appearance                  # light becomes dark, dark becomes light
+toggle airplane mode               # on becomes off, off becomes on
+```
+
+`toggle appearance` and `toggle airplane mode` read the state the device is in and set the other one, with the commands and the
+device checks of `set appearance` and `set airplane mode`: an Android emulator takes both, an iOS simulator takes `toggle appearance`
+only, and a physical iOS device is refused. An Android device whose night mode is `auto` has no current mode to flip, so
+`toggle appearance` fails there and says to run `set appearance light` or `set appearance dark` first. The step takes no value: `toggle appearance dark`
+is a parse error. A `toggle` followed by a selector (`toggle "Dark mode"`) is still the tap on a switch.
+
+## Device Screen Recording
+
+```
+start recording "checkout"         # record the screen from here on
+tap "Pay"
+see "Thank you"
+stop recording                     # the file is kept as an artifact of the test
+```
+
+`start recording` records the device screen into the run's video folder (`reports/videos`, or `videos` next to the `-o` report file) with the
+recorder that `--video` uses: `screenrecord` or `scrcpy` on Android, `simctl io recordVideo` on an iOS simulator. The quoted name is the file name
+without its extension (`checkout.mp4`, or `checkout.mov` on iOS); without it the file is named after the test. `stop recording` ends it and keeps the file as an
+artifact of the test, so it appears in the reports and in `--junit-artifacts`. A second `start recording` before a `stop recording`, and a `stop recording` with nothing recording, fail the step.
+A recording the test leaves running is stopped when the test ends. When the run records every test (`--video`), the screen is already on video, so `start recording` makes no
+second file and says so. Not available on a physical iOS device (the recorder reaches simulators only), and skipped in cloud mode, where the provider records the session.
 
 ## Device Location
 

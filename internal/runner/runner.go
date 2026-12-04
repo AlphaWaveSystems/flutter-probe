@@ -231,6 +231,9 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetEnv(r.envLayers())
 	exec.useNote = r.missingUsesNote()
 	exec.OnStep(r.onStep)
+	if r.deviceCtx != nil {
+		exec.SetStepRecorder(r.newVideoRecorder, false)
+	}
 	exec.recorder = r.recorder
 	exec.SetStepContext(r.curFile, r.curTest, r.curAttempt)
 	exec.startedAt = time.Now()
@@ -585,6 +588,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 			fmt.Printf("    \033[33m⚠\033[0m  video recording failed to start: %v\n", err)
 		} else {
 			recorder = rec
+			exec.SetStepRecorder(r.newVideoRecorder, true) // `start recording` then has nothing to add: the whole test is on video
 		}
 	}
 
@@ -648,6 +652,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 
 	// The recording stops at the end of the attempt. On a timeout it stops inside the cleanup's budget, with the other cleanup calls.
 	stopVideo := func(c context.Context) (string, error) {
+		exec.finishStepRecording(c) // a `start recording` the test never stopped
 		if recorder == nil {
 			return "", nil
 		}
