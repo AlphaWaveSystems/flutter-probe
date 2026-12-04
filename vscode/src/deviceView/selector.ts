@@ -67,7 +67,7 @@ export function buildSelector(node: SelectorFields): SelectorResult {
   }
   const selector = selectorFor(node);
   // Defence in depth: the result must be a single #key, one quoted string or a bare word.
-  if (!/^(#[\p{L}\p{N}_]+|[A-Za-z0-9_]+|"(?:[^"\\]|\\.)*")$/u.test(selector)) {
+  if (!/^(#[\p{L}\p{N}_]+(?:[-.:][\p{L}\p{N}_]+)*|[A-Za-z0-9_]+|"(?:[^"\\]|\\.)*")$/u.test(selector)) {
     return { ok: false, error: "The selector could not be written safely." };
   }
   return { ok: true, selector };

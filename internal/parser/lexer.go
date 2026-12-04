@@ -307,10 +307,7 @@ func (l *Lexer) lexIdent() {
 		l.pos++
 		l.col++
 		idStart := l.pos
-		for l.pos < len(l.src) && (unicode.IsLetter(l.src[l.pos]) || unicode.IsDigit(l.src[l.pos]) || l.src[l.pos] == '_') {
-			l.pos++
-			l.col++
-		}
+		l.scanName(true)
 		raw := "#" + string(l.src[idStart:l.pos])
 		l.tokens = append(l.tokens, Token{Type: TOKEN_ID, Literal: raw, Line: l.line, Col: startCol})
 		return
@@ -366,15 +363,7 @@ func (l *Lexer) lexTag() {
 	start := l.pos
 	l.pos++ // skip @
 	l.col++
-	for l.pos < len(l.src) {
-		ch := l.src[l.pos]
-		if unicode.IsLetter(ch) || unicode.IsDigit(ch) || ch == '_' {
-			l.pos++
-			l.col++
-		} else {
-			break
-		}
-	}
+	l.scanName(false)
 	raw := string(l.src[start:l.pos]) // includes @
 	l.tokens = append(l.tokens, Token{Type: TOKEN_IDENT, Literal: raw, Line: l.line, Col: startCol})
 }
@@ -475,15 +464,31 @@ func (l *Lexer) consumeNewline() {
 	l.col = 1
 }
 
+// scanName advances over the name of an #id (ids true) or @tag. A name is letters, digits and
+// "_", and may also hold "-" (both) and "." and ":" (ids only) between name characters, so
+// #submit-btn, #user.name, #screen:login and @pull-request are one token. A joiner counts only
+// when a name character follows it, so a trailing "." ":" or "-" stays punctuation.
+func (l *Lexer) scanName(ids bool) {
+	isName := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+	for l.pos < len(l.src) {
+		ch := l.src[l.pos]
+		switch {
+		case isName(ch):
+		case (ch == '-' || (ids && (ch == '.' || ch == ':'))) && l.pos+1 < len(l.src) && isName(l.src[l.pos+1]):
+		default:
+			return
+		}
+		l.pos++
+		l.col++
+	}
+}
+
 func (l *Lexer) lexIDSelector() {
 	startCol := l.col
 	l.pos++ // skip #
 	l.col++
 	idStart := l.pos
-	for l.pos < len(l.src) && (unicode.IsLetter(l.src[l.pos]) || unicode.IsDigit(l.src[l.pos]) || l.src[l.pos] == '_') {
-		l.pos++
-		l.col++
-	}
+	l.scanName(true)
 	raw := "#" + string(l.src[idStart:l.pos])
 	l.tokens = append(l.tokens, Token{Type: TOKEN_ID, Literal: raw, Line: l.line, Col: startCol})
 }

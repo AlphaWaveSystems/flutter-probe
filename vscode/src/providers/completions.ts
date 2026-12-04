@@ -119,7 +119,7 @@ export class ProbeCompletionProvider implements vscode.CompletionItemProvider {
     // Scan all open documents and the current document
     for (const doc of vscode.workspace.textDocuments) {
       if (doc.languageId === 'probescript') {
-        const tagMatches = doc.getText().matchAll(/@(\w+)/g);
+        const tagMatches = doc.getText().matchAll(/@([\w-]+)/g);
         for (const m of tagMatches) {
           tags.add(m[1]);
         }
@@ -127,7 +127,7 @@ export class ProbeCompletionProvider implements vscode.CompletionItemProvider {
     }
 
     // Also scan current document
-    const tagMatches = document.getText().matchAll(/@(\w+)/g);
+    const tagMatches = document.getText().matchAll(/@([\w-]+)/g);
     for (const m of tagMatches) {
       tags.add(m[1]);
     }

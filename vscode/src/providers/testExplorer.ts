@@ -238,7 +238,7 @@ export class TestExplorerProvider implements vscode.TreeDataProvider<TestTreeIte
         // Check next line for tags
         if (i + 1 < lines.length) {
           const tagLine = lines[i + 1];
-          const tagMatches = tagLine.matchAll(/@(\w+)/g);
+          const tagMatches = tagLine.matchAll(/@([\w-]+)/g);
           for (const m of tagMatches) {
             tags.push(m[1]);
           }

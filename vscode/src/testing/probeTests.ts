@@ -35,7 +35,7 @@ export function parseTestDeclarations(content: string): TestDeclaration[] {
       return;
     }
     const next = i + 1 < lines.length ? lines[i + 1] : '';
-    const tags = [...next.matchAll(/@(\w+)/g)].map(m => m[1]);
+    const tags = [...next.matchAll(/@([\w-]+)/g)].map(m => m[1]);
     declarations.push({ name: match[1], line: i + 1, tags });
   });
   return declarations;

@@ -347,3 +347,5 @@ the table.
 ## Unsupported
 
 None recorded yet; none has been assessed.
+
+`#id` names (lookup by the widget's `ValueKey`) may hold `-`, `.` and `:` between name characters (for example `#submit-btn`, `#screen:login`); the lexer reads them as one id (FP-172, covered by `internal/parser/lexer_names_test.go`).
