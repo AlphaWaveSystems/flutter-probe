@@ -285,7 +285,8 @@ Supports the full ProbeScript syntax:
                      times re-runs a block; defaults.retry_failed_tests re-runs a failing test.
   Backend data:    the agent records the app's dart:io HTTP traffic: wait for response GET
                      "/api/orders" status 200 | see response "/api/me" json "data.plan" equals
-                     "pro" | see response GET "/api/orders" matches contract (status, content type
+                     "pro" | see response "/api/me" json "data.items" is array (also is not null; types: number,
+                     string, boolean, array, object, null; a missing path fails) | see response GET "/api/orders" matches contract (status, content type
                      and body against contracts.openapi of probe.yaml; a body cut at 64 KiB is "not
                      checked" and fails) | store response ... json "path" as var | if response ... otherwise |
                      see exactly N requests GET "/x" | clear recorded requests. Mocks are real:

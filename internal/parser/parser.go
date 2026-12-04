@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -3087,7 +3088,8 @@ func (p *Parser) parseResponseRef() ResponseRef {
 	return ref
 }
 
-// parseResponseCheck parses `status N`, `matches contract`, `contains "x"`, `json "path" equals "v"`, `json "path" exists`.
+// parseResponseCheck parses `status N`, `matches contract`, `contains "x"`, `json "path" equals "v"`, `json "path" exists`,
+// `json "path" is [not] number|string|boolean|array|object|null`.
 func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 	p.skipFillers()
 	switch {
@@ -3132,8 +3134,21 @@ func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 			p.advance()
 			return ResponseCheck{Kind: CheckJSONExists, Text: path}, nil
 		}
+		not := false
+		if p.peekLiteral("not") {
+			p.advance()
+			not = true
+			p.skipFillers()
+		}
+		if t := strings.ToLower(p.peek().Literal); p.peek().Type != TOKEN_STRING && slices.Contains(ResponseJSONTypes, t) {
+			p.advance()
+			return ResponseCheck{Kind: CheckJSONType, Text: path, Equals: t, Not: not}, nil
+		}
+		if not {
+			return ResponseCheck{}, fmt.Errorf("line %d: expected a JSON type (%s) after \"is not\"", line, strings.Join(ResponseJSONTypes, ", "))
+		}
 		if !p.peekLiteral("equals") {
-			return ResponseCheck{}, fmt.Errorf("line %d: expected \"equals \\\"value\\\"\" or \"exists\" after the JSON path", line)
+			return ResponseCheck{}, fmt.Errorf("line %d: expected \"equals \\\"value\\\"\", \"exists\" or \"is %s\" after the JSON path", line, strings.Join(ResponseJSONTypes, "|"))
 		}
 		p.advance()
 		p.skipFillers()
@@ -3142,7 +3157,7 @@ func (p *Parser) parseResponseCheck(line int) (ResponseCheck, error) {
 		}
 		return ResponseCheck{Kind: CheckJSONEquals, Text: path, Equals: p.advance().Literal}, nil
 	}
-	return ResponseCheck{}, fmt.Errorf("line %d: expected status N, contains \"text\", json \"path\" equals \"value\" or matches contract after the response", line)
+	return ResponseCheck{}, fmt.Errorf("line %d: expected status N, contains \"text\", json \"path\" equals \"value\", json \"path\" is <type> or matches contract after the response", line)
 }
 
 // parseWaitResponse: `wait for response GET "/api/orders" [status 200]` (wait + fillers consumed).
