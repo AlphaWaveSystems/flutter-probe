@@ -63,7 +63,7 @@ jobs:
       # The first boot takes minutes. Wait until Android says it finished booting, then continue.
       - name: Connect adb and wait for the boot
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             adb connect "$ADB_ADDRESS" >/dev/null 2>&1 || true
             if [ "$(adb -s "$ADB_ADDRESS" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
               echo "booted"; exit 0
