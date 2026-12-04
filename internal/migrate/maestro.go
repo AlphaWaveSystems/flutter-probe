@@ -915,6 +915,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 					if sel := tapFieldSelector(from); sel != "" {
 						return fmt.Sprintf("swipe %s on %s", dir, sel), ""
 					}
+					return fmt.Sprintf("swipe %s", dir), "swipe from: selector has no id or text; the start element was not kept"
 				}
 				return fmt.Sprintf("swipe %s", dir), ""
 			}

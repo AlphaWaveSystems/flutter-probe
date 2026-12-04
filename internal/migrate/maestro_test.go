@@ -1005,6 +1005,9 @@ func TestConvertYAML_WrongLinesFP161(t *testing.T) {
 		{"screenshot crop warns", "- takeScreenshot:\n    path: home\n    cropOn:\n      id: x\n", []string{`take screenshot "home"`}, nil, true},
 		{"swipe direction", "- swipe:\n    direction: LEFT\n", []string{"swipe left"}, nil, false},
 		{"swipe start end", "- swipe:\n    start: 90%, 50%\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, []string{"\nswipe down"}, true},
+		{"swipe start only", "- swipe:\n    start: 90%, 50%\n    direction: LEFT\n", []string{"# TODO: swipe start/end"}, []string{"swipe left"}, true},
+		{"swipe end only", "- swipe:\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, nil, true},
+		{"swipe right", "- swipe:\n    direction: RIGHT\n", []string{"swipe right"}, nil, false},
 		{"swipe from element", "- swipe:\n    from:\n      id: menu\n    direction: UP\n", []string{"swipe up on #menu"}, nil, false},
 		{"swipe no direction", "- swipe:\n    duration: 300\n", []string{"# TODO: swipe needs a direction"}, nil, true},
 	}
