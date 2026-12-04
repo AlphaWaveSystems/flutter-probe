@@ -178,6 +178,15 @@ type converter struct {
 	// appID is the flow's own appId (from the top-level `appId:` document); used to tell
 	// a killApp/stopApp on the flow's own app (supported) from one on another app (not).
 	appID string
+	// recipeNames maps the absolute path of a helper flow to its recipe name when the plain
+	// name would collide with another helper (same file name in two folders).
+	recipeNames map[string]string
+	// selfRecipe is the recipe name chosen for the file being converted as a recipe.
+	selfRecipe string
+	// flowEnv holds the names of the flow-level `env:` entries.
+	flowEnv []string
+	// recipeFiles are the helper flows this run converts (a directory run); nil for a single file.
+	recipeFiles map[string]bool
 }
 
 // Options tunes ConvertFileWith.
@@ -197,6 +206,78 @@ func recipeNameFor(path string) string {
 	return "flow " + strings.ToLower(strings.TrimSpace(base))
 }
 
+// recipeNameMap gives the helper flows whose plain recipe name is shared by more than one file a
+// name qualified with the folder ("flow auth login" / "flow shop login"), adding folder levels
+// until every name is unique. Files with a unique name are not in the map.
+func recipeNameMap(files map[string]bool) map[string]string {
+	groups := map[string][]string{}
+	for p := range files {
+		n := recipeNameFor(p)
+		groups[n] = append(groups[n], p)
+	}
+	out := map[string]string{}
+	for _, paths := range groups {
+		if len(paths) < 2 {
+			continue
+		}
+		sort.Strings(paths)
+		for depth := 1; ; depth++ {
+			seen := map[string]bool{}
+			names := make([]string, len(paths))
+			dup := false
+			maxed := true
+			for i, p := range paths {
+				names[i] = qualifiedRecipeName(p, depth)
+				if seen[names[i]] {
+					dup = true
+				}
+				seen[names[i]] = true
+				if strings.Count(filepath.ToSlash(p), "/") > depth {
+					maxed = false
+				}
+			}
+			if !dup || maxed {
+				for i, p := range paths {
+					out[p] = names[i]
+				}
+				break
+			}
+		}
+	}
+	return out
+}
+
+// qualifiedRecipeName is recipeNameFor with the last depth folder names in front.
+func qualifiedRecipeName(path string, depth int) string {
+	parts := strings.Split(filepath.ToSlash(filepath.Dir(path)), "/")
+	if depth > len(parts) {
+		depth = len(parts)
+	}
+	var words []string
+	for _, d := range parts[len(parts)-depth:] {
+		if d != "" {
+			words = append(words, strings.ToLower(strings.NewReplacer("-", " ", "_", " ").Replace(d)))
+		}
+	}
+	base := strings.TrimPrefix(recipeNameFor(path), "flow ")
+	return "flow " + strings.TrimSpace(strings.Join(append(words, base), " "))
+}
+
+// recipeNameOf is the recipe name of the helper flow at path (relative to the converting file's
+// directory, or absolute).
+func (c *converter) recipeNameOf(path string) string {
+	if c.baseDir != "" && c.recipeNames != nil {
+		abs := path
+		if !filepath.IsAbs(abs) {
+			abs, _ = filepath.Abs(filepath.Join(c.baseDir, path))
+		}
+		if n, ok := c.recipeNames[abs]; ok {
+			return n
+		}
+	}
+	return recipeNameFor(path)
+}
+
 // ConvertFile reads a Maestro YAML file and writes a .probe file.
 func ConvertFile(inputPath, outputPath string) (string, error) {
 	return ConvertFileWith(inputPath, outputPath, Options{})
@@ -210,7 +291,8 @@ func ConvertFileWith(inputPath, outputPath string, opts Options) (string, error)
 	}
 
 	abs, _ := filepath.Abs(inputPath)
-	c := &converter{baseDir: filepath.Dir(inputPath), converted: opts.Converted}
+	c := &converter{baseDir: filepath.Dir(inputPath), converted: opts.Converted, recipeNames: recipeNameMap(opts.RecipeFiles), recipeFiles: opts.RecipeFiles}
+	c.selfRecipe = c.recipeNames[abs]
 	name := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
 	probe, warnings, err := c.convertDoc(string(src), name, opts.RecipeFiles[abs])
 	if err != nil {
@@ -320,6 +402,12 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 			if id, ok := v["appId"].(string); ok {
 				appID = id
 			}
+			if env, ok := v["env"].(map[string]interface{}); ok {
+				for k := range env {
+					c.flowEnv = append(c.flowEnv, k)
+				}
+				sort.Strings(c.flowEnv)
+			}
 		case []interface{}:
 			for _, item := range v {
 				switch s := item.(type) {
@@ -359,8 +447,16 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		warnings = append(warnings, fmt.Sprintf("uses Maestro env variables (%s) — ProbeScript expands ${NAME} from the environment at run time, so export them before `probe test` (values never appear in step lines or errors)", strings.Join(names, ", ")))
 	}
 
+	if len(c.flowEnv) > 0 {
+		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; export them before `probe test` and ProbeScript expands ${NAME} from the environment", strings.Join(c.flowEnv, ", ")))
+	}
+
 	if asRecipe {
-		sb.WriteString(fmt.Sprintf("recipe %q\n", recipeNameFor(name)))
+		rn := c.selfRecipe
+		if rn == "" {
+			rn = recipeNameFor(name)
+		}
+		sb.WriteString(fmt.Sprintf("recipe %q\n", rn))
 	} else if name != "" {
 		sb.WriteString(fmt.Sprintf("test %q\n", name))
 	} else {
@@ -560,6 +656,34 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	}
 	return "# TODO: runFlow with a platform/script condition is not converted — inline the steps by hand",
 		"conditional runFlow was not converted (unsupported condition)"
+}
+
+// convertInlineRunFlow converts `runFlow: {commands: [...]}` (no file) by inlining its steps. A
+// label becomes a comment; env is dropped with a warning.
+func (c *converter) convertInlineRunFlow(val interface{}) (string, string) {
+	mp, _ := val.(map[string]interface{})
+	cmds, ok := mp["commands"].([]interface{})
+	if !ok || len(cmds) == 0 {
+		return "# TODO: runFlow without a file or commands is not converted — inline the steps by hand",
+			"runFlow without a file target was not converted"
+	}
+	var nested []MaestroStep
+	for _, it := range cmds {
+		switch cs := it.(type) {
+		case map[string]interface{}:
+			nested = append(nested, MaestroStep(cs))
+		case string:
+			nested = append(nested, MaestroStep{"_cmd": cs})
+		}
+	}
+	lines, warns := c.convertSeq(nested)
+	if label, ok := mp["label"].(string); ok && label != "" {
+		lines = append([]string{"# " + strings.ReplaceAll(label, "\n", " ")}, lines...)
+	}
+	if mp["env"] != nil {
+		warns = append(warns, "runFlow with inline commands has env options — they were dropped; review the steps")
+	}
+	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
 }
 
 func appendNonEmpty(s []string, v string) []string {
@@ -1029,10 +1153,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			}
 			path := runFlowPath(val)
 			if path == "" {
-				return "# TODO: runFlow without a file (inline commands) is not converted — inline the steps by hand",
-					"runFlow without a file target was not converted"
+				return c.convertInlineRunFlow(val)
 			}
-			recipe := recipeNameFor(path)
+			recipe := c.recipeNameOf(path)
 			use := strings.TrimSuffix(path, filepath.Ext(path)) + ".probe"
 			if c.baseDir == "" {
 				return fmt.Sprintf("# TODO: runFlow %s — convert that flow to a recipe (%q) and `use` it", path, recipe),
@@ -1056,8 +1179,19 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				c.uses = append(c.uses, use)
 			}
 			warn := ""
+			if c.converted == nil {
+				target, _ := filepath.Abs(filepath.Join(c.baseDir, path))
+				if c.recipeFiles[target] {
+					// converted by this run
+				} else if _, err := os.Stat(filepath.Join(c.baseDir, use)); err != nil {
+					warn = fmt.Sprintf("runFlow %s: the helper is not converted by this run, so `use %q` will not resolve until it is — migrate its directory too (probe migrate maestro <dir>)", path, use)
+				}
+			}
 			if m, ok := val.(map[string]interface{}); ok && m["env"] != nil {
-				warn = fmt.Sprintf("runFlow %s has env options — they were dropped; review the call", path)
+				if warn != "" {
+					warn += "; "
+				}
+				warn += fmt.Sprintf("runFlow %s has env options — they were dropped; review the call", path)
 			}
 			return recipe, warn
 
