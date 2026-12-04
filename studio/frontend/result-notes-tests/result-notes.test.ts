@@ -19,6 +19,16 @@ describe("formatLimit", () => {
 });
 
 describe("resultNotes", () => {
+  it("names the Dart line a failed generated test comes from, first", () => {
+    const n = resultNotes({ ...failed, source: "lib/login.dart:6", timedOut: true, timeLimitSeconds: 90 });
+    assert.equal(n[0].kind, "source");
+    assert.equal(n[0].text, "Generated from lib/login.dart:6");
+    assert.equal(n[1].kind, "timeout");
+  });
+  it("has no source note for a hand-written test, or one that passed", () => {
+    assert.deepEqual(resultNotes({ ...failed }), []);
+    assert.deepEqual(resultNotes({ passed: true, skipped: false, source: "lib/login.dart:6" }), []);
+  });
   it("has no note for a test that passed or was skipped, whatever the failure fields say", () => {
     for (const base of [{ passed: true, skipped: false }, { passed: false, skipped: true }]) {
       assert.deepEqual(resultNotes({ ...base, crash: "x", timedOut: true, timeLimitSeconds: 9, crashHint: true }), []);

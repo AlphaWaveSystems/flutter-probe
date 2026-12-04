@@ -112,6 +112,7 @@ func (r *Reporter) StreamResult(res TestResult) {
 		jr.TimeLimitSeconds = res.TimeLimit.Seconds()
 	}
 	jr.TimedOut = res.TimedOut
+	jr.SourceFile, jr.SourceLine = res.SourceFile, res.SourceLine
 	for _, art := range res.Artifacts {
 		if r.outputDir != "" && filepath.IsAbs(art) {
 			if rel, err := filepath.Rel(r.outputDir, art); err == nil {
@@ -174,6 +175,9 @@ func (r *Reporter) writeTerminal(results []TestResult) {
 			failed++
 			fmt.Fprintf(r.out, "  \033[31m✗\033[0m  %s \033[2m(%s)\033[0m\n", res.TestName, res.Duration.Round(time.Millisecond))
 			fmt.Fprintf(r.out, "       \033[31m%s\033[0m\n", res.Error)
+			if ref := res.SourceRef(); ref != "" {
+				fmt.Fprintf(r.out, "       \033[2mat %s\033[0m\n", ref)
+			}
 		}
 	}
 
@@ -223,6 +227,8 @@ type jsonResult struct {
 	SelectorProposal *SelectorProposal `json:"selector_proposal,omitempty"` // advisory, only with --ai-heal
 	Crash *jsonCrash `json:"crash,omitempty"` // only for a failed test whose app died, with --crash-evidence
 	TimedOut         bool              `json:"timed_out,omitempty"`          // a failed test that ran past defaults.test_timeout
+	SourceFile       string            `json:"source_file,omitempty"`        // the Dart file a generated test comes from (flutter_probe_gen)
+	SourceLine       int               `json:"source_line,omitempty"`        // and its 1-based line
 	TimeLimitSeconds float64           `json:"time_limit_seconds,omitempty"` // the limit the test ran under; only when the limit is set
 }
 
@@ -288,6 +294,7 @@ func (r *Reporter) buildJSONReport(results []TestResult) jsonReport {
 			jr.TimeLimitSeconds = res.TimeLimit.Seconds()
 		}
 		jr.TimedOut = res.TimedOut
+		jr.SourceFile, jr.SourceLine = res.SourceFile, res.SourceLine
 			// Convert artifact paths to relative paths for portability (CI/CD)
 		for _, art := range res.Artifacts {
 			if r.outputDir != "" && filepath.IsAbs(art) {

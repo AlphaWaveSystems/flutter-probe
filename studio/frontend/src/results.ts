@@ -24,6 +24,7 @@ type RunResult = {
   timedOut?: boolean;
   timeLimitSeconds?: number;
   crashHint?: boolean; // a lost connection on Android with crash evidence off
+  source?: string; // the Dart file:line a generated test comes from
   attempts?: number; // how many times a retry ran the test, when more than once
   earlierFailures?: { attempt: number; error: string }[];
 };

@@ -3,6 +3,7 @@
 
 use "recipes/auth.probe"
 
+# Source: lib/l10n_and_settings.dart:6
 test "language and device settings"
   set language "de"
   tap l10n "saveButton"

@@ -99,3 +99,21 @@ func TestHTMLPageHasTheTimeoutMarker(t *testing.T) {
 		t.Errorf("the page script must draw the timeout marker from the row's timed_out field")
 	}
 }
+
+// A failed generated test carries the Dart file:line it comes from in its row; a test without one carries no source field.
+func TestHTMLRowCarriesTheDartSource(t *testing.T) {
+	page := renderTimeoutReport(t, []runner.TestResult{
+		{TestName: "gen", File: "g.probe", Passed: false, Error: errors.New("boom"), SourceFile: "lib/login.dart", SourceLine: 6},
+		{TestName: "hand", File: "h.probe", Passed: false, Error: errors.New("boom")},
+	})
+	rows := htmlRows(t, page)
+	if rows[0]["source"] != "lib/login.dart:6" {
+		t.Errorf("generated row: %v", rows[0])
+	}
+	if _, has := rows[1]["source"]; has {
+		t.Errorf("hand-written row: %v", rows[1])
+	}
+	if !strings.Contains(page, "at '+escHtml(r.source)") {
+		t.Error("the page does not show the source under a failed test")
+	}
+}

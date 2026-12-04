@@ -229,6 +229,10 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 	if tags := ReportTags(res.Tags); len(tags) > 0 {
 		props = append(props, junitProp{"tags", strings.Join(tags, ",")})
 	}
+	ref := res.SourceRef()
+	if ref != "" {
+		props = append(props, junitProp{"source", ref})
+	}
 
 	mk := func(passed, skipped bool, err error, d time.Duration, extra ...junitProp) timedCase {
 		c := base
@@ -245,15 +249,19 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 			if err != nil {
 				msg = err.Error()
 			}
+			text := msg
+			if ref != "" {
+				text += "\n  at " + ref // the Dart line the generated test comes from
+			}
 			te := timeoutError(err)
 			switch {
 			case isInfraError(err):
-				c.Error = &junitFail{Type: "error", Message: msg, Text: msg}
+				c.Error = &junitFail{Type: "error", Message: msg, Text: text}
 			case te != nil:
 				// A test that ran past its limit: the type says so, the message names the limit, and the text keeps the step and the cause.
-				c.Failure = &junitFail{Type: "test_timeout", Message: "test exceeded " + formatLimit(te.limit), Text: msg}
+				c.Failure = &junitFail{Type: "test_timeout", Message: "test exceeded " + formatLimit(te.limit), Text: text}
 			default:
-				c.Failure = &junitFail{Message: msg, Text: msg}
+				c.Failure = &junitFail{Message: msg, Text: text}
 			}
 		}
 		return timedCase{c: c, seconds: secs(d)}

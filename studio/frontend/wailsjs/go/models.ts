@@ -862,6 +862,7 @@ export namespace main {
 	    timedOut?: boolean;
 	    timeLimitSeconds?: number;
 	    crashHint?: boolean;
+	    source?: string;
 	    attempts?: number;
 	    earlierFailures?: AttemptNote[];
 	
@@ -882,6 +883,7 @@ export namespace main {
 	        this.timedOut = source["timedOut"];
 	        this.timeLimitSeconds = source["timeLimitSeconds"];
 	        this.crashHint = source["crashHint"];
+	        this.source = source["source"];
 	        this.attempts = source["attempts"];
 	        this.earlierFailures = this.convertValues(source["earlierFailures"], AttemptNote);
 	    }
