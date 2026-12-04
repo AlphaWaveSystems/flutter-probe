@@ -86,6 +86,7 @@ export default defineConfig({
             { label: 'Reports', slug: 'ci-cd/reports' },
             { label: 'PR check and notifications', slug: 'ci-cd/pr-gate-and-notifications' },
             { label: 'Agent fixes a failing test', slug: 'ci-cd/agent-fixes-failing-test' },
+            { label: 'Contract testing (Pact)', slug: 'ci-cd/contract-testing' },
             { label: 'Results in other tools', slug: 'ci-cd/analytics-tools' },
           ],
         },

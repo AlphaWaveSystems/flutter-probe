@@ -1098,6 +1098,7 @@ Full documentation: [alphawavesystems.github.io/flutter-probe](https://flutterpr
 - [CI/CD Integration](https://flutterprobe.dev/ci-cd/github-actions/)
 - [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/)
 - [Agent fixes a failing test in CI](https://flutterprobe.dev/ci-cd/agent-fixes-failing-test/)
+- [Contract testing in CI: Pact Broker, verifier, PactFlow](https://flutterprobe.dev/ci-cd/contract-testing/)
 - [Configuration Reference](https://flutterprobe.dev/advanced/configuration/)
 - [Cloud Providers](https://flutterprobe.dev/advanced/configuration/)
 - [Visual Regression](https://flutterprobe.dev/advanced/visual-regression/)

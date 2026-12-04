@@ -10,6 +10,7 @@ Welcome to the FlutterProbe wiki. This documentation covers architecture details
 - [iOS Integration Guide](iOS-Integration-Guide) — iOS-specific setup, known limitations, and workarounds
 - [Android platform guide](https://flutterprobe.dev/platform/android/) — Android-specific setup and ADB usage
 - [CI/CD with GitHub Actions](https://flutterprobe.dev/ci-cd/github-actions/) — Running FlutterProbe in CI pipelines
+- [Contract testing in CI](https://flutterprobe.dev/ci-cd/contract-testing/) — Publish the Pact file from `--contracts-out`, `can-i-deploy`, the provider verifier and PactFlow bi-directional (not run end to end)
 - [Pull request check, long runs and notifications](https://flutterprobe.dev/ci-cd/pr-gate-and-notifications/) — A required check, a scheduled long run and Slack, email or issue notifications, from your own CI
 - [Device clouds](https://flutterprobe.dev/tools/cloud-farms/) — the five providers the CLI has code for (BrowserStack, SauceLabs, AWS Device Farm, Firebase Test Lab, LambdaTest); none has been verified on a live account yet
 - [Composite Tests](Composite-Tests) — Multi-device coordinated testing
