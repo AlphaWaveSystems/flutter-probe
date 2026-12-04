@@ -9,6 +9,7 @@
 - [Switching from Maestro](Switching-From-Maestro)
 - [Switching from Maestro Cloud](Switching-From-Maestro-Cloud)
 - [Self-Hosted Device Lab](Self-Hosted-Device-Lab)
+- [Genymotion SaaS and Docker-Android](Genymotion-And-Docker-Android)
 - [Troubleshooting](Troubleshooting)
 
 ### Resources

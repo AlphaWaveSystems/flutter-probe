@@ -144,4 +144,6 @@ Untested lab habits: uninstall old builds from each phone on a schedule, keep fr
 3. Two jobs queued for one device run one after the other.
 4. A failed job leaves the phone usable for the next job.
 
+For an Android device that adb reaches over the network instead of by USB (a Genymotion SaaS device, a Docker-Android emulator), see [Genymotion SaaS and Docker-Android](/ci-cd/genymotion-and-docker-android/).
+
 If your lab needs something this page marks untested and you get it working, or it does not work, [open an issue](https://github.com/AlphaWaveSystems/flutter-probe/issues) that says which step, so the page can be corrected.
