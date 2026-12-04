@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Read a widget's text into a variable (FP-170)**: `store text of #total as amount` and `store text of "Balance" as bal` (any selector) put the text a widget shows into a variable, used afterwards as `<amount>`. A widget with no text of its own (a keyed `Card`) reads as the texts below it, joined by a space; an obscured (password) field is refused and its value never leaves the agent. It needs a `probe_agent` that reports the new `read_text` capability (method `probe.read_text`); an older agent is refused with an update message. The `in webview` form is unchanged.
+
 > At release time the version in `probe_agent/pubspec.yaml` and the one in `probe_agent/lib/src/agent_version.dart` are bumped in the same commit, and never in a feature change. A step is allowed by the capabilities an agent reports, not by its version number.
 
 ## [0.31.0] - 2026-12-03

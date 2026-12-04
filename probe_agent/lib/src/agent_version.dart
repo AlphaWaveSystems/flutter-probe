@@ -17,6 +17,7 @@ const String probeAgentVersion = '0.31.0';
 const List<String> probeAgentCapabilities = [
   'point_input',
   'press_key',
+  'read_text',
   'see_filled',
   'swipe_from',
   'waits_for_view_size',

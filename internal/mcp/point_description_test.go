@@ -20,3 +20,19 @@ func TestWriteTestDescriptionShowsPointForms(t *testing.T) {
 	}
 	t.Fatal("write_test is not in tools")
 }
+
+// write_test's description shows how to read a widget's text into a variable (FP-170).
+func TestWriteTestDescriptionShowsStoreText(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{"store text of #total as amount", "read_text"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}

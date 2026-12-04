@@ -278,6 +278,11 @@
     ],
     "description": "Tap, type, wait and see inside the app's WebView (Android; the app needs WebView debugging on)"
   },
+  "Store widget text": {
+    "prefix": "storetext",
+    "body": "store text of ${1:#total} as ${2:amount}",
+    "description": "Read the text a widget shows into a variable (needs a probe_agent that reports read_text)"
+  },
   "WebView read": {
     "prefix": "webviewread",
     "body": [

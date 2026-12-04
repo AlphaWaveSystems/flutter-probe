@@ -110,6 +110,7 @@ class ProbeMethods {
   static const dumpTree = 'probe.dump_tree';
   static const visibleSummary = 'probe.visible_summary';
   static const selectorBounds = 'probe.selector_bounds';
+  static const readText = 'probe.read_text';
   static const saveLogs = 'probe.save_logs';
   static const runDart = 'probe.run_dart';
   static const mock = 'probe.mock';

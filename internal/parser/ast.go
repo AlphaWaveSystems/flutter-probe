@@ -33,7 +33,7 @@ type Selector struct {
 type StateCheck int
 
 const (
-	StateNone     StateCheck = iota
+	StateNone StateCheck = iota
 	StateEnabled
 	StateDisabled
 	StateChecked
@@ -143,30 +143,30 @@ type Step interface {
 type ActionVerb string
 
 const (
-	VerbOpen       ActionVerb = "open"
-	VerbTap        ActionVerb = "tap"
-	VerbType       ActionVerb = "type"
-	VerbSwipe      ActionVerb = "swipe"
-	VerbScroll     ActionVerb = "scroll"
-	VerbGoBack     ActionVerb = "go_back"
-	VerbPressEnter ActionVerb = "press_enter"
-	VerbLongPress  ActionVerb = "long_press"
-	VerbDoubleTap  ActionVerb = "double_tap"
-	VerbClear      ActionVerb = "clear"
-	VerbClose      ActionVerb = "close"
-	VerbDrag       ActionVerb = "drag"
-	VerbPinch      ActionVerb = "pinch"
-	VerbRotate     ActionVerb = "rotate"
-	VerbToggle     ActionVerb = "toggle"
-	VerbShake      ActionVerb = "shake"
-	VerbPress      ActionVerb = "press"
-	VerbPressKey   ActionVerb = "press_key" // press tab|escape|backspace|space|up|down|left|right; Name = the key
-	VerbTakeShot    ActionVerb = "take_screenshot"
-	VerbCompareShot ActionVerb = "compare_screenshot"
-	VerbDumpTree   ActionVerb = "dump_widget_tree"
-	VerbSaveLogs   ActionVerb = "save_logs"
-	VerbPause        ActionVerb = "pause"
-	VerbLog          ActionVerb = "log"
+	VerbOpen            ActionVerb = "open"
+	VerbTap             ActionVerb = "tap"
+	VerbType            ActionVerb = "type"
+	VerbSwipe           ActionVerb = "swipe"
+	VerbScroll          ActionVerb = "scroll"
+	VerbGoBack          ActionVerb = "go_back"
+	VerbPressEnter      ActionVerb = "press_enter"
+	VerbLongPress       ActionVerb = "long_press"
+	VerbDoubleTap       ActionVerb = "double_tap"
+	VerbClear           ActionVerb = "clear"
+	VerbClose           ActionVerb = "close"
+	VerbDrag            ActionVerb = "drag"
+	VerbPinch           ActionVerb = "pinch"
+	VerbRotate          ActionVerb = "rotate"
+	VerbToggle          ActionVerb = "toggle"
+	VerbShake           ActionVerb = "shake"
+	VerbPress           ActionVerb = "press"
+	VerbPressKey        ActionVerb = "press_key" // press tab|escape|backspace|space|up|down|left|right; Name = the key
+	VerbTakeShot        ActionVerb = "take_screenshot"
+	VerbCompareShot     ActionVerb = "compare_screenshot"
+	VerbDumpTree        ActionVerb = "dump_widget_tree"
+	VerbSaveLogs        ActionVerb = "save_logs"
+	VerbPause           ActionVerb = "pause"
+	VerbLog             ActionVerb = "log"
 	VerbRestart         ActionVerb = "restart"
 	VerbClearAppData    ActionVerb = "clear_app_data"
 	VerbAllowPermission ActionVerb = "allow_permission"
@@ -181,8 +181,8 @@ const (
 	VerbSetAppearance   ActionVerb = "set_appearance" // set appearance light|dark|auto
 	VerbVerifyBrowser   ActionVerb = "verify_browser"
 	VerbSetAirplaneMode ActionVerb = "set_airplane_mode"
-	VerbOpenLink        ActionVerb = "open_link"   // open link "url"
-	VerbStore           ActionVerb = "store"        // store "value" as varName
+	VerbOpenLink        ActionVerb = "open_link" // open link "url"
+	VerbStore           ActionVerb = "store"     // store "value" as varName
 	// Biometric (Face ID / Touch ID / fingerprint) — simulator/emulator only.
 	VerbEnrollBiometric  ActionVerb = "enroll_biometric"
 	VerbBiometricMatch   ActionVerb = "biometric_match"
@@ -212,6 +212,7 @@ const (
 	// WebView steps (Android): tap "text" in webview / type "x" into css:"#f" in webview. WebView holds what to find and which page.
 	VerbTapWebView   ActionVerb = "tap_webview"
 	VerbTypeWebView  ActionVerb = "type_webview"
+	VerbStoreText    ActionVerb = "store_text"    // FP-170: store text of #id as name: reads the text of a widget (Sel) into a variable (Name)
 	VerbStoreWebView ActionVerb = "store_webview" // store text of css:"#total" in webview ["page"] as name: reads one element of a WebView into a variable (Name)
 )
 
@@ -226,8 +227,8 @@ const (
 
 type ActionStep struct {
 	Verb      ActionVerb
-	Sel       *Selector   // target selector (may be nil for directionless actions)
-	Text      string      // for "type" — the text to enter
+	Sel       *Selector      // target selector (may be nil for directionless actions)
+	Text      string         // for "type" — the text to enter
 	Direction SwipeDirection // for swipe / scroll
 	Percent   int            // for swipe: how far it travels, as a percent of the element or screen; 0 means the default, 50
 	// for swipe: where it starts, as a percent counted from the edge the swipe starts at (the bottom for up, the top for down,
@@ -236,19 +237,19 @@ type ActionStep struct {
 	// for swipe: always empty now. A word where the direction goes is a parse error, so no step carries one. The field stays, so the
 	// JSON shape of the AST does not change.
 	DirectionWord string
-	Name      string      // for screenshot name, rotate direction, locale, etc.
-	To        *Selector   // for drag: destination
-	Until     *Selector   // for scroll: keep scrolling until this target is visible
-	IfVisible bool        // if true, skip silently when selector is not found
-	Optional  bool        // if true, attempt the step but don't fail the test if it errors
-	DeepLink  bool        // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
+	Name          string    // for screenshot name, rotate direction, locale, etc.
+	To            *Selector // for drag: destination
+	Until         *Selector // for scroll: keep scrolling until this target is visible
+	IfVisible     bool      // if true, skip silently when selector is not found
+	Optional      bool      // if true, attempt the step but don't fail the test if it errors
+	DeepLink      bool      // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
 	// FP-169: a point. With no Sel it is a place on the screen (tap/double tap/long press at P; swipe from At to EndAt); with a Sel it is a
 	// percent point inside that element. DurationMs is the swipe time of a point swipe (0 = the agent's default).
-	At         *Point `json:",omitempty"`
-	EndAt      *Point `json:",omitempty"`
-	DurationMs int    `json:",omitempty"`
-	WebView   *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
-	Line      int
+	At         *Point         `json:",omitempty"`
+	EndAt      *Point         `json:",omitempty"`
+	DurationMs int            `json:",omitempty"`
+	WebView    *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
+	Line       int
 }
 
 func (a ActionStep) nodeType() string { return "action" }
@@ -258,16 +259,16 @@ func (a ActionStep) stepType() string { return "action" }
 // ---- AssertStep ----
 
 type AssertStep struct {
-	Negated  bool     // don't see
+	Negated  bool // don't see
 	Sel      Selector
-	Count    int        // see exactly N
-	Check    StateCheck // is enabled, contains, etc.
-	CheckVal string     // for contains
-	Pattern  string     // regex for "matching"
-	WithAI   bool       // see "<natural-language assertion>" with ai
-	Optional bool       // if true, attempt the assertion but don't fail the test if it doesn't hold
-	Any      []string   // see any of "A", "B": passes when any alternative is on screen (don't see any of: none is)
-	Native   bool       // see native "..." — matched against uiautomator's text/resource-id, not the Flutter agent
+	Count    int            // see exactly N
+	Check    StateCheck     // is enabled, contains, etc.
+	CheckVal string         // for contains
+	Pattern  string         // regex for "matching"
+	WithAI   bool           // see "<natural-language assertion>" with ai
+	Optional bool           // if true, attempt the assertion but don't fail the test if it doesn't hold
+	Any      []string       // see any of "A", "B": passes when any alternative is on screen (don't see any of: none is)
+	Native   bool           // see native "..." — matched against uiautomator's text/resource-id, not the Flutter agent
 	WebView  *WebViewTarget // see "..." in webview / see css:"..." in webview: matched inside a WebView page, not by the Dart agent
 	Line     int
 }
@@ -327,24 +328,24 @@ func (a AssertNoDefectsStep) stepType() string { return "assert_no_defects" }
 type WaitKind int
 
 const (
-	WaitDuration   WaitKind = iota // wait N seconds
-	WaitAppears                    // wait until "X" appears
-	WaitDisappears                 // wait until "X" disappears
-	WaitPageLoad                   // wait for page to load
-	WaitNetworkIdle                // wait until network is idle
-	WaitSelector                   // wait until #id disappears/appears
-	WaitAnimations                 // wait for animations to end
-	WaitIdle                       // wait for idle: route transitions + frames/animations/HTTP settled
-	WaitAny                        // wait until any of "A", "B" appears
-	WaitWebView                    // wait until "X" appears in webview (WebView holds the target)
+	WaitDuration    WaitKind = iota // wait N seconds
+	WaitAppears                     // wait until "X" appears
+	WaitDisappears                  // wait until "X" disappears
+	WaitPageLoad                    // wait for page to load
+	WaitNetworkIdle                 // wait until network is idle
+	WaitSelector                    // wait until #id disappears/appears
+	WaitAnimations                  // wait for animations to end
+	WaitIdle                        // wait for idle: route transitions + frames/animations/HTTP settled
+	WaitAny                         // wait until any of "A", "B" appears
+	WaitWebView                     // wait until "X" appears in webview (WebView holds the target)
 )
 
 type WaitStep struct {
 	Kind     WaitKind
-	Target   string   // text or selector
-	Duration float64  // seconds
-	Pattern  string   // WaitAppears: "matching" regular expression the text must match
-	Any      []string // WaitAny: alternatives; the first one that appears satisfies the wait
+	Target   string         // text or selector
+	Duration float64        // seconds
+	Pattern  string         // WaitAppears: "matching" regular expression the text must match
+	Any      []string       // WaitAny: alternatives; the first one that appears satisfies the wait
 	WebView  *WebViewTarget // WaitWebView: what to wait for inside the WebView
 	Line     int
 }
@@ -357,7 +358,7 @@ func (w WaitStep) stepType() string { return "wait" }
 
 type ConditionalStep struct {
 	Response  *ResponseCond // `if response ...`; nil for the `if "text" appears` form
-	Condition string // text that may appear
+	Condition string        // text that may appear
 	Then      []Step
 	Else      []Step // otherwise branch
 	Line      int
@@ -520,13 +521,13 @@ const (
 
 // HTTPStep is a statement about the app's recorded backend traffic.
 type HTTPStep struct {
-	Kind   HTTPKind
-	Ref    ResponseRef
-	Check  ResponseCheck // see_response; wait_response uses Status when Check.Kind == CheckStatus
-	Path   string        // store_response: the JSON path
-	Var    string        // store_response: the variable
-	Count  int           // see_requests: the expected number
-	Line   int
+	Kind  HTTPKind
+	Ref   ResponseRef
+	Check ResponseCheck // see_response; wait_response uses Status when Check.Kind == CheckStatus
+	Path  string        // store_response: the JSON path
+	Var   string        // store_response: the variable
+	Count int           // see_requests: the expected number
+	Line  int
 }
 
 func (h HTTPStep) nodeType() string { return "http" }
@@ -536,13 +537,13 @@ func (h HTTPStep) stepType() string { return "http" }
 // ---- MockBlock ----
 
 type MockBlock struct {
-	Method   string // GET POST PUT DELETE
-	Path     string // /api/products
-	Status   int
-	Body     string // JSON string
-	DelayMs  int    // `after N seconds`
-	Fail     bool   // `respond with network failure`
-	Line     int
+	Method  string // GET POST PUT DELETE
+	Path    string // /api/products
+	Status  int
+	Body    string // JSON string
+	DelayMs int    // `after N seconds`
+	Fail    bool   // `respond with network failure`
+	Line    int
 }
 
 func (m MockBlock) nodeType() string { return "mock" }

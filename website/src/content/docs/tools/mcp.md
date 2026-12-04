@@ -60,6 +60,14 @@ Studio's Send request, Network tab and Explain failures methods are deliberately
 | `validate_project` | Check `probe.yaml` and the `probe_version` pin without a device. Returns a JSON report (`probe.validate/1`): each check is ok, warn or fail, with a fix for any problem |
 | `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. Changes nothing |
 
+`write_test` also reads a widget's text into a variable (needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message):
+
+```probe
+test "show the total"
+  store text of #total as amount         # any selector: store text of "Balance" as bal
+  see "Total: <amount>"
+```
+
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):
 
 ```probe
