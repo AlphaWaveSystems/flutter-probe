@@ -576,6 +576,7 @@ func fixExpressions(line string) (string, []string) {
 		bad := ""
 		l = exprRE.ReplaceAllStringFunc(l, func(m string) string {
 			inner := m[2 : len(m)-1]
+			inner = strings.ReplaceAll(inner, `\"`, `"`) // quoted in a generated string
 			if plainIdentRE.MatchString(inner) {
 				return m
 			}
