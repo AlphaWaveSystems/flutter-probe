@@ -32,6 +32,7 @@ type ProbeClient interface {
 	LongPress(ctx context.Context, sel SelectorParam) error
 	DoubleTap(ctx context.Context, sel SelectorParam) error
 	PointerAt(ctx context.Context, p PointerParams) error // FP-169: tap, double tap, long press or swipe at a point
+	ReadText(ctx context.Context, sel SelectorParam) (string, error) // FP-170: the text a widget shows
 	Clear(ctx context.Context, sel SelectorParam) error
 	Screenshot(ctx context.Context, name string) (string, error)
 	DumpWidgetTree(ctx context.Context) (string, error)

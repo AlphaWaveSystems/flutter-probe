@@ -2476,6 +2476,9 @@ func (p *Parser) parseStore() (Step, error) {
 	if step, err := p.tryStoreWebView(line); step != nil || err != nil {
 		return step, err
 	}
+	if step, err := p.tryStoreText(line); step != nil || err != nil {
+		return step, err
+	}
 	value := p.expectString("value to store")
 	p.skipFillers()
 	if p.peek().Type == TOKEN_AS {

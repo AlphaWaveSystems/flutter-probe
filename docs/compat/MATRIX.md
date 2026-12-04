@@ -355,6 +355,14 @@ the table.
 
 An agent that does not report `point_input` is refused before anything is sent. A widget that reads raw pointer events (`Listener`) gets them from these steps; one that needs a semantic action does not.
 
+## Read text (FP-170)
+
+| Step | Reads | Agent | Cover |
+|---|---|---|---|
+| `store text of #id as name`, `store text of "Label" as name` | the text of the first widget the selector matches: a `Text`, `RichText` or text field gives its own text; any other widget (a keyed `Card`, `Container`) gives the texts below it joined by a space; a `Semantics` label or `Tooltip` message when there is no text below | `probe.read_text` | `probe_agent/test/read_text_test.dart`, `internal/probelink/readtext_test.go`, `internal/runner/store_text_step_test.go`, `internal/parser/store_text_test.go`, `grammar_test.go` |
+
+An obscured (password) field is refused, never read. An agent that does not report `read_text` is refused before anything is sent.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

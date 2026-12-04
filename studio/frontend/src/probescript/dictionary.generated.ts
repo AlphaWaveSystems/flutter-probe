@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "bb240cc08cf264f0d337fabe118ede915d9e09052a5d3ab905acb191e4ac344d";
+export const SOURCE_SHA256 = "0626332c33306deeae5114e00f5c1c5e35d78cca105fb45080da5f10f26a27b0";
 
 export const COMMANDS = [
   {
@@ -141,6 +141,12 @@ export const COMMANDS = [
     "command": "store",
     "syntax": "store \"value\" as myVar",
     "description": "Store a literal or `<var>` value for use in later steps",
+    "category": "Actions"
+  },
+  {
+    "command": "store text of",
+    "syntax": "store text of #total as amount / store text of \"Balance\" as bal",
+    "description": "Read the text a widget of the app shows into a variable, used later as `<amount>`. A container reads as the texts below it, joined by a space; an obscured field is refused. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
     "category": "Actions"
   },
   {

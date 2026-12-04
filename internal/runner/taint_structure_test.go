@@ -913,6 +913,7 @@ var expectedSetVarCalls = map[setVarCall]int{
 	{"Executor.runHTTPCall", "false"}:             2, // response.status and response.body (a stated limit)
 	{"Executor.runHTTPStep", "false"}:             1, // store response (a stated limit)
 	{"Executor.runRecipeCall", "false"}:           1, // a recipe parameter: the argument text is expanded where it is used
+	{"Executor.runStoreText", "false"}:            1, // the text of a widget of the app (not a page)
 	{"Executor.runStoreWebView", "true"}:          1, // the one source: text read from a page
 }
 

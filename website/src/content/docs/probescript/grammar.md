@@ -421,7 +421,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
-           | store-webview-step | store-step | read-ai-step | deliver-signal-step
+           | store-webview-step | store-text-step | store-step | read-ai-step | deliver-signal-step
            | biometric-step | enroll-biometric-step
            | http-call-step | wait-response-step | see-response-step | store-response-step
            | see-requests-step | clear-requests-step
@@ -466,6 +466,7 @@ The first matching row wins.
 | `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
+| `store` followed by `text of` and a selector | `store-text-step` (checked after `store-webview-step`, before `store-step`) |
 | `store`, `read`, `deliver` | `store-step`, `read-ai-step`, `deliver-signal-step` |
 | `biometric`, `enroll` | `biometric-step`, `enroll-biometric-step` |
 | `call` | `http-call-step` |
@@ -673,6 +674,7 @@ type-webview-step = "type" , STRING , fillers , webview-operand , webview-target
 see-webview-step  = ( "see" | "don't see" | "dont see" ) , fillers , webview-operand , webview-target ;
 wait-webview-step = "wait" , fillers , "until" , fillers , webview-operand , "appears" , webview-target ;
 store-webview-step = "store" , fillers , "text" , fillers , [ "of" ] , fillers , "css" , ":" , STRING , "in" , "webview" , [ STRING ] , "as" , fillers , ( WORD | STRING ) ;   (* reads the visible text of one element into a variable; a quoted text instead of css:"..." is an error, because the stored value would be the operand itself *)
+store-text-step    = "store" , fillers , "text" , "of" , fillers , selector , [ fillers ] , "as" , fillers , ( WORD | STRING ) ;   (* reads the text of a widget of the app (FP-170) into a variable; `as <name>` ends the step; a name the parser manages (`clipboard`, `response...`) is an error; needs an agent that reports `read_text` *)
 ```
 
 These steps reach content inside an app's WebView (Android). The kind of the operand comes from the

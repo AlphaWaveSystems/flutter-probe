@@ -615,6 +615,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("add media %q", s.Name)
 		case parser.VerbTapNative:
 			return fmt.Sprintf("tap native %q", s.Name)
+		case parser.VerbStoreText:
+			if s.Sel != nil {
+				return fmt.Sprintf("store text of %q as %q", s.Sel.Text, capShown(s.Name))
+			}
 		case parser.VerbStoreWebView:
 			// the value is read from a page: the line never shows it, only where it goes
 			t := e.webViewShown(s.WebView)
@@ -1147,6 +1151,9 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.AddMedia(ctx, media)
+
+	case parser.VerbStoreText:
+		return e.runStoreText(ctx, a)
 
 	case parser.VerbStoreWebView:
 		return e.runStoreWebView(ctx, a)

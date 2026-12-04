@@ -212,6 +212,7 @@ const (
 	// WebView steps (Android): tap "text" in webview / type "x" into css:"#f" in webview. WebView holds what to find and which page.
 	VerbTapWebView   ActionVerb = "tap_webview"
 	VerbTypeWebView  ActionVerb = "type_webview"
+	VerbStoreText    ActionVerb = "store_text"    // FP-170: store text of #id as name: reads the text of a widget (Sel) into a variable (Name)
 	VerbStoreWebView ActionVerb = "store_webview" // store text of css:"#total" in webview ["page"] as name: reads one element of a WebView into a variable (Name)
 )
 

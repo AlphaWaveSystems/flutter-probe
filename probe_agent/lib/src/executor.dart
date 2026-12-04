@@ -382,6 +382,18 @@ class ProbeExecutor {
         }
         return bounds;
 
+      case ProbeMethods.readText:
+        // FP-170: the text of the first widget the selector matches, read the way `see ... contains` reads it.
+        final sel = req.params['selector'] as Map<String, dynamic>;
+        final matches = _finder.findElements(sel);
+        if (matches.isEmpty) {
+          throw ProbeError(
+            ProbeError.widgetNotFound,
+            'Widget not found: ${_selDesc(sel)}',
+          );
+        }
+        return {'text': _readTextOf(matches.first, _selDesc(sel))};
+
       case ProbeMethods.saveLogs:
         return {'ok': true}; // device logs collected by CLI via adb logcat
 
@@ -2332,6 +2344,29 @@ class ProbeExecutor {
     if (widget is Semantics && widget.properties.label != null) return widget.properties.label!;
     if (widget is Tooltip && widget.message != null) return widget.message!;
     return '';
+  }
+
+  /// FP-170: the text [e] shows. A matched widget with no text of its own (a keyed Container or Card) reads as the text of the Text, RichText and
+  /// text fields below it, in tree order, joined by a space. An obscured field is refused: its value must never reach a variable or a log.
+  String _readTextOf(Element e, String what) {
+    String hidden() => throw ProbeError(
+        ProbeError.widgetNotFound, 'The text of $what is hidden (an obscured field) and cannot be read');
+    bool isText(Widget w) => w is Text || w is RichText || w is EditableText;
+    if (isText(e.widget)) return _textOf(e) ?? hidden();
+    final parts = <String>[];
+    void visit(Element c) {
+      if (isText(c.widget)) {
+        final t = _textOf(c);
+        if (t == null) hidden();
+        if (t!.isNotEmpty) parts.add(t);
+        if (c.widget is! EditableText) return;
+      }
+      c.visitChildren(visit);
+    }
+    e.visitChildren(visit);
+    if (parts.isNotEmpty) return parts.join(' ');
+    // No text below it: a Semantics label or Tooltip message, as `see` reads it.
+    return _textOf(e) ?? hidden();
   }
 
   NavigatorState? get _navigator {

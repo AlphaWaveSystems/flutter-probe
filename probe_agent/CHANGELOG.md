@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- New `probe.read_text` method: returns the text of the widget a selector matches (a container reads as the texts below it; an obscured field is refused), and the handshake reports the `read_text` capability.
 - Point gestures: `tap_at`, `long_press_at` and `swipe_at` accept `unit: "percent"` (share of the screen) as well as logical pixels, and the handshake reports the `point_input` capability.
 
 ## 0.30.0 - 2026-11-29

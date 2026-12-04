@@ -65,6 +65,7 @@ var taintClasses = map[string]taintClass{
 	"VerbTapWebView":  classUI,
 	"VerbTypeWebView": classUI,
 	"VerbReadWithAI":  classUI,
+	"VerbStoreText":   classUI, // the text of a widget of the app under test: stored untainted
 	"AssertStep":      classUI,
 	"WaitStep":        classUI,
 	"HTTPStep":        classUI,
