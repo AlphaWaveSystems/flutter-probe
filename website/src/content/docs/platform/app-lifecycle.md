@@ -80,9 +80,12 @@ clear keychain                             # iOS simulator: keychain only, app d
 press home                       # the Home button: the app goes to the background
 background the app for 3 seconds # Home, wait, then the app returns to the front (no restart, state is kept)
 rotate landscape                 # portrait | landscape | reverse-portrait | reverse-landscape | left | right
+shake                            # Android emulator or iOS simulator; fails on a physical device
 ```
 
 `background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` turns it through the Simulator app's Rotate Left and Rotate Right shortcuts (simctl has no rotate command; see the iOS page for what it needs). A physical iOS device skips all three with a warning. Rotate has been run on an iOS simulator; the others have not been run on a device yet.
+
+`shake` is sent from the host, because the Dart agent runs inside the app and cannot shake the device (it used to answer ok and do nothing, FP-248). An Android emulator gets ten accelerometer swings of 30 m/s² along the x axis, alternating sides, through the emulator console (`adb emu sensor set acceleration`), then the resting value `0:9.81:0`. An iOS simulator gets Device > Shake (Control+Command+Z) through System Events, with the same Simulator window and Accessibility permission as `rotate`. A physical device of either platform, and a run without a local device (cloud mode), fail the step with the reason instead of passing. The app reacts only if it listens for a shake (the accelerometer on Android, the shake motion event on iOS); `rotate` without a local device now fails too. Run on an Android emulator and an iOS simulator, see the compatibility matrix.
 
 ## Permission Management
 

@@ -27,9 +27,9 @@ Commands that interact with the app's UI.
 | `open` | `open the app` | Launch the app (CLI-side) and reconnect |
 | `close` | `close the app` | Close the app |
 | `close` | `close keyboard` | Dismiss the on-screen keyboard |
-| `rotate` | `rotate landscape` or `rotate portrait` | Rotate the device orientation |
+| `rotate` | `rotate landscape` or `rotate portrait` | Rotate the device orientation (Android, iOS simulator; a physical iPhone warns and skips; fails without a local device) |
 | `toggle` | `toggle "Dark Mode"` or `toggle #unit_toggle` | Toggle a switch or checkbox — accepts any selector (text, `#id`, ordinal) and dispatches it as a tap on the target |
-| `shake` | `shake` | Simulate a device shake gesture |
+| `shake` | `shake` | Shake the device: an Android emulator gets accelerometer swings, an iOS simulator gets Device > Shake; a physical device fails, never a silent pass |
 | `pause` | `pause` | Pause for 1 second |
 | `open link` | `open link "https://example.com"` | Open a URL in the external browser via `url_launcher` |
 | `open link ... in the app` | `open link "myapp://item/42" in the app` | Route a URL to the app itself via the OS's intent/URL handling (`adb`/`simctl`), not the external browser. Also accepts `into the app` / `in app`. CLI-side only — skipped in cloud mode. On iOS Simulator this reliably works only when the app is already running (see the CHANGELOG for the cold-launch caveat) |
@@ -153,6 +153,10 @@ Commands for device-level operations.
 | `set language` | `set language "de"` · `"pt-BR"` · `"ar"` · `"system"` | Run the app in another language and relaunch it (Android 13+, iOS simulator). `"system"` removes the override. The device language and system dialogs are unchanged |
 | `set appearance` | `set appearance dark` · `light` · `auto` | Set the device's light or dark mode (`auto`: Android only). The app is not relaunched. A physical iOS device is refused |
 | `set airplane mode` | `set airplane mode on` · `off` | Turn the airplane mode of an Android emulator on or off (`adb shell cmd connectivity airplane-mode`). The state stays until a later step changes it. Only an Android emulator takes it (serial `emulator-NNNN`): an iOS simulator, a physical device and a network adb address are refused |
+| `toggle appearance` | `toggle appearance` | Flip the device's light or dark mode: the step reads the current mode and sets the other one. The same devices as `set appearance` (a physical iOS device is refused). An Android device on `auto` has no current mode to flip, so the step fails and names `set appearance` |
+| `toggle airplane mode` | `toggle airplane mode` | Flip the airplane mode of an Android emulator: the step reads it and sets the other state. The same devices as `set airplane mode` (an Android emulator, serial `emulator-NNNN`). The state stays until a later step changes it |
+| `start recording` | `start recording` · `start recording "login-flow"` | Record the device screen from this step on, into the run's video folder (`reports/videos`) as `<name>.mp4` (Android) or `<name>.mov` (iOS simulator); the name is the test's name when omitted. A recording left running ends with the test. With `--video` the whole test is already recorded, so the step makes no second file |
+| `stop recording` | `stop recording` | End the recording `start recording` began and keep the file as an artifact of the test. It fails when no recording runs |
 | `travel to` | `travel to` (indented waypoints) `over N seconds` | Simulate GPS movement through an ordered list of waypoints over a duration (emulator/simulator only) — see example below |
 | `verify external browser` | `verify external browser opened` | Assert that `url_launcher` was called |
 

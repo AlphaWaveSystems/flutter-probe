@@ -31,7 +31,7 @@ func TestConvertYAML_LoginFlow(t *testing.T) {
 		t.Logf("warnings: %v", warnings)
 	}
 
-	assertContains(t, probe, "open the app")
+	assertContains(t, probe, "restart the app")
 	assertContains(t, probe, `tap on "Sign In"`)
 	assertContains(t, probe, `type "user@test.com"`)
 	assertContains(t, probe, `see "Dashboard"`)
@@ -225,7 +225,7 @@ func TestConvertYAML_Retry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
-	assertContains(t, probe, "retry 3 times")
+	assertContains(t, probe, "retry 4 times") // maxRetries 3 is three repeats after the first run
 	assertContains(t, probe, `tap on "Submit"`)
 	assertContains(t, probe, `see "Success"`)
 	mustParseProbe(t, probe)
@@ -761,7 +761,7 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 		{
 			name: "bare string",
 			yaml: "---\n- launchApp\n",
-			want: []string{"open the app"},
+			want: []string{"restart the app"},
 		},
 		{
 			name: "map with appId only",
@@ -771,27 +771,27 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 		{
 			name: "map with clearState true",
 			yaml: "---\n- launchApp:\n    clearState: true\n",
-			want: []string{"clear app data", "open the app"},
+			want: []string{"clear app data"},
 		},
 		{
 			name: "map with clearState false",
 			yaml: "---\n- launchApp:\n    clearState: false\n",
-			want: []string{"open the app"},
+			want: []string{"restart the app"},
 		},
 		{
 			name: "permissions all deny",
 			yaml: "---\n- launchApp:\n    permissions:\n      all: deny\n",
-			want: []string{"revoke all permissions", "open the app"},
+			want: []string{"revoke all permissions", "restart the app"},
 		},
 		{
 			name: "permissions all allow",
 			yaml: "---\n- launchApp:\n    permissions:\n      all: allow\n",
-			want: []string{"grant all permissions", "open the app"},
+			want: []string{"grant all permissions", "restart the app"},
 		},
 		{
 			name: "permissions named",
 			yaml: "---\n- launchApp:\n    permissions:\n      camera: allow\n      location: deny\n",
-			want: []string{`allow permission "camera"`, `deny permission "location"`, "open the app"},
+			want: []string{`allow permission "camera"`, `deny permission "location"`, "restart the app"},
 		},
 		{
 			name: "another app and the keychain",
@@ -801,7 +801,7 @@ func TestConvertYAML_LaunchAppForms(t *testing.T) {
 		{
 			name: "the flow's own app id adds no target",
 			yaml: "appId: com.example.app\n---\n- launchApp:\n    appId: com.example.app\n",
-			want: []string{"open the app"},
+			want: []string{"restart the app"},
 		},
 		{
 			name: "arguments convert to launch arguments (FP-239)",
@@ -1049,8 +1049,8 @@ func TestConvertYAML_RepeatWhileAndRetryFile(t *testing.T) {
 		{"repeat while regex stays a TODO", "- repeat:\n    while:\n      visible: \"Item [0-9]+ (a|b)\"\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while visible"}, "repeat while \"", 1},
 		{"repeat while script stays a TODO", "- repeat:\n    while:\n      true: ${x}\n    commands:\n      - tapOn: \"Next\"\n", []string{"# TODO: repeat while with a script"}, "repeat while \"", 1},
 		{"repeat with times converts as today", "- repeat:\n    times: 3\n    commands:\n      - tapOn: \"A\"\n", []string{"repeat 3 times", `tap on "A"`}, "# TODO", 0},
-		{"retry with file converts runFlow", "- retry:\n    maxRetries: 2\n    file: sub.yaml\n", []string{"retry 2 times", "runFlow sub.yaml"}, "", 0},
-		{"retry with commands behaves as today", "- retry:\n    maxRetries: 2\n    commands:\n      - tapOn: \"A\"\n", []string{"retry 2 times", `tap on "A"`}, "", 0},
+		{"retry with file converts runFlow", "- retry:\n    maxRetries: 2\n    file: sub.yaml\n", []string{"retry 3 times", "runFlow sub.yaml"}, "", 0},
+		{"retry with commands behaves as today", "- retry:\n    maxRetries: 2\n    commands:\n      - tapOn: \"A\"\n", []string{"retry 3 times", `tap on "A"`}, "", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1171,11 +1171,16 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"travel", "- travel:\n    points:\n      - 37.7749,-122.4194\n      - -33.8, 151.2\n", []string{"travel to", "37.7749, -122.4194", "-33.8, 151.2"}, nil, false},
 		{"travel speed", "- travel:\n    points:\n      - 1,2\n    speed: 5\n", []string{"travel to"}, nil, true},
 		{"travel bad", "- travel:\n    points:\n      - nope\n", []string{"# TODO: travel"}, nil, true},
-		{"startRecording", "- startRecording: run\n", []string{"# TODO: startRecording"}, nil, true},
-		{"stopRecording", "- stopRecording\n", []string{"# TODO: stopRecording"}, nil, true},
+		{"startRecording", "- startRecording: run\n", []string{`start recording "run"`}, []string{"TODO"}, false},
+		{"startRecording keeps the stem of a path", "- startRecording: login.mp4\n", []string{`start recording "login"`}, []string{"TODO"}, false},
+		{"startRecording path map", "- startRecording:\n    path: flows/login\n", []string{`start recording "login"`}, []string{"TODO"}, true},
+		{"startRecording bare", "- startRecording\n", []string{"start recording\n"}, []string{"TODO"}, false},
+		{"stopRecording", "- stopRecording\n", []string{"stop recording"}, []string{"TODO"}, false},
+		{"stopRecording map form", "- stopRecording:\n", []string{"stop recording"}, []string{"TODO"}, false},
 		{"scroll bare", "- scroll\n", []string{"scroll down"}, []string{"# scroll"}, false},
-		{"toggleDarkMode", "- toggleDarkMode\n", []string{"# TODO: toggleDarkMode"}, nil, true},
-		{"toggleAirplaneMode", "- toggleAirplaneMode\n", []string{"# TODO: toggleAirplaneMode"}, nil, true},
+		{"toggleDarkMode", "- toggleDarkMode\n", []string{"toggle appearance"}, []string{"TODO"}, false},
+		{"toggleAirplaneMode", "- toggleAirplaneMode\n", []string{"toggle airplane mode"}, []string{"TODO"}, false},
+		{"toggleAirplaneMode map form", "- toggleAirplaneMode:\n", []string{"toggle airplane mode"}, []string{"TODO"}, false},
 		{"unknown bare", "- fooBar\n", []string{"# TODO: migrate 'fooBar'"}, nil, true},
 	}
 	for _, tc := range cases {

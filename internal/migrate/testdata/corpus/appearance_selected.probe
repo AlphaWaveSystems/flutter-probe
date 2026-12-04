@@ -1,7 +1,7 @@
 # Converted from Maestro — app: com.example.shop
 
 test "appearance_selected"
-  open the app
+  restart the app
   set appearance dark
   see appearance dark
   set appearance light
