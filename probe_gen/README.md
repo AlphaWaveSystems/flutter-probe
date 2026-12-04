@@ -9,11 +9,11 @@ and emits matching `.probe` test files into `tests/generated/`.
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.3
-  flutter_probe_agent: ^0.28.1
+  flutter_probe_annotation: ^0.9.9
+  flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.3
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -52,6 +52,9 @@ A step that cannot be resolved (for example a misspelled `Tapp(...)` or a missin
 import) fails the build with an error naming the annotation; no file is written
 for it. Fix the annotation and rebuild.
 
+The analyzer checks the shape of a step (class and argument names, argument types).
+It does not check ids, labels or field names: they are plain strings, not bound to
+your widgets' keys or text, so a wrong id fails when the test runs.
 A value the grammar cannot express fails the same way: an id with a space
 (`Tap(id: 'a b')`), `Repeat(-1)`, a tag with a space, a carriage return in a
 text, an unknown `Press` key, an out-of-range `SetLocation`, a recipe name that

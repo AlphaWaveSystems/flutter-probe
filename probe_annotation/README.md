@@ -10,18 +10,20 @@ tests as decorators on your Flutter screen classes. Pair with
 Without annotations, ProbeScript test files live in `tests/` divorced from the
 widget code they exercise. Renaming a button silently breaks tests that reference
 its old label. Annotations co-locate test intent with the screen that owns it,
-so the test definition lives next to the widget tree it walks — and the Dart
-compiler type-checks every step before any test ever runs.
+so the test definition lives next to the widget tree it walks. The Dart analyzer
+checks the shape of every step (class and argument names, argument types); it does
+not check ids, labels or field names, which are plain strings not yet bound to your
+widgets' keys or text, so a wrong id still fails when the test runs.
 
 ## Install
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.3
-  flutter_probe_agent: ^0.28.1
+  flutter_probe_annotation: ^0.9.9
+  flutter_probe_agent: ^0.32.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.3
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
@@ -69,7 +71,7 @@ probe test tests/        # picks up tests/generated/login_screen.probe
 
 ## Available steps
 
-All 31 ProbeScript actions are supported. Common ones:
+There are 54 step classes. Common ones:
 
 | Step | Emits |
 |---|---|
