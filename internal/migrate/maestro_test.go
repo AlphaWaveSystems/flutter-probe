@@ -570,6 +570,39 @@ func TestConvertYAML_ConditionalRunFlow(t *testing.T) {
 	}
 }
 
+func TestConvertYAML_PlatformRunFlow(t *testing.T) {
+	probe, warns, err := migrate.ConvertYAML(`- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Allow"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "OK"
+- runFlow:
+    when:
+      platform: Web
+    commands:
+      - tapOn: "Web"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"if platform is ios\n    tap on \"Allow\"", "if platform is android\n    tap on \"OK\"", "# TODO: runFlow when platform \"Web\""} {
+		if !strings.Contains(probe, want) {
+			t.Errorf("missing %q in:\n%s", want, probe)
+		}
+	}
+	if len(warns) != 1 {
+		t.Errorf("only the Web platform should warn, got %v", warns)
+	}
+	if _, err := parser.ParseFile(probe); err != nil {
+		t.Errorf("generated file must parse: %v\n%s", err, probe)
+	}
+}
+
 func TestConvertYAML_LiteralRegexForms(t *testing.T) {
 	probe, warns, err := migrate.ConvertYAML(`- assertVisible: ".*Professional Profile.*"
 - assertVisible: "Comments (1)"

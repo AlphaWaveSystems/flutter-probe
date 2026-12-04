@@ -305,6 +305,7 @@ React to what the backend returned (the app's `dart:io` HTTP traffic; agent 0.22
 | `wait for response` | `wait for response GET "/api/orders" status 200` | Wait for a new matching response |
 | `see response` | `see response "/api/me" status 200` · `contains "x"` · `json "data.plan" equals "pro"` · `json "a.b" exists` | Check the newest matching response |
 | `store response` | `store response "/api/me" json "data.plan" as plan` | Keep a value from the body in `<plan>` |
+| `if platform` | `if platform is android` · `if platform is ios` (with `otherwise`) | Branch on the connected device's platform |
 | `if response` | `if response "/api/me" json "data.plan" equals "pro"` | Branch on the newest matching response |
 | `see exactly N requests` | `see exactly 2 requests GET "/api/orders"` · `see no requests "/x"` | Count the requests the app made |
 | `clear recorded requests` | `clear recorded requests` | Forget what was recorded so far |

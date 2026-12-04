@@ -181,6 +181,17 @@ else
   tap "Sign In"
 ```
 
+On the platform of the connected device (`android` or `ios`), also with `otherwise`:
+
+```
+if platform is ios
+  tap "Allow"
+otherwise
+  tap "While using the app"
+```
+
+A run with no connected device fails this step rather than guessing a branch.
+
 ## Loops
 
 ```

@@ -1549,6 +1549,30 @@ func (p *Parser) parseConditional() (Step, error) {
 		}
 		return ConditionalStep{Response: &ResponseCond{Ref: ref, Check: chk}, Then: then, Else: elseBody, Line: line}, nil
 	}
+	if p.atPlatformWord() {
+		p.advance() // platform
+		p.skipFillers()
+		t := p.advance()
+		plat := strings.ToLower(t.Literal)
+		if plat != "android" && plat != "ios" {
+			return nil, fmt.Errorf("line %d: \"if platform\" expects android or ios, got %q", line, t.Literal)
+		}
+		p.consumeNewline()
+		then, err := p.parseBody()
+		if err != nil {
+			return nil, err
+		}
+		var elseBody []Step
+		if p.peek().Type == TOKEN_OTHERWISE {
+			p.advance()
+			p.consumeNewline()
+			elseBody, err = p.parseBody()
+			if err != nil {
+				return nil, err
+			}
+		}
+		return ConditionalStep{Platform: plat, Then: then, Else: elseBody, Line: line}, nil
+	}
 	cond := p.expectString("condition text")
 	p.skipFillers()
 	// "appears" optional
@@ -2842,6 +2866,12 @@ func (p *Parser) atResponseRef(offset int) bool {
 // followed by a response reference.
 func (p *Parser) atResponseWord(lit string) bool {
 	return p.peek().Type != TOKEN_STRING && p.peekLiteral(lit) && p.atResponseRef(1)
+}
+
+// atPlatformWord reports whether the next token is the bare word `platform`
+// (the `if platform is android|ios` form; a quoted "platform" stays a text condition).
+func (p *Parser) atPlatformWord() bool {
+	return p.peek().Type != TOKEN_STRING && p.peekLiteral("platform")
 }
 
 func (p *Parser) parseResponseRef() ResponseRef {
