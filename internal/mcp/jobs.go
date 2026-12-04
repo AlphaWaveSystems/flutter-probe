@@ -332,7 +332,21 @@ func (s *Server) testResult(id any, args map[string]string) *mcpResponse {
 		err := errors.New("job " + j.id + " is still running; poll test_status and call test_result when it is done")
 		return textResp(id, err.Error(), err)
 	}
+	format, ferr := resultFormat(args["format"])
+	if ferr != nil {
+		return errResp(id, -32602, ferr.Error())
+	}
 	output, dropped := j.out.snapshot()
+	if format == formatJSON {
+		res := structuredRun(output, v.exitCode, nil)
+		res["job_id"] = j.id
+		res["state"] = v.state
+		res["duration_s"] = int(v.elapsed.Seconds())
+		if dropped > 0 {
+			res["output_dropped_bytes"] = dropped
+		}
+		return jsonResp(id, res)
+	}
 	res := map[string]any{
 		"job_id":     j.id,
 		"state":      v.state,
