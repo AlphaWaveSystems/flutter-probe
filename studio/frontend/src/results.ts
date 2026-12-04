@@ -11,6 +11,8 @@ import { EventsOn } from "../wailsjs/runtime/runtime";
 import { groupByOutcome, type Outcome } from "./run-scope";
 import { triageRows, type StepTriage } from "./triage";
 import { resultNotes } from "./result-notes";
+import { toast } from "./toast";
+import { OpenDartSource } from "../wailsjs/go/main/App";
 
 type RunResult = {
   name: string;
@@ -431,6 +433,17 @@ function appendResult(res: RunResult): void {
     const noteLi = document.createElement("li");
     noteLi.classList.add("note", `note-${note.kind}`);
     noteLi.textContent = note.text;
+    if (note.kind === "source" && res.source) {
+      // "Open source" jumps to the Dart line in the editor on this computer; with no editor the message names the reference.
+      const ref = res.source;
+      const open = document.createElement("button");
+      open.className = "btn-mini";
+      open.textContent = "Open source";
+      open.addEventListener("click", () => {
+        OpenDartSource(ref).catch((err) => toast(String(err).replace(/^Error:\s*/, ""), "info", 6000));
+      });
+      noteLi.appendChild(open);
+    }
     listEl.appendChild(noteLi);
     rows.push(noteLi);
   }

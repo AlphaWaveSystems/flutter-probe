@@ -107,6 +107,12 @@ Sidebar tree view of all tests and recipes in your workspace:
 
 Tests also appear in VS Code's built-in **Testing** view, with a run button next to each test and in the editor gutter. A run executes the test's file with `probe test --yes --format json` and takes each test's pass or fail from the CLI's report. The CLI has no per-test filter in this version, so a run executes the whole file, and only the tests you selected are reported. Output streams to the run's output panel. The run uses the `flutterprobe.defaultDevice` setting when it is set.
 
+### Annotation-driven tests
+
+For a Flutter project that declares its tests as Dart annotations ([`flutter_probe_annotation` and `flutter_probe_gen`](https://flutterprobe.dev/probescript/annotations/)), the extension adds code lenses to the Dart file: over each `@ProbeTest`, `ProbeTest(...)` in a `@ProbeSuite` list, `@ProbeSuite` and `@ProbeCompositeTest` there are **Run generated** (runs the generated `.probe` file; the CLI has no per-test filter, so every test of the file runs), **Regenerate** (`dart run build_runner build` in the package, in a terminal) and **Open generated** (the `.probe` file at that block). In a generated `.probe` file every block has a lens with the Dart file and line it comes from, and `**/tests/generated/**` is opened read-only (`files.readonlyInclude`; override with `files.readonlyExclude`). A failed generated test in the Testing view points to the Dart line.
+
+The decisions behind the lenses (finding annotations, the generated path, the source map) are unit-tested; the lenses and commands themselves have **not** been run in a real VS Code window.
+
 ## Getting Started
 
 ### Prerequisites
@@ -344,6 +350,10 @@ All commands are available via the command palette (`Cmd+Shift+P`):
 | FlutterProbe: Convert Tests | Convert from other frameworks |
 | FlutterProbe: Add Session | Add a device session |
 | FlutterProbe: Run on All Sessions | Run on all sessions in parallel |
+| FlutterProbe: Regenerate Tests from Dart Annotations | Run `dart run build_runner build` in the Dart package |
+| FlutterProbe: Run Generated Tests of This Dart File | Run the generated `.probe` file of the open Dart file |
+| FlutterProbe: Open Generated Test File | Open the `.probe` file the open Dart file generates |
+| FlutterProbe: Go to Dart Source of Generated Test | Open the Dart line of the block under the cursor |
 
 ## Supported ProbeScript Constructs
 

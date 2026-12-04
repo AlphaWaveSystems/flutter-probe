@@ -75,3 +75,33 @@ test('lastLines keeps the end of the output, without blank lines', () => {
   assert.equal(lastLines('a\n\n b \nc\nd', 2), 'c\nd');
   assert.equal(lastLines('  \n'), '');
 });
+
+test('a failed row that names the Dart source it was generated from carries it to the outcome', () => {
+  const rows = parseReport(JSON.stringify({
+    results: [
+      { name: 'user can log in', passed: false, skipped: false, duration_ms: 5, error: 'no widget', source_file: 'lib/login.dart', source_line: 12 },
+      { name: 'ok', passed: true, skipped: false, duration_ms: 5, source_file: 'lib/login.dart', source_line: 30 },
+    ],
+  }));
+  assert.deepEqual(outcomeOf(rows, 'user can log in'), {
+    status: 'failed',
+    durationMs: 5,
+    message: 'no widget',
+    source: { file: 'lib/login.dart', line: 12 },
+  });
+  assert.deepEqual(outcomeOf(rows, 'ok'), { status: 'passed', durationMs: 5 });
+});
+
+test('a source that is incomplete or has a line below 1 is ignored', () => {
+  const rows = parseReport(JSON.stringify({
+    results: [
+      { name: 'a', passed: false, error: 'x', source_file: 'lib/a.dart', source_line: 0 },
+      { name: 'b', passed: false, error: 'x', source_file: 'lib/a.dart' },
+      { name: 'c', passed: false, error: 'x', source_line: 4 },
+      { name: 'd', passed: false, error: 'x', source_file: 'lib/a.dart', source_line: 'six' },
+    ],
+  }));
+  for (const name of ['a', 'b', 'c', 'd']) {
+    assert.deepEqual(outcomeOf(rows, name), { status: 'failed', durationMs: 0, message: 'x' });
+  }
+});

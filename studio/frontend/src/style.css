@@ -450,6 +450,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .run-signal[hidden] { display: none; }
 .workspace-note { margin: 0; padding: 6px 12px; font-size: 11px; line-height: 1.4; color: var(--warn); border-bottom: 1px solid var(--border); }
 .workspace-note[hidden] { display: none; }
+.generated-banner { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; line-height: 1.4; color: var(--warn); border-bottom: 1px solid var(--border); }
+.generated-banner[hidden] { display: none; }
+.generated-banner span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#results-list li.note-source button { margin-left: 8px; }
 .pane-empty { padding: 10px 12px; color: var(--fg-dim, #9aa4b2); font-size: 12px; }
 .pane-empty .btn { margin-top: 8px; }
 .device-hint {

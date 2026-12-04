@@ -58,6 +58,8 @@ export function FindLocalModels(arg1:string):Promise<main.LocalModels>;
 
 export function ForgetWiFiToken(arg1:string):Promise<void>;
 
+export function GeneratedFileInfo(arg1:string):Promise<main.GeneratedInfo>;
+
 export function GetAPIKey():Promise<boolean>;
 
 export function GetDeviceSettings():Promise<main.DeviceSettingsInfo>;
@@ -88,6 +90,8 @@ export function LoadAISettings(arg1:string):Promise<main.AISettings>;
 
 export function LoadWorkspaceSettings(arg1:string):Promise<main.WorkspaceSettings>;
 
+export function OpenDartSource(arg1:string):Promise<string>;
+
 export function PairWiFi(arg1:string,arg2:number,arg3:string,arg4:string):Promise<main.ConnectionStatus>;
 
 export function PickWorkspace():Promise<string>;
@@ -101,6 +105,8 @@ export function PreviewExplainStep():Promise<main.ExplainStepPreview>;
 export function PreviewSelectorFix(arg1:string):Promise<main.SelectorFixPreview>;
 
 export function ReadFile(arg1:string):Promise<string>;
+
+export function RegenerateTests():Promise<main.RegenerateResult>;
 
 export function RunFile(arg1:string):Promise<Array<main.RunResult>>;
 

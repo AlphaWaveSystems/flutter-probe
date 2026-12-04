@@ -293,6 +293,9 @@ func probeFileForWriteWithinRoots(roots []string, p string) (string, error) {
 	if hidden := hiddenBelowRoot(roots, real); hidden != "" {
 		return "", fmt.Errorf("%s: %q starts with a dot (a hidden folder or name such as .git): Studio does not write there", p, hidden)
 	}
+	if generatedBelowRoot(roots, real) {
+		return "", generatedRefusal(p)
+	}
 	return real, nil
 }
 

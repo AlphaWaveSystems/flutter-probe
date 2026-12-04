@@ -79,6 +79,11 @@
           <span id="editor-filename">untitled.probe</span>
           <span id="editor-dirty" class="dirty-marker"></span>
         </div>
+        <div id="generated-banner" class="generated-banner" role="status" hidden>
+          <span id="generated-text"></span>
+          <button id="btn-open-source" class="btn-mini" title="Open the Dart file this block comes from, at its line, in your editor (the code command of VS Code)">Open source</button>
+          <button id="btn-regenerate" class="btn-mini" title="Run dart run build_runner build in the workspace to write the tests from the Dart annotations again">Regenerate</button>
+        </div>
         <div id="editor"></div>
       </section>
 
