@@ -236,6 +236,8 @@ type DefaultsConfig struct {
 	CrashEvidence           bool          `yaml:"crash_evidence"`             // when a step loses its connection and the app died (Android), keep why: the exit reason and the crash text, masked, as one line for the failed test. --crash-evidence turns it on for a run. Off by default
 	ClearDataBeforeEachTest bool          `yaml:"clear_data_before_each_test"` // wipe the app's data and relaunch before every test, so each starts from a clean state (default: off). Asked once per run, like `clear app data`: --yes, or "clear-data-without-asking" on a simulator or emulator (`probe prefs`), answers it. Overridden by --clear-data-before-each-test.
 	ImplicitWait            time.Duration `yaml:"implicit_wait"`              // retry tap/type/see/... on "not found" for up to this long before failing (default: 0 = off). Overridden by --implicit-wait.
+	IncludeTags             []string      `yaml:"include_tags"`               // run only tests carrying any of these tags (OR, case and a leading "@" ignored). Replaced as a whole by --include-tags / --tag.
+	ExcludeTags             []string      `yaml:"exclude_tags"`               // skip tests carrying any of these tags, applied after include_tags. Replaced as a whole by --exclude-tags.
 }
 
 // AgentConfig controls the ProbeAgent WebSocket connection.

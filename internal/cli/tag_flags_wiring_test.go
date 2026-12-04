@@ -36,9 +36,7 @@ func TestTestCommandPassesTagAndExcludeTagsToTheRun(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			resetTagFlags := func() {
-				for _, n := range []string{"tag", "exclude-tags"} {
-					_ = testCmd.Flags().Set(n, "")
-				}
+				resetTagFlagsForTest()
 				_ = testCmd.Flags().Set("dry-run", "false")
 				_ = rootCmd.PersistentFlags().Set("config", "")
 			}
