@@ -42,6 +42,10 @@ type Report struct {
 	WithTODOs  int            `json:"converted_with_todos"`
 	Failed     int            `json:"failed"`
 	Categories map[string]int `json:"categories,omitempty"`
+	// ProbeYAML is the probe.yaml written for a Maestro workspace config (dry runs carry the
+	// text only); Notes lists workspace settings probe.yaml cannot hold.
+	ProbeYAML string   `json:"probe_yaml,omitempty"`
+	Notes     []string `json:"notes,omitempty"`
 }
 
 // Migrate converts every file with OptionsFor, lints each output with the real lint (parse plus
@@ -56,7 +60,27 @@ func Migrate(files []YAMLFile, outputDir string, cfg *config.Config) Report {
 func MigrateWith(files []YAMLFile, outputDir string, cfg *config.Config, dryRun bool) Report {
 	opts := OptionsFor(files)
 	rep := Report{Files: []FileReport{}, Categories: map[string]int{}}
-	for _, f := range files {
+	if ws := opts.Workspace; ws != nil {
+		rep.ProbeYAML = ws.ProbeYAML()
+		rep.Notes = ws.Notes()
+		if !dryRun && outputDir != "" {
+			// An existing probe.yaml is never overwritten.
+			target := filepath.Join(outputDir, "probe.yaml")
+			if _, err := os.Stat(target); err == nil {
+				rep.Notes = append(rep.Notes, "probe.yaml already exists in the output directory and was left as it is")
+			} else if err := writeProbe(target, rep.ProbeYAML); err != nil {
+				rep.Notes = append(rep.Notes, "could not write probe.yaml: "+err.Error())
+			}
+		}
+	}
+	// Helper flows (recipes) go first: a flow that `use`s one is linted against the file on disk.
+	ordered := append([]YAMLFile(nil), files...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		ai, _ := filepath.Abs(ordered[i].Path)
+		aj, _ := filepath.Abs(ordered[j].Path)
+		return opts.RecipeFiles[ai] && !opts.RecipeFiles[aj]
+	})
+	for _, f := range ordered {
 		outPath := ""
 		if outputDir != "" {
 			base := strings.TrimSuffix(filepath.Base(f.Path), filepath.Ext(f.Path))
@@ -150,6 +174,9 @@ func (r Report) Summary() string {
 		for _, w := range f.Warnings {
 			fmt.Fprintf(&b, "  warning: %s: %s\n", filepath.Base(f.Source), w)
 		}
+	}
+	for _, n := range r.Notes {
+		fmt.Fprintf(&b, "note: %s\n", n)
 	}
 	fmt.Fprintf(&b, "\n%d converted, %d converted with TODOs, %d failed (of %d)\n", r.Converted, r.WithTODOs, r.Failed, len(r.Files))
 	if len(r.Categories) > 0 {

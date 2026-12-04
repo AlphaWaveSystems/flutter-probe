@@ -617,7 +617,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe ios-driver install\|status\|stop` | Manage the iOS system-dialog driver (XCUITest runner) |
 | `probe ai doctor` | Optional: check the configured `ai:` provider |
 | `probe triage --input results.json` | Optional: explain failures with the configured model (advisory) |
-| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON (recursive, mirrors subdirectories; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
+| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
 | `probe version` | Print CLI version |
 | `probe license activate <key>` / `probe license status` | Store and verify an offline-verified (Ed25519) license key for hosted features (local use never needs one) |
 | `probe-convert` | Convert tests from other frameworks |
