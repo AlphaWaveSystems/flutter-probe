@@ -392,7 +392,7 @@ An agent that does not report `see_selected` is refused before anything is sent.
 
 ## Device steps: Home, background and rotate (FP-179)
 
-`press home`, `background the app [for N seconds]` and `rotate <orientation>` act on the device through adb or simctl, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability; unit tests check the commands they run (`internal/devsettings/nav_test.go`). An Android device or emulator takes all three; an iOS simulator takes `press home` and `background the app` (through the home screen of `simctl`) and skips `rotate` with a warning (simctl has no rotate command); a physical iOS device skips `press home` and `background the app` with a warning. Not yet run on a device or simulator.
+`press home`, `background the app [for N seconds]` and `rotate <orientation>` act on the device through adb or simctl, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability; unit tests check the commands they run (`internal/devsettings/nav_test.go`). An Android device or emulator takes all three; an iOS simulator takes `press home` and `background the app` (through the home screen of `simctl`) and `rotate` (simctl has no rotate command, so probe presses Rotate Left or Rotate Right in the Simulator app on that device's window and reads the orientation back, FP-238; `internal/devsettings/rotate_simulator_test.go` holds the logic tests and one device test that runs when `FLUTTERPROBE_ROTATE_UDID` names a booted simulator); a physical iOS device skips all three with a warning. `rotate` ran on an iOS 26.5 simulator; the rest has not been run on a device or simulator.
 
 ## Unsupported
 

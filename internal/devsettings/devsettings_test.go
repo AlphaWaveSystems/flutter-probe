@@ -187,8 +187,8 @@ func TestCapabilities(t *testing.T) {
 		}
 		return false
 	}
-	if has(IOS, Orientation) {
-		t.Error("iOS must not offer orientation")
+	if !has(IOS, Orientation) {
+		t.Error("iOS must offer orientation (the simulator is turned through the Simulator app, FP-238)")
 	}
 	for _, s := range []Setting{Appearance, FontScale, Locale, OpenURL} {
 		if !has(IOS, s) || !has(Android, s) {
@@ -206,6 +206,13 @@ func TestCapabilities(t *testing.T) {
 		}
 		for _, c := range Capabilities(p) {
 			for _, v := range c.Choices {
+				if p == IOS && c.Setting == Orientation {
+					// Not a fixed plan: Apply turns the simulator from where it is (see rotate_simulator_test.go).
+					if _, err := ResolveIOSOrientation(v); err != nil {
+						t.Errorf("ios orientation=%s offered but refused: %v", v, err)
+					}
+					continue
+				}
 				if _, err := Plan(Request{Platform: p, Device: dev, Setting: c.Setting, Value: v}); err != nil {
 					t.Errorf("%s %s=%s offered but refused: %v", p, c.Setting, v, err)
 				}
