@@ -795,6 +795,10 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 1. `get_report` — reads the most recently modified JSON in `reports/`
 2. `generate_report` — produces `reports/report.html`
 
+### Agent in a pipeline
+
+For a headless agent that reads a failed report in CI and proposes a patch as a pull request comment (never a push or a merge), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
+
 ## Migrating from `probe mcp-server`
 
 Change:
