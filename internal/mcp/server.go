@@ -191,6 +191,7 @@ var tools = []mcpTool{
 Supports the full ProbeScript syntax:
   Regular tests:   test "name" with tap, see, wait, swipe, type, scroll, etc.
   Swiping:         swipe up on "Card" over 40 percent travels 40 percent of the card or screen instead of the default 50; the number is a whole number from 1 to 100 and ends the line. swipe right on "Menu" from 2 percent starts the swipe 2 percent in from the left edge of "Menu" (an edge swipe for a drawer); from comes after the target and before over, and needs a target. The start is computed in the target's own coordinates, so a target under a scale transform starts at the wrong point; rotated targets are untested.
+  Points:          tap at 50%,50% (or tap at 120,300 in logical pixels); double tap at 10%,90%; long press at 5%,5%; long press "Item" at 90%,50% (a point inside an element, percent only); swipe from 50%,80% to 50%,20% over 500 ms (both points the same unit). Needs a probe_agent that reports point_input
   Scrolling:       scroll down until "Text" appears (or until #key_id appears) keeps
                      scrolling until the target is on screen — use it for rows below
                      the fold instead of counting plain "scroll down" steps. Note

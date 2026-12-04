@@ -15,6 +15,7 @@ const String probeAgentVersion = '0.31.0';
 /// step that needs one the agent does not report, before it sends the step, so an agent without it cannot pass that
 /// step by answering ok without doing anything.
 const List<String> probeAgentCapabilities = [
+  'point_input',
   'press_key',
   'see_filled',
   'swipe_from',

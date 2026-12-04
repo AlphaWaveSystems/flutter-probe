@@ -88,6 +88,12 @@ long press "Item"
 swipe left
 swipe up on "Card"
 swipe up on "Card" over 60 percent      # travel 60 percent of the card instead of the default 50
+swipe from 50%,80% to 50%,20%           # a swipe between two points: percent of the screen, or pixels (swipe from 10,500 to 300,500)
+swipe from 50%,80% to 50%,20% over 500 ms   # the same, taking 500 ms (1 to 10000)
+tap at 50%,50%                          # a tap at a point: percent of the screen, or logical pixels (tap at 120,300)
+double tap at 10%,90%
+long press at 5%,5%
+long press "Item" at 90%,50%            # a point inside an element, in percent of it
 swipe right on "Menu" from 2 percent    # start 2 percent in from the left edge of "Menu": an edge swipe for a drawer
 press backspace                         # delete the character before the caret in the focused field
 scroll down

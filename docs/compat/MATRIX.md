@@ -344,6 +344,17 @@ the table.
 
 **Pickers and menus** were run on a build by each Flutter (`--dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=pickers`; the 3.50.0 build in a scratch copy with a private SDK) on the emulator `ProbeWebViewSpike` (Android 15, API 35), agent port 5605, **with the agent of `main` at `2fb46d90` (the fix of #900) in the build; the agent change of #902 was not in it**: `pickers.probe` 17 of 17 and the negative file 0 passed, 12 failed on each build, each negative at its own step. 58 `restart the app` steps (29 on each build) and none failed in `before each test`; at the rate of issue #823, about 1 in 25, about 2 would be expected, and the run was one suite at a time on a no-window emulator with the load not measured, so this does not show that the failure is gone. An earlier run of a first version of the suite (16 tests, 11 negatives) used the agent at `15fba797`, before the fix. Not run: iOS, a physical device, another API level, other screen sizes or text scales.
 
+## Point input (FP-169)
+
+| Step | Reaches | Agent | Cover |
+|---|---|---|---|
+| `tap at 50%,50%`, `tap at 120,300` | any widget at that screen point (a hit test, so what is on top gets the tap) | `probe.tap_at` with `unit` | `probe_agent/test/point_input_test.dart`, `internal/probelink/point_test.go`, `internal/runner/point_step_test.go`, parser rows in `grammar_test.go` |
+| `double tap at ...`, `long press at ...` | the same, as two taps / one long press | `probe.tap_at`, `probe.long_press_at` | same |
+| `long press "Item" at 90%,50%` | a point inside the element, worked out from its bounds | `probe.selector_bounds` then the pointer method | `TestPointerAt` (element bounds case) |
+| `swipe from P to P [over N ms]` | a drag between two points, for a `PageView`, `Dismissible`, a custom gesture | `probe.swipe_at` | same |
+
+An agent that does not report `point_input` is refused before anything is sent. A widget that reads raw pointer events (`Listener`) gets them from these steps; one that needs a semantic action does not.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

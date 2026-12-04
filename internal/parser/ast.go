@@ -242,6 +242,11 @@ type ActionStep struct {
 	IfVisible bool        // if true, skip silently when selector is not found
 	Optional  bool        // if true, attempt the step but don't fail the test if it errors
 	DeepLink  bool        // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
+	// FP-169: a point. With no Sel it is a place on the screen (tap/double tap/long press at P; swipe from At to EndAt); with a Sel it is a
+	// percent point inside that element. DurationMs is the swipe time of a point swipe (0 = the agent's default).
+	At         *Point `json:",omitempty"`
+	EndAt      *Point `json:",omitempty"`
+	DurationMs int    `json:",omitempty"`
 	WebView   *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
 	Line      int
 }

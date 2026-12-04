@@ -2,4 +2,4 @@
 
 test "tap_point"
   open the app
-  # TODO: tapOn used a relative point (50%,50%) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element
+  tap at 50%,50%

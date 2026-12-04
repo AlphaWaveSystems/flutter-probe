@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Point gestures: `tap_at`, `long_press_at` and `swipe_at` accept `unit: "percent"` (share of the screen) as well as logical pixels, and the handshake reports the `point_input` capability.
 
 ## 0.31.0 - 2026-12-03
 - Version alignment with the 0.31.0 CLI release (Maestro converter fixes, ids and tags in ProbeScript). No change to the agent or its protocol.
