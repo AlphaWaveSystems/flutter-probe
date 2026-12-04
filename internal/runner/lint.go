@@ -343,6 +343,10 @@ func selectorProblem(sel parser.Selector) string {
 		if sel.Anchor == "" {
 			return fmt.Sprintf("the %s selector has no anchor text after it", sel.Relation)
 		}
+	case parser.SelectorContaining:
+		if sel.Anchor == "" {
+			return "the selector after \"containing\" is empty"
+		}
 	}
 	return ""
 }

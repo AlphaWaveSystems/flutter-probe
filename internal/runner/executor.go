@@ -2225,6 +2225,7 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		parser.SelectorOrdinal:    "ordinal",
 		parser.SelectorPositional: "positional",
 		parser.SelectorRelational: "relational",
+		parser.SelectorContaining: "containing",
 	}
 	return probelink.SelectorParam{
 		Kind:      kinds[s.Kind],
@@ -2233,6 +2234,8 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		Container: s.Container,
 		Relation:  s.Relation,
 		Anchor:    s.Anchor,
+		TextIsID:  s.TargetID,
+		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
 	}
 }

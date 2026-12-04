@@ -412,6 +412,12 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 	if err != nil {
 		return nil, fmt.Errorf("probelink: marshal params: %w", err)
 	}
+	c.mu.Lock()
+	h := c.handshake
+	c.mu.Unlock()
+	if err := checkScopedSelectors(h, req.Params); err != nil {
+		return nil, err
+	}
 
 	ch := make(chan Response, 1)
 	c.mu.Lock()

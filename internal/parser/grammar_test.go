@@ -658,8 +658,8 @@ var grammarProductionExamples = []productionExample{
 
 	// selectors / taps / gestures
 	{production: "tap-step", src: testBody(`tap "Login"`, `tap #login`, `tap ElevatedButton`, `tap 2nd "Add"`,
-		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "x" if visible optional`),
-		want: repeat("action:tap", 8)},
+		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "Buy" in #card`, `tap #buy in #card`, `tap "Buy" below #head`, `tap #card containing "A"`, `tap "x" if visible optional`),
+		want: repeat("action:tap", 12)},
 	{production: "point-step", src: testBody(`tap at 50%,50%`, `double tap at 10,20`, `long press at 5.5%,95%`), want: []string{"action:tap", "action:double_tap", "action:long_press"}},
 	{production: "element-point", src: testBody(`tap "Item" at 90%,50%`, `long press #row at 0%,100%`, `double tap "Img" at 50%,50%`),
 		want: []string{"action:tap", "action:long_press", "action:double_tap"}},

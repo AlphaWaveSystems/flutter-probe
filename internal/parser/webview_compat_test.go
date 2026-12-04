@@ -52,7 +52,6 @@ var webviewCompatCases = []string{
 	`tap "Item" webview`,
 	`tap "Item" in`,
 	`tap "Item" in 5`,
-	`tap "Item" in #list`,
 	`see "Item" in the webview`,
 	`wait until "A" appears in the webview`,
 	`wait until "A" appears in`,

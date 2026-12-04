@@ -363,6 +363,16 @@ An agent that does not report `point_input` is refused before anything is sent. 
 
 An obscured (password) field is refused, never read. An agent that does not report `read_text` is refused before anything is sent.
 
+## Scoped selectors (FP-173)
+
+| Selector | Finds | Agent | Cover |
+|---|---|---|---|
+| `"Buy" in #card`, `#buy in #card`, `#buy in "Alpha"` | the widgets that match inside the container (a text or an `#id`); an id target matches by key | `positional` with `text_is_id`, `ref_is_id` | `probe_agent/test/scoped_selector_test.dart` (a list of cards that each hold the same button text) |
+| `"Buy" below #header`, `#footer above "Done"`, `left of`, `right of` | the widgets whose centre lies on that side of the first visible anchor's centre; either side a text or an `#id` | `relational` with the same flags | same |
+| `#card containing "Alpha"`, `"Row" containing #badge` | the visible widgets whose subtree (not the widget itself) holds a visible match for the operand | `containing` | same |
+
+An agent that does not report `scoped_selectors` is refused before anything is sent (`internal/probelink/scoped_selector_test.go`). Not run on a device yet: the cover is the widget-level fixture test.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

@@ -1930,9 +1930,12 @@ func (p *Parser) parseSelector() Selector {
 		return Selector{Kind: SelectorOrdinal, Text: text, Ordinal: ord}
 	}
 
-	// #id selector
+	// #id selector, alone or scoped (FP-173): #id in "List", #id below "Title", #id containing "Name"
 	if tok.Type == TOKEN_ID {
 		p.advance()
+		if sel, ok := p.parseScopedSuffix(strings.TrimPrefix(tok.Literal, "#"), true, false); ok {
+			return sel
+		}
 		return Selector{Kind: SelectorID, Text: tok.Literal}
 	}
 
@@ -1948,32 +1951,13 @@ func (p *Parser) parseSelector() Selector {
 				container := p.advance().Literal
 				return Selector{Kind: SelectorPositional, Text: text, Container: container}
 			}
-		}
-		// Relational: "text" below/above/left of/right of "anchor"
-		rel := ""
-		switch p.peek().Type {
-		case TOKEN_BELOW:
-			p.advance()
-			rel = "below"
-		case TOKEN_ABOVE:
-			p.advance()
-			rel = "above"
-		case TOKEN_LEFT:
-			p.advance()
-			p.skipIf(TOKEN_OF)
-			rel = "left_of"
-		case TOKEN_RIGHT:
-			p.advance()
-			p.skipIf(TOKEN_OF)
-			rel = "right_of"
-		}
-		if rel != "" {
-			p.skipFillers()
-			anchor := ""
-			if p.peek().Type == TOKEN_STRING {
-				anchor = p.advance().Literal
+			if p.peek().Type == TOKEN_ID {
+				container := strings.TrimPrefix(p.advance().Literal, "#")
+				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true}
 			}
-			return Selector{Kind: SelectorRelational, Text: text, Relation: rel, Anchor: anchor}
+		}
+		if sel, ok := p.parseScopedSuffix(text, false, true); ok {
+			return sel
 		}
 		return Selector{Kind: SelectorText, Text: text}
 	}
@@ -1986,6 +1970,70 @@ func (p *Parser) parseSelector() Selector {
 
 	// Fallback
 	return Selector{Kind: SelectorText, Text: ""}
+}
+
+// parseScopedSuffix reads what may follow a selector's first operand (FP-173): `in <ref>`, `below|above|left of|right of <ref>` or `containing <ref>`, where <ref> is a
+// quoted text or an #id. It returns ok false and consumes nothing when the tokens are not one of these forms with a ref, so `see #x in webview` and `... below 5 ms`
+// read as they always have. relationalOnly is set for a quoted first operand, whose `in` form is read by the caller.
+func (p *Parser) parseScopedSuffix(text string, targetID, relationalOnly bool) (Selector, bool) {
+	saved := p.pos
+	restore := func() (Selector, bool) { p.pos = saved; return Selector{}, false }
+	ref := func() (string, bool, bool) {
+		p.skipFillers()
+		switch p.peek().Type {
+		case TOKEN_STRING:
+			return p.advance().Literal, false, true
+		case TOKEN_ID:
+			return strings.TrimPrefix(p.advance().Literal, "#"), true, true
+		}
+		return "", false, false
+	}
+	sel := Selector{Text: text, TargetID: targetID}
+	t := p.peek()
+	switch {
+	case t.Type == TOKEN_IN && !relationalOnly:
+		p.advance()
+		c, isID, ok := ref()
+		if !ok {
+			return restore()
+		}
+		sel.Kind, sel.Container, sel.RefID = SelectorPositional, c, isID
+		return sel, true
+	case t.Type == TOKEN_IDENT && strings.EqualFold(t.Literal, "containing"):
+		p.advance()
+		c, isID, ok := ref()
+		if !ok {
+			return restore()
+		}
+		sel.Kind, sel.Anchor, sel.RefID = SelectorContaining, c, isID
+		return sel, true
+	case t.Type == TOKEN_BELOW, t.Type == TOKEN_ABOVE, t.Type == TOKEN_LEFT, t.Type == TOKEN_RIGHT:
+		p.advance()
+		switch t.Type {
+		case TOKEN_BELOW:
+			sel.Relation = "below"
+		case TOKEN_ABOVE:
+			sel.Relation = "above"
+		case TOKEN_LEFT:
+			p.skipIf(TOKEN_OF)
+			sel.Relation = "left_of"
+		case TOKEN_RIGHT:
+			p.skipIf(TOKEN_OF)
+			sel.Relation = "right_of"
+		}
+		c, isID, ok := ref()
+		if !ok {
+			if relationalOnly {
+				// The behaviour before FP-173: a relation word with no anchor still makes a relational selector, and the lint reports the missing anchor.
+				sel.Kind = SelectorRelational
+				return sel, true
+			}
+			return restore()
+		}
+		sel.Kind, sel.Anchor, sel.RefID = SelectorRelational, c, isID
+		return sel, true
+	}
+	return Selector{}, false
 }
 
 // swipeSlotAccepts reports whether a token may stand where a swipe's direction goes. Left and right have tokens of their own, and up and

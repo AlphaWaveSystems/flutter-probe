@@ -91,7 +91,7 @@ type SeeParams struct {
 
 // WaitParams controls wait behaviour.
 type WaitParams struct {
-	Kind     string  `json:"kind"`   // appears | disappears | page_load | network_idle | duration
+	Kind     string  `json:"kind"` // appears | disappears | page_load | network_idle | duration
 	Target   string  `json:"target,omitempty"`
 	Duration float64 `json:"duration,omitempty"` // seconds
 	Timeout  float64 `json:"timeout,omitempty"`
@@ -101,7 +101,7 @@ type WaitParams struct {
 
 // SwipeParams controls a swipe gesture.
 type SwipeParams struct {
-	Direction string        `json:"direction"` // up | down | left | right
+	Direction string         `json:"direction"` // up | down | left | right
 	Selector  *SelectorParam `json:"selector,omitempty"`
 	Percent   int            `json:"percent,omitempty"` // how far to travel, percent of the element or screen; 0 = the agent's default (50)
 	// StartPercent is where the swipe starts, counted from the edge it starts at; 0 = the centre. Sent only for a swipe on a
@@ -111,7 +111,7 @@ type SwipeParams struct {
 
 // ScrollParams controls a scroll action.
 type ScrollParams struct {
-	Direction string        `json:"direction"`
+	Direction string         `json:"direction"`
 	Selector  *SelectorParam `json:"selector,omitempty"`
 	// Until, when set, makes the agent keep scrolling until this target is on
 	// screen (FP-13). Agents that predate it ignore the field and scroll once.
@@ -125,13 +125,15 @@ type OpenParams struct {
 
 // SelectorParam describes a widget locator.
 type SelectorParam struct {
-	Kind      string `json:"kind"`               // text | id | type | ordinal | positional | relational
+	Kind      string `json:"kind"` // text | id | type | ordinal | positional | relational | containing
 	Text      string `json:"text,omitempty"`
 	Ordinal   int    `json:"ordinal,omitempty"`
 	Container string `json:"container,omitempty"`
-	Relation  string `json:"relation,omitempty"` // below | above | left_of | right_of
-	Anchor    string `json:"anchor,omitempty"`   // anchor element text for relational selectors
-	Loose     bool   `json:"loose,omitempty"`    // fold case, accents, apostrophes and whitespace when matching text
+	Relation  string `json:"relation,omitempty"`   // below | above | left_of | right_of
+	Anchor    string `json:"anchor,omitempty"`     // anchor element text for relational selectors; the text a "containing" selector's widget must hold
+	TextIsID  bool   `json:"text_is_id,omitempty"` // text is an id, not visible text (positional, relational and containing selectors)
+	RefIsID   bool   `json:"ref_is_id,omitempty"`  // container or anchor is an id, not visible text
+	Loose     bool   `json:"loose,omitempty"`      // fold case, accents, apostrophes and whitespace when matching text
 }
 
 // ScreenshotResult is returned by the take_screenshot command.
@@ -348,32 +350,32 @@ type DeviceActionParams struct {
 // ---- Method names ----
 
 const (
-	MethodOpen         = "probe.open"
-	MethodTap          = "probe.tap"
-	MethodType         = "probe.type"
-	MethodSee          = "probe.see"
-	MethodWait         = "probe.wait"
-	MethodSwipe        = "probe.swipe"
-	MethodScroll       = "probe.scroll"
-	MethodLongPress    = "probe.long_press"
-	MethodDoubleTap    = "probe.double_tap"
-	MethodClear        = "probe.clear"
-	MethodClose        = "probe.close"
-	MethodDrag         = "probe.drag"
-	MethodScreenshot   = "probe.screenshot"
-	MethodDumpTree     = "probe.dump_tree"
+	MethodOpen           = "probe.open"
+	MethodTap            = "probe.tap"
+	MethodType           = "probe.type"
+	MethodSee            = "probe.see"
+	MethodWait           = "probe.wait"
+	MethodSwipe          = "probe.swipe"
+	MethodScroll         = "probe.scroll"
+	MethodLongPress      = "probe.long_press"
+	MethodDoubleTap      = "probe.double_tap"
+	MethodClear          = "probe.clear"
+	MethodClose          = "probe.close"
+	MethodDrag           = "probe.drag"
+	MethodScreenshot     = "probe.screenshot"
+	MethodDumpTree       = "probe.dump_tree"
 	MethodVisibleSummary = "probe.visible_summary"
 	MethodSelectorBounds = "probe.selector_bounds"
-	MethodRunDart      = "probe.run_dart"
-	MethodMock         = "probe.mock"
-	MethodHTTPLog      = "probe.http_log"
-	MethodHTTPClear    = "probe.http_clear"
-	MethodPerfStart    = "probe.perf_start"
-	MethodPerfSnapshot = "probe.perf_snapshot"
-	MethodPerfStop     = "probe.perf_stop"
-	MethodDeviceAction = "probe.device_action"
+	MethodRunDart        = "probe.run_dart"
+	MethodMock           = "probe.mock"
+	MethodHTTPLog        = "probe.http_log"
+	MethodHTTPClear      = "probe.http_clear"
+	MethodPerfStart      = "probe.perf_start"
+	MethodPerfSnapshot   = "probe.perf_snapshot"
+	MethodPerfStop       = "probe.perf_stop"
+	MethodDeviceAction   = "probe.device_action"
 	MethodPing           = "probe.ping"
-	MethodSettled        = "probe.settled"   // wait for triple-signal sync
+	MethodSettled        = "probe.settled" // wait for triple-signal sync
 	MethodSaveLogs       = "probe.save_logs"
 	MethodStartRecording = "probe.start_recording"
 	MethodStopRecording  = "probe.stop_recording"
@@ -387,10 +389,10 @@ const (
 	MethodSetNextToken = "probe.set_next_token"
 
 	// New commands (v0.5.7)
-	MethodOpenLink      = "probe.open_link"
+	MethodOpenLink        = "probe.open_link"
 	MethodSetTimeDilation = "probe.set_time_dilation"
-	MethodSetOutput     = "probe.set_output"
-	MethodDrainOutput   = "probe.drain_output"
+	MethodSetOutput       = "probe.set_output"
+	MethodDrainOutput     = "probe.drain_output"
 
 	// Biometric simulation signal (v0.9.8)
 	// Sent by CLI after firing platform biometric commands so the agent-side

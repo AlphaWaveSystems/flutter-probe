@@ -140,6 +140,14 @@ func (e *Executor) stepTarget(a parser.ActionStep) *StepTarget {
 	return &StepTarget{Verb: string(a.Verb), Text: sysdialog.ScrubKnown(selectorText(sel)), Lookup: toSelectorParam(sel)}
 }
 
+// scopedOperand writes one operand of a scoped selector: an #id as #id, a text in quotes.
+func scopedOperand(v string, isID bool) string {
+	if isID {
+		return "#" + v
+	}
+	return fmt.Sprintf("%q", v)
+}
+
 // selectorText writes a resolved selector the way a ProbeScript step does, for the timeline.
 func selectorText(s parser.Selector) string {
 	switch s.Kind {
@@ -150,9 +158,11 @@ func selectorText(s parser.Selector) string {
 	case parser.SelectorOrdinal:
 		return fmt.Sprintf("%q (match %d)", s.Text, s.Ordinal)
 	case parser.SelectorPositional:
-		return fmt.Sprintf("%q in %q", s.Text, s.Container)
+		return fmt.Sprintf("%s in %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Container, s.RefID))
 	case parser.SelectorRelational:
-		return fmt.Sprintf("%q %s %q", s.Text, s.Relation, s.Anchor)
+		return fmt.Sprintf("%s %s %s", scopedOperand(s.Text, s.TargetID), s.Relation, scopedOperand(s.Anchor, s.RefID))
+	case parser.SelectorContaining:
+		return fmt.Sprintf("%s containing %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Anchor, s.RefID))
 	}
 	return fmt.Sprintf("%q", s.Text)
 }
