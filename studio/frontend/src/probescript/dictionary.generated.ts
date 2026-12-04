@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "1b1535a6cc8c287b5df84d3c83d1a4408fe73ec4da9bc7ffdecaa1cd73e62277";
+export const SOURCE_SHA256 = "9488c35a8c2759782c933235cb32dd283684f3786b85cee4c4e0085f70bd8f34";
 
 export const COMMANDS = [
   {
@@ -147,6 +147,18 @@ export const COMMANDS = [
     "command": "store text of",
     "syntax": "store text of #total as amount / store text of \"Balance\" as bal",
     "description": "Read the text a widget of the app shows into a variable, used later as `<amount>`. A container reads as the texts below it, joined by a space; an obscured field is refused. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
+    "category": "Actions"
+  },
+  {
+    "command": "assert \"...\" equals",
+    "syntax": "assert \"<a>\" equals \"<b>\" / assert \"<a>\" does not contain \"x\" / assert \"<a>\" is not empty",
+    "description": "Compare text the script holds (a variable, a literal; both sides expand `<name>`), not the screen. Forms: `equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`. A failure names the line and shows the values masked",
+    "category": "Actions"
+  },
+  {
+    "command": "fail",
+    "syntax": "fail \"message\"",
+    "description": "Stop the test now, failed, with the message (placeholders expand)",
     "category": "Actions"
   },
   {

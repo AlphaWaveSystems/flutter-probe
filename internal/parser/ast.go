@@ -329,6 +329,43 @@ func (a AssertNoDefectsStep) nodeType() string { return "assert_no_defects" }
 func (a AssertNoDefectsStep) GetLine() int     { return a.Line }
 func (a AssertNoDefectsStep) stepType() string { return "assert_no_defects" }
 
+// ---- AssertValueStep and FailStep (FP-171) ----
+
+// ValueOp is the comparison an AssertValueStep makes (FP-171).
+type ValueOp string
+
+const (
+	ValueEquals      ValueOp = "equals"
+	ValueNotEquals   ValueOp = "not_equals"
+	ValueContains    ValueOp = "contains"
+	ValueNotContains ValueOp = "not_contains"
+	ValueEmpty       ValueOp = "empty"
+	ValueNotEmpty    ValueOp = "not_empty"
+)
+
+// AssertValueStep is `assert "<a>" equals "<b>"` and its siblings: a check on text the script holds (a variable, a literal), not on the screen. Both sides expand
+// <variable> placeholders when the step runs. Right is empty for the empty / not empty forms.
+type AssertValueStep struct {
+	Left  string
+	Op    ValueOp
+	Right string
+	Line  int
+}
+
+func (a AssertValueStep) nodeType() string { return "assert_value" }
+func (a AssertValueStep) GetLine() int     { return a.Line }
+func (a AssertValueStep) stepType() string { return "assert_value" }
+
+// FailStep is `fail "message"`: the test stops at once, failed, with the message.
+type FailStep struct {
+	Message string
+	Line    int
+}
+
+func (f FailStep) nodeType() string { return "fail" }
+func (f FailStep) GetLine() int     { return f.Line }
+func (f FailStep) stepType() string { return "fail" }
+
 // ---- WaitStep ----
 
 type WaitKind int

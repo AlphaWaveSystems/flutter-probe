@@ -1527,7 +1527,10 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "assertTrue":
 			src, _ := val.(string)
 			src = strings.Join(strings.Fields(src), " ")
-			return fmt.Sprintf("# TODO: assertTrue %s is a JavaScript condition — use `see`/`if` on what is on screen, or check the value in a `run dart:` block", src),
+			if line, ok := simpleAssertTrue(src); ok {
+				return line, ""
+			}
+			return fmt.Sprintf("# TODO: assertTrue %s is a JavaScript condition — use `see`/`if` on what is on screen, or compare values with `assert \"<a>\" equals \"<b>\"` / `assert \"<a>\" is not empty` (read a widget with `store text of ... as name` first)", src),
 				"assertTrue requires manual conversion"
 
 		case "copyTextFrom":
@@ -2145,4 +2148,56 @@ func tagWord(t string) string {
 		}
 		return '-'
 	}, t)
+}
+
+// assertTrueOperand reads one side of a simple assertTrue condition: a quoted text ('a' or "a"), a number, or a plain name (an environment reference, as
+// everywhere else in the converter). A dotted name (output.x, maestro.copiedText) or anything with an operator is not simple.
+func assertTrueOperand(op string) (string, bool) {
+	op = strings.TrimSpace(op)
+	if len(op) >= 2 && (op[0] == '\'' || op[0] == '"') && op[len(op)-1] == op[0] {
+		inner := op[1 : len(op)-1]
+		if strings.ContainsAny(inner, "\\'\"`$<>\n") {
+			return "", false
+		}
+		return inner, true
+	}
+	if op == "" {
+		return "", false
+	}
+	if _, err := strconv.ParseFloat(op, 64); err == nil {
+		return op, true
+	}
+	for i, r := range op {
+		if !(r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (i > 0 && r >= '0' && r <= '9')) {
+			return "", false
+		}
+	}
+	switch op {
+	case "output", "maestro", "true", "false", "null", "undefined":
+		return "", false
+	}
+	return "${" + op + "}", true
+}
+
+// simpleAssertTrue converts `${A == B}` and `${A != B}` (FP-171), where each side is a quoted text, a number or a plain name, to an assert step. Everything else
+// is JavaScript and stays a TODO.
+func simpleAssertTrue(src string) (string, bool) {
+	src = strings.TrimSpace(src)
+	if !strings.HasPrefix(src, "${") || !strings.HasSuffix(src, "}") {
+		return "", false
+	}
+	body := src[2 : len(src)-1]
+	for _, cmp := range []struct{ op, verb string }{{"===", "equals"}, {"!==", "does not equal"}, {"==", "equals"}, {"!=", "does not equal"}} {
+		i := strings.Index(body, cmp.op)
+		if i < 0 {
+			continue
+		}
+		left, ok1 := assertTrueOperand(body[:i])
+		right, ok2 := assertTrueOperand(body[i+len(cmp.op):])
+		if !ok1 || !ok2 {
+			return "", false
+		}
+		return fmt.Sprintf("assert %q %s %q", left, cmp.verb, right), true
+	}
+	return "", false
 }

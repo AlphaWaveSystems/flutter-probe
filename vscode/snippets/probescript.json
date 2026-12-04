@@ -288,6 +288,16 @@
     "body": "tap #${1:card_id} containing \"${2:text}\"",
     "description": "Tap the widget whose subtree holds a text or an #id (needs a probe_agent that reports scoped_selectors)"
   },
+  "Assert values equal": {
+    "prefix": "assertequals",
+    "body": "assert \"${1:<amount>}\" equals \"${2:42}\"",
+    "description": "Compare two texts the test holds (also contains, is empty, is not empty)"
+  },
+  "Fail the test": {
+    "prefix": "fail",
+    "body": "fail \"${1:message}\"",
+    "description": "Stop the test now, failed, with a message"
+  },
   "Store widget text": {
     "prefix": "storetext",
     "body": "store text of ${1:#total} as ${2:amount}",

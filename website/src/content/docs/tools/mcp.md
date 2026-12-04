@@ -75,6 +75,14 @@ test "buy the second card"
   tap "Buy" in #card_b                   # the same text in every card: scope it to one
   tap "Buy" below #header                # also above, left of, right of
   tap #card_a containing "Alpha"         # the widget whose subtree holds a text or an #id
+`write_test` also checks values the test holds, and stops a test on purpose:
+
+```probe
+test "total matches"
+  store text of #total as amount
+  assert "<amount>" is not empty
+  assert "<amount>" equals "42"          # or contains, does not equal, does not contain, is empty
+  fail "unreachable"                     # stops the test, failed, with this message
 ```
 
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):

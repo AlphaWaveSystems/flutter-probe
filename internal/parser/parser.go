@@ -422,6 +422,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 	case TOKEN_DONT_SEE:
 		return p.parseAssertSee(true)
 	case TOKEN_ASSERT:
+		if p.assertValueLine() {
+			return p.parseAssertValue()
+		}
 		return p.parseAssertNoDefects()
 	case TOKEN_WAIT:
 		return p.parseWait()
@@ -548,6 +551,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 		p.advance()
 		return nil, nil
 	default:
+		if p.failLine() {
+			return p.parseFail()
+		}
 		// Treat as potential recipe call
 		return p.parseRecipeCall()
 	}

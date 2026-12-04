@@ -372,6 +372,9 @@ An obscured (password) field is refused, never read. An agent that does not repo
 | `#card containing "Alpha"`, `"Row" containing #badge` | the visible widgets whose subtree (not the widget itself) holds a visible match for the operand | `containing` | same |
 
 An agent that does not report `scoped_selectors` is refused before anything is sent (`internal/probelink/scoped_selector_test.go`). Not run on a device yet: the cover is the widget-level fixture test.
+## Value assertions (FP-171)
+
+`assert "<a>" equals|does not equal|contains|does not contain|is empty|is not empty` and `fail "message"` compare and stop on text the script holds. They find, tap, type, scroll and read nothing on the device and need no agent capability; pair them with `store text of ... as name` to check what a widget shows. Cover: `internal/parser/assert_value_test.go`, `internal/runner/assert_value_step_test.go`, `grammar_test.go`.
 
 ## Unsupported
 

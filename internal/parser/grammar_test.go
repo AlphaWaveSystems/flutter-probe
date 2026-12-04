@@ -204,6 +204,10 @@ func describe(s parser.Step) string {
 		return kind
 	case parser.AssertNoDefectsStep:
 		return "assert_no_defects"
+	case parser.AssertValueStep:
+		return "assert_value:" + string(v.Op)
+	case parser.FailStep:
+		return "fail"
 	case parser.WaitStep:
 		return "wait:" + waitKindNames[v.Kind]
 	case parser.SystemDialogStep:
@@ -728,6 +732,10 @@ var grammarProductionExamples = []productionExample{
 		want: []string{"action:store_webview", "action:store_webview", "action:store_webview", "action:store"}},
 	{production: "store-text-step", src: testBody(`store text of #total as amount`, `store text of "Balance" as "bal"`, `store "x" as y`),
 		want: []string{"action:store_text", "action:store_text", "action:store"}},
+	{production: "assert-value-step", src: testBody(`assert "<a>" equals "<b>"`, `assert "<a>" does not contain "x"`, `assert "<a>" is not empty`, `assert "<a>" is empty`, `assert "<a>" contains "x"`, `assert no defects with ai`),
+		want: []string{"assert_value:equals", "assert_value:not_contains", "assert_value:not_empty", "assert_value:empty", "assert_value:contains", "assert_no_defects"}},
+	{production: "fail-step", src: testBody(`fail "stop"`),
+		want: []string{"fail"}},
 	{production: "see-native-step", src: testBody(`see native "IMG"`, `don't see native "Err"`),
 		want: []string{"assert:native", "assert:native:negated"}},
 	{production: "assert-defects-step", src: testBody(`assert no visual defects with ai`, `assert no defects with ai`),
