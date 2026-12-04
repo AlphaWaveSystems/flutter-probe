@@ -18,7 +18,9 @@ tests. Annotations:
   argument name, or an argument of the wrong type, fails at
   `flutter analyze`, not at runtime. The strings are not checked: an id,
   label or field name is a plain string, not bound to your widgets' keys
-  or text, so a wrong one still fails when the test runs.
+  or text, so a wrong one still fails when the test runs. An id written as a shared
+  `const` that the widget also uses is the exception: renaming it breaks
+  the build (see "Bind ids to your widget keys" on the website page).
 - Emit a `#id` selector for every `id:` you write, which the test runner
   already prefers.
 - Don't change the rest of the FlutterProbe pipeline — the generated
