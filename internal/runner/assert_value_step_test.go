@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestAssertValueSteps(t *testing.T) {
 				t.Fatal(err)
 			}
 			e := &Executor{vars: vars}
-			err = e.dispatchStep(nil, nil, prog.Tests[0].Body[0])
+			err = e.dispatchStep(context.TODO(), nil, prog.Tests[0].Body[0])
 			if tc.wantErr == "" {
 				if err != nil {
 					t.Fatal(err)
@@ -54,7 +55,7 @@ func TestFailStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := &Executor{vars: map[string]string{"n": "7"}}
-	err = e.dispatchStep(nil, nil, prog.Tests[0].Body[0])
+	err = e.dispatchStep(context.TODO(), nil, prog.Tests[0].Body[0])
 	if err == nil || err.Error() != "bad 7" {
 		t.Fatalf("error %v; want \"bad 7\"", err)
 	}
