@@ -67,6 +67,8 @@ var taintClasses = map[string]taintClass{
 	"VerbReadWithAI":  classUI,
 	"VerbStoreText":   classUI, // the text of a widget of the app under test: stored untainted
 	"AssertStep":      classUI,
+	"AssertValueStep": classUI, // compares two texts the script holds; a page value may be compared, never sent anywhere
+	"FailStep":        classUI, // the message is only printed, masked
 	"WaitStep":        classUI,
 	"HTTPStep":        classUI,
 	"ConditionalStep": classUI, // `if ... appears` is matched as written, but `if response ...` expands its reference and check (evalResponseCond): matching only

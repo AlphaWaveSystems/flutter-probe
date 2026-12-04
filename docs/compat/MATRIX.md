@@ -363,6 +363,10 @@ An agent that does not report `point_input` is refused before anything is sent. 
 
 An obscured (password) field is refused, never read. An agent that does not report `read_text` is refused before anything is sent.
 
+## Value assertions (FP-171)
+
+`assert "<a>" equals|does not equal|contains|does not contain|is empty|is not empty` and `fail "message"` compare and stop on text the script holds. They find, tap, type, scroll and read nothing on the device and need no agent capability; pair them with `store text of ... as name` to check what a widget shows. Cover: `internal/parser/assert_value_test.go`, `internal/runner/assert_value_step_test.go`, `grammar_test.go`.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.
