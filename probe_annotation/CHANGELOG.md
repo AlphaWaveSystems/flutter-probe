@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Added (FP-224):** 44 step classes for the ProbeScript forms added since 0.9.6 (54 to 98 step classes): `Optional`, `Within`, `Retry`, `SeeAnyOf`, `DontSeeAnyOf`, `WaitUntilAnyOf`; `TapInWebView`, `TypeInWebView`, `SeeInWebView`, `DontSeeInWebView`, `WaitUntilInWebView`, `StoreWebViewText`; `TapNative`, `TypeNative`, `SeeNative`, `DontSeeNative`; `TapSystemDialog`, `TypeSystemField`, `SeeSystemDialog`, `DontSeeSystemDialog`, `WaitSystemDialog`, `DismissSystemDialog`, `SignInSandboxTester`; `SeeWithAi`, `AssertNoDefects`, `ReadWithAi`, `AssertValue`, `Fail`, `StoreText`; `WaitForResponse`, `SeeResponse`, `StoreResponse`, `SeeRequests`, `ClearRecordedRequests`; `StartMeasuring`, `StopMeasuring`, `SeeMetric`; `SetLanguage`, `SetAppearance`, `SetAirplaneMode`, `SeeAppearance`, `ClearKeychain`, `BackgroundApp`, `AddMedia`. New selector `L10nSel(key)` (`l10n "key"`), new `ProbeSuite(uses: [...])` (`use "file"`), and `SeeState.selected`, `SeeState.filled` and `SeeState.empty`. Backward compatible. Needs `flutter_probe_gen` from the same release to build the new steps.
+- **Changed (FP-233):** `Press(key)` is no longer `@Deprecated`: the runtime has `press <key>` for `tab`, `escape`, `backspace`, `space`, `up`, `down`, `left`, `right`, plus `press enter` and `press home`. Its doc comment lists the ten keys (it no longer mentions `press back`, which ProbeScript does not have; use `GoBack()`). Backward compatible.
 - The pubspec `description` is shorter (under 180 characters, as pub.dev asks).
 
 ## 0.9.9 - 2026-05-13
