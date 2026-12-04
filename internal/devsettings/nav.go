@@ -38,8 +38,9 @@ var RotateOrientations = []string{"portrait", "landscape", "reverse-portrait", "
 var rotateAlias = map[string]string{"left": "landscape", "right": "reverse-landscape", "upside-down": "reverse-portrait", "landscape-left": "landscape", "landscape-right": "reverse-landscape"}
 
 // PlanRotate returns the commands that put one named Android device in the given orientation: auto-rotate off, then the
-// rotation the user chose, so the screen stays there. It runs nothing. An iOS simulator has no command for it (simctl has
-// no rotate), so the plan is an error the caller turns into a visible skip, never a silent pass.
+// rotation the user chose, so the screen stays there. It runs nothing. An iOS simulator has no fixed command list (simctl
+// has no rotate; the Simulator app turns by key presses from the orientation it is in), so for iOS the plan is an error that
+// points at RotateIOS, which does the turn and reads it back.
 func PlanRotate(p Platform, device, orientation string) ([]Command, error) {
 	if err := checkDevice(device); err != nil {
 		return nil, err
@@ -62,7 +63,7 @@ func PlanRotate(p Platform, device, orientation string) ([]Command, error) {
 			adb(device, "settings", "put", "system", "user_rotation", n),
 		}, nil
 	case IOS:
-		return nil, fmt.Errorf("orientation cannot be changed on an iOS simulator from the command line (simctl has no rotate command)")
+		return nil, fmt.Errorf("an iOS simulator is turned by RotateIOS (simctl has no rotate command; the Simulator app turns from the orientation it is in)")
 	}
 	return nil, fmt.Errorf("unknown platform %q (use android or ios)", p)
 }
