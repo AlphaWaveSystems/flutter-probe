@@ -258,6 +258,10 @@ Supports the full ProbeScript syntax:
                      from the grammar page); pass section to get one part.
   Held session:    session_open (host, port, token) -> session_step (one step, answer at once) ->
                      session_close: step-by-step work on one connection, no new process per call.
+  Backend traffic: http_log reads the app's recorded HTTP exchanges (a held session's live log or a
+                     --record folder; redacted, bounded); contract_check checks them against the OpenAPI
+                     contract (contracts.openapi) like see response ... matches contract; contract_export
+                     writes them as a Pact v3 file like probe test --contracts-out.
   Studio:          studio_* tools drive a running Probe Studio started with
                      PROBE_STUDIO_AUTOMATION=1: studio_open_workspace -> studio_list_devices ->
                      studio_connect -> studio_run_file (or studio_run_script for inline steps) -> poll studio_run_state (current step) ->
@@ -805,6 +809,12 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return s.sessionStep(req.ID, args)
 	case "session_close":
 		return s.sessionClose(req.ID, args)
+	case "http_log":
+		return s.httpLog(req.ID, args)
+	case "contract_check":
+		return s.contractCheck(req.ID, args)
+	case "contract_export":
+		return s.contractExport(req.ID, args)
 	case "test_status":
 		return s.testStatus(req.ID, args)
 	case "test_result":

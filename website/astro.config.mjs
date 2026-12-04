@@ -81,6 +81,7 @@ export default defineConfig({
           label: 'CI/CD',
           items: [
             { label: 'GitHub Actions', slug: 'ci-cd/github-actions' },
+            { label: 'Self-hosted device lab', slug: 'ci-cd/self-hosted-device-lab' },
             { label: 'Codemagic', slug: 'ci-cd/codemagic' },
             { label: 'Reports', slug: 'ci-cd/reports' },
             { label: 'PR check and notifications', slug: 'ci-cd/pr-gate-and-notifications' },
