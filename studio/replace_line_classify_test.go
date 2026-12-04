@@ -21,7 +21,7 @@ var deniedVerbConsts = []string{
 	"VerbOpen", "VerbSwipe", "VerbScroll", "VerbGoBack", "VerbPressEnter", "VerbClear", "VerbClose", "VerbDrag", "VerbPinch", "VerbRotate", "VerbToggle",
 	"VerbShake", "VerbPress", "VerbPressKey", "VerbTakeShot", "VerbCompareShot", "VerbDumpTree", "VerbSaveLogs", "VerbPause", "VerbLog", "VerbRestart",
 	"VerbClearAppData", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbKill", "VerbCopyClipboard",
-	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbOpenLink", "VerbStore",
+	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbOpenLink", "VerbStore", "VerbStoreText",
 	"VerbEnrollBiometric", "VerbBiometricMatch", "VerbBiometricNoMatch", "VerbDeliverSignal", "VerbReadWithAI", "VerbAddMedia", "VerbTapNative",
 	"VerbTypeNative", "VerbTapWebView", "VerbTypeWebView", "VerbStoreWebView",
 }
@@ -34,7 +34,7 @@ var allowedStepTypes = []string{"ActionStep", "AssertStep", "WaitStep"}
 
 var deniedStepTypes = []string{
 	"SystemDialogStep", "AssertNoDefectsStep", "ConditionalStep", "LoopStep", "RetryStep", "TravelStep", "DartBlock", "PerfStep", "TimedStep", "HTTPStep",
-	"MockBlock", "RecipeCall", "DeviceStep", "SyncStep", "HTTPCallStep",
+	"MockBlock", "RecipeCall", "DeviceStep", "SyncStep", "HTTPCallStep", "AssertValueStep", "FailStep",
 }
 
 // astNames reads ast.go: the constants of a type, and the struct types that have a stepType method.
