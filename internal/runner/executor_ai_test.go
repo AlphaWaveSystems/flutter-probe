@@ -38,15 +38,15 @@ func (f *fakeAIClient) Ping(ctx context.Context) error { return nil }
 func (f *fakeAIClient) Handshake(ctx context.Context, clientVersion string) (*probelink.HandshakeResult, error) {
 	return &probelink.HandshakeResult{}, nil
 }
-func (f *fakeAIClient) Close() error                                                    { return nil }
-func (f *fakeAIClient) Connected() bool                                                 { return true }
-func (f *fakeAIClient) WaitSettled(ctx context.Context, timeout time.Duration) error     { return nil }
-func (f *fakeAIClient) Open(ctx context.Context, screen string) error                   { return nil }
-func (f *fakeAIClient) Tap(ctx context.Context, sel probelink.SelectorParam) error       { return nil }
+func (f *fakeAIClient) Close() error                                                 { return nil }
+func (f *fakeAIClient) Connected() bool                                              { return true }
+func (f *fakeAIClient) WaitSettled(ctx context.Context, timeout time.Duration) error { return nil }
+func (f *fakeAIClient) Open(ctx context.Context, screen string) error                { return nil }
+func (f *fakeAIClient) Tap(ctx context.Context, sel probelink.SelectorParam) error   { return nil }
 func (f *fakeAIClient) TypeText(ctx context.Context, sel probelink.SelectorParam, text string) error {
 	return nil
 }
-func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error { return nil }
+func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error   { return nil }
 func (f *fakeAIClient) Wait(ctx context.Context, params probelink.WaitParams) error { return nil }
 func (f *fakeAIClient) Swipe(ctx context.Context, direction string, sel *probelink.SelectorParam, startPercent, percent int) error {
 	return nil
@@ -56,7 +56,7 @@ func (f *fakeAIClient) Scroll(ctx context.Context, direction string, sel *probel
 }
 func (f *fakeAIClient) LongPress(ctx context.Context, sel probelink.SelectorParam) error { return nil }
 func (f *fakeAIClient) DoubleTap(ctx context.Context, sel probelink.SelectorParam) error { return nil }
-func (f *fakeAIClient) PointerAt(ctx context.Context, p probelink.PointerParams) error { return nil }
+func (f *fakeAIClient) PointerAt(ctx context.Context, p probelink.PointerParams) error   { return nil }
 func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error     { return nil }
 
 func (f *fakeAIClient) Screenshot(ctx context.Context, name string) (string, error) {
@@ -76,8 +76,8 @@ func (f *fakeAIClient) SelectorBounds(ctx context.Context, sel probelink.Selecto
 }
 
 func (f *fakeAIClient) RunDart(ctx context.Context, code string) error                { return nil }
-func (f *fakeAIClient) RegisterMock(ctx context.Context, m probelink.MockParam) error  { return nil }
-func (f *fakeAIClient) DeviceAction(ctx context.Context, action, value string) error   { return nil }
+func (f *fakeAIClient) RegisterMock(ctx context.Context, m probelink.MockParam) error { return nil }
+func (f *fakeAIClient) DeviceAction(ctx context.Context, action, value string) error  { return nil }
 func (f *fakeAIClient) SaveLogs(ctx context.Context) error                            { return nil }
 func (f *fakeAIClient) CopyToClipboard(ctx context.Context, text string) error        { return nil }
 func (f *fakeAIClient) PasteFromClipboard(ctx context.Context) (string, error)        { return "", nil }
@@ -95,8 +95,8 @@ func (f *fakeAIClient) PerfSnapshot(ctx context.Context) (probelink.PerfSnapshot
 func (f *fakeAIClient) PerfStop(ctx context.Context) (probelink.PerfSnapshot, error) {
 	return probelink.PerfSnapshot{}, nil
 }
-func (f *fakeAIClient) HTTPClear(ctx context.Context, mocks bool) error { return nil }
-func (f *fakeAIClient) DrainOutput(ctx context.Context) (map[string]string, error)    { return nil, nil }
+func (f *fakeAIClient) HTTPClear(ctx context.Context, mocks bool) error            { return nil }
+func (f *fakeAIClient) DrainOutput(ctx context.Context) (map[string]string, error) { return nil, nil }
 
 // fakeVisionProvider is a scripted ai.VisionProvider — no network calls.
 type fakeVisionProvider struct {
