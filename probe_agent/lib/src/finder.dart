@@ -187,6 +187,9 @@ class ProbeFinder {
     final container = sel['container'] as String? ?? '';
     final relation = sel['relation'] as String? ?? '';
     final anchor = sel['anchor'] as String? ?? '';
+    // FP-173: an #id may stand where the text of a scoped selector goes.
+    final textIsId = sel['text_is_id'] == true;
+    final refIsId = sel['ref_is_id'] == true;
 
     List<Element> raw;
     switch (kind) {
@@ -216,22 +219,25 @@ class ProbeFinder {
 
       case 'positional':
         if (container.isNotEmpty) {
-          final containers = _findByText(container).where(_isVisible).toList();
+          final containers = _findRef(container, refIsId).where(_isVisible).toList();
           if (containers.isEmpty) return [];
           final results = <Element>[];
           for (final c in containers) {
             _visitElement(c, (e) {
-              if (_matchesText(e, text) && _isVisible(e)) {
+              if (_matchesRef(e, text, textIsId) && _isVisible(e)) {
                 results.add(e);
               }
             });
           }
           return _oncePerText(results);
         }
-        raw = _findByText(text);
+        raw = _findRef(text, textIsId);
 
       case 'relational':
-        return _findRelational(text, relation, anchor);
+        return _findRelational(text, relation, anchor, textIsId: textIsId, anchorIsId: refIsId);
+
+      case 'containing':
+        return _findContaining(text, anchor, textIsId: textIsId, innerIsId: refIsId);
 
       default:
         raw = _findByText(text);
@@ -242,14 +248,14 @@ class ProbeFinder {
 
   /// Finds elements matching [text] that are spatially positioned relative
   /// to the [anchor] element according to [relation] (below/above/left_of/right_of).
-  List<Element> _findRelational(String text, String relation, String anchor) {
-    final anchors = _findByText(anchor).where(_isVisible).toList();
+  List<Element> _findRelational(String text, String relation, String anchor, {bool textIsId = false, bool anchorIsId = false}) {
+    final anchors = _findRef(anchor, anchorIsId).where(_isVisible).toList();
     if (anchors.isEmpty) return [];
     final anchorBox = anchors.first.renderObject;
     if (anchorBox is! RenderBox) return [];
     final anchorPos = anchorBox.localToGlobal(anchorBox.size.center(Offset.zero));
 
-    final candidates = _findByText(text).where(_isVisible).toList();
+    final candidates = _findRef(text, textIsId).where(_isVisible).toList();
     return candidates.where((e) {
       final ro = e.renderObject;
       if (ro is! RenderBox) return false;
@@ -266,6 +272,25 @@ class ProbeFinder {
         default:
           return false;
       }
+    }).toList();
+  }
+
+  /// FP-173: the widgets a scoped selector's operand names, by id when [isId] and by text otherwise.
+  List<Element> _findRef(String ref, bool isId) => isId ? _findByKey(ref.startsWith('#') ? ref.substring(1) : ref) : _findByText(ref);
+
+  bool _matchesRef(Element e, String ref, bool isId) =>
+      isId ? e.widget.key == ValueKey(ref.startsWith('#') ? ref.substring(1) : ref) : _matchesText(e, ref);
+
+  /// FP-173: the visible widgets matching [text] whose subtree (below the widget itself) holds a visible widget matching [inner]: the card that
+  /// contains a title, the row that contains a button.
+  List<Element> _findContaining(String text, String inner, {bool textIsId = false, bool innerIsId = false}) {
+    final outers = _findRef(text, textIsId).where(_isVisible).toList();
+    return outers.where((outer) {
+      var found = false;
+      _visitElement(outer, (e) {
+        if (!found && !identical(e, outer) && _matchesRef(e, inner, innerIsId) && _isVisible(e)) found = true;
+      });
+      return found;
     }).toList();
   }
 

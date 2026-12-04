@@ -492,18 +492,24 @@ Inside `wait-step` the order is: `until` (then `any`, then `network`, `idle`, ot
 selector         = fillers , ( ordinal-selector | id-selector | text-selector | type-selector ) ;
 target-selector  = id-selector | text-selector ;      (* the only forms accepted by type, swipe, scroll and "until" *)
 
-id-selector      = ID ;
-text-selector    = STRING , [ positional-suffix | relational-suffix ] ;
-positional-suffix = "in" , fillers , STRING ;                       (* "Price" in "Product Card" *)
-relational-suffix = ( "below" | "above" | ( "left" | "right" ) , [ "of" ] ) , fillers , [ STRING ] ;
+id-selector      = ID , [ scoped-suffix ] ;                          (* #buy in "Alpha", #buy below #header, #card containing "Alpha" *)
+text-selector    = STRING , [ scoped-suffix ] ;
+scoped-suffix    = positional-suffix | relational-suffix | containing-suffix ;
+scope-operand    = STRING | ID ;                                    (* the container, the anchor or the inner widget: a text or an #id *)
+positional-suffix = "in" , fillers , scope-operand ;                (* "Price" in "Product Card", "Buy" in #card_a *)
+relational-suffix = ( "below" | "above" | ( "left" | "right" ) , [ "of" ] ) , fillers , [ scope-operand ] ;   (* the operand may be missing only after a STRING *)
+containing-suffix = "containing" , fillers , scope-operand ;        (* #card containing "Alpha": the widget whose subtree holds the operand *)
 ordinal-selector = ORDINAL , fillers , [ STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
 type-selector    = WORD ;                                           (* widget type name: ElevatedButton *)
 ```
 
 - `text-selector`: matches a widget whose text contains the string.
 - `id-selector`: matches `Key('name')` or `Semantics(identifier: 'name')`.
-- `positional-suffix`: the text must be inside the container widget.
-- `relational-suffix`: the text is below / above / left of / right of the anchor.
+- `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`.
+- `relational-suffix`: the text (or `#id`) is below / above / left of / right of the anchor, which is a text or an `#id`.
+- `containing-suffix`: the widget (a text or an `#id`) whose subtree holds the operand, a text or an `#id`: `tap #card_a containing "Alpha"`. The widget itself does not count as its own content.
+- After an `#id`, a suffix with no operand (`see #x in webview`, `see #x below 5 ms`) is not a scoped selector: the line reads as it always did.
+- A scoped selector with an `#id` or `containing` needs an agent that reports the `scoped_selectors` capability; the CLI refuses the step before sending it to an older one.
 - `ordinal-selector`: the n-th match; it composes with a text, an `#id` or a bare type word.
   A trailing `in "Container"` is parsed but **ignored** by the parser (the container is dropped).
 - `type-selector`: a bare widget-type word (`tap ElevatedButton`). It is **not** written with angle brackets.
@@ -521,6 +527,12 @@ test "selector forms"
   tap "Submit" above "Footer"
   tap "Cancel" left of "Submit"
   tap "Help" right of "Submit"
+  tap "Buy" in #card_a
+  tap #buy_b in #card_b
+  tap "Buy" below #header
+  tap #footer above "Done"
+  tap #card_a containing "Alpha"
+  see "Row" containing #badge
 ```
 
 ### Modifiers

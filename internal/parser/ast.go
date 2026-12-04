@@ -16,6 +16,7 @@ const (
 	SelectorOrdinal                        // 1st "text", 3rd item in "List"
 	SelectorPositional                     // "text" in "container"
 	SelectorRelational                     // "text" below/above/left of/right of "anchor"
+	SelectorContaining                     // "text" containing "inner": the widget whose subtree holds inner (FP-173)
 )
 
 // Selector describes how to locate a widget.
@@ -25,7 +26,12 @@ type Selector struct {
 	Ordinal   int    // used with SelectorOrdinal
 	Container string // used with SelectorPositional
 	Relation  string // used with SelectorRelational: below | above | left_of | right_of
-	Anchor    string // used with SelectorRelational: anchor element text
+	Anchor    string // used with SelectorRelational: anchor element text; with SelectorContaining: the text (or id) the widget must hold
+
+	// FP-173: an #id may stand where the quoted text of a scoped selector goes. The flags are omitted from the JSON of a selector that does not use them, so every
+	// selector written before them serializes as it did.
+	TargetID bool `json:",omitempty"` // Text is an #id (without the #), for a positional, relational or containing selector
+	RefID    bool `json:",omitempty"` // Container (positional) or Anchor (relational, containing) is an #id (without the #)
 }
 
 // ---- Target for wait/assertion state checks ----

@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "b5486665741438ee5e8bcd38687a3c456120071e805656bedf7183ae04f61c13";
+export const SOURCE_SHA256 = "9488c35a8c2759782c933235cb32dd283684f3786b85cee4c4e0085f70bd8f34";
 
 export const COMMANDS = [
   {

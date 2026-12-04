@@ -68,6 +68,13 @@ test "show the total"
   see "Total: <amount>"
 ```
 
+`write_test` also scopes a selector to a container, an anchor or a widget's content, with a text or an `#id` as the operand (needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused with an update message):
+
+```probe
+test "buy the second card"
+  tap "Buy" in #card_b                   # the same text in every card: scope it to one
+  tap "Buy" below #header                # also above, left of, right of
+  tap #card_a containing "Alpha"         # the widget whose subtree holds a text or an #id
 `write_test` also checks values the test holds, and stops a test on purpose:
 
 ```probe

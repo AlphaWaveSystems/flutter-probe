@@ -362,7 +362,12 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Key | `#sign_in_button` | Widget with `Key('sign_in_button')` or `Semantics(identifier: 'sign_in_button')` |
 | Ordinal | `2nd "Item"` | The 2nd widget matching "Item" (also composes with a key: `1st #card_id`) |
 | Positional | `"Price" in "Product Card"` | "Price" text within a "Product Card" container |
+| Positional by id | `"Buy" in #card_a`, `#buy_b in #card_b` | A text or an `#id` within a container that is a text or an `#id` |
 | Relational | `"Submit" below "Email"` | "Submit" positioned below the "Email" widget (also `above`, `left of`, `right of`) |
+| Relational by id | `"Buy" below #header`, `#footer above "Done"` | The same, where either side is a text or an `#id` |
+| Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
+
+A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
 
 ## Filler Words
 

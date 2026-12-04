@@ -23,7 +23,7 @@ type HTTPClient struct {
 	httpClient *http.Client
 	mu         sync.Mutex
 	closed     bool
-	addr       string // safe address for logging (no token)
+	addr       string                                      // safe address for logging (no token)
 	OnNotify   func(method string, params json.RawMessage) // no-op in HTTP mode
 	// handshake is what the agent reported at connect; DeviceAction checks it before a press_key. Guarded by mu.
 	handshake *HandshakeResult
@@ -99,6 +99,12 @@ func (c *HTTPClient) Call(ctx context.Context, method string, params any) (json.
 	req, err := NewRequest(method, params)
 	if err != nil {
 		return nil, fmt.Errorf("probelink: marshal params: %w", err)
+	}
+	c.mu.Lock()
+	h := c.handshake
+	c.mu.Unlock()
+	if err := checkScopedSelectors(h, req.Params); err != nil {
+		return nil, err
 	}
 
 	data, err := json.Marshal(req)

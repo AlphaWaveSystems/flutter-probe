@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,32 @@ func TestWriteTestDescriptionShowsValueAssertions(t *testing.T) {
 		for _, want := range []string{`assert "<amount>" equals "42"`, "is not empty", `fail "message"`} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+		return
+	}
+	t.Fatal("write_test is not in tools")
+}
+
+// write_test's description and mcp.md show the scoped selectors (FP-173).
+func TestWriteTestDescriptionShowsScopedSelectors(t *testing.T) {
+	want := []string{`tap "Buy" in #card_a`, `tap "Buy" below #header`, `tap #card_a containing "Alpha"`, "scoped_selectors"}
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, w := range want {
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("write_test description does not contain %q", w)
+			}
+		}
+		raw, err := os.ReadFile("../../website/src/content/docs/tools/mcp.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range []string{`tap "Buy" in #card_b`, `tap #card_a containing "Alpha"`, "scoped_selectors"} {
+			if !strings.Contains(string(raw), w) {
+				t.Errorf("mcp.md does not contain %q", w)
 			}
 		}
 		return

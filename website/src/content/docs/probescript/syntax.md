@@ -42,6 +42,9 @@ ProbeScript supports multiple strategies for identifying widgets:
 | Widget type | `<TypeName>` | `tap <ElevatedButton>` |
 | Ordinal | `1st "Item"`, `2nd "Item"` | `tap 2nd "Add"` |
 | Positional | `"text" in "Container"` | `tap "Edit" in "Settings"` |
+| Scoped by id | `"text" in #id`, `#id in #id` | `tap "Buy" in #card_b` |
+| Relational | `"text" below/above/left of/right of "anchor"` or `#id` | `tap "Buy" below #header` |
+| Containing | `<selector> containing "text"` or `#id` | `tap #card_a containing "Alpha"` |
 
 ## Text Input
 

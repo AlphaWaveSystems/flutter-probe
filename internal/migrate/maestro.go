@@ -1002,6 +1002,81 @@ func unsupportedSelectorTODO(step MaestroStep) (string, string) {
 	return "", ""
 }
 
+// scopedSelectorKeys maps the Maestro selector keys that scope a selector to another one onto the ProbeScript word that writes it (FP-173). childOf reads as `in`:
+// Maestro means a direct child and `in` matches at any depth.
+var scopedSelectorKeys = map[string]string{
+	"below": "below", "above": "above", "leftOf": "left of", "rightOf": "right of",
+	"childOf": "in", "containsChild": "containing", "containsDescendants": "containing",
+}
+
+// scopedOperand writes the id or text a Maestro selector (a map with id or text, or a plain text) names, and false when it names neither or
+// the id cannot be written as a ProbeScript #id.
+func scopedOperand(v interface{}) (string, bool) {
+	switch o := v.(type) {
+	case string:
+		return fmt.Sprintf("%q", o), o != ""
+	case map[string]interface{}:
+		for k := range o {
+			if k != "id" && k != "text" {
+				return "", false // a selector of its own with more keys is not written as one operand
+			}
+		}
+		if id, ok := o["id"].(string); ok {
+			clean, ok := cleanID(id)
+			return "#" + clean, ok
+		}
+		if text, ok := o["text"].(string); ok {
+			return fmt.Sprintf("%q", text), text != ""
+		}
+	}
+	return "", false
+}
+
+// scopedSelector converts a tapOn / assertVisible selector map that has an id or text and one scoping key (below, above, leftOf, rightOf, childOf, containsChild,
+// containsDescendants) into the ProbeScript selector, `"Buy" in #card` for instance. key is the Maestro key it consumed; ok is false when the selector is not of that
+// form (more than one scoping key, a scoping selector of more than an id or text, a list of several descendants), and the step then converts as it did before.
+func scopedSelector(v interface{}) (sel string, key string, ok bool) {
+	m, isMap := v.(map[string]interface{})
+	if !isMap {
+		return "", "", false
+	}
+	for k := range m {
+		if _, scoped := scopedSelectorKeys[k]; scoped {
+			if key != "" {
+				return "", "", false
+			}
+			key = k
+		}
+	}
+	if key == "" {
+		return "", "", false
+	}
+	var tgt string
+	if id, has := m["id"].(string); has {
+		clean, good := cleanID(id)
+		if !good {
+			return "", "", false
+		}
+		tgt = "#" + clean
+	} else if text, has := m["text"].(string); has && text != "" {
+		tgt = fmt.Sprintf("%q", text)
+	} else {
+		return "", "", false
+	}
+	ref := m[key]
+	if list, isList := ref.([]interface{}); isList {
+		if key != "containsDescendants" || len(list) != 1 {
+			return "", "", false
+		}
+		ref = list[0]
+	}
+	op, good := scopedOperand(ref)
+	if !good {
+		return "", "", false
+	}
+	return tgt + " " + scopedSelectorKeys[key] + " " + op, key, true
+}
+
 // droppedSelectorKeys lists selector keys that are silently lost when a step
 // converts using only its text or id. It returns nil when there is nothing to
 // report.
@@ -1021,7 +1096,11 @@ func droppedSelectorKeys(step MaestroStep) []string {
 		if !hasID && !hasText {
 			continue
 		}
+		_, scopedKey, _ := scopedSelector(m)
 		for k := range m {
+			if k == scopedKey {
+				continue // converted into the selector (FP-173)
+			}
 			switch k {
 			case "index", "enabled", "checked", "focused", "selected", "below", "above", "leftOf", "rightOf", "childOf", "containsChild", "containsDescendants", "traits", "width", "height", "tolerance", "css":
 				if k != convertedKey {
@@ -1163,7 +1242,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: tapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"tapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("tap on %s", quoteVal(val)), ""
+			return fmt.Sprintf("tap on %s", selectorVal(val)), ""
 
 		case "longPressOn":
 			if point, ok := relativePoint(val); ok {
@@ -1173,7 +1252,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: longPressOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"longPressOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("long press on %s", quoteVal(val)), ""
+			return fmt.Sprintf("long press on %s", selectorVal(val)), ""
 
 		case "doubleTapOn":
 			if point, ok := relativePoint(val); ok {
@@ -1183,7 +1262,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: doubleTapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"doubleTapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("double tap on %s", quoteVal(val)), ""
+			return fmt.Sprintf("double tap on %s", selectorVal(val)), ""
 
 		case "inputText":
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
@@ -1192,10 +1271,10 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return "clear app data", ""
 
 		case "assertVisible":
-			return fmt.Sprintf("see %s", quoteVal(val)), ""
+			return fmt.Sprintf("see %s", selectorVal(val)), ""
 
 		case "assertNotVisible":
-			return fmt.Sprintf("don't see %s", quoteVal(val)), ""
+			return fmt.Sprintf("don't see %s", selectorVal(val)), ""
 
 		case "scroll", "scrollDown":
 			return "scroll down", ""
@@ -1850,6 +1929,14 @@ func convertStringStep(cmd string) (string, string) {
 	default:
 		return fmt.Sprintf("# TODO: migrate '%s' — not automatically convertible", cmd), "unknown string command: " + cmd
 	}
+}
+
+// selectorVal writes a step's selector: the scoped form when it has one (FP-173), else what quoteVal writes.
+func selectorVal(v interface{}) string {
+	if sel, _, ok := scopedSelector(v); ok {
+		return sel
+	}
+	return quoteVal(v)
 }
 
 func quoteVal(v interface{}) string {
