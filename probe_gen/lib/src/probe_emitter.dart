@@ -32,7 +32,8 @@ String _typeNameOf(DartObject value) {
 }
 
 class ProbeEmitter {
-  final StringBuffer _buf = StringBuffer();
+  StringBuffer _buf = StringBuffer();
+  final Set<String> _uses = {};
   bool _hasContent = false;
 
   /// The step type being emitted, so a validation message names it.
@@ -60,6 +61,9 @@ class ProbeEmitter {
     final recipes = _objList(suite, 'recipes');
     final tests = _objList(suite, 'tests');
 
+    for (final u in _strList(suite, 'uses')) {
+      _emitUse(u);
+    }
     for (final r in recipes) {
       emitRecipe(r);
     }
@@ -81,6 +85,22 @@ class ProbeEmitter {
     for (final t in tests) {
       emitTest(t);
     }
+  }
+
+  /// Writes a `use "path"` import line once per file.
+  void _emitUse(String path) {
+    _scoped('the uses list', () {
+      _curStep = 'ProbeSuite';
+      if (path.trim().isEmpty) {
+        throw _bad('a use path is empty; name the file to import');
+      }
+      if (_uses.add(path)) {
+        _buf.writeln('use "${_escape(path)}"');
+        _buf.writeln();
+      }
+      _curStep = '';
+    });
+    _hasContent = true;
   }
 
   void emitTest(DartObject test) {
@@ -532,6 +552,199 @@ class ProbeEmitter {
         _buf.writeln('$indent$name${argStr.isEmpty ? '' : ' $argStr'}');
         break;
 
+      // Modifiers, time budget and retry
+      case 'Optional':
+        _emitModifier(step, depth, optional: true);
+        break;
+      case 'Within':
+        _emitModifier(step, depth, optional: false);
+        break;
+      case 'Retry':
+        final attempts = _int(step, 'times');
+        if (attempts < 1) {
+          throw _bad('times is $attempts; a retry needs 1 attempt or more');
+        }
+        _buf.writeln('${indent}retry $attempts times');
+        for (final s in _stepList(step, 'body')) {
+          _emitStep(s, depth + 1);
+        }
+        break;
+
+      // Any-of alternatives
+      case 'SeeAnyOf':
+        _buf.writeln('${indent}see any of ${_altList(step)}');
+        break;
+      case 'DontSeeAnyOf':
+        _buf.writeln("${indent}don't see any of ${_altList(step)}");
+        break;
+      case 'WaitUntilAnyOf':
+        _buf.writeln('${indent}wait until any of ${_altList(step)} appears');
+        break;
+
+      // WebView
+      case 'TapInWebView':
+        _buf.writeln('${indent}tap ${_webOperand(step)}${_webTarget(step)}');
+        break;
+      case 'TypeInWebView':
+        _buf.writeln('${indent}type "${_escape(_str(step, 'value') ?? '')}" '
+            'into ${_webOperand(step)}${_webTarget(step)}');
+        break;
+      case 'SeeInWebView':
+        _buf.writeln('${indent}see ${_webOperand(step)}${_webTarget(step)}');
+        break;
+      case 'DontSeeInWebView':
+        _buf.writeln("${indent}don't see ${_webOperand(step)}${_webTarget(step)}");
+        break;
+      case 'WaitUntilInWebView':
+        _buf.writeln('${indent}wait until ${_webOperand(step)} appears'
+            '${_webTarget(step)}');
+        break;
+      case 'StoreWebViewText':
+        final css = _nonEmpty(step, 'css');
+        _buf.writeln('${indent}store text of css:"${_escape(css)}" in webview'
+            '${_webPage(step)} as ${_varName(step, 'as')}');
+        break;
+
+      // Native UI
+      case 'TapNative':
+        _buf.writeln('${indent}tap native "${_escape(_nonEmpty(step, 'text'))}"');
+        break;
+      case 'TypeNative':
+        _buf.writeln('${indent}type native "${_escape(_str(step, 'text') ?? '')}" '
+            'into "${_escape(_nonEmpty(step, 'into'))}"');
+        break;
+      case 'SeeNative':
+        _buf.writeln('${indent}see native "${_escape(_nonEmpty(step, 'text'))}"');
+        break;
+      case 'DontSeeNative':
+        _buf.writeln("${indent}don't see native "
+            '"${_escape(_nonEmpty(step, 'text'))}"');
+        break;
+
+      // System dialogs
+      case 'TapSystemDialog':
+        _buf.writeln('${indent}tap "${_escape(_nonEmpty(step, 'text'))}" '
+            'in system dialog${_title(step)}');
+        break;
+      case 'TypeSystemField':
+        final title = _title(step);
+        _buf.writeln('${indent}type "${_escape(_str(step, 'text') ?? '')}" '
+            'into system field "${_escape(_nonEmpty(step, 'field'))}"'
+            '${title.isEmpty ? '' : ' in system dialog$title'}');
+        break;
+      case 'SeeSystemDialog':
+        _buf.writeln('${indent}see system dialog${_title(step)}');
+        break;
+      case 'DontSeeSystemDialog':
+        _buf.writeln("${indent}don't see system dialog${_title(step)}");
+        break;
+      case 'WaitSystemDialog':
+        _buf.writeln('${indent}wait for system dialog${_title(step)} '
+            '${_bool(step, 'appears') ? 'appears' : 'disappears'}');
+        break;
+      case 'DismissSystemDialog':
+        _buf.writeln('${indent}dismiss system dialog${_title(step)}');
+        break;
+      case 'SignInSandboxTester':
+        _buf.writeln('${indent}sign in sandbox tester');
+        break;
+
+      // AI-assisted
+      case 'SeeWithAi':
+        _buf.writeln('${indent}see "${_escape(_nonEmpty(step, 'text'))}" with ai');
+        break;
+      case 'AssertNoDefects':
+        _buf.writeln('${indent}assert no '
+            '${_bool(step, 'visual') ? 'visual ' : ''}defects with ai');
+        break;
+      case 'ReadWithAi':
+        _buf.writeln('${indent}read "${_escape(_nonEmpty(step, 'text'))}" '
+            'with ai into ${_varName(step, 'into')}');
+        break;
+      case 'AssertValue':
+        _emitAssertValue(step, depth);
+        break;
+      case 'Fail':
+        _buf.writeln('${indent}fail "${_escape(_str(step, 'message') ?? '')}"');
+        break;
+
+      // Backend responses
+      case 'WaitForResponse':
+        final status = step.getField('status');
+        final statusStr = (status == null || status.isNull)
+            ? ''
+            : ' status ${_httpStatus(status.toIntValue() ?? 0)}';
+        _buf.writeln('${indent}wait for response ${_responseRef(step)}$statusStr');
+        break;
+      case 'SeeResponse':
+        _emitSeeResponse(step, depth);
+        break;
+      case 'StoreResponse':
+        _buf.writeln('${indent}store response ${_responseRef(step)} json '
+            '"${_escape(_nonEmpty(step, 'jsonPath'))}" as ${_varName(step, 'as')}');
+        break;
+      case 'SeeRequests':
+        final count = _int(step, 'count');
+        if (count < 0) throw _bad('the count $count is below 0');
+        final what = count == 0
+            ? 'see no requests'
+            : 'see exactly $count ${count == 1 ? 'request' : 'requests'}';
+        _buf.writeln('$indent$what ${_responseRef(step)}');
+        break;
+      case 'ClearRecordedRequests':
+        _buf.writeln('${indent}clear recorded requests');
+        break;
+
+      // Performance
+      case 'StartMeasuring':
+        final measureName = _str(step, 'name');
+        _buf.writeln('${indent}start measuring'
+            '${measureName == null ? '' : ' "${_escape(measureName)}"'}');
+        break;
+      case 'StopMeasuring':
+        _buf.writeln('${indent}stop measuring');
+        break;
+      case 'SeeMetric':
+        _emitSeeMetric(step, depth);
+        break;
+
+      // Localization and device settings
+      case 'SetLanguage':
+        _buf.writeln('${indent}set language "${_escape(_nonEmpty(step, 'language'))}"');
+        break;
+      case 'SetAppearance':
+        _buf.writeln('${indent}set appearance ${_appearance(step, allowAuto: true)}');
+        break;
+      case 'SetAirplaneMode':
+        _buf.writeln('${indent}set airplane mode ${_bool(step, 'on') ? 'on' : 'off'}');
+        break;
+      case 'SeeAppearance':
+        _buf.writeln('$indent${_bool(step, 'negated') ? "don't see" : 'see'} '
+            'appearance ${_appearance(step, allowAuto: false)}');
+        break;
+
+      // Other app and device steps
+      case 'ClearKeychain':
+        _buf.writeln('${indent}clear keychain');
+        break;
+      case 'BackgroundApp':
+        final secs = step.getField('seconds');
+        if (secs == null || secs.isNull) {
+          _buf.writeln('${indent}background the app');
+        } else {
+          final n = _number(_double(step, 'seconds'), 'seconds', min: 0, max: 600);
+          _buf.writeln('${indent}background the app for ${_whole(n)} seconds');
+        }
+        break;
+      case 'AddMedia':
+        _buf.writeln('${indent}add media "${_escape(_nonEmpty(step, 'path'))}"');
+        break;
+      case 'StoreText':
+        _buf.writeln('${indent}store text of '
+            '${_renderSelector(step.getField('selector')!)} '
+            'as ${_varName(step, 'as')}');
+        break;
+
       default:
         // An unresolved or unsupported step must never become a silent
         // comment: the build fails and names the step.
@@ -627,7 +840,10 @@ class ProbeEmitter {
     if (stateField == null || stateField.isNull) return null;
     final name = _enumName(stateField);
     // Map DSL enum name → parser keyword. 'none' means no state suffix.
-    const valid = {'enabled', 'disabled', 'checked', 'focused'};
+    const valid = {
+      'enabled', 'disabled', 'checked', 'focused', 'selected', 'filled', //
+      'empty',
+    };
     return valid.contains(name) ? name : null;
   }
 
@@ -679,6 +895,10 @@ class ProbeEmitter {
         return '"${_escape(_str(sel, 'value') ?? '')}"';
       case 'IdSel':
         return '#${_checkId(_str(sel, 'key') ?? '')}';
+      case 'L10nSel':
+        final key = _str(sel, 'key') ?? '';
+        if (key.isEmpty) throw _bad('an L10nSel has an empty key');
+        return 'l10n "${_escape(key)}"';
       case 'TypeSel':
         final widgetType = _str(sel, 'widgetType') ?? '';
         if (!_identifier.hasMatch(widgetType)) {
@@ -725,6 +945,239 @@ class ProbeEmitter {
         throw ProbeGenException(
             'a selector could not be resolved (type "$type")');
     }
+  }
+
+  // ---- Helpers for the steps added since 0.9.x ----
+
+  /// Steps whose grammar production accepts the `optional` modifier.
+  static const _optionalOk = {
+    'Tap', 'DoubleTap', 'LongPress', 'Clear', 'Type', 'See', 'DontSee',
+    'SeeAnyOf', 'DontSeeAnyOf', 'WaitUntil', 'WaitUntilAnyOf',
+    'WaitForPageLoad', 'WaitForNetworkIdle', 'WaitForAnimations',
+    'TapSystemDialog', 'TypeSystemField', 'SeeSystemDialog',
+    'DontSeeSystemDialog', 'WaitSystemDialog', 'DismissSystemDialog',
+    'SignInSandboxTester', 'SeeAppearance', 'SeeWithAi', 'AssertNoDefects',
+    'ReadWithAi', 'WaitForResponse', 'SeeResponse',
+  };
+
+  /// Steps that cannot take a `within` budget: recipe calls, block steps and
+  /// the modifiers themselves (a block spans lines; a recipe has no budget).
+  static const _withinNever = {
+    'RecipeStep', 'If', 'Repeat', 'Retry', 'RunDart', 'Mock', 'OnDevice',
+    'Sync', 'Optional', 'Within',
+  };
+
+  /// Renders the wrapped step into a scratch buffer and appends the modifier
+  /// to its single line.
+  void _emitModifier(DartObject step, int depth, {required bool optional}) {
+    final inner = step.getField('step');
+    if (inner == null || inner.isNull) throw _unresolved('step');
+    final innerType = _typeNameOf(inner);
+    final modifier = optional
+        ? ' optional'
+        : ' within ${_whole(_number(_double(step, 'seconds'), 'seconds', min: 0))} seconds';
+    if (!optional && _double(step, 'seconds') <= 0) {
+      throw _bad('seconds is ${_double(step, 'seconds')}; a time budget '
+          'must be above 0');
+    }
+    if (optional && !_optionalOk.contains(innerType)) {
+      throw _bad('${innerType.isEmpty ? 'this step' : innerType} cannot be '
+          'optional: ProbeScript accepts the modifier only on taps, typing, '
+          'assertions, waits, system-dialog, AI and response steps');
+    }
+    if (!optional && _withinNever.contains(innerType)) {
+      throw _bad('${innerType.isEmpty ? 'this step' : innerType} cannot have '
+          'a time budget: within does not apply to recipe calls, block steps '
+          'or modifiers');
+    }
+    final saved = _buf;
+    _buf = StringBuffer();
+    try {
+      _emitStep(inner, depth);
+      final lines = _buf.toString().trimRight().split('\n');
+      if (lines.length != 1) {
+        throw _bad('${innerType.isEmpty ? 'this step' : innerType} writes '
+            '${lines.length} lines; a modifier needs a one-line step');
+      }
+      saved.writeln('${lines.first}$modifier');
+    } finally {
+      _buf = saved;
+    }
+  }
+
+  /// Drops a trailing `.0` so 5.0 reads as 5.
+  String _whole(String n) => n.endsWith('.0') ? n.substring(0, n.length - 2) : n;
+
+  /// `"A", "B"` from a list-of-strings field; at least two alternatives.
+  String _altList(DartObject step) {
+    final alts = _strList(step, 'alternatives');
+    if (alts.length < 2) {
+      throw _bad('it needs at least two alternatives (found ${alts.length})');
+    }
+    for (final a in alts) {
+      if (a.isEmpty) throw _bad('an alternative is empty');
+    }
+    return alts.map((a) => '"${_escape(a)}"').join(', ');
+  }
+
+  /// A WebView operand: `"text"` or `css:"selector"`, exactly one.
+  String _webOperand(DartObject step) {
+    final text = _str(step, 'text');
+    final css = _str(step, 'css');
+    if ((text == null) == (css == null)) {
+      throw _bad('give exactly one of text: or css:');
+    }
+    final value = text ?? css!;
+    if (value.isEmpty) throw _bad('the ${text != null ? 'text' : 'css'} is empty');
+    return text != null ? '"${_escape(text)}"' : 'css:"${_escape(css!)}"';
+  }
+
+  String _webPage(DartObject step) {
+    final page = _str(step, 'page');
+    if (page == null) return '';
+    if (page.isEmpty) throw _bad('the page name is empty');
+    return ' "${_escape(page)}"';
+  }
+
+  String _webTarget(DartObject step) => ' in webview${_webPage(step)}';
+
+  /// The optional dialog-title filter, with its leading space.
+  String _title(DartObject step) {
+    final title = _str(step, 'title');
+    if (title == null) return '';
+    if (title.isEmpty) throw _bad('the title is empty');
+    return ' "${_escape(title)}"';
+  }
+
+  /// A string field that must not be empty.
+  String _nonEmpty(DartObject step, String field) {
+    final v = _str(step, field);
+    if (v == null || v.isEmpty) throw _bad('$field is empty');
+    return v;
+  }
+
+  /// A variable name the parser reads back as one word.
+  String _varName(DartObject step, String field) {
+    final v = _str(step, field) ?? '';
+    if (!_identifier.hasMatch(v)) {
+      throw _bad('the variable name "${_display(v)}" is not a name '
+          '(letters, digits and _, starting with a letter or _)');
+    }
+    return v;
+  }
+
+  String _httpStatus(int status) {
+    if (status < 100 || status > 599) {
+      throw _bad('the status $status is not an HTTP status (100 to 599)');
+    }
+    return '$status';
+  }
+
+  /// `[METHOD ]"path"` for a response reference.
+  String _responseRef(DartObject step) {
+    final path = _nonEmpty(step, 'path');
+    final method = _str(step, 'method');
+    if (method == null) return '"${_escape(path)}"';
+    final m = method.toLowerCase();
+    if (!_responseMethods.contains(m)) {
+      throw _bad('the method "${_display(method)}" is not one of '
+          '${_responseMethods.join(', ')}');
+    }
+    return '${m.toUpperCase()} "${_escape(path)}"';
+  }
+
+  void _emitAssertValue(DartObject step, int depth) {
+    final indent = '  ' * depth;
+    final value = '"${_escape(_str(step, 'value') ?? '')}"';
+    final op = _enumName(step.getField('op'));
+    final expected = '"${_escape(_str(step, 'expected') ?? '')}"';
+    switch (op) {
+      case 'equals':
+        _buf.writeln('${indent}assert $value equals $expected');
+      case 'contains':
+        _buf.writeln('${indent}assert $value contains $expected');
+      case 'notEquals':
+        _buf.writeln('${indent}assert $value does not equal $expected');
+      case 'notContains':
+        _buf.writeln('${indent}assert $value does not contain $expected');
+      case 'isEmpty':
+        _buf.writeln('${indent}assert $value is empty');
+      case 'isNotEmpty':
+        _buf.writeln('${indent}assert $value is not empty');
+      default:
+        throw _bad('unknown comparison "${op ?? ''}"');
+    }
+  }
+
+  void _emitSeeResponse(DartObject step, int depth) {
+    final indent = '  ' * depth;
+    final ref = _responseRef(step);
+    final check = _enumName(step.getField('check'));
+    final String tail;
+    switch (check) {
+      case 'status':
+        tail = 'status ${_httpStatus(_int(step, 'number'))}';
+      case 'belowMs':
+        final ms = _int(step, 'number');
+        if (ms < 1) throw _bad('the limit is $ms ms; it must be above 0');
+        tail = 'below $ms ms';
+      case 'contains':
+        tail = 'contains "${_escape(_str(step, 'text') ?? '')}"';
+      case 'jsonEquals':
+        tail = 'json "${_escape(_nonEmpty(step, 'jsonPath'))}" '
+            'equals "${_escape(_str(step, 'text') ?? '')}"';
+      case 'jsonExists':
+        tail = 'json "${_escape(_nonEmpty(step, 'jsonPath'))}" exists';
+      case 'jsonType':
+        final type = _enumName(step.getField('jsonType'));
+        if (type == null) throw _bad('it has no JSON type');
+        final word = type == 'nullValue' ? 'null' : type;
+        tail = 'json "${_escape(_nonEmpty(step, 'jsonPath'))}" is '
+            '${_bool(step, 'not') ? 'not ' : ''}$word';
+      case 'contract':
+        tail = 'matches contract';
+      default:
+        throw _bad('unknown check "${check ?? ''}"');
+    }
+    _buf.writeln('${indent}see response $ref $tail');
+  }
+
+  void _emitSeeMetric(DartObject step, int depth) {
+    final indent = '  ' * depth;
+    const phrases = {
+      'memory': 'memory below',
+      'memoryGrowth': 'memory growth below',
+      'cpu': 'cpu below',
+      'cpuPeak': 'cpu peak below',
+      'slowFrames': 'slow frames below',
+      'frameTime': 'frame time below',
+      'slowestFrame': 'slowest frame below',
+      'dataTransferred': 'data transferred below',
+    };
+    const units = {
+      'mb': 'MB',
+      'kb': 'KB',
+      'gb': 'GB',
+      'ms': 'ms',
+      'percent': 'percent',
+    };
+    final metric = _enumName(step.getField('metric'));
+    final phrase = phrases[metric];
+    if (phrase == null) throw _bad('unknown metric "${metric ?? ''}"');
+    final limit = _number(_double(step, 'limit'), 'limit', min: 0);
+    final unitName = _enumName(step.getField('unit'));
+    final unit = unitName == null ? '' : ' ${units[unitName]}';
+    _buf.writeln('${indent}see $phrase $limit$unit');
+  }
+
+  /// `light`, `dark` or (for set appearance only) `auto`.
+  String _appearance(DartObject step, {required bool allowAuto}) {
+    final name = _enumName(step.getField('appearance'));
+    if (name == 'light' || name == 'dark' || (allowAuto && name == 'auto')) {
+      return name!;
+    }
+    throw _bad('"${name ?? ''}" is not an appearance here (use '
+        '${allowAuto ? 'light, dark or auto' : 'light or dark'})');
   }
 
   // ---- DartObject helpers ----
@@ -919,6 +1372,9 @@ class ProbeEmitter {
   }
 }
 
+const _responseMethods = [
+  'get', 'post', 'put', 'delete', 'patch', 'head', 'options', //
+];
 final _identifier = RegExp(r'^[\p{L}_][\p{L}\p{N}_]*$', unicode: true);
 final _idName = RegExp(
     r'^[\p{L}_][\p{L}\p{N}_]*(?:[-.:][\p{L}\p{N}_]+)*$',

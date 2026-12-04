@@ -71,7 +71,7 @@ probe test tests/        # picks up tests/generated/login_screen.probe
 
 ## Available steps
 
-There are 54 step classes. Common ones:
+There are 98 step classes. Common ones:
 
 | Step | Emits |
 |---|---|
@@ -87,8 +87,12 @@ There are 54 step classes. Common ones:
 | `Repeat(3, body: [...])` | `repeat 3 times` block |
 | `If(condition: 'X', then: [...])` | `if "X" appears` block |
 | `TakeScreenshot('login')` | `take screenshot "login"` |
+| `Optional(step)` / `Within(step, seconds: 5)` / `Retry(3, body: [...])` | `... optional` / `... within 5 seconds` / `retry 3 times` block |
+| `TapInWebView(css: '#pay')` / `TapNative('X')` / `TapSystemDialog('Allow')` | `tap css:"#pay" in webview` / `tap native "X"` / `tap "Allow" in system dialog` |
+| `SeeResponse.status('/api/me', 200)` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `see response "/api/me" status 200` / `see memory below 300 MB` |
+| `SetLanguage('de')` / `Tap(selector: L10nSel('key'))` / `ProbeSuite(uses: [...])` | `set language "de"` / `tap l10n "key"` / `use "..."` |
 
-See the full step reference in the package source under `lib/src/steps.dart`.
+See the full step reference in the package source under `lib/src/steps.dart`. ProbeScript forms with no annotation yet are listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` in the repository.
 
 ## License
 

@@ -135,7 +135,7 @@ Invoke from a test with `RecipeStep('sign in', args: ['a@b.com', 'pw'])`.
 
 ## Step DSL — full reference
 
-There are 54 step classes, and every one is `const`
+There are 98 step classes, and every one is `const`
 constructible.
 
 | Class | Emits |
@@ -200,6 +200,7 @@ Tap(selector: TypeSel('ElevatedButton'))
 Tap(selector: Ordinal(2, 'Item', container: 'List'))
 Tap(selector: Below('Email', anchor: 'Sign Up'))
 Tap(selector: InContainer('Email', container: 'LoginForm'))
+Tap(selector: L10nSel('saveButton'))  // l10n "saveButton": text from the app's ARB files
 ```
 
 ---
@@ -222,6 +223,12 @@ The generated file must always parse with the ProbeScript parser, so the builder
 | `Examples` | Each row has as many cells as the table has columns. Every cell is written quoted, so a space, an `@`, a `\|` or an empty cell stays one cell. |
 | `RunDart` | A line with an unterminated `"` string, or a `<` outside a string, fails (the ProbeScript lexer reads the block before it reaches the app). |
 | Composite test body | Only `OnDevice` and `Sync`; any other step fails instead of being dropped. |
+| `Optional`, `Within`, `Retry` | `Optional` wraps only steps whose grammar accepts the modifier (taps, typing, assertions, waits, system-dialog, AI and response steps); `Within` takes a one-line step (not a recipe call, a block, or an `Optional`) and a budget above 0; `Retry` needs 1 attempt or more. |
+| `SeeAnyOf`, `DontSeeAnyOf`, `WaitUntilAnyOf` | At least two alternatives, none empty. |
+| WebView, native, system-dialog and AI steps | Operands and titles are not empty; a WebView step takes exactly one of `text:` or `css:`; `into:` and `as:` variable names are names. |
+| Response steps (`WaitForResponse`, `SeeResponse`, `StoreResponse`, `SeeRequests`) | A non-empty path; method one of get, post, put, delete, patch, head or options; status 100 to 599; `belowMs` above 0. |
+| `SeeMetric`, `SeeAppearance`, `BackgroundApp` | Limit 0 or more; appearance `light` or `dark` (not `auto`); background seconds 0 to 600. |
+| `ProbeSuite(uses:)`, `L10nSel`, `SetLanguage` | Non-empty paths, keys and language codes. |
 
 ## Output layout
 

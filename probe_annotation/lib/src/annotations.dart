@@ -54,6 +54,10 @@ class ProbeSuite {
   /// block at the top of the file.
   final List<ProbeRecipe> recipes;
 
+  /// Files this suite imports, each emitted as a `use "path"` line at the top
+  /// of the generated file (for example a recipe file).
+  final List<String> uses;
+
   const ProbeSuite({
     this.name,
     this.tests = const [],
@@ -63,6 +67,7 @@ class ProbeSuite {
     this.afterAll = const [],
     this.onFailure = const [],
     this.recipes = const [],
+    this.uses = const [],
   });
 }
 

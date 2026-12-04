@@ -330,7 +330,7 @@ class Store extends Step {
 // ---- Assertions ----
 
 /// State checks for [See] assertions.
-enum SeeState { none, enabled, disabled, checked, focused }
+enum SeeState { none, enabled, disabled, checked, focused, selected, filled, empty }
 
 /// Emits ProbeScript assertions of the form:
 ///
@@ -557,4 +557,452 @@ class OnDevice extends Step {
 class Sync extends Step {
   final String label;
   const Sync(this.label);
+}
+
+
+// ---- Modifiers and time budgets ----
+
+/// Adds the `optional` modifier to a line step: the step is always attempted
+/// and a failure becomes a warning, not a test failure.
+///
+/// Emits the wrapped step's line followed by ` optional`. Only the steps whose
+/// grammar production accepts the modifier can be wrapped (taps, typing,
+/// assertions, waits, system-dialog, AI and response steps); anything else
+/// fails the build with a message that names the step.
+class Optional extends Step {
+  final Step step;
+  const Optional(this.step);
+}
+
+/// Gives a line step its own time budget: `<step> within N seconds`. The budget
+/// becomes the step's timeout and the window in which a missing target is
+/// retried. A state check (`See('Save', state: SeeState.enabled)`) is retried
+/// until the budget is spent.
+///
+/// Recipe calls, block steps and [Optional] cannot be wrapped.
+class Within extends Step {
+  final Step step;
+  final double seconds;
+  const Within(this.step, {required this.seconds});
+}
+
+/// Emits a `retry N times` block: the body re-runs on failure, up to [times]
+/// attempts, and stops at the first success.
+class Retry extends Step {
+  final int times;
+  final List<Step> body;
+  const Retry(this.times, {this.body = const []});
+}
+
+// ---- Any-of alternatives ----
+
+/// Emits: `see any of "A", "B"` — passes when any alternative is on screen.
+class SeeAnyOf extends Step {
+  final List<String> alternatives;
+  const SeeAnyOf(this.alternatives);
+}
+
+/// Emits: `don't see any of "A", "B"` — passes when none is on screen.
+class DontSeeAnyOf extends Step {
+  final List<String> alternatives;
+  const DontSeeAnyOf(this.alternatives);
+}
+
+/// Emits: `wait until any of "A", "B" appears`.
+class WaitUntilAnyOf extends Step {
+  final List<String> alternatives;
+  const WaitUntilAnyOf(this.alternatives);
+}
+
+// ---- WebView steps (Android) ----
+//
+// Each takes exactly one of `text:` (the visible text of an element) or `css:`
+// (a CSS selector), and an optional `page:` (part of the page title or URL,
+// for an app with more than one page).
+
+/// Emits: `tap "text" in webview` / `tap css:"#id" in webview "page"`.
+class TapInWebView extends Step {
+  final String? text;
+  final String? css;
+  final String? page;
+  const TapInWebView({this.text, this.css, this.page})
+      : assert((text == null) != (css == null),
+            'TapInWebView requires exactly one of text: or css:');
+}
+
+/// Emits: `type "value" into css:"#field" in webview`.
+class TypeInWebView extends Step {
+  final String value;
+  final String? text;
+  final String? css;
+  final String? page;
+  const TypeInWebView(this.value, {this.text, this.css, this.page})
+      : assert((text == null) != (css == null),
+            'TypeInWebView requires exactly one of text: or css:');
+}
+
+/// Emits: `see "text" in webview` / `see css:".ok" in webview`.
+class SeeInWebView extends Step {
+  final String? text;
+  final String? css;
+  final String? page;
+  const SeeInWebView({this.text, this.css, this.page})
+      : assert((text == null) != (css == null),
+            'SeeInWebView requires exactly one of text: or css:');
+}
+
+/// Emits: `don't see "text" in webview` / `don't see css:".error" in webview`.
+class DontSeeInWebView extends Step {
+  final String? text;
+  final String? css;
+  final String? page;
+  const DontSeeInWebView({this.text, this.css, this.page})
+      : assert((text == null) != (css == null),
+            'DontSeeInWebView requires exactly one of text: or css:');
+}
+
+/// Emits: `wait until "text" appears in webview`.
+class WaitUntilInWebView extends Step {
+  final String? text;
+  final String? css;
+  final String? page;
+  const WaitUntilInWebView({this.text, this.css, this.page})
+      : assert((text == null) != (css == null),
+            'WaitUntilInWebView requires exactly one of text: or css:');
+}
+
+/// Emits: `store text of css:"#total" in webview as total`. Reads the visible
+/// text of one element into a variable. The operand is a CSS selector only.
+class StoreWebViewText extends Step {
+  final String css;
+  final String as;
+  final String? page;
+  const StoreWebViewText(this.css, {required this.as, this.page});
+}
+
+// ---- Native UI (Android) ----
+
+/// Emits: `tap native "text"`.
+class TapNative extends Step {
+  final String text;
+  const TapNative(this.text);
+}
+
+/// Emits: `type native "text" into "target"`.
+class TypeNative extends Step {
+  final String text;
+  final String into;
+  const TypeNative(this.text, {required this.into});
+}
+
+/// Emits: `see native "text"`.
+class SeeNative extends Step {
+  final String text;
+  const SeeNative(this.text);
+}
+
+/// Emits: `don't see native "text"`.
+class DontSeeNative extends Step {
+  final String text;
+  const DontSeeNative(this.text);
+}
+
+// ---- System dialogs (OS-level dialogs outside the widget tree) ----
+//
+// Every `title:` is an optional filter: part of the dialog's title.
+
+/// Emits: `tap "Allow" in system dialog` / `... in system dialog "Title"`.
+class TapSystemDialog extends Step {
+  final String text;
+  final String? title;
+  const TapSystemDialog(this.text, {this.title});
+}
+
+/// Emits: `type "value" into system field "Password"` and, with a [title],
+/// `... in system dialog "Title"`. The value may be an environment variable
+/// (`"$NAME"`) and is always masked in output.
+class TypeSystemField extends Step {
+  final String text;
+  final String field;
+  final String? title;
+  const TypeSystemField(this.text, {required this.field, this.title});
+}
+
+/// Emits: `see system dialog` / `see system dialog "Title"`.
+class SeeSystemDialog extends Step {
+  final String? title;
+  const SeeSystemDialog({this.title});
+}
+
+/// Emits: `don't see system dialog` / `don't see system dialog "Title"`.
+class DontSeeSystemDialog extends Step {
+  final String? title;
+  const DontSeeSystemDialog({this.title});
+}
+
+/// Emits: `wait for system dialog "Title" appears` (or `disappears` when
+/// [appears] is false).
+class WaitSystemDialog extends Step {
+  final String? title;
+  final bool appears;
+  const WaitSystemDialog({this.title, this.appears = true});
+}
+
+/// Emits: `dismiss system dialog` / `dismiss system dialog "Title"`.
+class DismissSystemDialog extends Step {
+  final String? title;
+  const DismissSystemDialog({this.title});
+}
+
+/// Emits: `sign in sandbox tester`.
+class SignInSandboxTester extends Step {
+  const SignInSandboxTester();
+}
+
+// ---- AI-assisted steps (need an `ai:` block in probe.yaml) ----
+
+/// Emits: `see "the checkout total looks correct" with ai`.
+class SeeWithAi extends Step {
+  final String text;
+  const SeeWithAi(this.text);
+}
+
+/// Emits: `assert no visual defects with ai` (or `assert no defects with ai`
+/// when [visual] is false).
+class AssertNoDefects extends Step {
+  final bool visual;
+  const AssertNoDefects({this.visual = true});
+}
+
+/// Emits: `read "the 6-digit OTP code" with ai into otp`. The extracted text is
+/// available to later steps as `<otp>`.
+class ReadWithAi extends Step {
+  final String text;
+  final String into;
+  const ReadWithAi(this.text, {required this.into});
+}
+
+/// Comparisons for [AssertValue].
+enum AssertOp { equals, contains, notEquals, notContains, isEmpty, isNotEmpty }
+
+/// Compares text the script holds (never the screen). Both sides expand
+/// `<variable>` placeholders.
+///
+///   AssertValue.equals('<otp>', '123456')   → assert "<otp>" equals "123456"
+///   AssertValue.contains('<plan>', 'pro')   → assert "<plan>" contains "pro"
+///   AssertValue.isEmpty('<note>')           → assert "<note>" is empty
+class AssertValue extends Step {
+  final String value;
+  final AssertOp op;
+  final String expected;
+  const AssertValue._(this.value, this.op, this.expected);
+  const AssertValue.equals(String value, String expected)
+      : this._(value, AssertOp.equals, expected);
+  const AssertValue.contains(String value, String expected)
+      : this._(value, AssertOp.contains, expected);
+  const AssertValue.notEquals(String value, String expected)
+      : this._(value, AssertOp.notEquals, expected);
+  const AssertValue.notContains(String value, String expected)
+      : this._(value, AssertOp.notContains, expected);
+  const AssertValue.isEmpty(String value)
+      : this._(value, AssertOp.isEmpty, '');
+  const AssertValue.isNotEmpty(String value)
+      : this._(value, AssertOp.isNotEmpty, '');
+}
+
+/// Emits: `fail "message"`. The test fails at once with the message.
+class Fail extends Step {
+  final String message;
+  const Fail(this.message);
+}
+
+// ---- Backend responses (the app's recorded dart:io HTTP traffic) ----
+//
+// `path` is a path with `*` wildcards that must match the whole path
+// ("/api/orders/*"), or a full URL. `method` is optional: get, post, put,
+// delete, patch, head or options.
+
+/// Emits: `wait for response GET "/api/me" status 200`. Without [status] it
+/// waits for any matching exchange.
+class WaitForResponse extends Step {
+  final String path;
+  final String? method;
+  final int? status;
+  const WaitForResponse(this.path, {this.method, this.status});
+}
+
+/// The check of a [SeeResponse].
+enum ResponseCheck {
+  status,
+  belowMs,
+  contains,
+  jsonEquals,
+  jsonExists,
+  jsonType,
+  contract
+}
+
+/// JSON types for [SeeResponse.jsonIsType].
+enum JsonType { number, string, boolean, array, object, nullValue }
+
+/// Asserts on the newest recorded backend response matching a reference.
+///
+///   SeeResponse.status('/api/me', 200)            → see response "/api/me" status 200
+///   SeeResponse.belowMs('/api/pay', 2000)         → ... below 2000 ms
+///   SeeResponse.contains('/api/me', 'pro')        → ... contains "pro"
+///   SeeResponse.jsonEquals('/api/me', 'data.plan', 'pro')
+///   SeeResponse.jsonExists('/api/me', 'data.id')
+///   SeeResponse.jsonIsType('/api/orders', 'items', JsonType.array)
+///   SeeResponse.matchesContract('/api/orders')    → needs contracts.openapi
+class SeeResponse extends Step {
+  final String path;
+  final String? method;
+  final ResponseCheck check;
+  final int? number;
+  final String? text;
+  final String? jsonPath;
+  final JsonType? jsonType;
+  final bool not;
+  const SeeResponse._(this.path, this.method, this.check,
+      {this.number, this.text, this.jsonPath, this.jsonType, this.not = false});
+  const SeeResponse.status(String path, int status, {String? method})
+      : this._(path, method, ResponseCheck.status, number: status);
+  const SeeResponse.belowMs(String path, int ms, {String? method})
+      : this._(path, method, ResponseCheck.belowMs, number: ms);
+  const SeeResponse.contains(String path, String text, {String? method})
+      : this._(path, method, ResponseCheck.contains, text: text);
+  const SeeResponse.jsonEquals(String path, String jsonPath, String value,
+      {String? method})
+      : this._(path, method, ResponseCheck.jsonEquals,
+            jsonPath: jsonPath, text: value);
+  const SeeResponse.jsonExists(String path, String jsonPath, {String? method})
+      : this._(path, method, ResponseCheck.jsonExists, jsonPath: jsonPath);
+  const SeeResponse.jsonIsType(String path, String jsonPath, JsonType type,
+      {bool not = false, String? method})
+      : this._(path, method, ResponseCheck.jsonType,
+            jsonPath: jsonPath, jsonType: type, not: not);
+  const SeeResponse.matchesContract(String path, {String? method})
+      : this._(path, method, ResponseCheck.contract);
+}
+
+/// Emits: `store response "/api/me" json "data.plan" as plan`.
+class StoreResponse extends Step {
+  final String path;
+  final String jsonPath;
+  final String as;
+  final String? method;
+  const StoreResponse(this.path, this.jsonPath, {required this.as, this.method});
+}
+
+/// Emits: `see exactly 1 request GET "/api/me"` or, for [SeeRequests.none],
+/// `see no requests "/api/track"`.
+class SeeRequests extends Step {
+  final String path;
+  final String? method;
+  final int count;
+  const SeeRequests.exactly(this.count, this.path, {this.method});
+  const SeeRequests.none(this.path, {this.method}) : count = 0;
+}
+
+/// Emits: `clear recorded requests`.
+class ClearRecordedRequests extends Step {
+  const ClearRecordedRequests();
+}
+
+// ---- Performance ----
+
+/// What a [SeeMetric] checks. All limits are upper bounds.
+enum Metric {
+  memory,
+  memoryGrowth,
+  cpu,
+  cpuPeak,
+  slowFrames,
+  frameTime,
+  slowestFrame,
+  dataTransferred
+}
+
+/// Units for [SeeMetric].
+enum MetricUnit { mb, kb, gb, ms, percent }
+
+/// Emits: `start measuring` / `start measuring "name"`. Opens a window that
+/// records CPU, memory, frame timings and HTTP traffic until [StopMeasuring].
+class StartMeasuring extends Step {
+  final String? name;
+  const StartMeasuring({this.name});
+}
+
+/// Emits: `stop measuring`.
+class StopMeasuring extends Step {
+  const StopMeasuring();
+}
+
+/// Emits: `see memory below 300 MB`, `see slow frames below 5 percent`, ...
+/// Checks the open measuring window, else the last one closed.
+class SeeMetric extends Step {
+  final Metric metric;
+  final num limit;
+  final MetricUnit? unit;
+  const SeeMetric(this.metric, this.limit, {this.unit});
+}
+
+// ---- Localization and device settings ----
+
+/// Appearance for [SetAppearance] (and [SeeAppearance], light or dark only).
+enum Appearance { light, dark, auto }
+
+/// Emits: `set language "de"` (or `"pt-BR"`, `"system"`).
+class SetLanguage extends Step {
+  final String language;
+  const SetLanguage(this.language);
+}
+
+/// Emits: `set appearance dark`.
+class SetAppearance extends Step {
+  final Appearance appearance;
+  const SetAppearance(this.appearance);
+}
+
+/// Emits: `set airplane mode on` / `set airplane mode off`.
+class SetAirplaneMode extends Step {
+  final bool on;
+  const SetAirplaneMode({required this.on});
+}
+
+/// Emits: `see appearance dark` (or `don't see appearance dark` when
+/// [negated]). [Appearance.auto] is not a platform brightness and is refused.
+class SeeAppearance extends Step {
+  final Appearance appearance;
+  final bool negated;
+  const SeeAppearance(this.appearance, {this.negated = false});
+}
+
+// ---- Other app and device steps ----
+
+/// Emits: `clear keychain`. iOS simulator only: resets the keychain and keeps
+/// the app data.
+class ClearKeychain extends Step {
+  const ClearKeychain();
+}
+
+/// Emits: `background the app` / `background the app for 3 seconds`. Presses
+/// Home, waits (default 1 second, at most 600) and brings the app back.
+class BackgroundApp extends Step {
+  final double? seconds;
+  const BackgroundApp({this.seconds});
+}
+
+/// Emits: `add media "fixtures/photo.jpg"`.
+class AddMedia extends Step {
+  final String path;
+  const AddMedia(this.path);
+}
+
+/// Emits: `store text of "Price" as price` — reads the text of a widget of the
+/// app into a variable. Needs an agent that reports `read_text`.
+class StoreText extends Step {
+  final Selector selector;
+  final String as;
+  const StoreText(this.selector, {required this.as});
 }
