@@ -51,6 +51,10 @@ type NetRow struct {
 	Error         string `json:"error,omitempty"`
 	RequestBytes  int64  `json:"requestBytes"`
 	ResponseBytes int64  `json:"responseBytes"`
+	// Contract is "ok", "violation" or "not_checked" when the workspace names a contract (contracts.openapi), and empty when it does
+	// not. ContractNote says why, in fixed phrases that quote no value of the response (net_contract.go).
+	Contract     string `json:"contract,omitempty"`
+	ContractNote string `json:"contractNote,omitempty"`
 }
 
 // NetList is the listing. Epoch changes when the app restarts, which starts the sequence over: a page that sees it change starts its
@@ -61,6 +65,8 @@ type NetList struct {
 	Total  int      `json:"total"` // exchanges that matched, before the cap
 	Shown  int      `json:"shown"` // rows returned
 	Rows   []NetRow `json:"rows"`
+	// ContractOn is true when the workspace names a contract: the rows then carry a contract state and the window shows the column.
+	ContractOn bool `json:"contractOn,omitempty"`
 	// Seeded is true when the rows come from the test seed of a headless build and not from an app: the window marks them.
 	Seeded bool `json:"seeded,omitempty"`
 }
@@ -174,7 +180,10 @@ func (a *App) netLog(p probelink.HTTPLogParams) (probelink.HTTPLogResult, error)
 // HTTPExchanges lists the app's recorded exchanges after f.Since that match f, the newest 500 at most, oldest first, with every
 // string redacted. It asks the app for the list without bodies, and the filter runs on the redacted text.
 func (a *App) HTTPExchanges(f NetFilter) (NetList, error) {
-	res, err := a.netLog(probelink.HTTPLogParams{Since: f.Since, NoBodies: true})
+	// With a contract in the workspace the bodies are read too, because a response is checked against its schema; they stay in this
+	// function, and a row carries only the state and the note. Without one the list is asked for without bodies, as before.
+	spec, contractOn := a.netContract()
+	res, err := a.netLog(probelink.HTTPLogParams{Since: f.Since, NoBodies: !contractOn})
 	if err != nil {
 		return NetList{}, err
 	}
@@ -195,7 +204,11 @@ func (a *App) HTTPExchanges(f NetFilter) (NetList, error) {
 			entries = entries[:netMaxRows]
 		}
 		for _, e := range entries {
-			rows = append(rows, netRow(e))
+			r := netRow(e)
+			if contractOn {
+				r.Contract, r.ContractNote = contractStatus(spec, e)
+			}
+			rows = append(rows, r)
 		}
 	} else {
 		if len(entries) > netMaxScan {
@@ -206,6 +219,9 @@ func (a *App) HTTPExchanges(f NetFilter) (NetList, error) {
 			if r := netRow(e); f.matches(r) {
 				total++
 				if len(rows) < netMaxRows {
+					if contractOn {
+						r.Contract, r.ContractNote = contractStatus(spec, e)
+					}
 					rows = append(rows, r)
 				}
 			}
@@ -217,7 +233,7 @@ func (a *App) HTTPExchanges(f NetFilter) (NetList, error) {
 	if rows == nil {
 		rows = []NetRow{}
 	}
-	return NetList{Epoch: shortText(res.Epoch, 64), Latest: res.Latest, Total: total, Shown: len(rows), Rows: rows, Seeded: a.netSeeded()}, nil
+	return NetList{Epoch: shortText(res.Epoch, 64), Latest: res.Latest, Total: total, Shown: len(rows), Rows: rows, ContractOn: contractOn, Seeded: a.netSeeded()}, nil
 }
 
 // HTTPExchange returns one recorded exchange with its headers and bodies, redacted and cut. epoch is the one the listing returned: a
@@ -243,6 +259,9 @@ func (a *App) HTTPExchange(epoch string, seq int) (NetDetail, error) {
 		}
 		budget := newNetBudget() // what one exchange may have processed in all
 		d := NetDetail{Epoch: epoch, NetRow: netRow(e), Seeded: a.netSeeded()}
+		if spec, on := a.netContract(); on {
+			d.Contract, d.ContractNote = contractStatus(spec, e)
+		}
 		d.RequestHeaders, d.MoreRequestHeaders = redactHeadersBudget(e.RequestHeaders, budget)
 		d.ResponseHeaders, d.MoreResponseHeaders = redactHeadersBudget(e.ResponseHeaders, budget)
 		d.RequestBody = redactBodyBudget(e.RequestBody, e.RequestBytes, headerValue(e.RequestHeaders, "content-type"), budget)
