@@ -224,6 +224,8 @@ Known limits. A follow-up will address these:
 
 ### Writing a Pact contract from a run
 
+The MCP tool `contract_export` writes the same files from a held session or a `--record` folder, and `http_log` and `contract_check` read and check the traffic ([MCP guide](/tools/mcp/)).
+
 `probe test --contracts-out pacts/` writes a [Pact](https://docs.pact.io/) v3 consumer contract from what the app really sent and received. A pact is plain JSON, so there is no Dart library to add: hand the files to the `pact-broker` CLI to publish them, or to a provider verifier to check the backend against them.
 
 ```bash

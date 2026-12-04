@@ -59,6 +59,23 @@ type Skipped struct {
 	Duplicate int // the same request and status already in the pact
 }
 
+// Text says what was left out, such as "2 mocked, 1 without a response"; it is empty when nothing was.
+func (s Skipped) Text() string {
+	var parts []string
+	add := func(n int, what string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, what))
+		}
+	}
+	add(s.Mocked, "mocked")
+	add(s.NoReply, "without a response")
+	add(s.BadURL, "without an http(s) host")
+	add(s.Duplicate, "repeated")
+	add(s.BodyCut, "with a cut response body (written without a body)")
+	add(s.NotJSON, "with a response body that is not JSON (written without a body)")
+	return strings.Join(parts, ", ")
+}
+
 type provider struct {
 	name  string
 	items []item

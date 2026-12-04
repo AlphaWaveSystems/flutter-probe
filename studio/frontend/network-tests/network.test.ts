@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_ROWS, NetState, NetController, RunPoller, bodyView, emptyMessage, formatRow, formatSize, statusClass, type NetApi, type NetDetail, type NetList, type NetRow, type NetView } from "../src/network.ts";
+import { MAX_ROWS, NetState, NetController, RunPoller, bodyView, emptyMessage, contractView, formatRow, formatSize, statusClass, type NetApi, type NetDetail, type NetList, type NetRow, type NetView } from "../src/network.ts";
 
 const row = (seq: number, extra: Partial<NetRow> = {}): NetRow => ({ seq, method: "GET", url: `https://h.example.test/${seq}`, status: 200, durationMs: 5, mocked: false, requestBytes: 0, responseBytes: 10, ...extra });
 const list = (epoch: string, rows: NetRow[], latest = rows.length ? rows[rows.length - 1].seq : 0): NetList => ({ epoch, latest, total: rows.length, shown: rows.length, rows });
@@ -83,6 +83,16 @@ describe("formatting", () => {
     assert.deepEqual([v.status, v.statusClass, v.time, v.size, v.mocked], ["404", "client", "12 ms", "2.0 KB", true]);
     assert.equal(formatRow(row(2, { status: 0, error: "refused" })).status, "error");
     assert.equal(formatRow(row(3, { status: 0 })).status, "-");
+  });
+  it("shows the contract column only when the workspace has a contract", () => {
+    assert.equal(formatRow(row(1)).contract, null);
+    assert.equal(formatRow(row(1, { contract: "" })).contract, null);
+    assert.deepEqual(formatRow(row(1, { contract: "ok" })).contract, { label: "ok", cls: "ok", title: "matches the contract" });
+    const bad = contractView("violation", "does not match the contract: a required property is missing at $ (GET /users/{id})");
+    assert.deepEqual([bad?.label, bad?.cls], ["violation", "violation"]);
+    assert.match(bad?.title ?? "", /required property is missing/);
+    // Anything that is not ok or a violation is shown as not checked, never as ok.
+    assert.deepEqual([contractView("not_checked", "")?.label, contractView("whatever", "")?.cls], ["not checked", "unchecked"]);
   });
   it("says why a body has no text, and keeps a text body as it is", () => {
     assert.match(bodyView({ kind: "binary", size: 4096 }).note, /binary, 4\.0 KB, not shown/);
