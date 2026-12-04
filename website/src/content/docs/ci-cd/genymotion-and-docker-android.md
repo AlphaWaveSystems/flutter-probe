@@ -112,7 +112,7 @@ jobs:
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
-            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.33.0/probe-linux-amd64
           sudo chmod +x /usr/local/bin/probe
 
       # CHANGE ME: the Flutter version and the app folder; the APK path below must match.
@@ -218,7 +218,7 @@ jobs:
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
-            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.32.0/probe-linux-amd64
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.33.0/probe-linux-amd64
           sudo chmod +x /usr/local/bin/probe
 
       # The same KVM step as the Android emulator workflow on the GitHub Actions page.
