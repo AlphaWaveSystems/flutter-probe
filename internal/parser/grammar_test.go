@@ -660,6 +660,18 @@ var grammarProductionExamples = []productionExample{
 	{production: "tap-step", src: testBody(`tap "Login"`, `tap #login`, `tap ElevatedButton`, `tap 2nd "Add"`,
 		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "x" if visible optional`),
 		want: repeat("action:tap", 8)},
+	{production: "point-step", src: testBody(`tap at 50%,50%`, `double tap at 10,20`, `long press at 5.5%,95%`), want: []string{"action:tap", "action:double_tap", "action:long_press"}},
+	{production: "element-point", src: testBody(`tap "Item" at 90%,50%`, `long press #row at 0%,100%`, `double tap "Img" at 50%,50%`),
+		want: []string{"action:tap", "action:long_press", "action:double_tap"}},
+	{production: "percent-point", src: testBody(`tap at 0%,100%`), want: []string{"action:tap"}},
+	{production: "pixel-point", src: testBody(`tap at 120,300`), want: []string{"action:tap"}},
+	{production: "swipe-point-step", src: testBody(`swipe from 50%,80% to 50%,20%`, `swipe from 10,500 to 300,500 over 800 ms`), want: repeat("action:swipe", 2),
+		check: func(t *testing.T, p *parser.Program) {
+			a := p.Tests[0].Body[1].(parser.ActionStep)
+			if a.At == nil || a.EndAt == nil || a.DurationMs != 800 || a.At.Percent || a.EndAt.X != 300 {
+				t.Fatalf("swipe from 10,500 to 300,500 over 800 ms parsed as %+v", a)
+			}
+		}},
 	{production: "tap-native-step", src: testBody(`tap native "Choose from Gallery"`), want: []string{"action:tap_native"}},
 	{production: "long-press-step", src: testBody(`long press "Item"`, `long press #row if visible`), want: repeat("action:long_press", 2)},
 	{production: "double-tap-step", src: testBody(`double tap "Image"`, `double tap "Image" optional`), want: repeat("action:double_tap", 2)},

@@ -174,22 +174,42 @@ func TestConvertYAML_SetPermissions_UnknownValueWarns(t *testing.T) {
 	}
 }
 
+func TestConvertYAML_PointTaps(t *testing.T) {
+	for _, tc := range []struct{ yaml, want string }{
+		{"- tapOn:\n    point: \"47%,83%\"\n", "tap at 47%,83%"},
+		{"- tapOn:\n    point: \"47%, 83%\"\n", "tap at 47%,83%"},
+		{"- tapOn:\n    point: \"120,300\"\n", "tap at 120,300"},
+		{"- longPressOn:\n    point: \"10%,90%\"\n", "long press at 10%,90%"},
+		{"- doubleTapOn:\n    point: \"50%,50%\"\n", "double tap at 50%,50%"},
+	} {
+		probe, warnings, err := migrate.ConvertYAML("---\n" + tc.yaml)
+		if err != nil {
+			t.Fatalf("convert: %v", err)
+		}
+		assertContains(t, probe, tc.want)
+		if len(warnings) != 0 || strings.Contains(probe, "TODO") {
+			t.Errorf("%q: want a clean conversion, got warnings %v and:\n%s", tc.yaml, warnings, probe)
+		}
+		mustParseProbe(t, probe)
+	}
+}
+
+// A point that is not a valid ProbeScript point is flagged, never dumped as a Go map or turned into a tap somewhere else.
 func TestConvertYAML_RelativePoint_NotSilentlyMangled(t *testing.T) {
-	yaml := `---
-- tapOn:
-    point: "47%,83%"
-`
-	probe, warnings, err := migrate.ConvertYAML(yaml)
-	if err != nil {
-		t.Fatalf("convert: %v", err)
-	}
-	assertContains(t, probe, "# TODO")
-	assertContains(t, probe, "47%,83%")
-	if strings.Contains(probe, "map[point:") {
-		t.Errorf("expected the relative point to be flagged, not dumped as a raw Go map: %s", probe)
-	}
-	if len(warnings) == 0 {
-		t.Error("expected a warning for a relativePoint selector")
+	for _, point := range []string{"47%,83", "150%,10%", "abc", "47%"} {
+		yaml := "---\n- tapOn:\n    point: \"" + point + "\"\n"
+		probe, warnings, err := migrate.ConvertYAML(yaml)
+		if err != nil {
+			t.Fatalf("convert: %v", err)
+		}
+		assertContains(t, probe, "# TODO")
+		assertContains(t, probe, point)
+		if strings.Contains(probe, "map[point:") || strings.Contains(probe, "tap at") {
+			t.Errorf("%q: expected the point to be flagged, got: %s", point, probe)
+		}
+		if len(warnings) == 0 {
+			t.Errorf("%q: expected a warning", point)
+		}
 	}
 }
 
@@ -1004,7 +1024,12 @@ func TestConvertYAML_WrongLinesFP161(t *testing.T) {
 		{"screenshot path map", "- takeScreenshot:\n    path: home\n", []string{`take screenshot "home"`}, nil, false},
 		{"screenshot crop warns", "- takeScreenshot:\n    path: home\n    cropOn:\n      id: x\n", []string{`take screenshot "home"`}, nil, true},
 		{"swipe direction", "- swipe:\n    direction: LEFT\n", []string{"swipe left"}, nil, false},
-		{"swipe start end", "- swipe:\n    start: 90%, 50%\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, []string{"\nswipe down"}, true},
+		{"swipe start end", "- swipe:\n    start: 90%, 50%\n    end: 10%, 50%\n", []string{"swipe from 90%,50% to 10%,50%"}, []string{"TODO", "\nswipe down"}, false},
+		{"swipe start end duration", "- swipe:\n    start: 90%, 50%\n    end: 10%, 50%\n    duration: 800\n", []string{"swipe from 90%,50% to 10%,50% over 800 ms"}, []string{"TODO"}, false},
+		{"swipe start end pixels", "- swipe:\n    start: 10, 500\n    end: 300, 500\n", []string{"swipe from 10,500 to 300,500"}, []string{"TODO"}, false},
+		{"swipe mixed units stays a TODO", "- swipe:\n    start: 90%, 50%\n    end: 10, 500\n", []string{"# TODO: swipe start/end"}, []string{"swipe from"}, true},
+		{"swipe percent over 100 stays a TODO", "- swipe:\n    start: 190%, 50%\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, []string{"swipe from"}, true},
+		{"swipe duration out of range stays a TODO", "- swipe:\n    start: 9%, 5%\n    end: 10%, 50%\n    duration: 0\n", []string{"# TODO: swipe start/end"}, []string{"swipe from"}, true},
 		{"swipe start only", "- swipe:\n    start: 90%, 50%\n    direction: LEFT\n", []string{"# TODO: swipe start/end"}, []string{"swipe left"}, true},
 		{"swipe end only", "- swipe:\n    end: 10%, 50%\n", []string{"# TODO: swipe start/end"}, nil, true},
 		{"swipe right", "- swipe:\n    direction: RIGHT\n", []string{"swipe right"}, nil, false},

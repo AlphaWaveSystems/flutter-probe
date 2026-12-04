@@ -153,6 +153,16 @@
     ],
     "description": "On failure hook"
   },
+  "Tap at a point": {
+    "prefix": "tapat",
+    "body": "${1|tap,double tap,long press|} at ${2:50}%,${3:50}%",
+    "description": "Gesture at a point: percent of the screen, or logical pixels without the percent signs"
+  },
+  "Swipe between points": {
+    "prefix": "swipefrom",
+    "body": "swipe from ${1:50}%,${2:80}% to ${3:50}%,${4:20}% over ${5:400} ms",
+    "description": "Swipe from one point to another"
+  },
   "Swipe": {
     "prefix": "swipe",
     "body": "swipe ${1|up,down,left,right|}",

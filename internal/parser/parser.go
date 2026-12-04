@@ -681,12 +681,19 @@ func (p *Parser) parseActionTap() (Step, error) {
 		p.consumeNewline()
 		return ActionStep{Verb: VerbTapWebView, WebView: t, Line: line}, nil
 	}
+	if st, err := p.parseScreenPoint(VerbTap, "tap", line); err != nil || st != nil {
+		return st, err
+	}
 	p.skipFillers()
 	sel := p.parseSelector()
+	at, err := p.parseElementPoint(line, "tap")
+	if err != nil {
+		return nil, err
+	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
-	return ActionStep{Verb: VerbTap, Sel: &sel, IfVisible: ifVis, Optional: opt, Line: line}, nil
+	return ActionStep{Verb: VerbTap, Sel: &sel, At: at, IfVisible: ifVis, Optional: opt, Line: line}, nil
 }
 
 func (p *Parser) parseActionType() (Step, error) {
@@ -731,6 +738,9 @@ func (p *Parser) parseActionSwipe() (Step, error) {
 	p.advance() // swipe
 	// "from" starts a swipe's start point only after a target, so a swipe with no target cannot have it. It is checked before
 	// the fillers are skipped, since "from" is a filler where it is not a clause.
+	if p.peek().Type == TOKEN_FROM && (p.peekAt(1).Type == TOKEN_INT || p.peekAt(1).Type == TOKEN_FLOAT) {
+		return p.parsePointSwipe(line)
+	}
 	if p.peek().Type == TOKEN_FROM {
 		return nil, fmt.Errorf("line %d: swipe from needs a target before it, for example: swipe right on \"Menu\" from 2 percent", line)
 	}
@@ -841,23 +851,37 @@ func (p *Parser) parseActionScroll() (Step, error) {
 func (p *Parser) parseActionLongPress() (Step, error) {
 	line := p.peek().Line
 	p.advance() // long press
+	if st, err := p.parseScreenPoint(VerbLongPress, "long press", line); err != nil || st != nil {
+		return st, err
+	}
 	p.skipFillers()
 	sel := p.parseSelector()
+	at, err := p.parseElementPoint(line, "long press")
+	if err != nil {
+		return nil, err
+	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
-	return ActionStep{Verb: VerbLongPress, Sel: &sel, IfVisible: ifVis, Optional: opt, Line: line}, nil
+	return ActionStep{Verb: VerbLongPress, Sel: &sel, At: at, IfVisible: ifVis, Optional: opt, Line: line}, nil
 }
 
 func (p *Parser) parseActionDoubleTap() (Step, error) {
 	line := p.peek().Line
 	p.advance() // double tap
+	if st, err := p.parseScreenPoint(VerbDoubleTap, "double tap", line); err != nil || st != nil {
+		return st, err
+	}
 	p.skipFillers()
 	sel := p.parseSelector()
+	at, err := p.parseElementPoint(line, "double tap")
+	if err != nil {
+		return nil, err
+	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
-	return ActionStep{Verb: VerbDoubleTap, Sel: &sel, IfVisible: ifVis, Optional: opt, Line: line}, nil
+	return ActionStep{Verb: VerbDoubleTap, Sel: &sel, At: at, IfVisible: ifVis, Optional: opt, Line: line}, nil
 }
 
 // pressKeys are the keys `press <key>` takes. The agent presses each one through the focus system or the focused text field;

@@ -60,6 +60,15 @@ Studio's Send request, Network tab and Explain failures methods are deliberately
 | `validate_project` | Check `probe.yaml` and the `probe_version` pin without a device. Returns a JSON report (`probe.validate/1`): each check is ok, warn or fail, with a fix for any problem |
 | `doctor` | Check that the project and this machine are ready for `probe test`. Returns a JSON report (`probe.doctor/1`): each check is ok, warn or fail, with a fix for any problem. Changes nothing |
 
+`write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):
+
+```probe
+test "swipe the pager"
+  tap at 50%,50%                         # percent of the screen; tap at 120,300 is logical pixels
+  long press "Item" at 90%,50%           # a point inside an element, in percent of it
+  swipe from 80%,50% to 20%,50% over 400 ms
+```
+
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
 
 ### Update check (1 tool)

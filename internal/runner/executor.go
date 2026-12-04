@@ -498,10 +498,16 @@ func (e *Executor) stepDescription(step parser.Step) string {
 	case parser.ActionStep:
 		switch s.Verb {
 		case parser.VerbTap:
+			if d := pointDescription(s); d != "" {
+				return d
+			}
 			if s.Sel != nil {
 				return fmt.Sprintf("tap %q", s.Sel.Text)
 			}
 		case parser.VerbDoubleTap:
+			if d := pointDescription(s); d != "" {
+				return d
+			}
 			if s.Sel != nil {
 				return fmt.Sprintf("double tap %q", s.Sel.Text)
 			}
@@ -518,6 +524,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 				return fmt.Sprintf("clear %q", s.Sel.Text)
 			}
 		case parser.VerbSwipe:
+			if d := pointDescription(s); d != "" {
+				return d
+			}
 			return fmt.Sprintf("swipe %s", s.Direction)
 		case parser.VerbScroll:
 			if s.Until != nil {
@@ -565,6 +574,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		case parser.VerbRevokeAllPerms:
 			return "revoke all permissions"
 		case parser.VerbLongPress:
+			if d := pointDescription(s); d != "" {
+				return d
+			}
 			if s.Sel != nil {
 				return fmt.Sprintf("long press %q", s.Sel.Text)
 			}
@@ -770,18 +782,27 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return nil
 
 	case parser.VerbTap:
+		if a.At != nil {
+			return e.pointerStep(ctx, a)
+		}
 		if a.Sel == nil {
 			return fmt.Errorf("tap: missing selector at line %d", a.Line)
 		}
 		return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
 
 	case parser.VerbDoubleTap:
+		if a.At != nil {
+			return e.pointerStep(ctx, a)
+		}
 		if a.Sel == nil {
 			return fmt.Errorf("double tap: missing selector at line %d", a.Line)
 		}
 		return e.client.DoubleTap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
 
 	case parser.VerbLongPress:
+		if a.At != nil {
+			return e.pointerStep(ctx, a)
+		}
 		if a.Sel == nil {
 			return fmt.Errorf("long press: missing selector at line %d", a.Line)
 		}
@@ -804,6 +825,9 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return e.client.Clear(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
 
 	case parser.VerbSwipe:
+		if a.At != nil {
+			return e.pointerStep(ctx, a)
+		}
 		var sel *probelink.SelectorParam
 		if a.Sel != nil {
 			sp := toSelectorParam(e.resolveSelector(*a.Sel))

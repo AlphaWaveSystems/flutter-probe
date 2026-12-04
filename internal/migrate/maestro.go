@@ -1157,6 +1157,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "tapOn":
 			if point, ok := relativePoint(val); ok {
+				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
+					return "tap at " + pt, ""
+				}
 				return fmt.Sprintf("# TODO: tapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"tapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
@@ -1164,6 +1167,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "longPressOn":
 			if point, ok := relativePoint(val); ok {
+				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
+					return "long press at " + pt, ""
+				}
 				return fmt.Sprintf("# TODO: longPressOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"longPressOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
@@ -1171,6 +1177,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "doubleTapOn":
 			if point, ok := relativePoint(val); ok {
+				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
+					return "double tap at " + pt, ""
+				}
 				return fmt.Sprintf("# TODO: doubleTapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"doubleTapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
@@ -1297,7 +1306,10 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "swipe":
 			if m, ok := val.(map[string]interface{}); ok {
 				if m["start"] != nil || m["end"] != nil {
-					// A point swipe has no ProbeScript form; `swipe down` would swipe the wrong way.
+					if step, ok := pointSwipe(m); ok {
+						return step, ""
+					}
+					// A point swipe that is not two valid points has no ProbeScript form; `swipe down` would swipe the wrong way.
 					return "# TODO: swipe start/end points have no ProbeScript equivalent — use `swipe up|down|left|right`, optionally `on \"target\"`",
 						"swipe with start/end points was not converted (ProbeScript has no coordinate swipe)"
 				}
