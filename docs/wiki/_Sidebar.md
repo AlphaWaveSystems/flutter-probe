@@ -7,6 +7,7 @@
 - [Composite Tests](Composite-Tests)
 - [Annotation-driven Tests](Annotations)
 - [Switching from Maestro](Switching-From-Maestro)
+- [Switching from Maestro Cloud](Switching-From-Maestro-Cloud)
 - [Troubleshooting](Troubleshooting)
 
 ### Resources
