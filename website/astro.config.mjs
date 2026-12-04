@@ -84,6 +84,7 @@ export default defineConfig({
             { label: 'Codemagic', slug: 'ci-cd/codemagic' },
             { label: 'Reports', slug: 'ci-cd/reports' },
             { label: 'Agent fixes a failing test', slug: 'ci-cd/agent-fixes-failing-test' },
+            { label: 'Contract testing (Pact)', slug: 'ci-cd/contract-testing' },
             { label: 'Results in other tools', slug: 'ci-cd/analytics-tools' },
           ],
         },

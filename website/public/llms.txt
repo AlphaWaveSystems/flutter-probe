@@ -47,6 +47,7 @@ Key facts for an AI agent:
 - [Configuration (probe.yaml)](https://flutterprobe.dev/advanced/configuration/)
 
 ## CI integrations
+- Contract testing in CI (https://flutterprobe.dev/ci-cd/contract-testing/): how to take the Pact v3 files from `probe test --contracts-out` through `pact-broker publish`, `can-i-deploy` and `record-deployment`, the official provider verifier against staging, and the PactFlow bi-directional flow (OpenAPI file plus consumer pact); example workflows in `docs/ci-examples/contract-*.yml`; commands checked against docs.pact.io on 2026-12-04, not run end to end; limits: `dart:io` traffic only, the last 300 exchanges, 64 KiB per body.
 - Agent in CI: a recipe in which a headless AI agent reads a failed JSON report over MCP (`probe mcp`, stdio) and posts a proposed patch as a pull request comment, with a read-only token and no merge or push tool; example workflow `docs/ci-examples/agent-fixes-failing-test.yml`, not yet run green on a hosted runner: https://flutterprobe.dev/ci-cd/agent-fixes-failing-test/
 - GitHub Action source (actions/probe-test), Bitrise Step source (bitrise-step) and a Codemagic recipe (https://flutterprobe.dev/ci-cd/codemagic/) install the released CLI and run `probe test`; written from the vendors' documentation, not yet run on those services.
 

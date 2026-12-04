@@ -191,3 +191,5 @@ A Docker setup is available in `docker/` for self-hosted CI with Android emulato
 Coming from Maestro Cloud and looking for what replaces hosted runs and pull request checks: [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
 To have an AI agent read a failed report and propose a patch as a pull request comment (it never pushes or merges), see [Agent fixes a failing test in CI](/ci-cd/agent-fixes-failing-test/).
+
+To publish the Pact contract that `probe test --contracts-out` writes, ask a Pact Broker whether a version can be deployed, verify the backend against it, or use the PactFlow bi-directional flow, see [Contract testing in CI](/ci-cd/contract-testing/).

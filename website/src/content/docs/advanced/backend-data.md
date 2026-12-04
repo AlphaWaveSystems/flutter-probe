@@ -95,7 +95,7 @@ The same contract also checks what the app really sent and received: `see respon
 
 ## Writing a Pact contract from a run
 
-`probe test --contracts-out pacts/` writes a Pact v3 consumer contract per backend host from the real, non-mocked exchanges of the tests that passed, so the backend team can verify its API against what the app relies on. Credentials are redacted and response values are synthetic examples checked by type; a value is exact only where your test asserted it with `json "path" equals "..."`. See [Writing a Pact contract from a run](/tools/cli-reference/#writing-a-pact-contract-from-a-run).
+`probe test --contracts-out pacts/` writes a Pact v3 consumer contract per backend host from the real, non-mocked exchanges of the tests that passed, so the backend team can verify its API against what the app relies on. Credentials are redacted and response values are synthetic examples checked by type; a value is exact only where your test asserted it with `json "path" equals "..."`. See [Writing a Pact contract from a run](/tools/cli-reference/#writing-a-pact-contract-from-a-run) and, for the broker, verifier and `can-i-deploy` steps, [Contract testing in CI](/ci-cd/contract-testing/).
 
 ## Putting it together
 
