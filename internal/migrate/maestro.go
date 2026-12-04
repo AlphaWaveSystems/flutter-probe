@@ -283,11 +283,26 @@ func ConvertFile(inputPath, outputPath string) (string, error) {
 	return ConvertFileWith(inputPath, outputPath, Options{})
 }
 
-// ConvertFileWith is ConvertFile with options (see Options).
+// ConvertFileWith is ConvertFile with options (see Options). The conversion warnings are printed
+// to stdout; a caller that must keep stdout clean (the MCP server speaks JSON-RPC on it) uses
+// ConvertFileCollect.
 func ConvertFileWith(inputPath, outputPath string, opts Options) (string, error) {
+	out, warnings, err := ConvertFileCollect(inputPath, outputPath, opts)
+	if err != nil {
+		return "", err
+	}
+	for _, w := range warnings {
+		fmt.Printf("  \033[33m⚠\033[0m  %s: %s\n", filepath.Base(inputPath), w)
+	}
+	return out, nil
+}
+
+// ConvertFileCollect converts one file like ConvertFileWith but returns the warnings instead of
+// printing them, and writes nothing to stdout.
+func ConvertFileCollect(inputPath, outputPath string, opts Options) (string, []string, error) {
 	src, err := os.ReadFile(inputPath)
 	if err != nil {
-		return "", fmt.Errorf("migrate: read %s: %w", inputPath, err)
+		return "", nil, fmt.Errorf("migrate: read %s: %w", inputPath, err)
 	}
 
 	abs, _ := filepath.Abs(inputPath)
@@ -296,7 +311,7 @@ func ConvertFileWith(inputPath, outputPath string, opts Options) (string, error)
 	name := strings.TrimSuffix(filepath.Base(inputPath), filepath.Ext(inputPath))
 	probe, warnings, err := c.convertDoc(string(src), name, opts.RecipeFiles[abs])
 	if err != nil {
-		return "", fmt.Errorf("migrate: convert %s: %w", inputPath, err)
+		return "", nil, fmt.Errorf("migrate: convert %s: %w", inputPath, err)
 	}
 
 	if outputPath == "" {
@@ -304,16 +319,12 @@ func ConvertFileWith(inputPath, outputPath string, opts Options) (string, error)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := os.WriteFile(outputPath, []byte(probe), 0644); err != nil {
-		return "", err
+		return "", nil, err
 	}
-
-	for _, w := range warnings {
-		fmt.Printf("  \033[33m⚠\033[0m  %s: %s\n", filepath.Base(inputPath), w)
-	}
-	return outputPath, nil
+	return outputPath, warnings, nil
 }
 
 // RunFlowTargets returns the absolute paths of every YAML file the given flows
