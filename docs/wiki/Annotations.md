@@ -323,6 +323,42 @@ A complete GitHub Actions job is in `docs/ci-examples/annotations-generate-check
 
 ---
 
+## Migrating Maestro flows to annotations (experimental)
+
+`probe migrate maestro --format annotations` writes each Maestro flow as an annotated Dart file instead of a `.probe` file: a `@ProbeSuite` on a class, with the flow's tests, `runFlow` helpers (as `ProbeRecipe`s and `uses`), and `onFlowStart`/`onFlowComplete` hooks (as `beforeEach`/`afterEach`) written as annotation steps. The format is **experimental**: use it when the flows will live next to the screens they test, and check each file before you rely on it.
+
+```bash
+probe migrate maestro .maestro/ --format annotations --output lib/probe_tests/
+dart run build_runner build      # writes tests/generated/probe_tests/*.probe
+```
+
+Put the output under `lib/` of a package that depends on `flutter_probe_annotation` and `flutter_probe_gen` (the builder reads `lib/<name>.dart`). A flow `checkout.yaml` becomes `checkout.dart`, with a class named `CheckoutFlow`:
+
+```dart
+@ProbeSuite(
+  tests: [
+    ProbeTest(
+      'Checkout',
+      tags: ['smoke'],
+      steps: [
+        Open(),
+        Tap(text: 'Sign In'),
+        Type('alice@example.com', into: Field(id: 'email_field')),
+        See('Order summary'),
+        // TODO(migrate): tap at 50%,50%
+        GoBack(),
+      ],
+    ),
+  ],
+)
+class CheckoutFlow {}
+```
+
+- **What it is made from.** The migration converts the flow to ProbeScript exactly as it does for `.probe` output, lints that ProbeScript, and then writes it as annotation steps. The summary, the report (`--report`) and the exit code are the same; the lint line numbers refer to that ProbeScript.
+- **Steps with no annotation form.** Some ProbeScript has no annotation class or field yet (the productions listed in `probe_gen/test/grammar_exclusions.txt`: a tap at a screen point, `scroll ... until`, `swipe ... over N percent`, `repeat while`, `if platform`, `wait until idle`, ...). Such a step is never dropped: it stays in the Dart as a `// TODO(migrate):` comment that quotes the step, and the migration prints a warning that names the missing form. The summary counts these under `annotation-gap`, next to the usual TODO categories. `close keyboard` is also left as a TODO comment. The generated `.probe` lacks those steps until you write them or the DSL gains the form.
+- **Checked offline.** The tests of the migration run `dart analyze` over the generated Dart against `flutter_probe_annotation`, and a fixture of a migrated flow goes through the `flutter_probe_gen` builder test, so the output compiles and generates lintable `.probe`.
+- **Nothing else changes.** Without `--format` the command writes `.probe` files as before. The `migrate_maestro` MCP tool takes the same `format` argument.
+
 ## Cross-language validation
 
 Every fixture used by `flutter_probe_gen`'s test suite is also parsed by

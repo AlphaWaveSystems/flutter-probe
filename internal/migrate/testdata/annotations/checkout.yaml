@@ -1,0 +1,35 @@
+appId: com.example.shop
+name: Checkout with a saved card
+tags:
+  - smoke
+  - checkout
+---
+- launchApp
+- tapOn: "Sign In"
+- tapOn:
+    id: email_field
+- inputText: "alice@example.com"
+- tapOn:
+    id: password_field
+- inputText: "hunter2 costs $5"
+- tapOn: "Continue"
+- assertVisible: "Order summary"
+- assertNotVisible: "Payment failed"
+- extendedWaitUntil:
+    visible: "Done"
+    timeout: 10000
+- repeat:
+    times: 2
+    commands:
+      - scroll
+      - tapOn: "Next"
+- tapOn:
+    point: "50%,50%"
+- scrollUntilVisible:
+    element: "Footer"
+- setLocation:
+    latitude: 37.7749
+    longitude: -122.4194
+- takeScreenshot: summary
+- back
+- stopApp
