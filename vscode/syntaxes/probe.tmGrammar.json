@@ -19,7 +19,7 @@
   ],
   "repository": {
     "comment": {
-      "match": "#.*$",
+      "match": "^\\s*#.*$|#(?![a-zA-Z_]|\\$\\{[^}\\s\"{#]+\\}).*$",
       "name": "comment.line.number-sign.probe"
     },
     "test-definition": {
@@ -65,7 +65,7 @@
       "name": "string.quoted.double.probe"
     },
     "selector-id": {
-      "match": "#([a-zA-Z_]|\\$\\{[^}\\s\"]+\\})([a-zA-Z0-9_]|\\$\\{[^}\\s\"]+\\})*([-.:]([a-zA-Z0-9_]|\\$\\{[^}\\s\"]+\\})+)*",
+      "match": "#([a-zA-Z_]|\\$\\{[^}\\s\"{#]+\\})([a-zA-Z0-9_]|\\$\\{[^}\\s\"{#]+\\})*([-.:]([a-zA-Z0-9_]|\\$\\{[^}\\s\"{#]+\\})+)*",
       "name": "entity.name.function.probe"
     },
     "ordinal": {
