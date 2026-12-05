@@ -902,8 +902,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["paths"], "", extra, "")
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
-		return s.takeScreenshot(req.ID, args["name"], args["device"], args["source"])
-		return s.takeScreenshot(req.ID, args["name"], args["device"], portOnlyFlags(args["port"]))
+		return s.takeScreenshot(req.ID, args["name"], args["device"], args["source"], portOnlyFlags(args["port"]))
 	case "studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
 		"studio_list_dir", "studio_read_file", "studio_disconnect":
@@ -1273,20 +1272,19 @@ func (s *Server) generateTest(id any, prompt, output string) *mcpResponse {
 	return textResp(id, string(out), err)
 }
 
-func (s *Server) takeScreenshot(id any, rawName, deviceID, source string) *mcpResponse {
-func (s *Server) takeScreenshot(id any, rawName, deviceID, portFlags string) *mcpResponse {
+func (s *Server) takeScreenshot(id any, rawName, deviceID, source, portFlags string) *mcpResponse {
 	name := mcpShotName(rawName)
 	flags, err := screenshotSourceFlag(source)
 	if err != nil {
 		return textResp(id, err.Error(), err)
 	}
+	flags = strings.TrimSpace(portFlags + " " + flags)
 	run := s.inlineRunner
 	if run == nil {
 		run = s.runInlineScript
 	}
 	started := time.Now()
 	cmdOut, _ := run(mcpShotScript(name), flags, deviceID)
-	cmdOut, _ := run(mcpShotScript(name), portFlags, deviceID)
 
 	f, latestPath, err := findMCPScreenshot(filepath.Join("reports", "screenshots"), name, started)
 	if err != nil {

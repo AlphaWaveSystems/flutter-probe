@@ -1987,6 +1987,8 @@ func applyScreenshotSource(cmd *cobra.Command, cfg *config.Config) error {
 		return fmt.Errorf("screenshot source (--screenshot-source or defaults.screenshot_source): %w", err)
 	}
 	return nil
+}
+
 // agentPortIsDefault reports whether the agent port is the default one, which a run may move away from when it is taken. A port the person set (agent.port,
 // --agent-port) is never moved: a busy one is an error that names the holder (FP-281).
 func agentPortIsDefault(port int) bool { return port == probelink.DefaultPort() }

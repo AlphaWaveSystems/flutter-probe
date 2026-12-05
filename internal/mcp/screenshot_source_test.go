@@ -65,7 +65,7 @@ func TestTakeScreenshotPassesTheSourceAndSaysWhatItShows(t *testing.T) {
 		writePNG(t, filepath.Join(shots, "mcp_capture_5.png"), 20, 40, false)
 		return "  \x1b[36m\U0001F4F7\x1b[0m  screenshot mcp_capture_5.png: the device screen\n", nil
 	}}
-	resp := s.takeScreenshot(1, "", "", "device")
+	resp := s.takeScreenshot(1, "", "", "device", "")
 	content := resp.Result.(map[string]any)["content"].([]map[string]any)
 	text, _ := content[0]["text"].(string)
 	if gotFlags != "--screenshot-source device" {
@@ -77,13 +77,13 @@ func TestTakeScreenshotPassesTheSourceAndSaysWhatItShows(t *testing.T) {
 
 	// No source: no flag (the default applies), and an invalid source is refused before anything runs.
 	gotFlags = "unset"
-	s.takeScreenshot(2, "", "", "")
+	s.takeScreenshot(2, "", "", "", "")
 	if gotFlags != "" {
 		t.Errorf("flags = %q; want none for the default", gotFlags)
 	}
 	ran := false
 	s2 := &Server{inlineRunner: func(sc, flags, dev string) (string, error) { ran = true; return "", nil }}
-	resp = s2.takeScreenshot(3, "", "", "both")
+	resp = s2.takeScreenshot(3, "", "", "both", "")
 	res := resp.Result.(map[string]any)
 	if isErr, _ := res["isError"].(bool); !isErr || ran {
 		t.Errorf("an invalid source: isError %v, ran %v; want a refusal before the run", isErr, ran)
