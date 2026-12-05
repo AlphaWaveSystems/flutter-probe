@@ -1353,6 +1353,11 @@ func (a *App) executeRun(runCtx context.Context, path string, sel runSelection, 
 	if _, err := a.workspaceConfig(); err != nil {
 		return nil, err // the workspace's probe.yaml cannot be read now: no run on settings from somewhere else
 	}
+	// The text matching mode, the keyboard rule and the screenshot source are the workspace's (FP-284), as `probe test` sets them: both ways, so a
+	// setting the open workspace does not have is not left from the last one. An unknown screenshot_source is an error before anything starts.
+	if err := runner.ApplyRunSettings(conn.cfg.Defaults, runner.RunSettingFlags{}); err != nil {
+		return nil, err
+	}
 	a.setConfirmRun(runCtx)
 	defer a.clearConfirmRun()
 	a.runMu.Lock()
