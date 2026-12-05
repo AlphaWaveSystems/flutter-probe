@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "9b768ad034963a1d65f862c0cc9c01b991d865716c798df6b82adddacbc7c952";
+export const SOURCE_SHA256 = "3bed7493739361e8e8c107e05edbcf8e0c347bed84fb42e9336f1c4d4979b0b0";
 
 export const COMMANDS = [
   {
@@ -429,6 +429,12 @@ export const COMMANDS = [
     "command": "open the app with",
     "syntax": "open the app with \"-ui_test\" \"mode=fast\"",
     "description": "Restart the app with launch arguments (iOS: process arguments; Android: `key=value` string extras, a bare `key` is a true boolean extra). `open the app \"com.other.app\"` launches another app",
+    "category": "App Lifecycle"
+  },
+  {
+    "command": "bring the app to the foreground",
+    "syntax": "bring the app to the foreground",
+    "description": "Bring the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`bring the app to the front` is the same). The launcher is started with no launch arguments. Not run on a physical iOS device yet",
     "category": "App Lifecycle"
   },
   {
