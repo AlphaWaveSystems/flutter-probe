@@ -446,6 +446,8 @@ Key flags for the flags parameter:
   --dry-run                   validate syntax without connecting to a device
   --parallel                  distribute tests across all connected devices
   --shard 1/3                 run 1/3 of test files (for CI matrix builds)
+  --shard-split 2             split the suite over 2 running devices: each test file goes to one device (6 files = 3 + 3); like Maestro's --shard-split. ${PROBE_SHARD_INDEX} (1..N) and ${PROBE_SHARD_COUNT} tell a test which device it is on
+  --shard-all 2               run the whole suite on each of 2 running devices (like Maestro's --shard-all); results carry a "shard" number. Name the devices with --devices a,b (or the device argument "a,b"), else the first N connected ones are used; fewer running than N is an error. Not combinable with --shard N/M
   -e NAME=VALUE               set ${NAME} for the steps (repeatable, no spaces in the value; wins over the shell and probe.yaml environment:); a step may say ${NAME:-default}
   --shard-root <dir>          directory the shard keys are taken from (the same in every shard job)
   --host <ip> --token <tok>   WiFi mode for physical devices
@@ -1101,7 +1103,7 @@ var testRunProps = map[string]mcpProp{
 	"include_tags":      {Type: "string", Description: "Only run tests carrying any of these tags (comma-separated = OR, e.g. smoke,critical); case and a leading @ are ignored; overrides defaults.include_tags of probe.yaml"},
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
-	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
+	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available). With --shard-split/--shard-all in flags: a comma-separated list of the N devices to use (a,b)"},
 	"format":            {Type: "string", Description: formatPropDescription},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
 }

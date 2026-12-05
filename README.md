@@ -736,7 +736,7 @@ Every CLI feature is accessible from MCP. Key capabilities an agent can use:
 
 - **Composite tests** — `write_test` supports the full `composite test` syntax; `run_tests` accepts a `composite_devices` parameter (`"A=host:port/token B=udid"`)
 - **Structured results** — pass `--format json` in `run_tests`'s `flags` to get machine-readable output, then call `get_report` or `generate_report` for HTML
-- **Parallel/shard** — `--parallel` or `--shard 1/3` via `flags`
+- **Parallel/shard** — `--parallel`, `--shard 1/3`, `--shard-split 2` or `--shard-all 2` via `flags`
 - **Long and multi-device runs** — `run_tests` blocks until the run ends, so a run that outlasts your client's tool timeout is reported as failed. Use `start_tests` (same arguments) to get a `job_id` at once, poll `test_status` for the state and the last lines of output, then read `test_result`; `cancel_tests` stops a run. Jobs live in the `probe-mcp` process and are killed when it exits
 - **WiFi physical devices** — `--host <ip> --token <tok>` via `flags`
 - **Android + iOS shutdown** — `shutdown_device` accepts `udid` (iOS) or `serial` (Android)
@@ -1158,7 +1158,13 @@ probe test tests/ --parallel
 
 # CI: split files across matrix jobs (each job = 1 emulator)
 probe test tests/ --shard 1/3 --device emulator-5554
+
+# Like Maestro: over N running devices of one machine
+probe test tests/ --shard-split 2   # each test file on one device (6 files = 3 + 3)
+probe test tests/ --shard-all 2     # the whole suite on each device
 ```
+
+`--shard-split` and `--shard-all` divide by file (a file's tests stay together), take the first N connected devices or the ones named with `--devices a,b`, and give each test `${PROBE_SHARD_INDEX}` (1..N), `${PROBE_SHARD_COUNT}` and `${PROBE_DEVICE_ID}`; see the [CLI reference](https://flutterprobe.dev/tools/cli-reference/#sharding-over-devices).
 
 Pass values to a run with `-e` (repeatable): `probe test tests/ -e USER=ana -e API=http://localhost:8080`, then write `${USER}` or `${USER:-guest}` (a default for an unset or empty value) in a step. A value comes from `-e`, else the shell's environment, else the `environment:` block of `probe.yaml`; `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in.
 

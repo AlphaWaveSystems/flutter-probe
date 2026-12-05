@@ -6,7 +6,7 @@ In short:
 
 - FlutterProbe has no hosted run service. Run `probe test` in your own CI (GitHub Actions, Codemagic) on devices the job provides.
 - A pull request check is the CI job itself: `probe test` exits non-zero on a failed test. `--format junit -o reports/results.xml` feeds a JUnit reporter; `--format json` (with a per-step list), `--format html` / `html-detailed` (one self-contained page), `--video` and `probe report` give an HTML report to upload as an artifact.
-- Parallel runs: `--shard 2/4` over CI jobs, `--devices a,b` over devices of one machine.
+- Parallel runs: `--shard 2/4` over CI jobs, `--devices a,b` over devices of one machine, `--shard-split N` (each file on one of N running devices) and `--shard-all N` (the whole suite on each) as in Maestro.
 - Your own devices: Android over adb (`adb forward`), a physical iPhone over WiFi (`PROBE_WIFI=true`, `--host`). A self-hosted runner holding them is not a tested setup; see the [Self-Hosted Device Lab](Self-Hosted-Device-Lab) runbook.
 - A network Android device (Genymotion SaaS through `gmsaas`, or the Docker-Android image on a Linux host with KVM): see [Genymotion SaaS and Docker-Android](Genymotion-And-Docker-Android); commands checked against the vendors' documentation, not run.
 - Rented devices: five farm providers are implemented but none is verified, and they need a relay service that is not in this repository. Firebase Test Lab is being shut down by Google.

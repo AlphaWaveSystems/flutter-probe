@@ -149,7 +149,11 @@ func (r *Runner) writeCrashFilesFor(c *CrashReport, file, name string, attempt i
 	if r.cfg != nil && r.cfg.Reports != "" {
 		dir = filepath.Join(r.cfg.Reports, "crash")
 	}
-	files, err := writeCrashFiles(dir, file, name, attempt, c)
+	key := file
+	if r.opts.ShardAll { // the same file runs on every device: the device keeps one device's evidence from overwriting another's
+		key += "\x00" + r.opts.DeviceID
+	}
+	files, err := writeCrashFiles(dir, key, name, attempt, c)
 	if err != nil {
 		fmt.Printf("    \033[33m⚠\033[0m  crash evidence files: %v\n", err)
 	}

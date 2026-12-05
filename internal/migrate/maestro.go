@@ -631,6 +631,10 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		sb.WriteString("\n")
 	}
 
+	if strings.Contains(yamlSrc, "MAESTRO_SHARD_INDEX") {
+		warnings = append(warnings, "MAESTRO_SHARD_INDEX (counts from 0) became ${PROBE_SHARD_INDEX:-1}, which counts from 1 (1..N, as in --shard-split N / --shard-all N); the value is one higher than in Maestro but still distinct per device")
+	}
+
 	// ${VAR} placeholders are Maestro env interpolation; they stay literal text.
 	if names := envPlaceholders(body.String()); len(names) > 0 {
 		warnings = append(warnings, fmt.Sprintf("uses Maestro env variables (%s) — ProbeScript expands ${NAME} from the environment at run time, so export them before `probe test` (values never appear in step lines or errors)", strings.Join(names, ", ")))
@@ -712,7 +716,7 @@ func envPlaceholders(text string) []string {
 			s = s[i+j+1:]
 			continue
 		}
-		if !seen[n] {
+		if !seen[n] && !probeBuiltinEnv[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
@@ -728,6 +732,19 @@ var exprRE = regexp.MustCompile(`\$\{([^}]*)\}`)
 
 // literalExprRE matches a JavaScript literal inside ${...}: 'text', "text" or a number.
 var literalExprRE = regexp.MustCompile(`^\s*(?:'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
+
+// maestroBuiltinEnv maps the built-in parameters Maestro sets for a flow that runs on a shard to the built-ins `probe test` sets (FP-267).
+// A run that is not sharded has no ${PROBE_SHARD_INDEX}, so the shard number defaults to 1, which is what Maestro's MAESTRO_SHARD_ID is without
+// sharding. MAESTRO_SHARD_INDEX counts from 0 in Maestro and PROBE_SHARD_INDEX counts from 1, so it maps to the same value and ConvertYAML warns
+// (the shards stay distinct, which is what a file or screenshot name uses it for).
+var maestroBuiltinEnv = map[string]string{
+	"MAESTRO_SHARD_ID":    "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_SHARD_INDEX": "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_DEVICE_UDID": "${PROBE_DEVICE_ID}",
+}
+
+// probeBuiltinEnv are the ${NAME}s a run provides itself, so they are not variables to export before the run.
+var probeBuiltinEnv = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true, "PROBE_SHARD_COUNT": true}
 
 // fixExpressions handles ${...} references that are not plain environment names. A literal
 // ('abc', 42) is folded to its value, and maestro.copiedText becomes <clipboard>. Anything else is JavaScript (output.x,
@@ -745,6 +762,9 @@ func fixExpressions(line string) (string, []string) {
 			inner := m[2 : len(m)-1]
 			inner = strings.ReplaceAll(inner, `\"`, `"`) // quoted in a generated string
 			if plainIdentRE.MatchString(inner) {
+				if to, ok := maestroBuiltinEnv[inner]; ok {
+					return to
+				}
 				return m
 			}
 			if strings.TrimSpace(inner) == "maestro.copiedText" {
