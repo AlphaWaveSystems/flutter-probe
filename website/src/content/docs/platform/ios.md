@@ -196,7 +196,7 @@ request with `bool.fromEnvironment('PROBE_AGENT')`.
 
 ## Launch arguments and the keychain
 
-`project.launch_arguments` and `open the app with "-flag" "value"` pass process arguments to the app (simulator and physical device, via `simctl launch` / `devicectl device process launch`). `clear keychain` resets the keychain of ALL apps on a simulator and keeps the app data; it is skipped with a warning on a physical device. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another app on the same device.
+`project.launch_arguments` and `open the app with "-flag" "value"` pass process arguments to the app (simulator and physical device, via `simctl launch` / `devicectl device process launch`). `clear keychain` resets the keychain of ALL apps on a simulator and keeps the app data; it is skipped with a warning on a physical device. The app reads the arguments through `ProbeLaunchArguments` (Dart cannot read process arguments; the agent reports what the CLI passed, see [App lifecycle](/platform/app-lifecycle/#reading-the-launch-arguments-in-the-app)); `bring the app to the foreground` runs `simctl launch` with no arguments, which only brings a running app forward. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another app on the same device.
 
 ## App language
 

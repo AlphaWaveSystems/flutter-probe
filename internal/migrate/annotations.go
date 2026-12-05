@@ -737,6 +737,8 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 			return one("BackgroundApp()"), nil
 		}
 		return one("BackgroundApp(seconds: %s)", dartNumber(float64(a.DurationMs)/1000)), nil
+	case parser.VerbForegroundApp:
+		return one("ForegroundApp()"), nil
 	case parser.VerbTakeShot:
 		return one("TakeScreenshot(%s)", dartString(a.Name)), nil
 	case parser.VerbCompareShot:

@@ -603,6 +603,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "clear keychain"
 		case parser.VerbPressHome:
 			return "press home"
+		case parser.VerbForegroundApp:
+			return "bring the app to the foreground"
 		case parser.VerbBackgroundApp:
 			return fmt.Sprintf("background the app for %g seconds", float64(s.DurationMs)/1000)
 		case parser.VerbRotate:
@@ -977,6 +979,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.PressHome(ctx)
+
+	case parser.VerbForegroundApp:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping bring the app to the foreground (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.BringToForeground(ctx)
 
 	case parser.VerbBackgroundApp:
 		if e.deviceCtx == nil {

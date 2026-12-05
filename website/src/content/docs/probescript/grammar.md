@@ -423,7 +423,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
            | wait-step | wait-optional-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
-           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
+           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | foreground-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
            | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
@@ -495,6 +495,7 @@ The first matching row wins.
 | an empty line (NEWLINE) | nothing (ignored) |
 | `press home`: exactly these two words | `press-home-step` |
 | `background` followed by optional fillers and `app` | `background-app-step` (any other line starting with `background` is a recipe call, as before) |
+| `bring` followed by `app` and `foreground` or `front` (the words `the` and `to` are optional) | `foreground-app-step` (any other line starting with `bring` is a recipe call, as before) |
 | `press <key>`: `press` directly followed by one of the eight keys and then the end of the line | `press-key-step` (`press enter` is above); any other line that starts with `press` is a recipe call, as before |
 | anything else, including `pinch`, `sync` outside composite tests, unknown words | `recipe-call-step` |
 
@@ -875,6 +876,7 @@ pause-step      = "pause" ;
 log-step        = "log" , [ STRING ] ;
 press-home-step = "press home" ;                                    (* the Home button: the app goes to the background *)
 background-app-step = "background" , fillers , "app" , [ "for" , NUMBER , [ "seconds" | "second" ] ] ;   (* Home, wait (default 1 second, at most 600), the app returns to the front without a restart *)
+foreground-app-step = "bring" , fillers , "app" , [ "to" ] , fillers , ( "foreground" | "front" ) ;   (* FP-262: the app under test comes to the front without a restart; the agent connection and the app's state stay *)
 rotate-step     = "rotate" , fillers , [ WORD | STRING ] ;           (* default: portrait; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)
 
 permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" ) , fillers ,

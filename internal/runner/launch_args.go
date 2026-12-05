@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/device"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 )
 
 // FP-178: launch arguments, a second app target and the keychain-only reset.
@@ -61,9 +62,19 @@ func (dc *DeviceContext) allLaunchArgs(extra []string) []string {
 	return append(out, extra...)
 }
 
-// startApp launches the app (no force-stop) with the launch arguments of probe.yaml and extra.
+// startApp launches the app (no force-stop) with the launch arguments of probe.yaml and extra, and remembers the ones the OS was given so the
+// agent can be told (see ReportLaunchArgs).
 func (dc *DeviceContext) startApp(ctx context.Context, extra []string) error {
-	args := dc.allLaunchArgs(extra)
+	passed, err := dc.startAppWith(ctx, dc.allLaunchArgs(extra))
+	if err == nil {
+		dc.launchedWith = passed
+	}
+	return err
+}
+
+// startAppWith launches the app (no force-stop) with exactly args and returns the ones that were passed to the OS: all of them on iOS, and on
+// Android those that are valid extra keys.
+func (dc *DeviceContext) startAppWith(ctx context.Context, args []string) (passed []string, err error) {
 	switch dc.Platform {
 	case device.PlatformAndroid:
 		cmd := []string{"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)}
@@ -71,15 +82,40 @@ func (dc *DeviceContext) startApp(ctx context.Context, extra []string) error {
 		if len(skipped) > 0 {
 			fmt.Printf("    \033[33m⚠\033[0m  %d launch argument(s) not passed: an Android extra is written key=value or key (letters, digits, _ and .)\n", len(skipped))
 		}
-		_, err := dc.Manager.ADB().ShellQ(ctx, dc.Serial, append(cmd, extras...)...)
-		return err
+		for _, a := range args {
+			if key, _, _ := strings.Cut(a, "="); androidExtraKey.MatchString(key) {
+				passed = append(passed, a)
+			}
+		}
+		_, err = dc.Manager.ADB().ShellQ(ctx, dc.Serial, append(cmd, extras...)...)
+		return passed, err
 	case device.PlatformIOS:
 		if dc.IsPhysical {
-			return dc.Manager.DeviceCtl().LaunchWithArgs(ctx, dc.Serial, dc.AppID, args...)
+			return args, dc.Manager.DeviceCtl().LaunchWithArgs(ctx, dc.Serial, dc.AppID, args...)
 		}
-		return dc.Manager.SimCtl().LaunchWithArgs(ctx, dc.Serial, dc.AppID, args...)
+		return args, dc.Manager.SimCtl().LaunchWithArgs(ctx, dc.Serial, dc.AppID, args...)
+	}
+	return nil, nil
+}
+
+// BringToForeground brings the app under test to the front without stopping it: the process, the agent connection and the app's state stay. The
+// launcher is started with no launch arguments (a running app is only brought forward, and an app that was not running is started plainly).
+func (dc *DeviceContext) BringToForeground(ctx context.Context) error {
+	fmt.Printf("    \033[32m▲\033[0m  Bringing %s to the foreground on %s\n", dc.appShown(), dc.serialShown())
+	if _, err := dc.startAppWith(ctx, nil); err != nil {
+		return fmt.Errorf("bring the app to the foreground: %w", err)
 	}
 	return nil
+}
+
+// ReportLaunchArgs tells the agent which launch arguments the app was last launched with, when it was launched with any. The Dart agent cannot read
+// process arguments or intent extras itself, so the CLI reports them (the agent release after 0.33.0; an older agent answers with an error, which is ignored:
+// the app then sees no arguments). It reports on a best-effort basis and never fails a step.
+func (dc *DeviceContext) ReportLaunchArgs(ctx context.Context, client probelink.ProbeClient) {
+	if len(dc.launchedWith) == 0 || client == nil {
+		return
+	}
+	_, _ = client.Call(ctx, probelink.MethodSetLaunchArgs, map[string]any{"args": dc.launchedWith})
 }
 
 // RestartAppWith force-stops the app and relaunches it with the launch arguments of probe.yaml and extra. Data is kept.

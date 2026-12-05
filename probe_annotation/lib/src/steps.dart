@@ -997,6 +997,12 @@ class BackgroundApp extends Step {
   const BackgroundApp({this.seconds});
 }
 
+/// Emits: `bring the app to the foreground`. Brings the app under test to the
+/// front without a restart: the process, the agent connection and the state stay.
+class ForegroundApp extends Step {
+  const ForegroundApp();
+}
+
 /// Emits: `add media "fixtures/photo.jpg"`.
 class AddMedia extends Step {
   final String path;

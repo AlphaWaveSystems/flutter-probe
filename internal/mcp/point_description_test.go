@@ -119,7 +119,7 @@ func TestWriteTestDescriptionShowsHomeBackgroundRotate(t *testing.T) {
 		if tool.Name != "write_test" {
 			continue
 		}
-		for _, want := range []string{"press home", "background the app for 3 seconds", "rotate portrait|landscape|reverse-portrait|reverse-landscape"} {
+		for _, want := range []string{"press home", "background the app for 3 seconds", "bring the app to the foreground", "ProbeLaunchArguments", "rotate portrait|landscape|reverse-portrait|reverse-landscape"} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("write_test description does not mention %q", want)
 			}

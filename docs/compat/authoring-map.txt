@@ -70,6 +70,7 @@ shake-step :: ^shake\b :: :: Shake
 pause-step :: ^pause\b :: :: Pause
 log-step :: ^log\b :: :: Log
 background-app-step :: ^background\b :: :: BackgroundApp
+foreground-app-step :: ^bring\b :: :: ForegroundApp
 rotate-step :: ^rotate\b :: :: Rotate
 permission-step :: ^(allow|deny) permission\b :: :: AllowPermission,DenyPermission
 grant-revoke-step :: ^(grant|revoke)\b :: :: GrantAllPermissions,RevokeAllPermissions

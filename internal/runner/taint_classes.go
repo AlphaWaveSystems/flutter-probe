@@ -104,6 +104,7 @@ var taintClasses = map[string]taintClass{
 	"VerbToggleAirplaneMode": classNoString,
 	"VerbStopRecording":      classNoString,
 	"VerbBackgroundApp":      classNoString,
+	"VerbForegroundApp":      classNoString,
 	"VerbVerifyBrowser":      classNoString,
 	"VerbEnrollBiometric":    classNoString,
 	"VerbBiometricMatch":     classNoString,

@@ -90,7 +90,7 @@ The path must be absolute, to a file called `adb` outside every repository the `
 
 ## Launch arguments
 
-`project.launch_arguments` and `open the app with "key=value" "flag"` become intent extras of `am start`: `key=value` is a string extra (`--es`), a bare `flag` a true boolean extra (`--ez`). An argument that is not a valid extra key (such as an iOS-style `-flag`) is skipped with a warning. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another package; `clear keychain` is skipped on Android.
+`project.launch_arguments` and `open the app with "key=value" "flag"` become intent extras of `am start`: `key=value` is a string extra (`--es`), a bare `flag` a true boolean extra (`--ez`). An argument that is not a valid extra key (such as an iOS-style `-flag`) is skipped with a warning. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another package; `clear keychain` is skipped on Android. The app reads the extras through `ProbeLaunchArguments` (the agent reports what the CLI passed; see [App lifecycle](/platform/app-lifecycle/#reading-the-launch-arguments-in-the-app)); `bring the app to the foreground` starts the launcher activity with no extras and keeps the process.
 
 ## Permissions
 

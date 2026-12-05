@@ -29,6 +29,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "biometric match",
   "biometric no match",
   "body",
+  "bring the app to the foreground",
   "button",
   "call",
   "called",
@@ -245,6 +246,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "before each", insert: "before each" },
   { label: "biometric match", insert: "biometric match" },
   { label: "biometric no match", insert: "biometric no match" },
+  { label: "bring the app to the foreground", insert: "bring the app to the foreground" },
   { label: "call DELETE", insert: "call DELETE \"${1:url}\"" },
   { label: "call GET", insert: "call GET \"${1:https://api.example.com/health}\"" },
   { label: "call POST", insert: "call POST \"${1:url}\" with body \"${2:{...\\}}\"" },
@@ -424,4 +426,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "74128241f72318d95df59072e8aecfa9dd0f702c2695984c1e2a866d7e8cf8d1";
+export const SOURCE_SHA256 = "d955c23d64775012b8197603832b34f9bcf45f6656c338e8e9a37285f2942300";
