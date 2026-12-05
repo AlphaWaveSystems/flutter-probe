@@ -452,10 +452,63 @@ func TestSkippedText(t *testing.T) {
 	}{
 		{Skipped{}, ""},
 		{Skipped{Mocked: 2, NoReply: 1}, "2 mocked, 1 without a response"},
+		{Skipped{KeyUnsafe: 2}, "2 JSON members whose name a Pact path cannot write (left out of the body)"},
 		{Skipped{BadURL: 1, Duplicate: 3, BodyCut: 1, NotJSON: 2}, "1 without an http(s) host, 3 repeated, 1 with a cut response body (written without a body), 2 with a response body that is not JSON (written without a body)"},
 	} {
 		if got := tc.in.Text(); got != tc.want {
 			t.Errorf("Text(%+v) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+// TestMemberNamesThePactPathCannotWrite: the official parser reads `['name']` up to the first quote and has no escape, and refuses an
+// empty name, so such a member is left out of the example (and counted) instead of writing a pact the verifier cannot load (FP-243).
+func TestMemberNamesThePactPathCannotWrite(t *testing.T) {
+	b := New("app")
+	b.Add(entry("GET", "https://api.example.test/m", 200, "application/json", `{"ok":1,"it's":2,"":3,"a-b":4,"back\\slash":5,"list":[{"x'y":1,"z":2}]}`), nil)
+	doc := only(t, b)
+	resp := interactions(t, doc)[0]["response"].(map[string]any)
+	body := resp["body"].(map[string]any)
+	for _, k := range []string{"it's", ""} {
+		if _, has := body[k]; has {
+			t.Errorf("member %q is in the example body", k)
+		}
+	}
+	for _, k := range []string{"ok", "a-b", `back\slash`, "list"} {
+		if _, has := body[k]; !has {
+			t.Errorf("member %q is missing from the example body", k)
+		}
+	}
+	rules := resp["matchingRules"].(map[string]any)["body"].(map[string]any)
+	for _, p := range []string{"$['a-b']", `$['back\slash']`, "$.list[*].z"} {
+		if _, has := rules[p]; !has {
+			t.Errorf("no matching rule at %s; rules: %v", p, rules)
+		}
+	}
+	for p := range rules {
+		if strings.Contains(p, `\'`) || strings.Contains(p, "x'y") {
+			t.Errorf("a path the official parser cannot read: %s", p)
+		}
+	}
+	if got := b.Skipped().KeyUnsafe; got != 3 {
+		t.Errorf("KeyUnsafe = %d, want 3", got)
+	}
+}
+
+// TestRouteLikeHomeFolderStaysInTheProvider: /users/42/profile is an endpoint. The home-folder scrub once turned it into
+// "https://api.example.test~/profile", so the provider was a host that does not exist and the path lost a segment (FP-243).
+func TestRouteLikeHomeFolderStaysInTheProvider(t *testing.T) {
+	b := New("app")
+	b.Add(entry("GET", "https://api.example.test/users/42/profile", 200, "application/json", `{"id":42}`), nil)
+	files, err := b.Files()
+	if err != nil || len(files) != 1 {
+		t.Fatalf("files: %v %v", files, err)
+	}
+	if files[0].Provider != "api.example.test" {
+		t.Errorf("provider = %q, want api.example.test", files[0].Provider)
+	}
+	req := interactions(t, decode(t, files[0].Data))[0]["request"].(map[string]any)
+	if req["path"] != "/users/42/profile" {
+		t.Errorf("path = %v, want /users/42/profile", req["path"])
 	}
 }
