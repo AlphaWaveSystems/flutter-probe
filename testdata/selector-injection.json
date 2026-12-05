@@ -192,12 +192,12 @@
     "line": "tap #_ok"
   },
   {
-    "name": "key with a non latin letter and a digit",
+    "name": "a Cyrillic key falls back (not ASCII)",
     "key": "ключ13",
-    "text": null,
+    "text": "Fallback",
     "label": null,
     "type": "Text",
-    "line": "tap #ключ13"
+    "line": "tap \"Fallback\""
   },
   {
     "name": "key with a hyphen",
@@ -232,12 +232,12 @@
     "line": "tap #a-b.c:d"
   },
   {
-    "name": "key with a separator and a non latin letter",
+    "name": "a Cyrillic key with a separator falls back (not ASCII)",
     "key": "ключ-13",
-    "text": null,
+    "text": "Fallback",
     "label": null,
     "type": "Text",
-    "line": "tap #ключ-13"
+    "line": "tap \"Fallback\""
   },
   {
     "name": "key ending in a hyphen falls back",
@@ -318,5 +318,61 @@
     "label": null,
     "type": "Text",
     "line": "tap \"Text\""
+  },
+  {
+    "name": "a Latin letter with a diacritic falls back (not ASCII)",
+    "key": "clé",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "a CJK key falls back (not ASCII)",
+    "key": "按钮",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "U+0558, a letter to the JavaScript engine and not to the lexer, falls back",
+    "key": "a՘b",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "an Arabic-Indic digit falls back (not ASCII)",
+    "key": "a٣",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "a combining mark falls back (not ASCII)",
+    "key": "éx",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "a fullwidth letter falls back (not ASCII)",
+    "key": "ａbc",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "an ASCII key with separators is still an id",
+    "key": "Row_1-b.c:d9",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #Row_1-b.c:d9"
   }
 ]

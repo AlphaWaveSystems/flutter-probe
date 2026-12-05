@@ -7,11 +7,12 @@
 import type { DeviceNode } from "./protocol.ts";
 
 /**
- * Keys the ProbeScript lexer reads as one whole `#id`: letters, digits and underscores, joined by single `-`, `.` or `:` (`login-button`,
- * `a.b`, `row:3`). A separator must be followed by a name character, so a trailing or doubled one is refused: the lexer would drop it or
- * start a second statement. The key must start with a letter or underscore.
+ * Keys written as a `#id`: ASCII letters, digits and underscores, joined by single `-`, `.` or `:` (`login-button`, `a.b`, `row:3`), starting with a
+ * letter or underscore. A separator must be followed by a name character, so a trailing or doubled one is refused: the lexer would drop it or start
+ * a second statement. A key with any character outside ASCII is not written as an id, because the JavaScript engine and the lexer (Go's unicode
+ * tables) disagree about which of those characters are letters and digits; it falls back to the text, the label or the type name.
  */
-const KEY_RE = /^[\p{L}_][\p{L}\p{Nd}_]*(?:[-.:][\p{L}\p{Nd}_]+)*$/u;
+const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:[-.:][A-Za-z0-9_]+)*$/;
 
 export function quoteString(s: string): string {
   const body = s

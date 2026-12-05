@@ -16,11 +16,12 @@ export interface SelectorFields {
 }
 
 /**
- * Keys the ProbeScript lexer reads as one whole `#id`: letters, digits and underscores, joined by single `-`, `.` or `:` (`login-button`,
- * `a.b`, `row:3`). A separator must be followed by a name character, so a trailing or doubled one is refused: the lexer would drop it or
- * start a second statement. The key must start with a letter or underscore.
+ * Keys written as a `#id`: ASCII letters, digits and underscores, joined by single `-`, `.` or `:` (`login-button`, `a.b`, `row:3`), starting with a
+ * letter or underscore. A separator must be followed by a name character, so a trailing or doubled one is refused: the lexer would drop it or start
+ * a second statement. A key with any character outside ASCII is not written as an id, because the JavaScript engine and the lexer (Go's unicode
+ * tables) disagree about which of those characters are letters and digits; it falls back to the text, the label or the type name.
  */
-const KEY_RE = /^[\p{L}_][\p{L}\p{Nd}_]*(?:[-.:][\p{L}\p{Nd}_]+)*$/u;
+const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:[-.:][A-Za-z0-9_]+)*$/;
 
 /** Longest text or label accepted for an inserted step. */
 export const MAX_SELECTOR_TEXT = 200;
@@ -70,8 +71,8 @@ export function buildSelector(node: SelectorFields): SelectorResult {
     return { ok: false, error: `The selected element text is longer than ${MAX_SELECTOR_TEXT} characters, so no step was inserted.` };
   }
   const selector = selectorFor(node);
-  // Defence in depth: the result must be a single #key, one quoted string or a bare word.
-  if (!/^(#[\p{L}\p{N}_]+(?:[-.:][\p{L}\p{N}_]+)*|[A-Za-z0-9_]+|"(?:[^"\\]|\\.)*")$/u.test(selector)) {
+  // Defence in depth: the result must be a single #key (the class of KEY_RE), one quoted string or a bare word.
+  if (!/^(#[A-Za-z_][A-Za-z0-9_]*(?:[-.:][A-Za-z0-9_]+)*|[A-Za-z0-9_]+|"(?:[^"\\]|\\.)*")$/.test(selector)) {
     return { ok: false, error: "The selector could not be written safely." };
   }
   return { ok: true, selector };

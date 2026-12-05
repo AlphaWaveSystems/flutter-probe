@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 )
@@ -63,6 +64,13 @@ func TestSelectorInjectionFixtureParsesAsOneStep(t *testing.T) {
 				}
 				if c.Key == nil || *c.Key != want {
 					t.Fatalf("the id %q of %q is not the key of the case (%v)", want, *c.Line, c.Key)
+				}
+				// FP-292: the engine of the chip and Go's unicode tables disagree about which non-ASCII characters are letters and digits (U+0558 is a
+				// letter to one and not to the other), so the chip writes an #id only for a key that is ASCII throughout.
+				for _, r := range want {
+					if r > unicode.MaxASCII {
+						t.Fatalf("the id %q of %q has a non-ASCII character: the chip must fall back to the text", want, *c.Line)
+					}
 				}
 			} else if a.Sel == nil || a.Sel.Kind == parser.SelectorID {
 				t.Fatalf("%q must read back as a quoted text or type, got %+v", *c.Line, a.Sel)
