@@ -31,9 +31,16 @@ type JUnitOptions struct {
 	// ArtifactBase is written relative to it; a path outside it is written as its file name only, so no absolute path of the machine that ran the tests
 	// reaches a report that CI uploads. A testcase with no artifact gets no <system-out>. Off by default: an existing report stays byte-identical.
 	Artifacts bool
+	// SuiteName (--test-suite-name) puts every testcase of the run into ONE <testsuite> of this name (and names the <testsuites> root the same), the way
+	// Maestro's report does, instead of one suite per test file. Each testcase keeps its file in classname and file, so nothing is lost. The
+	// name is masked and made one line like any report text, and cut to MaxSuiteNameRunes. Empty (the default) leaves the report byte-identical.
+	SuiteName string
 	// ArtifactBase is the directory the artifact paths are made relative to: the directory of the report file when it is written to one, else Base.
 	ArtifactBase string
 }
+
+// MaxSuiteNameRunes bounds --test-suite-name.
+const MaxSuiteNameRunes = 128
 
 // Limits of the artifact lines of one testcase.
 const (
@@ -46,6 +53,7 @@ func (r *Reporter) SetJUnitOptions(o JUnitOptions) { r.junit = o }
 
 type junitSuites struct {
 	XMLName  xml.Name     `xml:"testsuites"`
+	Name     string       `xml:"name,attr,omitempty"`
 	Tests    int          `xml:"tests,attr"`
 	Failures int          `xml:"failures,attr"`
 	Errors   int          `xml:"errors,attr"`
@@ -56,7 +64,7 @@ type junitSuites struct {
 
 type junitSuite struct {
 	Name       string      `xml:"name,attr"`
-	File       string      `xml:"file,attr"`
+	File       string      `xml:"file,attr,omitempty"`
 	Tests      int         `xml:"tests,attr"`
 	Failures   int         `xml:"failures,attr"`
 	Errors     int         `xml:"errors,attr"`
@@ -151,15 +159,23 @@ func fmtSecs(f float64) string { return fmt.Sprintf("%.3f", f) }
 
 func (r *Reporter) writeJUnit(results []TestResult) error {
 	o := r.junit
+	suiteName := cleanSuiteName(o.SuiteName)
 	suiteMap := map[string]*junitSuite{}
 	var order []string
 	for _, res := range results {
 		path := junitPath(o.Base, res.File)
-		s, ok := suiteMap[path]
+		key := path
+		if suiteName != "" {
+			key = suiteName
+		}
+		s, ok := suiteMap[key]
 		if !ok {
-			s = &junitSuite{Name: path, File: path}
-			suiteMap[path] = s
-			order = append(order, path)
+			s = &junitSuite{Name: key, File: path}
+			if suiteName != "" {
+				s.File = ""
+			}
+			suiteMap[key] = s
+			order = append(order, key)
 		}
 		for _, c := range r.junitCases(res, path) {
 			s.Cases = append(s.Cases, c.c)
@@ -181,6 +197,7 @@ func (r *Reporter) writeJUnit(results []TestResult) error {
 	sort.Strings(order)
 
 	var out junitSuites
+	out.Name = suiteName
 	for _, name := range order {
 		s := suiteMap[name]
 		s.Time = fmtSecs(s.seconds)
@@ -387,4 +404,14 @@ func addCrashLine(c *junitCase, crash *CrashReport) {
 	case c.Error != nil:
 		c.Error.Text += "\n  " + line
 	}
+// cleanSuiteName is the --test-suite-name as the report writes it: masked, one line, trimmed, cut to MaxSuiteNameRunes.
+func cleanSuiteName(s string) string {
+	return cutRunesPlain(strings.TrimSpace(reportText(s)), MaxSuiteNameRunes)
+}
+
+func cutRunesPlain(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

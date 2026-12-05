@@ -62,6 +62,10 @@ type TestResult struct {
 	// comment flutter_probe_gen writes above the test. Both are empty for a hand-written test.
 	SourceFile string
 	SourceLine int
+	// Steps is the step list of the (last) attempt, in the order the steps started, for the JSON and the detailed HTML report. StepsDropped counts the steps past
+	// MaxStepsPerTest that were left out. Both are empty for a test that did not run steps (a skipped or a dry-run test).
+	Steps        []StepRecord
+	StepsDropped int
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -143,6 +147,9 @@ type RunOptions struct {
 	DeviceName   string    // human-readable device name
 	Grant        []string  // permissions to pre-grant before the first test (--grant)
 	ClearGate    ClearGate // how `clear app data` is answered on the lanes of a parallel or composite run (see ClearGate)
+
+	Env        map[string]string // probe test -e NAME=VALUE: wins over the process environment and probe.yaml environment: for ${NAME} (FP-246)
+	ShardIndex int               // 1-based N of --shard N/M, the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
 
 	Contracts *pact.Builder // when set, the non-mocked HTTP exchanges of every passed test attempt are added to it (probe test --contracts-out, FP-212)
 
@@ -226,6 +233,7 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetPerfFrameBudget(r.cfg.Perf.FrameBudgetMs)
 	exec.SetAI(r.cfg.AI)
 	exec.SetContractFiles(r.cfg.ContractPaths())
+	exec.SetEnv(r.envLayers())
 	exec.useNote = r.missingUsesNote()
 	exec.OnStep(r.onStep)
 	if r.deviceCtx != nil {
@@ -235,6 +243,11 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetStepContext(r.curFile, r.curTest, r.curAttempt)
 	exec.startedAt = time.Now()
 	return exec
+}
+
+// envLayers is where ${NAME} values come from for this run: the -e flags, the probe.yaml environment: block and the shard index.
+func (r *Runner) envLayers() EnvLayers {
+	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex}
 }
 
 // Run executes all specified test files and returns results.
@@ -555,10 +568,12 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 	exec := r.newAttemptExecutor(guard)
 	// The step the attempt is on: the last one the executor started. A timeout names it. The observer still reaches r.onStep.
 	var current StepEvent
+	steps := &stepLog{}
 	exec.OnStep(func(ev StepEvent) {
 		if ev.Status == StepStarted {
 			current = ev
 		}
+		steps.observe(ev, exec.artifacts)
 		if r.onStep != nil {
 			r.onStep(ev)
 		}
@@ -660,7 +675,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		grace := r.finishTimedOutAttempt(ctx, exec, guard, prog, t, te, stopVideo)
 		if grace.abandoned {
 			// The cleanup may still be writing into exec, so nothing is read from it: the attempt reports what it had before, and the crash
-			// evidence the look found before the cleanup started.
+			// evidence the look found before the cleanup started. The step list is the one the log held when the body ended: the log has its own lock.
+			stepList, stepsDropped := steps.snapshot()
 			if grace.crash != nil {
 				fmt.Printf("    \033[31m💥\033[0m  %s\n", grace.crash.Line())
 				r.writeCrashFilesFor(grace.crash, file, name, r.curAttempt)
@@ -681,6 +697,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 				StartedAt:  start,
 				TimedOut:   true,
 				TimeLimit:  limit,
+				Steps:      stepList,
+				StepsDropped: stepsDropped,
 			}
 		}
 		reportVideo(grace.video, grace.videoErr, exec.AddArtifact)
@@ -692,6 +710,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 	}
 
 	artifacts := exec.Artifacts()
+	stepList, stepsDropped := steps.snapshot()
 
 	crash := failedTestCrash(exec, runErr)
 	r.writeCrashFilesFor(crash, file, name, r.curAttempt)
@@ -714,6 +733,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		DeviceID:       r.opts.DeviceID,
 		DeviceName:     r.opts.DeviceName,
 		StartedAt:      start,
+		Steps:          stepList,
+		StepsDropped:   stepsDropped,
 	}
 }
 
@@ -1443,12 +1464,15 @@ func appPrivateFile(appID, remotePath string) bool {
 	return strings.HasPrefix(rest, appID+"/")
 }
 
-// seedVars sets the variables a test starts with. The probe.yaml environment: entries come first, so a data-driven row of
-// the same name wins. A value that looks like a credential is masked in output like a ${ENV} value (FP-181).
+// seedVars sets the variables a test starts with. The probe.yaml environment: entries come first, then the -e flags (which
+// win over them, as they do for ${NAME}), so a data-driven row of the same name wins over both. A value that looks like a
+// credential is masked in output like a ${ENV} value (FP-181).
 func (r *Runner) seedVars(exec *Executor, rowVars map[string]string) {
-	for k, v := range r.cfg.Env {
-		exec.SetVar(k, v)
-		sysdialog.NoteEnvValue(k, v)
+	for _, layer := range []map[string]string{r.cfg.Env, r.opts.Env} {
+		for k, v := range layer {
+			exec.SetVar(k, v)
+			sysdialog.NoteEnvValue(k, v)
+		}
 	}
 	for k, v := range rowVars {
 		exec.SetVar(k, v)

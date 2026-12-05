@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +103,36 @@ func mustWriteFile(t *testing.T, path, contents string) {
 	}
 	if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+// FP-245: --strict fails when a step was lost or approximated, and still writes the files; without it the same flow exits zero.
+func TestMigrateMaestroStrictFP245(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	flow := filepath.Join(src, "lossy.yaml")
+	mustWriteFile(t, flow, "appId: com.example\n---\n- launchApp\n- tapOn:\n    text: Go\n    longPress: true\n")
+	run := func(strict string) error {
+		migrateMaestroCmd.Flags().Set("output", out)
+		migrateMaestroCmd.Flags().Set("strict", strict)
+		defer migrateMaestroCmd.Flags().Set("strict", "false")
+		return migrateMaestroCmd.RunE(migrateMaestroCmd, []string{flow})
+	}
+	if err := run("false"); err != nil {
+		t.Fatalf("without --strict the flow must convert with exit zero: %v", err)
+	}
+	err := run("true")
+	if err == nil || !strings.Contains(err.Error(), "strict:") || !strings.Contains(err.Error(), "1 warning step") {
+		t.Fatalf("--strict must fail with the counts, got %v", err)
+	}
+	if _, serr := os.Stat(filepath.Join(out, "lossy.probe")); serr != nil {
+		t.Errorf("--strict still writes the converted file: %v", serr)
+	}
+
+	clean := filepath.Join(src, "clean.yaml")
+	mustWriteFile(t, clean, "appId: com.example\n---\n- launchApp\n- tapOn: Go\n")
+	migrateMaestroCmd.Flags().Set("strict", "true")
+	defer migrateMaestroCmd.Flags().Set("strict", "false")
+	if err := migrateMaestroCmd.RunE(migrateMaestroCmd, []string{clean}); err != nil {
+		t.Errorf("--strict must pass for a flow that converts without loss: %v", err)
 	}
 }

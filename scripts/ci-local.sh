@@ -163,6 +163,7 @@ done'
 
   job unit-tests required "Go unit tests" "go" "go=1.26.11" "ci.yml:unit-tests"
   step unit-tests . 'go test -v -race -coverprofile=coverage.out ./...'
+  step unit-tests . "PROBE_PACT_VERIFIER=required go test -count=1 -run 'OfficialVerifier|PinnedVerifier' -v ./internal/pact"
 
   job convert-tests required "probe-convert tests" "go make" "go=1.26.11" "ci.yml:convert-tests"
   step convert-tests . 'make build'

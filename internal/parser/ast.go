@@ -264,11 +264,15 @@ type ActionStep struct {
 	DeepLink bool     // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
 	// FP-169: a point. With no Sel it is a place on the screen (tap/double tap/long press at P; swipe from At to EndAt); with a Sel it is a
 	// percent point inside that element. DurationMs is the swipe time of a point swipe (0 = the agent's default).
-	At         *Point         `json:",omitempty"`
-	EndAt      *Point         `json:",omitempty"`
-	DurationMs int            `json:",omitempty"`
-	WebView    *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
-	Line       int
+	At         *Point `json:",omitempty"`
+	EndAt      *Point `json:",omitempty"`
+	DurationMs int    `json:",omitempty"`
+	// FP-249: for tap: `tap "Item" 3 times every 200 ms`. Repeat is how many taps in all (0 or 1 = a single tap); EveryMs is the wait between two
+	// of them (0 = DefaultTapEveryMs, Maestro's default).
+	Repeat  int            `json:",omitempty"`
+	EveryMs int            `json:",omitempty"`
+	WebView *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
+	Line    int
 }
 
 func (a ActionStep) nodeType() string { return "action" }
@@ -416,8 +420,18 @@ func (w WaitStep) stepType() string { return "wait" }
 
 // ---- ConditionalStep ----
 
+// ValueCond is the condition of `if "<a>" equals "<b>"` and `repeat while|until "<a>" equals "<b>"`: a check on text the script holds (a stored
+// value, an example column, a literal), never on the screen. It uses the comparisons of `assert "<a>" ...`, and both sides expand <variable>
+// placeholders each time the condition is evaluated. Right is empty for the empty / not empty forms.
+type ValueCond struct {
+	Left  string
+	Op    ValueOp
+	Right string
+}
+
 type ConditionalStep struct {
 	Response  *ResponseCond // `if response ...`; nil for the `if "text" appears` form
+	Value     *ValueCond    `json:",omitempty"` // `if "<a>" equals "<b>"`: a comparison of text the script holds; nil for the other forms
 	Condition string        // text that may appear
 	Platform  string        `json:",omitempty"` // `if platform is android|ios`: "android" or "ios"; empty for the other forms
 	Then      []Step
@@ -436,9 +450,10 @@ func (c ConditionalStep) stepType() string { return "conditional" }
 // Count is unused for it.
 type LoopStep struct {
 	Count     int
-	Condition string `json:",omitempty"` // text (or #id) checked before every iteration; empty for `repeat N times`
-	Until     bool   `json:",omitempty"` // true: run until the condition is visible; false: run while it is visible
-	Max       int    `json:",omitempty"` // upper bound on iterations of a conditional loop (DefaultLoopMax when not written)
+	Condition string     `json:",omitempty"` // text (or #id) checked before every iteration; empty for `repeat N times`
+	Value     *ValueCond `json:",omitempty"` // `repeat while|until "<a>" equals "<b>"`: a comparison of script text checked before every iteration, instead of Condition
+	Until     bool       `json:",omitempty"` // true: run until the condition is visible; false: run while it is visible
+	Max       int        `json:",omitempty"` // upper bound on iterations of a conditional loop (DefaultLoopMax when not written)
 	Body      []Step
 	Line      int
 }

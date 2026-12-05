@@ -15,11 +15,12 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe perf trend` / `probe perf compare` | Show a measured number over past runs, or compare two baseline files. See [Performance testing](/advanced/performance/) |
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
-| `probe device start` | Start an emulator/simulator. `--name` names the iOS simulator it boots (created when missing); Android emulators run under their AVD name |
+| `probe device start` | Start an emulator/simulator. `--name` names the iOS simulator it boots (created when missing); Android emulators run under their AVD name. `--device-model`, `--device-os`, `--device-locale` and `--force-create` create the device on demand, as `maestro start-device` |
+| `probe hierarchy` | Print the widget tree of the running app, as text or `--format json` (like `maestro hierarchy`) |
 | `probe ide serve` | Editor transport for editor extensions: JSON-RPC 2.0 on stdin and stdout, two read-only methods (`lint_text`, `list_devices`). See [Editor transport](/tools/editor-transport/) |
 | `probe record` | Record user interactions as ProbeScript |
 | `probe report` | Generate HTML report from test results |
-| `probe migrate` | Convert Maestro YAML flows to ProbeScript. Every output file is linted; the command prints a verdict per file (converted, converted with TODOs, failed) and a summary of the TODOs by category, exits non-zero when a file failed, and `--report <file>` writes the report as JSON. A flow pulled in with `runFlow` is converted to a recipe file (`recipe "flow <file name>"`) and the caller gets `use "<file>.probe"` plus a call to it. Maestro regex selectors (`A\|B`, `.*x.*`), `evalScript` and `${ENV}` placeholders are not translated: they get a `# TODO` comment and a warning A directory with a Maestro `config.yaml` is a workspace: only the flows its `flows` globs select convert, flow tags become `@tag`s, `onFlowStart`/`onFlowComplete` become `before each test`/`after each test` hooks, and a `probe.yaml` is written to the output directory (never over an existing one). `--format annotations` (**experimental**) writes each flow as an annotated Dart file for `flutter_probe_annotation` instead of a `.probe` file (put the output under `lib/` and run `dart run build_runner build`); a step the annotations have no form for yet stays as a `// TODO(migrate)` comment with a warning, counted under `annotation-gap`. See [Migrating Maestro flows to annotations](/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental). |
+| `probe migrate` | Convert Maestro YAML flows to ProbeScript. Every output file is linted; the command prints a verdict per file (converted, converted with TODOs, failed) and a summary of the TODOs by category, exits non-zero when a file failed, and `--report <file>` writes the report as JSON. Nothing is dropped silently: an option key ProbeScript has no form for (`longPress`, `repeat`, `waitToSettleTimeoutMs`, ...) or a flow header key that is not converted (`jsEngine`, `properties`) gets a warning that names it, and the summary counts the TODO steps and the warning steps. `--strict` exits non-zero when either count is above zero (the files are still written). A flow pulled in with `runFlow` is converted to a recipe file (`recipe "flow <file name>"`) and the caller gets `use "<file>.probe"` plus a call to it. Maestro regex selectors (`A\|B`, `.*x.*`), `evalScript` and `${ENV}` placeholders are not translated: they get a `# TODO` comment and a warning A directory with a Maestro `config.yaml` is a workspace: only the flows its `flows` globs select convert, flow tags become `@tag`s, `onFlowStart`/`onFlowComplete` become `before each test`/`after each test` hooks, and a `probe.yaml` is written to the output directory (never over an existing one). `--format annotations` (**experimental**) writes each flow as an annotated Dart file for `flutter_probe_annotation` instead of a `.probe` file (put the output under `lib/` and run `dart run build_runner build`); a step the annotations have no form for yet stays as a `// TODO(migrate)` comment with a warning, counted under `annotation-gap`. See [Migrating Maestro flows to annotations](/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental). |
 | `probe generate` | AI-assisted test generation (any `ai:` provider, including a local model) |
 | `probe system-dialog` | Drive OS system dialogs (permission alerts, sign-in sheets): `tap`, `type`, `see`, `wait`, `dismiss`, `list`, `sign-in-sandbox`. See [System dialogs](/tools/system-dialogs/) |
 | `probe ios-driver` | Manage the iOS system-dialog driver: `install`, `status`, `stop` |
@@ -54,16 +55,18 @@ probe test [path] [flags]
 
 A tag flag on the command line replaces the `probe.yaml` list of its kind as a whole (it does not add to it); an empty value (`--exclude-tags ""`) clears the list for one run. Without the flag, the `probe.yaml` list applies. Each kind is decided on its own, so `--exclude-tags slow` keeps `defaults.include_tags`.
 | `--timeout <duration>` | `30s` | Per-step timeout |
-| `--format <fmt>` | `terminal` | Output format: `terminal`, `junit`, `json`. A failed test generated by `flutter_probe_gen` also names the Dart `file:line` it comes from (`source_file`/`source_line` in JSON, a `source` property in JUnit); see [Source map](/probescript/annotations/#source-map-from-a-failure-to-the-dart-line) |
+| `--format <fmt>` | `terminal` | Output format: `terminal`, `junit`, `json`, `html` (one self-contained page, a failed test's screenshots inside it) or `html-detailed` (adds every test's step list and all screenshots); the structured formats go to stdout unless you pass `-o`, then the status lines go to stderr. See [Reports](/ci-cd/reports/). A failed test generated by `flutter_probe_gen` also names the Dart `file:line` it comes from (`source_file`/`source_line` in JSON, a `source` property in JUnit); see [Source map](/probescript/annotations/#source-map-from-a-failure-to-the-dart-line) |
 | `--junit-attempts` | `false` | With `--format junit`: one `<testcase>` per attempt of a test that was re-run (failed attempts as `<failure>`/`<error>`), so flaky tests are visible to tools that track them. See [Results in other tools](/ci-cd/analytics-tools/) |
 | `--junit-suffix <text>` | — | With `--format junit`: appended to every `classname` (for example `-ios`) so the same test on several devices has distinct identities |
 | `--junit-artifacts` | `false` | With `--format junit`: list each test's artifacts (screenshots, the diff image of a failed `compare screenshot`, videos) as `artifact: <path>` lines in its `<system-out>`. A path inside the report file's directory (with `-o`; otherwise the working directory) is written relative to it; a path outside it is written as its file name only, so no absolute path of the machine that ran the tests reaches a report that CI uploads. At most 50 per test (a last line says how many more), a path cut at 300 characters, names masked like other printed text. A test with no artifacts gets no `<system-out>`. Off by default; the plain lines are the same for every CI system (they are not the `[[ATTACHMENT|...]]` form of Jenkins' attachment plugin) |
+| `--test-suite-name <name>` | — | With `--format junit`: put the whole run into ONE `<testsuite>` of this name (and name `<testsuites>` the same), as Maestro's flag does; each testcase keeps its file in `classname` and `file`. Default: one suite per test file |
 | `--junit-label <name>` | — | With `--format junit`: written as the `run_label` property of every suite |
 | `--property <key=value>` | — | Repeatable. Written to the report of the run: a suite `<property>` with `--format junit`, `properties` with `--format json` and the line under the filters in the HTML report. The key is 1 to 64 letters, digits, `_`, `.` or `-` and is not a name the report writes itself (`probe_version`, `agent_version`, `platform`, `os_version`, `app_id`, `app_version`, `device_name`, `device_class`, `provider`, `locale`, `run_label`, `tags`, `row`, `device`, `attempt`, `attempts`); at most 32 properties, a value of at most 1 KB, no key twice. The key is checked without regard to case. The 1 KB limit is checked on the value as written, before masking, so a masked value in the report can be longer. Masking covers the secrets the run knows (values it expanded from the environment or read as secrets) and nothing else: a token, email address or card number that is only typed into a value or a tag is written as it is. Control characters become spaces. The properties are in the JUnit, JSON and HTML reports; the report that `--upload-report` sends to the hosted service does not carry them yet. A bad entry stops the run before it starts, exit code 2, and the message never repeats the value |
 | `-o, --output <path>` | — | Output file path for reports |
 | `-v, --verbose` | `false` | Verbose output |
 | `--locale <tag>` | — | Run the app in this language (`de`, `pt-BR`, `ar`, `system`) from the start: sets the per-app language and relaunches before the agent connects. Android 13+ and iOS simulators; the device language and system dialogs are unchanged. The tag is recorded in the JSON/HTML report |
 | `--locales <a,b,c>` | — | Run the whole suite once per language (`--locales de,ja,ar`), each in its own run with `--locale`; `-o report.json` becomes `report.de.json`, `report.ja.json`, ... and a pass/fail table per language is printed. Exit code is non-zero if any language fails |
+| `-e, --env <NAME=VALUE>` | — | Repeatable. Sets `${NAME}` for the steps of the run (and `<NAME>`); it wins over the shell's environment and the `environment:` block of probe.yaml (`probe test -e USER=ana -e API=http://localhost:8080 tests/`). `${NAME:-default}` takes a default when `NAME` is unset or empty. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are always available. A value on the command line shows in the process list: pass secrets through the shell environment. See [Environment variables](/probescript/data-driven/#environment-variables) |
 | `--match-loose` | `false` | Match text selectors loosely: fold case, accents and diacritics, typographic apostrophes and dashes, full-width forms and whitespace on both sides (`Änderungen` matches `anderungen`, `Don't Allow` matches `Don’t Allow`). `defaults.match: loose` in probe.yaml sets it permanently. Ids (`#key`) are never folded |
 | `--timeout` | `30s` | Per-step timeout. A single step can override it: `... within 90 seconds`. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/) |
 | `--upload-report` | `false` | Upload the scrubbed JSON report to the hosted service (Probe Cloud, preview; needs a `probe_cloud` license; also `hosted.upload_report`). Warnings only, never fails the run. See [Probe Cloud (preview)](/tools/probe-cloud-preview/) |
@@ -243,6 +246,9 @@ What goes in:
 - The request: method, path, query, the `Content-Type` and `Accept` headers, and the body. No other request header is written, so an `Authorization` header, a cookie or an API key never reaches the file. A credential in a URL, a query parameter or a body is replaced by `<redacted>` with the same redactor as `--record`, the MCP tools and the Studio Network tab (one package, `internal/netredact`); set the real credentials in the verifier (for example its request filter or custom header option).
 - The response: the status, the media type and, for a JSON body, its shape. Every value is a synthetic example (`"string"`, `1`, `1.5`, `true`) with a matcher by type (`type`, `integer`, `decimal`, `null`; an array is `type` with `min` 1 and one example element). A value is exact (no matcher) only where the test compared it with `see response ... json "data.plan" equals "pro"` and it is not inside an array. A body that is not JSON, or that the agent cut at 64 KiB, is written without a body and not checked.
 - The same request answered the same way is written once; interactions are sorted, so two runs of one suite give one file.
+- A JSON member whose name holds a quote or is empty is left out of the example body and counted in the run output: the Pact path syntax the official verifier reads has no escape for it.
+
+The files are verified in FlutterProbe's CI with the official Pact verifier (`pact_verifier_cli` 1.5.1, a pinned and checksummed download) against a local stand-in provider: it loads every file, replays every request and passes, and it fails when the provider drifts. Run it on your own backend with the verifier steps on [Contract testing in CI](/ci-cd/contract-testing/).
 
 The whole workflow around the files (`pact-broker publish`, `can-i-deploy`, `record-deployment`, the provider verifier and PactFlow bi-directional) is on [Contract testing in CI](/ci-cd/contract-testing/).
 
@@ -300,7 +306,10 @@ Generate an HTML report from JSON test results.
 ```bash
 probe report --input reports/results.json -o reports/report.html
 probe report --input reports/results.json -o reports/report.html --open
+probe report --input reports/results.json --format html-detailed -o reports/report-detailed.html
 ```
+
+`--format html` (default) is one self-contained page: a failed test's screenshots are embedded in it. `--format html-detailed` adds the step list of every test (from the `steps` of the JSON report) and embeds all screenshots. Artifact paths in the JSON are read relative to the JSON file.
 
 ## probe device
 
@@ -311,9 +320,23 @@ probe device list
 probe device start --platform android
 probe device start --platform ios
 probe device start --platform ios --name probe-checkout   # boot (or create) a simulator called probe-checkout
+probe device start --platform android --device-model pixel_6 --device-os android-35 --device-locale de_DE   # creates probe-pixel_6-android-35 when missing
+probe device start --platform ios --device-model iPhone-17 --device-os iOS-26-5 --device-locale de_DE      # creates probe-iPhone-17-iOS-26-5 when missing
+probe device start --platform ios --device-model iPhone-17 --name probe-checkout --force-create           # delete and recreate that simulator
 probe device view --device <id>                            # interactive device view over a local WebSocket (preview)
 probe device set appearance dark --device <id>             # dark mode, font scale, app language, orientation, deep link
 ```
+
+**Creating a device on demand.** `--device-model`, `--device-os`, `--device-locale` and `--force-create` follow Maestro's `start-device`. When no AVD or simulator of that name exists it is created and named `probe-<model>-<os>` (or the `--avd` / `--name` you give); one that exists is started as it is, and refused with a message when it was made from another model or OS. `--force-create` deletes the device of that name and creates it again. Model and OS use Maestro's spelling: iOS `iPhone-17` and `iOS-26-5` (see `xcrun simctl list devicetypes` and `runtimes`), Android `pixel_6` (an `avdmanager` device id, default `pixel_6`) and `android-35` (default: the newest phone system image installed). A missing Android system image is never downloaded: the error names the `sdkmanager` command. `--device-locale` takes `de_DE` or `de-DE` (a language and a region) and sets the language of the device itself: an iOS simulator gets it before it boots (a simulator that is already running is refused, not restarted), an Android emulator gets it through `adb root` and a framework restart, which needs a `google_apis` or plain system image, not a Play Store one. Maestro's `--platform web` and its deprecated `--os-version` are not supported.
+
+## probe hierarchy
+
+```bash
+probe hierarchy --device <id>                    # the agent's dump: one widget per line, Type(key=...)
+probe hierarchy --format json --device <id>      # {"widgets":[{"type","key","children":[...]}]}
+```
+
+Prints the widget tree of the app on a device so you can find the selectors a test needs. The app must be running with the probe agent. It runs a `dump widget tree` step through `probe test`, so `--config` works as it does there, and a text field's value is masked as in any dump. The MCP tool `get_widget_tree` takes `format: "json"` for the same JSON.
 
 `probe device view` starts a hub on `127.0.0.1` with a one-time token and prints one JSON line with `url`, `token` and `device`. It shows the Flutter layer from the on-device agent (not the status bar or system dialogs), accepts tap, long press, swipe and typed text, and writes no files. The protocol is described in [`docs/studio-device-protocol.md`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/studio-device-protocol.md). The VS Code command "FlutterProbe: Open Device View" uses it.
 
@@ -352,7 +375,7 @@ Errors use the JSON-RPC codes: `-32700` for a line that is not JSON, `-32600` fo
 
 ## probe-convert
 
-Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation.
+Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation. For Maestro flows use `probe migrate maestro`; the Maestro converter inside `probe-convert` is smaller and leaves what it cannot express as `# TODO` comments.
 
 ```bash
 probe-convert <file|dir> [flags]

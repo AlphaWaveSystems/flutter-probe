@@ -561,8 +561,9 @@ accept them is listed on each production.
 ### Tap and gestures
 
 ```ebnf
-tap-step         = "tap" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
-point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point ;   (* a place on the screen *)
+tap-step         = "tap" , selector , [ element-point ] , [ tap-repeat ] , [ if-visible ] , [ optional-mod ] ;
+point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point , [ tap-repeat ] ;   (* a place on the screen; only `tap at` takes the repeat *)
+tap-repeat       = INT , "times" , [ "every" , INT , "ms" ] ;   (* 2 to 50 taps in all; the wait between two is 1 to 10000 ms, 100 when `every` is left out *)
 element-point    = "at" , percent-point ;                       (* a place inside the target: only percent, because pixels mean nothing inside an element that changes size *)
 point            = percent-point | pixel-point ;
 percent-point    = number , "%" , "," , number , "%" ;           (* a share of the screen (or of the target), each number from 0 to 100 *)
@@ -1060,13 +1061,15 @@ A block statement is a header line followed by an indented block (`body`).
 
 ```ebnf
 if-step = "if" , fillers , ( text-operand , fillers , [ "appears" ]
+                          | STRING , fillers , value-check                       (* FP-251: compares text the script holds, as assert does *)
                           | "response" , response-ref , response-check
                           | "platform" , fillers , ( "android" | "ios" | string ) ) , NEWLINE , body ,
           [ ( "otherwise" | "else" ) , NEWLINE , body ] ;
 ```
 
 The condition is a text (or `#id`) that may be on screen, or the newest recorded backend response matching a
-[response reference](#backend-responses) (`if response "/api/me" json "data.plan" equals "pro"`; false when there is none), or the platform of the connected device (`if platform is android` / `if platform is ios`; the value is
+[response reference](#backend-responses) (`if response "/api/me" json "data.plan" equals "pro"`; false when there is none), a comparison of text the script holds
+(`if "<count>" equals "3"`, with the checks of [`assert`](#ai-assisted-steps): `equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`; both sides expand `<variable>` placeholders when the line runs, and nothing on the screen is read), or the platform of the connected device (`if platform is android` / `if platform is ios`; the value is
 `android` or `ios`, bare or quoted; any other value is a parse error, and a run with no connected device fails the step instead of picking a branch).
 `otherwise` / `else` must follow the `if`
 body directly, at the same indentation as the `if`.
@@ -1083,6 +1086,9 @@ test "conditionals"
     tap "Allow"
   otherwise
     tap "While using the app"
+  store text of #count as n
+  if "<n>" equals "3"
+    tap "Done"
   if #promo_banner appears
     tap "Close"
   else
@@ -1096,7 +1102,8 @@ test "conditionals"
 
 ```ebnf
 repeat-step = "repeat" , [ INT ] , fillers , [ "times" ] , NEWLINE , body            (* count default: 1 *)
-            | "repeat" , ( "while" | "until" ) , fillers , ( STRING | ID ) , fillers , [ "appears" ] ,
+            | "repeat" , ( "while" | "until" ) , fillers , ( ( STRING | ID ) , fillers , [ "appears" ]
+                                                         | STRING , fillers , value-check ) ,   (* FP-251: value-check as in assert and if *)
               [ "up" , "to" , INT , fillers , [ "times" ] ] , NEWLINE , body ;      (* bound default: 10, at least 1 *)
 retry-step  = "retry" , [ INT ] , fillers , [ "times" ] , NEWLINE , body ;    (* attempts default: 1 *)
 ```
@@ -1104,7 +1111,10 @@ retry-step  = "retry" , [ INT ] , fillers , [ "times" ] , NEWLINE , body ;    (*
 `repeat` always runs every iteration. `repeat while "X" appears` checks the text (or `#id`) before each
 iteration and stops when it is gone; `repeat until "X" appears` stops as soon as it shows. Both run at most
 `up to N times` (10 when not written), so a test cannot hang: `until` then fails when the text is still not
-there, `while` just ends at the bound. A dropped connection ends neither loop quietly. `retry` re-runs the whole block on failure, up to N attempts, and
+there, `while` just ends at the bound. Both loops also take a comparison of text the script holds instead of a screen text
+(`repeat until "<n>" equals "3" up to 8 times`): the condition expands its `<variable>` placeholders again before every
+iteration, so a body that ends with `store text of #count as n` is read back by the next check; `until` then fails with the
+condition as written when it still does not hold at the bound. A dropped connection ends neither loop quietly. `retry` re-runs the whole block on failure, up to N attempts, and
 stops at the first success.
 
 ```probe
@@ -1123,6 +1133,9 @@ test "loops and retries"
     tap "Load more"
   repeat until "Done" appears
     swipe up
+  repeat until "<n>" equals "3" up to 8 times
+    tap "Add"
+    store text of #count as n
 ```
 
 ### Dart escape hatch
@@ -1455,9 +1468,28 @@ test "filler words"
 
 ## 8. Semantic notes that EBNF cannot express
 
-**Environment variables.** At run time `${NAME}` inside any quoted text (a `STRING`, including selectors) is
-replaced by the environment variable `NAME`; the step line prints the template and the value is scrubbed from
-errors. The parser does not see this: a `${...}` is ordinary string content to the grammar.
+**Environment variables.** At run time `${NAME}` and `${NAME:-default}` inside any quoted text (a `STRING`, including
+selectors) are replaced by the value of `NAME`; the step line prints the template and the value is scrubbed from
+errors. The parser does not see this: a `${...}` is ordinary string content to the grammar. The text the runtime reads
+inside a `STRING` is:
+
+```ebnf
+env-reference = "${" , env-name , [ ":-" , env-default ] , "}" ;   (* only inside the content of a STRING *)
+env-name      = ( letter | "_" ) , { letter | digit | "_" } ;
+env-default   = { any character except "}" } ;                    (* may be empty *)
+```
+
+`${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
+and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
+the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
+UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
+
+```probe
+test "sign in with a default"
+  type "${TEST_USER:-guest@example.com}" into "Email"
+  open link "${BASE_URL:-https://example.com}/login"
+```
 
 **Bare `type` and `clear` act on the focused field.** `type "x"` without `into`, and `clear` without a
 selector, target the text field that has focus (an error when none has).

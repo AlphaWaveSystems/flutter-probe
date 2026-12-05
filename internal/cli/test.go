@@ -26,6 +26,7 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/locale"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
+	htmlreport "github.com/alphawavesystems/flutter-probe/internal/report"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 	"github.com/alphawavesystems/flutter-probe/internal/sysdialog"
 	"github.com/alphawavesystems/flutter-probe/internal/visual"
@@ -116,7 +117,8 @@ func init() {
 	_ = f.MarkHidden("watch")
 	f.String("shard", "", `run a subset of test files, format: N/M (e.g. "1/3" runs shard 1 of 3)`)
 	f.String("shard-root", "", "directory a shard's file keys are taken relative to (default: the --config directory, or PROBE_SHARD_ROOT); give the same one in every shard job")
-	f.String("format", "terminal", "output format: terminal | junit | json")
+	f.String("format", "terminal", "output format: terminal | junit | json | html | html-detailed (html is one self-contained file with the screenshots of failed tests inside it; html-detailed adds every test's step list and all screenshots; write it with -o)")
+	f.String("test-suite-name", "", "with --format junit: put every test into ONE <testsuite> of this name (and name the <testsuites> root the same), like Maestro's --test-suite-name; each testcase keeps its file in classname and file. Default: one suite per test file")
 	f.Bool("junit-attempts", false, "with --format junit: write one testcase per attempt of a test that was re-run (retry_failed_tests), failed attempts as failure/error, so flaky tests are visible to tools that track them; off by default because it adds failed cases to a run that finally passed")
 	f.Bool("junit-artifacts", false, "with --format junit: list the artifacts of each test (screenshots, the diff image of a failed compare screenshot, videos) as \"artifact: <path>\" lines in its <system-out>, relative to the report file's directory when it is written with -o, otherwise to the working directory; a path outside that directory is written as its file name only; at most 50 per test")
 	f.String("junit-suffix", "", "with --format junit: text appended to every classname (for example -ios), so the same test on several devices has distinct identities")
@@ -128,6 +130,7 @@ func init() {
 	f.Duration("implicit-wait", 0, "retry tap/type/see steps whose target is not on screen yet for up to this long before failing (Maestro-style implicit waiting); 0 uses probe.yaml defaults.implicit_wait, default off")
 	f.String("locale", "", `run the app in this language (BCP-47, e.g. "de", "pt-BR", "ar"; "system" = device default). Android 13+ and iOS simulators; the device language itself is unchanged`)
 	f.String("locales", "", `run the whole suite once per language (comma-separated, e.g. "de,ja,ar"), each in its own run; -o report files get the tag in their name`)
+	f.StringArrayP("env", "e", nil, "set NAME=VALUE for ${NAME} in steps (repeatable); wins over the shell's environment and probe.yaml environment:. Note: a value on the command line is visible in the process list, so pass a secret through the shell environment instead")
 	f.Duration("test-timeout", 0, "wall-clock limit per test attempt (also defaults.test_timeout): a test that runs past it fails with \"test exceeded <limit>\" and the run goes on. 0 turns it off. Each retry and each data-driven row gets its own limit")
 	f.Bool("clear-data-before-each-test", false, "wipe the app's data and relaunch before every test, so each starts from a clean state (also defaults.clear_data_before_each_test). Asked once per run: --yes, or \"probe prefs set clear-data-without-asking on\" on a simulator or emulator, answers it")
 	f.Int("retry-failed", 0, "re-run a failing test up to N extra times before reporting it failed (also defaults.retry_failed_tests); a pass on a retry is reported with its attempt count")
@@ -357,17 +360,14 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	outFile, _ := cmd.Flags().GetString("output")
 
 	// Validate --format value early
-	switch runner.Format(format) {
-	case runner.FormatTerminal, runner.FormatJUnit, runner.FormatJSON:
-		// valid
-	default:
-		return fmt.Errorf("unknown format %q: must be one of terminal, junit, json", format)
+	if _, err := runner.ParseFormat(format); err != nil {
+		return err
 	}
 
 	// When structured output (json, junit) goes to stdout (no -o file),
 	// route all status messages to stderr so the output stays parseable.
 	statusW := os.Stdout
-	if outFile == "" && (format == "json" || format == "junit") {
+	if outFile == "" && runner.Format(format).IsStructured() {
 		statusW = os.Stderr
 	}
 	reportsBase := cfg.Reports // from probe.yaml reports_folder (default: "reports")
@@ -484,6 +484,11 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	// Per-step timeout: CLI flag > probe.yaml
 	if timeout == 0 {
 		timeout = cfg.Defaults.Timeout
+	}
+
+	runEnv, shardIndex, err := testEnvOptions(cmd)
+	if err != nil {
+		return err
 	}
 
 	// Collect test files
@@ -658,6 +663,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			Verbose:     verbose,
 			Grant:       grantPerms,
 		}
+		opts.Env, opts.ShardIndex = runEnv, shardIndex
 
 		// The person's setting is read once for the run, and every lane answers `clear app data` from that one reading.
 		clearPrefs, clearPrefsWarning := userprefs.Check()
@@ -680,16 +686,10 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		}
 
 		// Report results
-		var report *runner.Reporter
-		if outFile != "" {
-			report, err = runner.NewFileReporter(runner.Format(format), outFile, verbose)
-			if err != nil {
-				return err
-			}
-		} else {
-			report = runner.NewReporter(runner.Format(format), os.Stdout, verbose)
+		report, err := newTestReporter(cmd, cfg, format, outFile, verbose)
+		if err != nil {
+			return err
 		}
-		report.SetJUnitOptions(junitOptionsFromFlags(cmd))
 		if props, err := runPropertiesFromFlags(cmd); err == nil {
 			report.SetProperties(props)
 		}
@@ -1200,16 +1200,10 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	_ = cloudSession // used by deferred StopSession above
 
 	// Build reporter
-	var report *runner.Reporter
-	if outFile != "" {
-		report, err = runner.NewFileReporter(runner.Format(format), outFile, verbose)
-		if err != nil {
-			return err
-		}
-	} else {
-		report = runner.NewReporter(runner.Format(format), os.Stdout, verbose)
+	report, err := newTestReporter(cmd, cfg, format, outFile, verbose)
+	if err != nil {
+		return err
 	}
-	report.SetJUnitOptions(junitOptionsFromFlags(cmd))
 	if props, err := runPropertiesFromFlags(cmd); err == nil {
 		report.SetProperties(props)
 	}
@@ -1375,6 +1369,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		VideoEnabled:  videoEnabled,
 		VideoDir:      videoDir,
 	}
+	opts.Env, opts.ShardIndex = runEnv, shardIndex
 
 	if recording != nil {
 		opts.NewRecorder = func(string) runner.StepRecorder {
@@ -1774,12 +1769,38 @@ func writeConnectFailureReport(cmd *cobra.Command, files []string, outFile strin
 	return report.ReportConnectFailure(files, cause)
 }
 
+// newTestReporter builds the reporter of `probe test` for --format and -o: a file or stdout, the JUnit options, and the HTML renderer
+// the html formats need.
+func newTestReporter(cmd *cobra.Command, cfg *config.Config, format, outFile string, verbose bool) (*runner.Reporter, error) {
+	f, err := runner.ParseFormat(format)
+	if err != nil {
+		return nil, err
+	}
+	var report *runner.Reporter
+	if outFile != "" {
+		report, err = runner.NewFileReporter(f, outFile, verbose)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		report = runner.NewReporter(f, os.Stdout, verbose)
+	}
+	report.SetJUnitOptions(junitOptionsFromFlags(cmd))
+	project := "FlutterProbe"
+	if cfg != nil && cfg.Project.Name != "" {
+		project = cfg.Project.Name
+	}
+	report.SetHTMLRenderer(htmlreport.RenderRun(project))
+	return report, nil
+}
+
 func junitOptionsFromFlags(cmd *cobra.Command) runner.JUnitOptions {
 	attempts, _ := cmd.Flags().GetBool("junit-attempts")
 	suffix, _ := cmd.Flags().GetString("junit-suffix")
 	label, _ := cmd.Flags().GetString("junit-label")
 	artifacts, _ := cmd.Flags().GetBool("junit-artifacts")
-	o := runner.JUnitOptions{Attempts: attempts, ClassSuffix: suffix, Label: label, Artifacts: artifacts}
+	suiteName, _ := cmd.Flags().GetString("test-suite-name")
+	o := runner.JUnitOptions{Attempts: attempts, ClassSuffix: suffix, Label: label, Artifacts: artifacts, SuiteName: suiteName}
 	if out, _ := cmd.Flags().GetString("output"); out != "" {
 		if abs, err := filepath.Abs(out); err == nil {
 			o.ArtifactBase = filepath.Dir(abs)

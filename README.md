@@ -488,7 +488,7 @@ React to what your backend or BFF returns: `wait for response GET "/api/orders" 
 
 ### Named devices
 
-Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial). `probe device start --platform ios --name probe-checkout` boots (or creates) a simulator under that name; running Android emulators are listed and reported by their AVD name.
+Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial). `probe device start --platform ios --name probe-checkout` boots (or creates) a simulator under that name; running Android emulators are listed and reported by their AVD name. `probe device start --device-model pixel_6 --device-os android-35 --device-locale de_DE` (or `iPhone-17` / `iOS-26-5` with `--platform ios`) creates the AVD or simulator when it is missing, as `maestro start-device` does (`--force-create` recreates it), and `probe hierarchy [--format json]` prints the widget tree.
 
 ### Multi-language apps
 
@@ -615,7 +615,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe test --format json -o results.json` | Output JSON results |
 | `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
 | `probe record` | Record interactions → generate ProbeScript |
-| `probe report --input results.json` | Generate HTML report |
+| `probe report --input results.json` | Generate HTML report (`--format html-detailed` adds every test's step list); `probe test --format html -o report.html` writes the same self-contained page straight from a run |
 | `probe device list` | List connected devices and simulators |
 | `probe device view --device <id>` | Interactive device view over a local WebSocket (preview; used by the VS Code device view) |
 | `probe studio` | Open interactive widget tree inspector |
@@ -624,7 +624,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe ios-driver install\|status\|stop` | Manage the iOS system-dialog driver (XCUITest runner) |
 | `probe ai doctor` | Optional: check the configured `ai:` provider |
 | `probe triage --input results.json` | Optional: explain failures with the configured model (advisory) |
-| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
+| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails (`--strict`: also when any step was lost or approximated, that is a TODO step or a warning such as an option key ProbeScript has no form for), `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
 | `probe version` | Print CLI version |
 | `probe license activate <key>` / `probe license status` | Store and verify an offline-verified (Ed25519) license key for hosted features (local use never needs one) |
 | `probe-convert` | Convert tests from other frameworks |
@@ -701,7 +701,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
-| `generate_report` | Generate a standalone HTML test report from a JSON results file. |
+| `generate_report` | Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. |
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
@@ -1001,7 +1001,7 @@ Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Ru
 
 Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
-`probe-convert` translates tests from 7 formats at 100% construct coverage:
+`probe-convert` translates tests from five frameworks (Maestro, Gherkin, Robot Framework, Detox, Appium) for the constructs in its catalog; what it does not convert becomes a `# TODO` comment with a warning. The per-format counts are on the [probe-convert page](https://flutterprobe.dev/tools/probe-convert/) and come from a test. For Maestro flows use `probe migrate maestro`, the maintained converter:
 
 ```bash
 probe-convert tests/maestro/          # Maestro YAML
@@ -1157,6 +1157,8 @@ probe test tests/ --parallel
 # CI: split files across matrix jobs (each job = 1 emulator)
 probe test tests/ --shard 1/3 --device emulator-5554
 ```
+
+Pass values to a run with `-e` (repeatable): `probe test tests/ -e USER=ana -e API=http://localhost:8080`, then write `${USER}` or `${USER:-guest}` (a default for an unset or empty value) in a step. A value comes from `-e`, else the shell's environment, else the `environment:` block of `probe.yaml`; `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in.
 
 ### How do I speed up CI?
 

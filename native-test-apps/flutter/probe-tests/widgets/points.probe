@@ -1,0 +1,65 @@
+# Needs the points build: flutter build apk --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=points (see the README).
+# FP-169 and FP-249. The screen logs where each pointer went down and came up, as a share of the view with one decimal (0.1 percent is
+# under 0.5 dp on a 400 dp wide screen, finer than the 2 px a point step has to hit) and in logical pixels, so a test checks that a step
+# landed where it was asked to. Percent values are chosen so the share has no rounding doubt (a multiple of 5 percent).
+
+before each test
+  restart the app
+  # the last element of the screen with an id: right after a restart the screen can still be being built (issue #793)
+  wait until #wf_pt_dismissed appears
+
+test "tap at a percent point lands on it"
+  tap at 25%,40%
+  see #wf_pt_down matching "^Down: 25[.]0%,40[.]0%"
+  see "Downs: 1"
+
+test "tap at a second percent point lands on it"
+  tap at 85%,15%
+  see #wf_pt_down matching "^Down: 85[.]0%,15[.]0%"
+
+test "tap at pixels lands on them"
+  tap at 120,300
+  see #wf_pt_down matching "^Down: .*[(]120,300 px[)]$"
+
+# The element is the box with the id: a point is a share of that widget's bounds (a "Map" text would be the bounds of the label).
+test "tap on an element at a percent point lands inside the element"
+  tap #wf_pt_mapbox at 80%,20%
+  see #wf_pt_map matching "^Map down: 80[.]0%,20[.]0%$"
+  tap #wf_pt_mapbox at 10%,90%
+  see #wf_pt_map matching "^Map down: 10[.]0%,90[.]0%$"
+
+test "double tap at a point puts two pointers down there"
+  double tap at 70%,60%
+  see #wf_pt_down matching "^Down: 70[.]0%,60[.]0%"
+  see "Downs: 2"
+
+test "long press at a point holds the pointer"
+  long press at 30%,65%
+  see #wf_pt_down matching "^Down: 30[.]0%,65[.]0%"
+  see #wf_pt_hold matching "^Hold: [0-9]{3,5} ms$"
+
+test "swipe from a point to a point goes down at the start and up at the end"
+  swipe from 90%,50% to 10%,50% over 300 ms
+  see #wf_pt_down matching "^Down: 90[.]0%,50[.]0%"
+  see #wf_pt_up matching "^Up: 10[.]0%,50[.]0%"
+
+test "a swipe from a point to a point dismisses a Dismissible"
+  see "Dismissed: no"
+  swipe from 90%,75% to 10%,75% over 400 ms
+  wait until "Dismissed: yes" appears
+
+test "tap three times is three pointers, at least the given wait apart"
+  tap at 50%,30% 3 times every 250 ms
+  see "Downs: 3"
+  see #wf_pt_down matching "^Down: 50[.]0%,30[.]0%"
+  see #wf_pt_gap matching "^Min gap: ([2-9][0-9]{2}|1[0-9]{3}) ms$"
+
+test "tap on an element three times with the default wait"
+  tap #wf_pt_mapbox 3 times
+  see "Downs: 3"
+  see #wf_pt_gap matching "^Min gap: ([1-9][0-9]{2}|1[0-9]{3}) ms$"
+
+test "tap on an element at a point three times"
+  tap #wf_pt_mapbox at 50%,50% 2 times every 200 ms
+  see "Downs: 2"
+  see #wf_pt_map matching "^Map down: 50[.]0%,50[.]0%$"

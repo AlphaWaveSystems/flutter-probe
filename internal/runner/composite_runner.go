@@ -211,6 +211,7 @@ func (cr *CompositeRunner) RunCompositeTest(ctx context.Context, test parser.Com
 			exec.SetLaunchTimeout(cr.cfg.Agent.LaunchTimeout)
 			exec.SetAI(cr.cfg.AI)
 			exec.SetContractFiles(cr.cfg.ContractPaths())
+			exec.SetEnv(EnvLayers{Flag: cr.opts.Env, File: cr.cfg.Env, ShardIndex: cr.opts.ShardIndex})
 			exec.OnStep(cr.onStep)
 			exec.recorder = recorder
 			exec.SetStepContext(file, test.Name, 1)

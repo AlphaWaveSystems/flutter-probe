@@ -460,6 +460,9 @@ test "conditionals"
     tap "Allow"
   otherwise
     tap "While using the app"
+  store text of #count as n
+  if "<n>" equals "3"
+    tap "Done"
   if #promo_banner appears
     tap "Close"
   else
@@ -487,6 +490,9 @@ test "loops and retries"
     tap "Load more"
   repeat until "Done" appears
     swipe up
+  repeat until "<n>" equals "3" up to 8 times
+    tap "Add"
+    store text of #count as n
 ```
 
 ### Dart escape hatch
@@ -673,4 +679,12 @@ test "filler words"
   see the "Welcome" button
   scroll down on the "Feed"
   wait for the page to load
+```
+
+### 8. Semantic notes that EBNF cannot express
+
+```probe
+test "sign in with a default"
+  type "${TEST_USER:-guest@example.com}" into "Email"
+  open link "${BASE_URL:-https://example.com}/login"
 ```

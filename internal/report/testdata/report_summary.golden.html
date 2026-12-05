@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golden — FlutterProbe Report</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f0f;color:#e0e0e0;min-height:100vh}
+header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;border-bottom:1px solid #1e1e3e}
+.header-top{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.logo{font-size:22px;font-weight:800;color:#7c6af7}
+.project{font-size:16px;color:#aaa}
+.meta{font-size:13px;color:#555;margin-top:4px}
+.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:24px 40px;background:#111;border-bottom:1px solid #1a1a1a}
+.stat{background:#181828;border:1px solid #222;border-radius:10px;padding:16px 20px;text-align:center}
+.stat .num{font-size:36px;font-weight:800;line-height:1}
+.stat .lbl{font-size:12px;color:#666;margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+.pass .num{color:#4caf81}.fail .num{color:#f44}.skip .num{color:#888}.dur .num{color:#7c6af7;font-size:28px}
+.container{max-width:1200px;margin:0 auto;padding:32px 40px}
+.filter-bar{display:flex;gap:8px;margin-bottom:24px;align-items:center}
+.filter-btn{background:#1a1a1a;border:1px solid #333;color:#aaa;padding:6px 16px;border-radius:20px;cursor:pointer;font-size:13px;transition:.15s}
+.filter-btn:hover,.filter-btn.active{background:#2a1a4e;border-color:#7c6af7;color:#7c6af7}
+.search{flex:1;background:#1a1a1a;border:1px solid #333;color:#e0e0e0;padding:7px 14px;border-radius:20px;font-size:13px;outline:none}
+.search:focus{border-color:#7c6af7}
+.test-card{background:#161616;border:1px solid #222;border-radius:8px;margin-bottom:8px;overflow:hidden;transition:.15s}
+.test-card:hover{border-color:#333}
+.test-header{display:flex;align-items:center;padding:12px 16px;cursor:pointer;gap:12px}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.pass-dot{background:#4caf81}.fail-dot{background:#f44}.skip-dot{background:#888}
+.test-name{flex:1;font-size:14px;font-weight:500}
+.test-file{font-size:12px;color:#555;font-family:monospace}
+.test-dur{font-size:12px;color:#555;font-family:monospace;min-width:60px;text-align:right}
+.test-detail{padding:0 16px 14px;display:none;border-top:1px solid #1a1a1a;margin-top:0}
+.test-detail.open{display:block}
+.error-msg{background:#1a0808;border:1px solid #3a1818;border-radius:6px;padding:12px;font-family:monospace;font-size:13px;color:#f88;margin-top:10px;white-space:pre-wrap}
+.shots{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.tags{margin-left:8px}.tag{display:inline-block;font-size:11px;padding:1px 8px;margin-right:4px;border-radius:10px;background:#2a2f3a;color:#9db4d6}.tag.timeout{background:#3d2a10;color:#f0b35a}
+#run-props{margin:0 0 12px;font-size:12px;color:#888}.prop{display:inline-block;margin-right:14px}
+.shots img{max-height:160px;border-radius:6px;border:1px solid #333}
+.shots video{max-height:160px;border-radius:6px;border:1px solid #333}
+.steps{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.steps td{padding:4px 8px;border-top:1px solid #2a2a2a;vertical-align:top}
+.steps .st-n{color:#666;width:32px;text-align:right}
+.steps .st-t{color:#888;white-space:nowrap;text-align:right;width:70px}
+.steps .st-passed .st-s{color:#4ade80}
+.steps .st-failed .st-s{color:#f87171}
+.steps .st-skipped .st-s,.steps .st-interrupted .st-s{color:#fbbf24}
+.steps .st-e{color:#f87171;font-size:12px;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+.steps img{max-height:120px;border-radius:4px;border:1px solid #333;margin-top:4px;margin-right:6px}
+.perf{margin-top:10px;border:1px solid #2a2a2a;border-radius:6px;padding:10px 12px;font-size:13px}
+.perf h4{margin:0 0 6px;font-size:13px;color:#9ad}
+.perf table{border-collapse:collapse;width:100%}
+.perf td{padding:2px 12px 2px 0;font-family:monospace;color:#bbb}
+.perf td:first-child{color:#777;width:200px}
+.bar{height:4px;background:#1a1a1a;border-radius:2px;margin-bottom:32px;overflow:hidden}
+.bar-pass{height:100%;background:#4caf81;transition:width .5s}
+.empty{text-align:center;color:#444;padding:60px;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-top">
+    <span class="logo">⬡ FlutterProbe</span>
+    <span class="project">/ Golden</span>
+  </div>
+  <div class="meta">Generated Fri Dec 04 2026 09:30:00 UTC · Total duration 6.2s</div>
+</header>
+
+<div class="summary">
+  <div class="stat pass"><div class="num">1</div><div class="lbl">Passed</div></div>
+  <div class="stat fail"><div class="num">1</div><div class="lbl">Failed</div></div>
+  <div class="stat skip"><div class="num">1</div><div class="lbl">Skipped</div></div>
+  <div class="stat dur"><div class="num">6.2s</div><div class="lbl">Total Time</div></div>
+</div>
+
+<div class="container">
+  <div class="bar">
+    <div class="bar-pass" id="bar-pass"></div>
+  </div>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" onclick="filter('all',this)">All (3)</button>
+    <button class="filter-btn" onclick="filter('pass',this)">Passed (1)</button>
+    <button class="filter-btn" onclick="filter('fail',this)">Failed (1)</button>
+    <button class="filter-btn" onclick="filter('skip',this)">Skipped (1)</button>
+    <input class="search" id="search" placeholder="Search tests..." oninput="search(this.value)">
+  </div>
+
+  <div id="run-props"></div>
+  <div id="test-list"></div>
+</div>
+
+<script>
+const RESULTS = [{"name":"opens the home screen","file":"tests/home.probe","passed":true,"skipped":false,"dur_ms":1200,"shots":["shots/home.png"]},{"name":"checkout fails","file":"tests/checkout.probe","passed":false,"skipped":false,"dur_ms":5000,"error":"element \"Pay\" not found","shots":["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="]},{"name":"legacy flow","file":"tests/legacy.probe","passed":false,"skipped":true,"dur_ms":0}];
+const PROPS = [];
+const DETAILED = false;
+let currentFilter = 'all';
+
+function render(results) {
+  const list = document.getElementById('test-list');
+  if (!results.length) {
+    list.innerHTML = '<div class="empty">No tests match</div>';
+    return;
+  }
+  list.innerHTML = results.map((r, i) => {
+    const cls = r.skipped ? 'skip' : r.passed ? 'pass' : 'fail';
+    const dot = cls + '-dot';
+    const shots = (r.shots||[]).map(s => {
+      const src = s;
+      const ext = s.split('.').pop().toLowerCase();
+      if (ext === 'mp4' || ext === 'webm' || ext === 'mov') {
+        return '<video controls src="'+escHtml(src)+'" loading="lazy"></video>';
+      }
+      return '<img src="'+escHtml(src)+'" loading="lazy">';
+    }).join('');
+    const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
+    const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
+    const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
+    const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
+    const perfHtml = (r.perf||[]).map(m => {
+      const rows = [
+        ['Memory (peak / growth)', m.mem_peak_mb.toFixed(1)+' MB / '+(m.mem_growth_mb>=0?'+':'')+m.mem_growth_mb.toFixed(1)+' MB'],
+        m.cpu_available ? ['CPU (avg / peak)', m.cpu_avg_pct.toFixed(0)+'% / '+m.cpu_peak_pct.toFixed(0)+'%'] : null,
+        m.frames ? ['Frames', m.frames+' ('+m.slow_frame_pct.toFixed(1)+'% slow, p95 '+m.frame_p95_ms.toFixed(1)+' ms, max '+m.frame_max_ms.toFixed(0)+' ms)'] : null,
+        m.requests ? ['Network', m.requests+' requests, '+m.data_kb.toFixed(0)+' KB, slowest '+m.slowest_request_ms+' ms'] : null,
+        ['Duration', m.duration_ms+' ms'],
+      ].filter(Boolean).map(x => '<tr><td>'+x[0]+'</td><td>'+escHtml(x[1])+'</td></tr>').join('');
+      return '<div class="perf"><h4>Performance: '+escHtml(m.name||'measurement')+'</h4><table>'+rows+'</table></div>';
+    }).join('');
+    return '<div class="test-card '+cls+'" data-name="'+escHtml(r.name)+'" data-status="'+cls+'">' +
+      '<div class="test-header" onclick="toggle('+i+')">' +
+        '<span class="status-dot '+dot+'"></span>' +
+        '<span class="test-name">'+escHtml(r.name)+'</span>' +
+        (r.timed_out ? '<span class="tag timeout">timed out after '+r.time_limit_seconds+'s</span>' : '') +
+        '<span class="tags" id="tags-'+i+'"></span>' +
+        '<span class="test-file">'+escHtml(r.file)+'</span>' +
+        '<span class="test-dur">'+r.dur_ms+'ms</span>' +
+      '</div>' +
+      '<div class="test-detail" id="detail-'+i+'">' +
+        (err||shotsHtml||perfHtml||stepsHtml ? err+stepsHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  // Tags are filled as text nodes, never as markup
+  results.forEach((r, i) => {
+    const holder = document.getElementById('tags-'+i);
+    (r.tags||[]).forEach(t => {
+      const chip = document.createElement('span');
+      chip.className = 'tag';
+      chip.textContent = t;
+      holder.appendChild(chip);
+    });
+  });
+
+  // Pass bar
+  const pct = RESULTS.length ? (RESULTS.filter(r=>r.passed).length / RESULTS.length * 100) : 0;
+  document.getElementById('bar-pass').style.width = pct + '%';
+}
+
+// The step list of a test (html-detailed). Every text is escaped; the status is one of a fixed set, but is escaped as well.
+function renderSteps(r) {
+  const rows = r.steps.map(s => {
+    const imgs = (s.shots||[]).map(u => '<img src="'+escHtml(u)+'" loading="lazy">').join('');
+    const err = s.error ? '<div class="st-e">'+escHtml(s.error)+'</div>' : '';
+    return '<tr class="st-'+escHtml(s.status)+'">' +
+      '<td class="st-n">'+s.index+'</td>' +
+      '<td class="st-s">'+escHtml(s.status)+'</td>' +
+      '<td style="padding-left:'+(8+14*(s.depth||0))+'px">'+escHtml(s.description)+(s.line ? ' <span style="color:#666">(line '+s.line+')</span>' : '')+err+imgs+'</td>' +
+      '<td class="st-t">'+s.dur_ms+' ms</td></tr>';
+  }).join('');
+  const more = r.steps_dropped ? '<div class="st-e">'+r.steps_dropped+' more steps are not listed</div>' : '';
+  return '<table class="steps">'+rows+'</table>'+more;
+}
+
+function renderProps() {
+  const holder = document.getElementById('run-props');
+  PROPS.forEach(p => {
+    const item = document.createElement('span');
+    item.className = 'prop';
+    const k = document.createElement('b');
+    k.textContent = p.name;
+    const v = document.createElement('span');
+    v.textContent = ' ' + p.value;
+    item.appendChild(k);
+    item.appendChild(v);
+    holder.appendChild(item);
+  });
+}
+renderProps();
+
+function toggle(i) {
+  const el = document.getElementById('detail-'+i);
+  el.classList.toggle('open');
+}
+
+function filter(type, btn) {
+  currentFilter = type;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilters();
+}
+
+function search(q) {
+  applyFilters(q);
+}
+
+function applyFilters(q) {
+  q = q || document.getElementById('search').value.toLowerCase();
+  let filtered = RESULTS;
+  if (currentFilter === 'pass') filtered = filtered.filter(r => r.passed && !r.skipped);
+  if (currentFilter === 'fail') filtered = filtered.filter(r => !r.passed && !r.skipped);
+  if (currentFilter === 'skip') filtered = filtered.filter(r => r.skipped);
+  if (q) filtered = filtered.filter(r => r.name.toLowerCase().includes(q) || r.file.toLowerCase().includes(q));
+  render(filtered);
+}
+
+function escHtml(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+render(RESULTS);
+</script>
+</body>
+</html>

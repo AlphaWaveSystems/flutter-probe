@@ -69,3 +69,44 @@ func TestParser_PointFormsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestParser_TapRepeat(t *testing.T) {
+	for _, tc := range []struct {
+		src          string
+		times, every int
+		sel, at      bool
+	}{
+		{`tap "Item" 3 times`, 3, 0, true, false},
+		{`tap "Item" 3 times every 200 ms`, 3, 200, true, false},
+		{`tap "Item" 2 times every 5 milliseconds`, 2, 5, true, false},
+		{`tap "Map" at 80%,20% 3 times every 100 ms`, 3, 100, true, true},
+		{`tap at 120,300 2 times`, 2, 0, false, true},
+		{`tap #buy 50 times every 10000 ms if visible`, 50, 10000, true, false},
+		{`tap "Item"`, 0, 0, true, false},
+		{`tap 2nd "Item"`, 0, 0, true, false},
+	} {
+		a := firstAction(t, mustParse(t, testBody(tc.src)).Tests[0].Body)
+		if a.Repeat != tc.times || a.EveryMs != tc.every || (a.Sel != nil) != tc.sel || (a.At != nil) != tc.at {
+			t.Errorf("%q: repeat %d every %d sel %v at %v; want %+v", tc.src, a.Repeat, a.EveryMs, a.Sel != nil, a.At != nil, tc)
+		}
+	}
+}
+
+func TestParser_TapRepeatRejected(t *testing.T) {
+	for _, src := range []string{
+		`tap "Item" 1 times`, // one tap needs no count
+		`tap "Item" 0 times`,
+		`tap "Item" 51 times`,           // above the cap
+		`tap "Item" 3 times every`,      // no wait
+		`tap "Item" 3 times every 200`,  // no unit
+		`tap "Item" 3 times every 0 ms`, // wait out of range
+		`tap "Item" 3 times every 10001 ms`,
+		`double tap "Item" 3 times`, // only tap repeats
+		`long press at 5%,5% 2 times`,
+		`tap at 50%,50% every 200 ms`, // a wait with no count
+	} {
+		if _, err := parser.ParseFile(testBody(src)); err == nil {
+			t.Errorf("%q parsed without an error", src)
+		}
+	}
+}

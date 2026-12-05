@@ -19,7 +19,7 @@ func (l Language) GenerateMarkdown() string {
 	if total > 0 {
 		coverage = (full + partial) * 100 / total
 	}
-	sb.WriteString(fmt.Sprintf("**Coverage:** %d/%d constructs (%d%%) — %d full, %d partial, %d manual, %d skip\n\n",
+	sb.WriteString(fmt.Sprintf("**Listed constructs that convert:** %d/%d (%d%%; not a share of the whole language) — %d full, %d partial, %d manual, %d skip\n\n",
 		full+partial, total, coverage, full, partial, manual, skip))
 
 	// Structure EBNF
@@ -97,7 +97,7 @@ func GenerateAllMarkdown() string {
 	sb.WriteString("Run `go test ./catalog/ -run TestCatalogPrintSummary -v` to see coverage stats.\n\n")
 
 	sb.WriteString("## Summary\n\n")
-	sb.WriteString("| Language | Constructs | Full | Partial | Manual | Coverage |\n")
+	sb.WriteString("| Language | Constructs | Full | Partial | Manual | Of listed |\n")
 	sb.WriteString("|----------|-----------|------|---------|--------|----------|\n")
 	for _, lang := range All() {
 		total, full, partial, manual, _ := lang.Stats()

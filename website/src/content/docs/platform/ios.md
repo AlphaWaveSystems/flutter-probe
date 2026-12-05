@@ -24,6 +24,7 @@ xcrun simctl list devices available
 ```bash
 probe device start --platform ios
 probe device start --platform ios --name my-sim   # named; created if it does not exist
+probe device start --platform ios --device-model iPhone-17 --device-os iOS-26-5 --device-locale de_DE   # created as probe-iPhone-17-iOS-26-5 when missing
 ```
 
 Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial).

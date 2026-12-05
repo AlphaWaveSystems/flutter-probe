@@ -12,6 +12,9 @@ type EnvRef struct {
 	Line int
 }
 
+// builtinEnvNames are the ${NAME}s a run always provides (see EnvLayers).
+var builtinEnvNames = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true}
+
 // UnsetEnvRefs parses content and returns the ${NAME} references in the strings of its steps (tests, hooks, recipes and composite tests) whose
 // variable is not set, so a caller can say that a run will use the text as written (the way expandEnv treats an unset variable). It reads the
 // step strings the parser holds, so a reference in a comment, which the parser drops, is not one. isSet only says whether a name exists: the
@@ -41,8 +44,10 @@ func UnsetEnvRefs(content string, isSet func(name string) bool) ([]EnvRef, error
 			texts, _ := scanStep(s)
 			for _, text := range texts {
 				for _, m := range envRef.FindAllString(text, -1) {
-					ref := EnvRef{Name: m[2 : len(m)-1], Line: stepLine(s)}
-					if seen[ref] || isSet(ref.Name) {
+					name, _, hasDefault := parseEnvRef(m)
+					ref := EnvRef{Name: name, Line: stepLine(s)}
+					// ${NAME:-default} is never a problem: the default is what an unset NAME expands to.
+					if hasDefault || builtinEnvNames[name] || seen[ref] || isSet(ref.Name) {
 						continue
 					}
 					seen[ref] = true

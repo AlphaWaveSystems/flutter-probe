@@ -667,6 +667,16 @@ var grammarProductionExamples = []productionExample{
 		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "Buy" in #card`, `tap #buy in #card`, `tap "Buy" below #head`, `tap #card containing "A"`, `tap "x" if visible optional`),
 		want: repeat("action:tap", 12)},
 	{production: "point-step", src: testBody(`tap at 50%,50%`, `double tap at 10,20`, `long press at 5.5%,95%`), want: []string{"action:tap", "action:double_tap", "action:long_press"}},
+	{production: "tap-repeat", src: testBody(`tap "Item" 3 times`, `tap "Item" at 80%,20% 2 times every 200 ms`, `tap at 50%,50% 4 times every 50 ms`, `tap #row 5 times if visible`),
+		want: repeat("action:tap", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			for i, w := range [][2]int{{3, 0}, {2, 200}, {4, 50}, {5, 0}} {
+				a := p.Tests[0].Body[i].(parser.ActionStep)
+				if a.Repeat != w[0] || a.EveryMs != w[1] {
+					t.Fatalf("step %d: repeat %d every %d; want %v", i, a.Repeat, a.EveryMs, w)
+				}
+			}
+		}},
 	{production: "element-point", src: testBody(`tap "Item" at 90%,50%`, `long press #row at 0%,100%`, `double tap "Img" at 50%,50%`),
 		want: []string{"action:tap", "action:long_press", "action:double_tap"}},
 	{production: "percent-point", src: testBody(`tap at 0%,100%`), want: []string{"action:tap"}},
@@ -938,18 +948,25 @@ var grammarProductionExamples = []productionExample{
 		want: repeat("http_call", 4)},
 
 	// block statements
-	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n",
-		want: []string{"if", "if", "if", "if"},
+	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n  if \"<n>\" equals \"3\"\n    tap \"H\"\n  otherwise\n    tap \"I\"\n  if \"<n>\" is not empty\n    tap \"J\"\n",
+		want: []string{"if", "if", "if", "if", "if", "if"},
 		check: func(t *testing.T, p *parser.Program) {
 			c := p.Tests[0].Body[1].(parser.ConditionalStep)
 			if len(c.Then) != 1 || len(c.Else) != 1 {
 				t.Fatalf("else alias not parsed: %+v", c)
 			}
+			v := p.Tests[0].Body[4].(parser.ConditionalStep)
+			if v.Value == nil || v.Value.Op != parser.ValueEquals || v.Value.Left != "<n>" || v.Value.Right != "3" || len(v.Else) != 1 {
+				t.Fatalf("value condition not parsed: %+v", v)
+			}
 		}},
-	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n  repeat while \"More\" appears up to 4 times\n    tap \"More\"\n  repeat until #done\n    swipe up\n", want: []string{"repeat", "repeat", "repeat", "repeat"},
+	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n  repeat while \"More\" appears up to 4 times\n    tap \"More\"\n  repeat until #done\n    swipe up\n  repeat until \"<n>\" equals \"3\" up to 8 times\n    tap \"x\"\n  repeat while \"<s>\" is empty\n    tap \"x\"\n", want: []string{"repeat", "repeat", "repeat", "repeat", "repeat", "repeat"},
 		check: func(t *testing.T, p *parser.Program) {
 			if p.Tests[0].Body[0].(parser.LoopStep).Count != 3 || p.Tests[0].Body[1].(parser.LoopStep).Count != 2 {
 				t.Fatal("repeat counts wrong")
+			}
+			if l := p.Tests[0].Body[4].(parser.LoopStep); l.Value == nil || !l.Until || l.Max != 8 || l.Value.Op != parser.ValueEquals {
+				t.Fatalf("value loop not parsed: %+v", l)
 			}
 		}},
 	{production: "retry-step", src: "test \"t\"\n  retry 3 times\n    tap \"x\"\n  retry\n    tap \"y\"\n", want: []string{"retry", "retry"},

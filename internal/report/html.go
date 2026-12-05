@@ -3,9 +3,12 @@ package report
 
 import (
 	"github.com/alphawavesystems/flutter-probe/internal/perf"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,6 +28,30 @@ type HTMLReport struct {
 	ProjectName string
 	Metadata    *ReportMetadata
 	Properties  map[string]string // --property entries of the run; masked and cleaned when the page is written
+	// Detailed lists the steps of every test (status, time, error, the screenshot a step made) under the test.
+	Detailed bool
+	// Embed writes the images of a test into the page as data: URIs, so the file can be mailed or uploaded alone. A failed test's images are always
+	// embedded; the images of a passing or skipped test only with Detailed. An image over MaxEmbedImageBytes, or past MaxEmbedTotalBytes of
+	// embedded data in the page, is linked by its path instead; a video is always linked.
+	Embed bool
+	// Dir is the directory image paths are relative to when OutputPath is empty (a page written to a stream); default: the working directory.
+	Dir string
+	// Now is the clock of the "generated" line; tests set it. Default: time.Now.
+	Now func() time.Time
+}
+
+// Limits of an embedded page.
+const (
+	MaxEmbedImageBytes = 2 << 20  // one image
+	MaxEmbedTotalBytes = 24 << 20 // all images of a page
+)
+
+// RenderRun is the runner.HTMLRenderer of `probe test --format html|html-detailed`: it writes the page of a run to w with the images embedded.
+func RenderRun(projectName string) runner.HTMLRenderer {
+	return func(w io.Writer, in runner.HTMLInput) error {
+		h := &HTMLReport{ProjectName: projectName, Metadata: in.Metadata, Properties: in.Properties, Detailed: in.Detailed, Embed: true, Dir: in.OutputDir}
+		return h.Render(w, in.Results, nil)
+	}
 }
 
 // NewHTMLReport creates an HTMLReport.
@@ -38,6 +65,67 @@ func NewHTMLReport(outputPath, projectName string) *HTMLReport {
 func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]string) error {
 	if err := os.MkdirAll(filepath.Dir(h.OutputPath), 0755); err != nil {
 		return err
+	}
+	f, err := os.Create(h.OutputPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return h.Render(f, results, artifacts)
+}
+
+// reportDir is the directory the page's relative paths are relative to.
+func (h *HTMLReport) reportDir() string {
+	dir := h.Dir
+	if h.OutputPath != "" {
+		dir = filepath.Dir(h.OutputPath)
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return dir
+	}
+	return abs
+}
+
+// embedImage returns the data: URI of the image at path (relative paths are taken from dir), or "" when it is not an image this page may embed:
+// not a regular file, not a png, jpeg, gif or webp (by content, not by name), over the per-image or the page budget.
+func embedImage(dir, path string, budget *int) string {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxEmbedImageBytes || int64(*budget) < fi.Size() {
+		return ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) > MaxEmbedImageBytes {
+		return ""
+	}
+	switch mt := http.DetectContentType(data); mt {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		*budget -= len(data)
+		return "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(data)
+	}
+	return ""
+}
+
+// Render writes the page to w.
+func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts map[string][]string) error {
+	now := time.Now
+	if h.Now != nil {
+		now = h.Now
+	}
+	reportDir := h.reportDir()
+	embedBudget := MaxEmbedTotalBytes
+	// shot turns the path of an image or video into what the page shows: a data: URI when embedding is on and allowed for this test, else the path
+	// relative to the page.
+	shot := func(p string, embed bool) string {
+		if embed {
+			if uri := embedImage(reportDir, p, &embedBudget); uri != "" {
+				return uri
+			}
+		}
+		return p
 	}
 
 	// Build JSON data for charts
@@ -58,9 +146,12 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		TimedOut  bool           `json:"timed_out,omitempty"`          // the test ran past its limit
 		Source    string         `json:"source,omitempty"`             // file:line of the Dart annotation a generated test comes from
 		TimeLimit float64        `json:"time_limit_seconds,omitempty"` // the limit it ran under, only when set
+		Steps     []stepJSON     `json:"steps,omitempty"`              // html-detailed only
+		StepsDropped int         `json:"steps_dropped,omitempty"`
 	}
 	var rows []resultJSON
 	for _, r := range results {
+		embed := h.Embed && (h.Detailed || (!r.Passed && !r.Skipped))
 		totalDur += r.Duration
 		switch {
 		case r.Skipped:
@@ -103,6 +194,26 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 				rj.Files = append(rj.Files, shown) // text is a link, not an image
 			} else {
 				rj.Shots = append(rj.Shots, shown)
+		arts := artifacts[r.TestName]
+		if artifacts == nil {
+			arts = r.Artifacts // a run's own results carry their artifacts
+		}
+		for _, art := range arts {
+			if filepath.IsAbs(art) {
+				if rel, err := filepath.Rel(reportDir, art); err == nil {
+					art = rel
+				}
+			}
+			rj.Shots = append(rj.Shots, shot(art, embed))
+		}
+		if h.Detailed {
+			rj.StepsDropped = r.StepsDropped
+			for _, st := range runner.ReportSteps(r, reportDir) {
+				sj := stepJSON{Index: st.Index, Line: st.Line, Depth: st.Depth, Description: st.Description, Status: st.Status, DurMs: st.DurationMs, Error: st.Error}
+				for _, a := range st.Artifacts {
+					sj.Shots = append(sj.Shots, shot(a, embed))
+				}
+				rj.Steps = append(rj.Steps, sj)
 			}
 		}
 		rows = append(rows, rj)
@@ -159,6 +270,7 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		Total        int
 		ResultsJSON  string
 		PropsJSON    string
+		Detailed     bool
 		MetaDevice   string
 		MetaLocale   string
 		MetaPlatform string
@@ -166,7 +278,7 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		MetaApp      string
 	}{
 		ProjectName:  h.ProjectName,
-		GeneratedAt:  time.Now().Format("Mon Jan 02 2006 15:04:05 MST"),
+		GeneratedAt:  now().Format("Mon Jan 02 2006 15:04:05 MST"),
 		TotalDur:     totalDur.Round(time.Millisecond).String(),
 		Passed:       passed,
 		Failed:       failed,
@@ -174,6 +286,7 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		Total:        len(results),
 		ResultsJSON:  string(resultsJSON),
 		PropsJSON:    string(propsJSON),
+		Detailed:     h.Detailed,
 		MetaDevice:   metaDevice,
 		MetaLocale:   metaLocale,
 		MetaPlatform: metaPlatform,
@@ -190,13 +303,19 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		return err
 	}
 
-	f, err := os.Create(h.OutputPath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
+	return tmpl.Execute(w, data)
+}
 
-	return tmpl.Execute(f, data)
+// stepJSON is one step of a test in the page's data (html-detailed).
+type stepJSON struct {
+	Index       int      `json:"index"`
+	Line        int      `json:"line,omitempty"`
+	Depth       int      `json:"depth,omitempty"`
+	Description string   `json:"description"`
+	Status      string   `json:"status"`
+	DurMs       float64  `json:"dur_ms"`
+	Error       string   `json:"error,omitempty"`
+	Shots       []string `json:"shots,omitempty"`
 }
 
 // Open opens the HTML report in the default browser.
@@ -260,6 +379,15 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 #run-props{margin:0 0 12px;font-size:12px;color:#888}.prop{display:inline-block;margin-right:14px}
 .shots img{max-height:160px;border-radius:6px;border:1px solid #333}
 .shots video{max-height:160px;border-radius:6px;border:1px solid #333}
+.steps{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.steps td{padding:4px 8px;border-top:1px solid #2a2a2a;vertical-align:top}
+.steps .st-n{color:#666;width:32px;text-align:right}
+.steps .st-t{color:#888;white-space:nowrap;text-align:right;width:70px}
+.steps .st-passed .st-s{color:#4ade80}
+.steps .st-failed .st-s{color:#f87171}
+.steps .st-skipped .st-s,.steps .st-interrupted .st-s{color:#fbbf24}
+.steps .st-e{color:#f87171;font-size:12px;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+.steps img{max-height:120px;border-radius:4px;border:1px solid #333;margin-top:4px;margin-right:6px}
 .perf{margin-top:10px;border:1px solid #2a2a2a;border-radius:6px;padding:10px 12px;font-size:13px}
 .perf h4{margin:0 0 6px;font-size:13px;color:#9ad}
 .perf table{border-collapse:collapse;width:100%}
@@ -307,6 +435,7 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 <script>
 const RESULTS = {{.ResultsJSON}};
 const PROPS = {{.PropsJSON}};
+const DETAILED = {{.Detailed}};
 let currentFilter = 'all';
 
 function render(results) {
@@ -322,15 +451,16 @@ function render(results) {
       const src = s;
       const ext = s.split('.').pop().toLowerCase();
       if (ext === 'mp4' || ext === 'webm' || ext === 'mov') {
-        return '<video controls src="'+src+'" loading="lazy"></video>';
+        return '<video controls src="'+escHtml(src)+'" loading="lazy"></video>';
       }
-      return '<img src="'+src+'" loading="lazy">';
+      return '<img src="'+escHtml(src)+'" loading="lazy">';
     }).join('');
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
     const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
+    const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
     const perfHtml = (r.perf||[]).map(m => {
       const rows = [
         ['Memory (peak / growth)', m.mem_peak_mb.toFixed(1)+' MB / '+(m.mem_growth_mb>=0?'+':'')+m.mem_growth_mb.toFixed(1)+' MB'],
@@ -352,6 +482,7 @@ function render(results) {
       '</div>' +
       '<div class="test-detail" id="detail-'+i+'">' +
         (err||crashHtml||filesHtml||shotsHtml||perfHtml ? err+crashHtml+filesHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
+        (err||shotsHtml||perfHtml||stepsHtml ? err+stepsHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
       '</div>' +
     '</div>';
   }).join('');
@@ -370,6 +501,21 @@ function render(results) {
   // Pass bar
   const pct = RESULTS.length ? (RESULTS.filter(r=>r.passed).length / RESULTS.length * 100) : 0;
   document.getElementById('bar-pass').style.width = pct + '%';
+}
+
+// The step list of a test (html-detailed). Every text is escaped; the status is one of a fixed set, but is escaped as well.
+function renderSteps(r) {
+  const rows = r.steps.map(s => {
+    const imgs = (s.shots||[]).map(u => '<img src="'+escHtml(u)+'" loading="lazy">').join('');
+    const err = s.error ? '<div class="st-e">'+escHtml(s.error)+'</div>' : '';
+    return '<tr class="st-'+escHtml(s.status)+'">' +
+      '<td class="st-n">'+s.index+'</td>' +
+      '<td class="st-s">'+escHtml(s.status)+'</td>' +
+      '<td style="padding-left:'+(8+14*(s.depth||0))+'px">'+escHtml(s.description)+(s.line ? ' <span style="color:#666">(line '+s.line+')</span>' : '')+err+imgs+'</td>' +
+      '<td class="st-t">'+s.dur_ms+' ms</td></tr>';
+  }).join('');
+  const more = r.steps_dropped ? '<div class="st-e">'+r.steps_dropped+' more steps are not listed</div>' : '';
+  return '<table class="steps">'+rows+'</table>'+more;
 }
 
 function renderProps() {
