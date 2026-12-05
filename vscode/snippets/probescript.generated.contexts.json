@@ -73,6 +73,7 @@
   "type if visible": "test",
   "type native": "test",
   "type optional": "test",
+  "unset permission": "test",
   "wait N seconds": "test",
   "wait optional": "test",
   "wait until ... appears in webview": "test",

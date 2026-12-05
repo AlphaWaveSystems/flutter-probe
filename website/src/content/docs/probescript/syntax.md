@@ -756,6 +756,9 @@ allow permission "notifications"
 deny permission "camera"
 grant all permissions
 revoke all permissions
+unset permission "camera"            # back to "not asked yet": the OS asks again
+allow permission "location always"   # iOS Always Allow; also "location inuse", "location never"
+allow permission "android.permission.READ_CONTACTS"   # a full Android id
 ```
 
 See [App Lifecycle](/platform/app-lifecycle/) for details on how these work across platforms.

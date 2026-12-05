@@ -41,7 +41,7 @@ func TestConvertYAML_MaestroDocExamplesFP244(t *testing.T) {
 		{
 			name: "launchApp permissions: all deny, one unset",
 			yaml: head + "- launchApp:\n    permissions:\n      all: deny\n      notifications: unset\n",
-			want: []string{"revoke all permissions", "TODO", "restart the app"}, wantTodo: []string{"notifications"}, warn: []string{"notifications"},
+			want: []string{"revoke all permissions", `unset permission "notifications"`, "restart the app"}, noWarn: true,
 		},
 
 		// stopApp, killApp, clearState (RC/stopapp, RC/killapp, RC/clearstate)

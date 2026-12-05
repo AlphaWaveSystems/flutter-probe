@@ -226,16 +226,45 @@ func (a *ADB) Run(ctx context.Context, serial string, args ...string) ([]byte, e
 	return a.run(ctx, cmdArgs...)
 }
 
+// pmFailed reports whether the text `adb shell pm` printed says the command did not work: it exits 0 and prints the exception when the
+// package or the permission does not exist.
+func pmFailed(out []byte) (string, bool) {
+	text := strings.Join(strings.Fields(string(out)), " ")
+	if strings.Contains(text, "Exception") || strings.Contains(text, "Unknown permission") || strings.HasPrefix(text, "Error:") || strings.HasPrefix(text, "Failure") {
+		return text, true
+	}
+	return "", false
+}
+
+func (a *ADB) pm(ctx context.Context, serial string, args ...string) error {
+	out, err := a.ShellQ(ctx, serial, append([]string{"pm"}, args...)...)
+	if err != nil {
+		return err
+	}
+	if msg, bad := pmFailed(out); bad {
+		return fmt.Errorf("%s", msg)
+	}
+	return nil
+}
+
 // GrantPermission grants a runtime permission to an app.
 func (a *ADB) GrantPermission(ctx context.Context, serial, appID, permission string) error {
-	_, err := a.ShellQ(ctx, serial, "pm", "grant", appID, permission)
-	return err
+	return a.pm(ctx, serial, "grant", appID, permission)
 }
 
 // RevokePermission revokes a runtime permission from an app.
 func (a *ADB) RevokePermission(ctx context.Context, serial, appID, permission string) error {
-	_, err := a.ShellQ(ctx, serial, "pm", "revoke", appID, permission)
-	return err
+	return a.pm(ctx, serial, "revoke", appID, permission)
+}
+
+// ResetPermission puts a runtime permission back to "not asked yet" (FP-257): it revokes the grant and clears the user-set and
+// user-fixed flags a denial in the system dialog leaves behind, so the app can show the system prompt again. Android has no single
+// command for one app and one permission; `pm reset-permissions` resets every app on the device and is not used.
+func (a *ADB) ResetPermission(ctx context.Context, serial, appID, permission string) error {
+	if err := a.pm(ctx, serial, "revoke", appID, permission); err != nil {
+		return err
+	}
+	return a.pm(ctx, serial, "clear-permission-flags", appID, permission, "user-set", "user-fixed")
 }
 
 // OpenURL opens url via Android's OS-level intent resolution (am start -a

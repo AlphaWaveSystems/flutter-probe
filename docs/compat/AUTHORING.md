@@ -113,6 +113,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `type-native-step` | yes (1 example) | `TypeNative` | yes | yes | yes |
 | `type-step` | yes (1 example) | `Type` | yes | yes | yes |
 | `type-webview-step` | yes (1 example) | `TypeInWebView` | yes | yes | yes |
+| `unset-permission-step` | yes (1 example) | none: unset permission and unset all permissions: no step class yet (FP-257) | yes | yes | yes |
 | `verify-browser-step` | yes (1 example) | `VerifyExternalBrowser` | no | yes | yes |
 | `wait-animations-step` | yes (1 example) | `WaitForAnimations` | no | yes | yes |
 | `wait-any-step` | yes (1 example) | `WaitUntilAnyOf` | yes | yes | yes |
@@ -130,5 +131,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-107 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+108 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

@@ -522,7 +522,8 @@ func TestMigrateMaestro_LaunchAppOptionsFP239(t *testing.T) {
 		{"arguments", "appId: com.example.app\n---\n- launchApp:\n    arguments:\n      foo: bar\n", []string{`open the app with \"-foo\" \"bar\"`, `open the app with \"foo=bar\"`, "if platform is ios"}},
 		{"clearState and clearKeychain", "appId: com.example.app\n---\n- launchApp:\n    clearState: true\n    clearKeychain: true\n", []string{"clear app data", "clear keychain"}},
 		{"permissions", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      all: deny\n", []string{"revoke all permissions"}},
-		{"unset permission is flagged", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      camera: unset\n", []string{"# TODO: permission", "converted_with_todos"}},
+		{"unset permission converts", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      camera: unset\n      all: unset\n", []string{`unset permission \"camera\"`, "unset all permissions"}},
+		{"photos limited is flagged", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      photos: limited\n", []string{"# TODO: permission", "converted_with_todos"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := migrateText(t, map[string]any{"yaml": tc.yaml})

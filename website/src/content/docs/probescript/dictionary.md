@@ -118,8 +118,10 @@ Commands that manage OS-level app permissions.
 | `deny permission` | `deny permission "location"` | Revoke a specific permission |
 | `grant all permissions` | `grant all permissions` | Grant all known runtime permissions |
 | `revoke all permissions` | `revoke all permissions` | Revoke all runtime permissions |
+| `unset permission` | `unset permission "camera"` | Back to "not asked yet": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`) |
+| `unset all permissions` | `unset all permissions` | Reset every permission so the OS asks again |
 
-Supported permission names: `camera`, `microphone`, `location`, `storage`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`.
+Supported permission names: `camera`, `microphone`, `location`, `storage`, `medialibrary`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`, `motion`, `reminders`, `siri`; a full Android id such as `android.permission.CAMERA`; and the levels `"location always"`, `"location inuse"`, `"location never"` and `"photos limited"` (iOS; limited is refused on a simulator). A name the platform lacks is refused with the reason; see [Permission Management](/platform/app-lifecycle/#permission-management).
 
 ## Screenshots & Visual
 

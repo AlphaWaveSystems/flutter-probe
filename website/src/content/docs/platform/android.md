@@ -100,6 +100,8 @@ Android runtime permissions are granted via `adb shell pm grant`:
 allow permission "camera"          # adb shell pm grant <pkg> android.permission.CAMERA
 deny permission "location"         # adb shell pm revoke <pkg> android.permission.ACCESS_FINE_LOCATION
 grant all permissions              # grants all known runtime permissions
+unset permission "camera"          # pm revoke + clear the user-set/user-fixed flags: the OS asks again
+allow permission "android.permission.READ_CONTACTS"   # a full id passes through
 ```
 
 Available permissions: `notifications`, `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`.

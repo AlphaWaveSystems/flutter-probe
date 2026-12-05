@@ -369,6 +369,11 @@
     "body": "type \"${1:text}\" into \"${2:Field}\" optional",
     "description": "Attempt to type; continue if the field isn't found"
   },
+  "unset permission": {
+    "prefix": "unset permission \"camera\"",
+    "body": "unset permission \"${1:camera}\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: pm revoke and clear the user-set and user-fixed flags; iOS simulator: simctl privacy reset)"
+  },
   "wait N seconds": {
     "prefix": "wait 5 seconds",
     "body": "wait ${1:5} seconds",

@@ -183,6 +183,8 @@ const (
 	VerbDenyPermission  ActionVerb = "deny_permission"
 	VerbGrantAllPerms   ActionVerb = "grant_all_permissions"
 	VerbRevokeAllPerms  ActionVerb = "revoke_all_permissions"
+	VerbUnsetPermission ActionVerb = "unset_permission"      // FP-257: reset one permission so the OS asks again
+	VerbUnsetAllPerms   ActionVerb = "unset_all_permissions" // FP-257: reset every permission so the OS asks again
 	VerbKill            ActionVerb = "kill"
 	VerbCopyClipboard   ActionVerb = "copy_clipboard"
 	VerbPasteClipboard  ActionVerb = "paste_clipboard"

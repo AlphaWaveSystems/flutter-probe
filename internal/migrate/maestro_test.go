@@ -162,7 +162,7 @@ func TestConvertYAML_SetPermissions_UnknownValueWarns(t *testing.T) {
 	yaml := `---
 - setPermissions:
     permissions:
-      microphone: unset
+      microphone: sometimes
 `
 	probe, warnings, err := migrate.ConvertYAML(yaml)
 	if err != nil {

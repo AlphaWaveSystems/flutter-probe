@@ -204,6 +204,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "type into system field",
   "type native",
   "type optional",
+  "unset all permissions",
+  "unset permission",
   "until",
   "use",
   "verify",
@@ -400,6 +402,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "type into system field", insert: "type \"${1:\\$PW_ENV}\" into system field \"${2:Password}\"" },
   { label: "type native", insert: "type native \"${1:text}\" into \"${2:query}\"" },
   { label: "type optional", insert: "type \"${1:text}\" into \"${2:Field}\" optional" },
+  { label: "unset all permissions", insert: "unset all permissions" },
+  { label: "unset permission", insert: "unset permission \"${1:camera}\"" },
   { label: "use", insert: "use \"${1:path/to/recipe.probe}\"" },
   { label: "verify external browser", insert: "verify external browser" },
   { label: "verify external browser opened", insert: "verify external browser opened" },
@@ -424,4 +428,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "74128241f72318d95df59072e8aecfa9dd0f702c2695984c1e2a866d7e8cf8d1";
+export const SOURCE_SHA256 = "81fbc84ec4e4317d69dd379d3b599d9010f65368bde7d5fed58930df581aa0b6";
