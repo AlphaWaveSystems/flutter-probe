@@ -1,0 +1,62 @@
+# The distinct probe command lines the MCP tools run in the offline sweep and in the all-arguments calls (internal/mcp/cli_contract_test.go).
+# One JSON array per line, with <workspace> and <tmp> for the folders of the test. internal/cli/mcp_contract_test.go checks every line against the real
+# cobra commands: the subcommand, the flag names, whether a flag takes a value, and the positional arguments. A flag value is not checked.
+# Tools that do not run the probe CLI, and so have no line here:
+#   cancel_tests: stops a job that start_tests started
+#   cheat_sheet: answers from memory
+#   contract_check: checks recorded exchanges against an OpenAPI file in the server
+#   contract_export: writes a Pact file from recorded exchanges in the server
+#   device_logs: reads the device log through the host command runner (adb, xcrun)
+#   generate_annotated_tests: runs dart (build_runner), not probe
+#   get_report: reads a file
+#   http_log: reads files of a recording
+#   list_annotated_tests: reads Dart files
+#   list_avds: asks the device manager (the emulator tool) directly
+#   list_devices: asks the device manager (adb, xcrun, emulator) directly
+#   list_files: walks the folder in the server (FP-308); it ran `probe lint --list` before
+#   list_simulators: asks the device manager (xcrun simctl) directly
+#   migrate_maestro: converts in the server with the converter library, and lints in process
+#   read_test: reads a file
+#   set_permissions: grants permissions through the host command runner (adb, xcrun)
+#   shutdown_device: stops a virtual device through the device manager
+#   start_device: starts a virtual device through the device manager
+#   test_result: reports on a job that start_tests started
+#   test_status: reports on a job that start_tests started
+#   update_status: asks the update check, not the CLI
+#   write_test: parses the script in the server and writes a file
+#   studio_* and session_*: Probe Studio's automation endpoint and the agent connection, not the CLI
+["device","set","--device","emulator-5554","--","appearance","dark"]
+["device","set","--device","emulator-5554","--app","com.example.app","--","language","de"]
+["doctor","--format","json","--config","probe.yaml"]
+["doctor","--format","json"]
+["generate","prompt","--prompt","log in","--output","tests/new.probe"]
+["generate","prompt","--prompt","log in"]
+["init"]
+["lint","tests","tests/a.probe","--contract"]
+["lint","tests"]
+["perf","compare","a.json","b.json","--tolerance","10"]
+["perf","compare","a.json","b.json"]
+["perf","trend","--metric","launch","--filter","login","--last","5","--history","reports/perf-history.jsonl"]
+["perf","trend","--metric","launch"]
+["record","--output","tests/rec2.probe","--device","emulator-5554"]
+["record","--output","tests/recorded.probe"]
+["report","--input","reports/r.json","-o","reports/out.html","--format","html-detailed","--open"]
+["report","--input","reports/r.json","-o","reports/report.html"]
+["system-dialog","dismiss","--device","emulator-5554"]
+["system-dialog","list"]
+["system-dialog","see","--title","Allow","--device","emulator-5554"]
+["system-dialog","sign-in-sandbox","--device","emulator-5554"]
+["system-dialog","tap","Allow","--title","Allow","--device","emulator-5554"]
+["system-dialog","wait","--gone","--title","Allow","--device","emulator-5554"]
+["test","<tmp>/probe-mcp.probe","--agent-port","48700","--device","emulator-5554"]
+["test","<tmp>/probe-mcp.probe","--agent-port","48700","--screenshot-source","device","--device","emulator-5554"]
+["test","<tmp>/probe-mcp.probe","--timeout","10s","--agent-port","48700","--device","emulator-5554"]
+["test","<tmp>/probe-mcp.probe"]
+["test","tests","--agent-port","48700","--format","json"]
+["test","tests"]
+["test","tests/a.probe","--tag","smoke","--include-tags","a","--exclude-tags","c","--test-output-dir","out","--timeout","30s","--agent-port","50123","--device","emulator-5554","--composite-device","a=android"]
+["test","tests/a.probe","tests/b.probe","--tag","smoke","--include-tags","a,b","--exclude-tags","c","--test-output-dir","out","--timeout","30s","-e","USER=ana","--device","emulator-5554","--composite-device","a=android","--composite-device","b=ios"]
+["triage","--input","reports/r.json","--output","reports/triage.json"]
+["triage","--input","reports/r.json"]
+["validate","--format","json","--config","probe.yaml"]
+["validate","--format","json"]
