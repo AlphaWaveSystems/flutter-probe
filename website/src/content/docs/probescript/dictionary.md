@@ -62,6 +62,7 @@ Commands that verify the state of the UI.
 | `see checked` | `see "Agree" is checked` | Assert the switch, checkbox, radio (or their list tiles, filter or choice chips) is on; "not a checkable control" for anything else. `don't see "Agree" is checked` asserts it is off |
 | `see focused` | `see "Email" is focused` | Assert the widget currently holds keyboard focus |
 | `see selected` | `see "Home" is selected` | Assert that a tab, a navigation or bottom navigation destination, a choice, filter or input chip, or a list tile is the selected one; "not a selectable control" for anything else. `don't see "Home" is selected` asserts it is not. Needs a `probe_agent` that reports `see_selected` |
+| `see dark mode` · `see light mode` | `see dark mode` · `don't see light mode` | The Maestro spelling of `see appearance dark` / `light`: the same assertion |
 | `see appearance dark` | `see appearance dark` | Assert that the device is in dark (or `light`) mode: the platform brightness `set appearance` changes, not the theme the app draws with. `don't see appearance dark` asserts the other mode. Needs a `probe_agent` that reports `see_selected` |
 | `see filled` | `see #password is filled` | Assert that a text field holds at least one character (spaces count). It never reads the text, so it also works on a password field; name the field by its `#id` (a label, a button or a container with several fields is refused: "not a text field"). `don't see #password is filled` asserts it is empty. Needs a `probe_agent` that reports `see_filled` |
 | `see empty` | `see #password is empty` | Assert that a text field holds no character. Same rules as `is filled`; it cannot be combined with `matching` |
@@ -158,6 +159,9 @@ Commands for device-level operations.
 | `l10n "key"` | `tap l10n "saveButton"` · `see l10n "title"` | A string from the app's ARB files in the current app language (needs `l10n.dir`). Works wherever a quoted string does |
 | `set language` | `set language "de"` · `"pt-BR"` · `"ar"` · `"system"` | Run the app in another language and relaunch it (Android 13+, iOS simulator). `"system"` removes the override. The device language and system dialogs are unchanged |
 | `set appearance` | `set appearance dark` · `light` · `auto` | Set the device's light or dark mode (`auto`: Android only). The app is not relaunched. A physical iOS device is refused |
+| `set dark mode` | `set dark mode on` · `off` | Maestro's spelling of `set appearance dark` (`on`) and `set appearance light` (`off`): the same step, the same devices and refusals |
+| `set orientation` | `set orientation landscape` · `portrait` · `reverse-landscape` · `reverse-portrait` | Maestro's spelling of `rotate`, with the value required: the same step on the same devices |
+| `set font scale` | `set font scale 1.3` · `set font scale accessibility-large` | Set the device's text size without relaunching the app. Android takes a factor from 0.5 to 3.0 (`settings put system font_scale`); an iOS simulator takes a content size category (`simctl ui content_size`: `extra-small` ... `extra-extra-extra-large`, `accessibility-medium` ... `accessibility-extra-extra-extra-large`). A value of the other platform's kind, or one out of range, fails the step before a command runs. A physical iOS device is refused. The size stays until a later step sets it back (`1.0` or `large`/`medium`) |
 | `set airplane mode` | `set airplane mode on` · `off` | Turn the airplane mode of an Android emulator on or off (`adb shell cmd connectivity airplane-mode`). The state stays until a later step changes it. Only an Android emulator takes it (serial `emulator-NNNN`): an iOS simulator, a physical device and a network adb address are refused |
 | `toggle appearance` | `toggle appearance` | Flip the device's light or dark mode: the step reads the current mode and sets the other one. The same devices as `set appearance` (a physical iOS device is refused). An Android device on `auto` has no current mode to flip, so the step fails and names `set appearance` |
 | `toggle airplane mode` | `toggle airplane mode` | Flip the airplane mode of an Android emulator: the step reads it and sets the other state. The same devices as `set airplane mode` (an Android emulator, serial `emulator-NNNN`). The state stays until a later step changes it |
@@ -387,6 +391,7 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Key | `#sign_in_button` | Widget with `Key('sign_in_button')` or `Semantics(identifier: 'sign_in_button')` |
 | Whole text | `exact "Item 1"` | A widget whose whole text is `Item 1`; a plain `"Item 1"` also finds "Item 10" |
 | Regular expression | `regex "Item \\d+"` | A widget whose whole text matches the regular expression, like Maestro's text selector; a backslash is written twice in a ProbeScript string |
+| State filter | `tap "Save" enabled`, `tap #agree checked`, `tap "Home" selected` | Only the widget that is in the state (`enabled`, `disabled`, `checked`, `focused`, `selected`, `filled`, `empty`); a duplicated label is told apart by state. On `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into` |
 | Ordinal | `2nd "Item"` | The 2nd widget matching "Item" (also composes with a key: `1st #card_id`) |
 | Positional | `"Price" in "Product Card"` | "Price" text within a "Product Card" container |
 | Positional by id | `"Buy" in #card_a`, `#buy_b in #card_b` | A text or an `#id` within a container that is a text or an `#id` |
@@ -395,6 +400,8 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
 
 `exact` and `regex` go before a quoted text, on every selector step; the container or anchor of a scoped selector stays a substring. They need a `probe_agent` that reports `text_match`; `probe test --match-whole` makes every plain text selector whole-text.
+
+A state word goes after the selector of an action and keeps only the widgets in that state (`tap 2nd "Item" enabled` counts only the enabled ones). A text AND an id is `"Save" in #save`. The state needs a `probe_agent` that reports `selector_state`; `see` keeps `is <state>`, which asserts.
 
 A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
 

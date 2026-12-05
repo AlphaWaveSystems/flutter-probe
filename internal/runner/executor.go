@@ -651,6 +651,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("set language %q", s.Name)
 		case parser.VerbSetAppearance:
 			return fmt.Sprintf("set appearance %s", s.Name)
+		case parser.VerbSetFontScale:
+			return fmt.Sprintf("set font scale %s", s.Name)
 		case parser.VerbSetAirplaneMode:
 			return fmt.Sprintf("set airplane mode %s", s.Name)
 		case parser.VerbToggleAppearance:
@@ -1232,6 +1234,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.SetAppearance(ctx, a.Name)
+
+	case parser.VerbSetFontScale:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping set font scale (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.SetFontScale(ctx, a.Name)
 
 	case parser.VerbSetAirplaneMode:
 		if e.deviceCtx == nil {
@@ -2646,6 +2655,7 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
 		Match:     matchMode(s),
+		State:     s.State,
 	}
 }
 

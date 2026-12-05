@@ -40,6 +40,7 @@ var taintClasses = map[string]taintClass{
 	"VerbLog":             classLiteral,
 	"VerbSetLocation":     classLiteral,
 	"VerbSetAppearance":   classLiteral,
+	"VerbSetFontScale":    classLiteral,
 	"VerbSetAirplaneMode": classLiteral,
 	"VerbStartRecording":  classLiteral, // the name is a file name stem, used as written
 	"VerbAllowPermission": classLiteral,
@@ -132,7 +133,7 @@ var sinkHandlers = map[string]struct{ fn string }{
 var literalHandlers = map[string]struct{ fn string }{
 	"DartBlock": {"runDart"}, "TravelStep": {"runTravel"},
 	"VerbOpen": {"runAction"}, "VerbClose": {"runAction"}, "VerbRotate": {"runAction"}, "VerbPressKey": {"runAction"},
-	"VerbLog": {"runAction"}, "VerbSetLocation": {"runAction"}, "VerbSetAppearance": {"runAction"}, "VerbSetAirplaneMode": {"runAction"},
+	"VerbLog": {"runAction"}, "VerbSetLocation": {"runAction"}, "VerbSetAppearance": {"runAction"}, "VerbSetFontScale": {"runAction"}, "VerbSetAirplaneMode": {"runAction"},
 	"VerbStartRecording":  {"runAction"},
 	"VerbAllowPermission": {"runAction"}, "VerbDenyPermission": {"runAction"}, "VerbUnsetPermission": {"runAction"}, "VerbDeliverSignal": {"runAction"},
 }

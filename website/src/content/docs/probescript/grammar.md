@@ -179,6 +179,7 @@ compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long 
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
                  | "clear app data" | "grant all permissions" | "revoke all permissions" | "unset all permissions" | "unset permission"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
+                 | "set dark mode" | "set orientation" | "set font scale"
                  | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
 ```
@@ -428,6 +429,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step | unset-permission-step
            | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | set-dark-mode-step | set-orientation-step | set-font-scale-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
@@ -481,7 +483,7 @@ The first matching row wins.
 | `unset permission`, `unset all permissions` | `unset-permission-step` |
 | `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
 | `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
-| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
+| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `set dark mode`, `set orientation`, `set font scale`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
 | `store` followed by `text of` and a selector | `store-text-step` (checked after `store-webview-step`, before `store-step`) |
@@ -510,6 +512,8 @@ Inside `wait-step` the order is: `until` (then `any`, then `network`, `idle`, ot
 
 ```ebnf
 selector         = fillers , ( ordinal-selector | id-selector | text-selector | type-selector ) ;
+action-selector  = selector , [ state-filter ] ;       (* tap, long press, double tap, clear and toggle: the widget must also be in the state *)
+state-filter     = "enabled" | "disabled" | "checked" | "focused" | "selected" | "filled" | "empty" ;   (* a bare word after the selector; `see` has its own `is <state>` check *)
 target-selector  = id-selector | text-selector ;      (* the only forms accepted by type, swipe, scroll and "until" *)
 
 id-selector      = ID , [ scoped-suffix ] ;                          (* #buy in "Alpha", #buy below #header, #card containing "Alpha" *)
@@ -526,6 +530,8 @@ type-selector    = WORD ;                                           (* widget ty
 
 - `text-selector`: matches a widget whose text contains the string (case-sensitive; `--match-loose` folds case, accents and whitespace).
 - `match-mode`: how the quoted text of the selector is compared (FP-258). `exact "Item 1"` matches a widget whose whole text is `Item 1` (so it does not find `Item 10`); `regex "Item \\d+"` matches a widget whose whole text matches the regular expression, as Maestro's text selector does (full match, `.` also matches a line break). The word counts as a mode only when a quoted text follows it, so `tap regex` with nothing after it reads as before. It applies to the selector's own text, never to the container or the anchor of a scoped selector, which stay substrings; it composes with `2nd`, `in`, `below` and the other forms, and with `see exactly N` and every action verb. In a ProbeScript string a backslash is written twice (`"\\d"` is the expression `\d`) and `\"` is a quote. A pattern that is no valid regular expression fails the step with the reason. `--match-loose` makes both modes ignore case. `--match-whole` (`defaults.match: whole`) turns every text selector that has no mode of its own into `exact`. The modes need an agent that reports the `text_match` capability; the CLI refuses the step before sending it to an older one. They are not available on `wait until` or `if ... appears`, which keep `appears matching "<regex>"`.
+- `state-filter`: the widgets the selector names that are not in the state are left out (FP-259), so a duplicated label is told apart by its state: `tap "Save" enabled` taps the enabled one of two "Save" buttons, `tap #agree checked`, `tap "Home" selected`. The state is read as `see ... is <state>` reads it (a button's `onPressed`, a switch or checkbox value, a tab's selection, focus, whether a text field holds a character), so a widget whose state cannot be read is not in it. It composes with the other forms: an ordinal counts only the widgets in the state (`tap 2nd "Item" enabled` is the second enabled one), and a scoped selector filters the widget it names. It filters the widget of `tap`, `long press`, `double tap`, `clear`, `toggle` and the field of `type ... into`; `see` and `don't see` keep `is <state>`, which asserts. A step that finds no widget in the state fails with the number of widgets the selector names without it. An agent has to report the `selector_state` capability; the CLI refuses the step before sending it to an older one.
+- A text AND an id (Maestro's `text` with `id`) is `"Save" in #save`: the text of a widget at or inside the one with that key.
 - `id-selector`: matches `Key('name')` or `Semantics(identifier: 'name')`.
 - `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`.
 - `relational-suffix`: the text (or `#id`) is below / above / left of / right of the anchor, which is a text or an `#id`.
@@ -552,6 +558,14 @@ test "selector forms"
   tap exact "Item 1"
   tap regex "Item \\d+"
   tap 2nd regex "Order #\\d+"
+  tap "Save" enabled
+  tap #agree checked
+  tap "Home" selected
+  tap 2nd "Item" enabled
+  tap "Buy" in #card_a enabled
+  type "x" into "Email" focused
+  clear #name filled
+  tap "Save" in #save
   tap "Buy" in #card_a
   tap #buy_b in #card_b
   tap "Buy" below #header
@@ -573,7 +587,7 @@ accept them is listed on each production.
 ### Tap and gestures
 
 ```ebnf
-tap-step         = "tap" , selector , [ element-point ] , [ tap-repeat ] , [ if-visible ] , [ optional-mod ] ;
+tap-step         = "tap" , action-selector , [ element-point ] , [ tap-repeat ] , [ if-visible ] , [ optional-mod ] ;
 point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point , [ tap-repeat ] ;   (* a place on the screen; only `tap at` takes the repeat *)
 tap-repeat       = INT , "times" , [ "every" , INT , "ms" ] ;   (* 2 to 50 taps in all; the wait between two is 1 to 10000 ms, 100 when `every` is left out *)
 element-point    = "at" , percent-point ;                       (* a place inside the target: only percent, because pixels mean nothing inside an element that changes size *)
@@ -582,10 +596,10 @@ percent-point    = number , "%" , "," , number , "%" ;           (* a share of t
 pixel-point      = number , "," , number ;                       (* logical pixels from the top-left of the screen; both numbers use the same unit *)
 swipe-point-step = "swipe" , "from" , point , "to" , point , [ "over" , INT , "ms" ] ;  (* both points use the same unit; the time is 1 to 10000 ms *)
 tap-native-step  = "tap" , "native" , fillers , text-operand ;           (* Android native UI *)
-long-press-step  = "long press" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
-double-tap-step  = "double tap" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
-clear-step       = "clear" , selector , [ if-visible ] , [ optional-mod ] ;
-toggle-step      = "toggle" , selector ;
+long-press-step  = "long press" , action-selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
+double-tap-step  = "double tap" , action-selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
+clear-step       = "clear" , action-selector , [ if-visible ] , [ optional-mod ] ;
+toggle-step      = "toggle" , action-selector ;
 drag-step        = "drag" , selector , fillers , selector ;
 swipe-step       = "swipe" , fillers , [ direction ] , fillers , [ target-selector , [ swipe-start ] ] , [ swipe-distance ] ;
 swipe-start      = "from" , INT , "percent" ;          (* where the swipe starts, counted from the edge it starts at, a whole number from 1 to 100; only after a target-selector, and before swipe-distance; without it the swipe starts at the centre *)
@@ -635,8 +649,8 @@ test "swipe and scroll"
 ### Typing
 
 ```ebnf
-type-step        = "type" , text-operand , fillers , [ target-selector ] ,
-                   { "field" | "button" } , [ if-visible ] , [ optional-mod ] ;
+type-step        = "type" , text-operand , fillers , [ target-selector , [ state-filter ] ] ,
+                   { "field" | "button" } , [ state-filter ] , [ if-visible ] , [ optional-mod ] ;
 type-native-step = "type" , "native" , fillers , text-operand , fillers , text-operand ;
 ```
 
@@ -657,7 +671,7 @@ test "typing"
 see-step      = "see" , ( see-tail , [ "with" , "ai" ] | see-any-tail ) , [ optional-mod ] ;
 dont-see-step = ( "don't see" | "dont see" ) , ( see-tail | see-any-tail ) , [ optional-mod ] ;
 see-any-tail  = fillers , "any" , fillers , [ "of" ] , alt-list ;       (* passes when any alternative is on screen; don't see: when none is *)
-see-appearance-step = ( "see" | "don't see" | "dont see" ) , "appearance" , ( "dark" | "light" ) , [ optional-mod ] ;   (* the platform brightness, no selector *)
+see-appearance-step = ( "see" | "don't see" | "dont see" ) , ( "appearance" , ( "dark" | "light" ) | ( "dark" | "light" ) , "mode" ) , [ optional-mod ] ;   (* the platform brightness, no selector; `see dark mode` is the Maestro spelling (FP-255) and needs the unquoted words *)
 see-native-step = ( "see" | "don't see" | "dont see" ) , "native" , fillers , text-operand ;
 
 see-tail      = fillers , [ "exactly" , [ INT ] , fillers ] , selector ,
@@ -912,6 +926,9 @@ set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
 set-appearance-step  = "set appearance" , fillers , ( "light" | "dark" | "auto" | STRING ) ;   (* the STRING must be one of those three; "auto" is refused on iOS when the step runs *)
 set-airplane-step    = "set airplane mode" , [ "to" ] , ( "on" | "off" | STRING ) ;   (* the STRING must be "on" or "off"; a state is not restored at the end of the test *)
+set-dark-mode-step   = "set dark mode" , [ "to" ] , ( "on" | "off" | STRING ) ;   (* FP-255, Maestro's setDarkMode: the same step as `set appearance dark` (on) or `set appearance light` (off); the STRING must be "on" or "off" *)
+set-orientation-step = "set orientation" , fillers , ( WORD | STRING ) ;   (* FP-255, Maestro's setOrientation: the same step as `rotate`, with the value required; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)
+set-font-scale-step  = "set font scale" , fillers , ( number | WORD | STRING ) ;   (* FP-255: Android takes a factor from 0.5 to 3.0 ("1.3"), an iOS simulator takes a content size category ("accessibility-large"); which one fits is checked when the step runs; a physical iOS device is refused *)
 toggle-appearance-step = "toggle appearance" ;            (* light becomes dark and dark becomes light; refused when the night mode is auto (iOS never is) *)
 toggle-airplane-step = "toggle airplane mode" ;          (* on becomes off and off becomes on; an Android emulator only, as set-airplane-step *)
 start-recording-step = "start recording" , [ STRING ] ;  (* records the screen into the video folder; the STRING is the file name without its extension, the test name when omitted *)
@@ -1017,6 +1034,19 @@ test "device state and screen recording"
   toggle airplane mode
   toggle appearance
   stop recording
+```
+
+```probe
+test "dark mode, orientation and font scale"
+  set dark mode on
+  see dark mode
+  set dark mode to off
+  see light mode
+  set orientation landscape
+  set orientation to "reverse-portrait"
+  set font scale 1.3
+  set font scale "2.0"
+  set font scale accessibility-large
 ```
 
 ### Screenshots, diagnostics and variables

@@ -4,6 +4,9 @@ point-step | tap, double tap and long press "at" a screen point: no step class y
 element-point | the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet
 press-device-key-step | press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256)
 swipe-point-step | "swipe from point to point over N ms": no step class yet
+set-dark-mode-step | set dark mode on|off: the Maestro spelling of set appearance, the annotation SetAppearance writes the canonical form (FP-255)
+set-orientation-step | set orientation: the Maestro spelling of rotate, the annotation Rotate writes the canonical form (FP-255)
+set-font-scale-step | set font scale: no step class yet (FP-255)
 toggle-appearance-step | toggle appearance: no step class yet (FP-240)
 toggle-airplane-step | toggle airplane mode: no step class yet (FP-240)
 start-recording-step | start recording: no step class yet (FP-240)
@@ -28,3 +31,4 @@ wait-idle-step | "wait until idle" (and "wait idle"): no step class yet
 copy-text-step | copy text of a widget to the clipboard: no step class yet (FP-250)
 erase-step | erase N characters: no step class yet (FP-250)
 unset-permission-step | unset permission and unset all permissions: no step class yet (FP-257)
+state-filter | a state word after the selector (tap "Save" enabled): the selector classes have no state

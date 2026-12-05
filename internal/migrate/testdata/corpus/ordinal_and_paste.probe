@@ -1,0 +1,10 @@
+# Converted from Maestro — app: com.example.shop
+
+test "ordinal_and_paste"
+  restart the app
+  tap on 1st "Item"
+  tap on 3rd #field
+  type "abc"
+  paste from clipboard
+  type "<clipboard>"
+  read "the order number" with ai into "aiOutput"

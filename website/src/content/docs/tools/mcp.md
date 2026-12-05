@@ -41,7 +41,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `read_test` | Read the contents of a `.probe` file |
 | `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file. A path inside `tests/generated/` is refused (see [Annotation-driven tests](#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen)) |
 | `run_script` | Execute inline ProbeScript without creating a file |
-| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category, the counts `todo_steps` and `warning_steps` (steps lost or approximated; `strict: "true"` makes the call an error when either is above zero) and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI, and a `runFlow` `env` becomes the named arguments of the recipe call); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
+| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category, the counts `todo_steps` and `warning_steps` (steps lost or approximated; `strict: "true"` makes the call an error when either is above zero) and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; a selector `index` becomes an ordinal, `index: 0` is `tap on 1st "Item"`, and `pasteText` becomes `paste from clipboard` plus `type "<clipboard>"`; `runFlow` helpers become recipe files, as in the CLI, and a `runFlow` `env` becomes the named arguments of the recipe call); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
 | `run_tests` | Run `.probe` test files (supports composite multi-device tests via `composite_devices`) |
 | `start_tests` | Start the same run in the background and return a `job_id` at once, for a multi-device run or one that outlasts your client's tool timeout |
 | `test_status` | Progress of a background run: state (`running`, `passed`, `failed`, `cancelled`), elapsed seconds and the last lines of output |
@@ -162,6 +162,18 @@ test "pick the right item"
 ```
 
 `probe test --match-whole` (or `defaults.match: whole`) makes every text selector without a mode of its own whole-text. `migrate_maestro` converts a Maestro text selector that is a regular expression (`tapOn: "Item.*"`, `assertVisible: "Order #\\d+"`) to the `regex` form instead of a TODO.
+
+`write_test` also takes a state after the selector of an action (needs a `probe_agent` that reports `selector_state`; an older agent is refused with an update message). The widgets the selector names that are not in the state are left out, so a duplicated label is told apart by its state:
+
+```probe
+test "pick by state"
+  tap "Save" enabled                     # the enabled one of two Save buttons
+  tap #agree checked
+  tap 2nd "Item" enabled                 # counts only the enabled ones
+  tap "Save" in #save                    # a text AND an id: the text at or inside the widget with that key
+```
+
+The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`; `see` keeps `is <state>`, which asserts. `migrate_maestro` writes a `tapOn` selector with `enabled`, `checked`, `focused` or `selected` as this form (`enabled: false` is `disabled`), and a selector with a `text` and an `id` as `"Save" in #save`.
 
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 
@@ -952,7 +964,27 @@ What that proves depends on the tool. Some run their own logic on files in a tem
 
 3. `run_tests` with `{device: "<serial>"}` — `auto` is Android only, and an iOS simulator takes `light` or `dark`
 
-To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`. To check the mode a device is in, write `see appearance dark` (or `light`) in the test.
+To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`. To check the mode a device is in, write `see appearance dark` (or `light`) in the test. `see dark mode` and `see light mode` are accepted as the same assertion, and `set dark mode on|off` and `set orientation landscape` as the Maestro spellings of `set appearance` and `rotate`.
+
+### Text size in a test
+
+> "Check that the checkout screen still fits at a large font on the Android emulator."
+
+1. `list_devices` — find the emulator's serial
+2. `write_test` — a test that sets the font scale, checks the screen, and sets it back (the size stays on the device until a step changes it):
+
+   ```
+   test "checkout at a large font"
+     set font scale 1.5
+     open the app
+     tap "Checkout"
+     see "Place order"
+     set font scale 1.0
+   ```
+
+3. `run_tests` with `{device: "<serial>"}` — Android takes a factor from 0.5 to 3.0; an iOS simulator takes a content size category such as `accessibility-large` (`set font scale accessibility-large`), and a value of the other kind fails the step with a message
+
+To change the size once without a test, use `set_device_setting` with `setting: "font_scale"`.
 
 ### Offline check in a test
 

@@ -220,6 +220,12 @@ set appearance dark      # xcrun simctl ui <udid> appearance dark (also light)
 The simulator's light or dark mode. The app is not relaunched (an app whose theme follows the system setting changes with it), and the change stays until
 a later step sets it back (`set appearance light`). `auto` is refused on iOS: the simulator has no automatic mode, so a test that
 uses it fails with a message that says so. A physical iOS device is refused; change its appearance in Settings > Display & Brightness.
+
+```
+set font scale accessibility-large   # xcrun simctl ui <udid> content_size accessibility-large
+```
+
+`set font scale` takes an iOS content size category on a simulator (an Android factor such as `1.3` is refused with the list of categories); it stays until a later step sets it back (`set font scale large`). A physical iOS device is refused: change the text size in Settings > Display & Brightness > Text Size. `set dark mode on` / `off` and `see dark mode` are the Maestro spellings of `set appearance` and `see appearance`.
 `see appearance dark` (or `light`) asserts the mode the device is in, on a simulator or a physical device.
 
 ## Home, background and rotate

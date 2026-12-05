@@ -194,7 +194,13 @@ set appearance dark      # cmd uimode night yes (also light, and auto, which And
 
 Changes the device's light or dark mode for the device, not one app. The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 The change stays until a later step sets it back, so end a test that changes it with `set appearance light` (or `auto`).
-`see appearance dark` (or `light`) asserts the mode the device is in.
+`see appearance dark` (or `light`) asserts the mode the device is in. `set dark mode on` / `off`, `see dark mode` and `see light mode` are the Maestro spellings of the same steps.
+
+```
+set font scale 1.3       # settings put system font_scale 1.3 (a factor from 0.5 to 3.0)
+```
+
+`set font scale` changes the text size of the device, not one app; a running Flutter app picks it up through `MediaQuery` without a restart. It stays until a later step sets it back (`set font scale 1.0`). An iOS content size name is refused on Android with a message.
 
 ## Airplane mode
 

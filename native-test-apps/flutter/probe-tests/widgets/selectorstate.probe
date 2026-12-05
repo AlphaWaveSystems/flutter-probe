@@ -1,0 +1,33 @@
+# Needs the selectorstate build: flutter build apk --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=selectorstate (see the README).
+# FP-259: duplicate labels told apart by state. A state word after the selector keeps only the widgets in that state.
+
+before each test
+  restart the app
+  wait until #wf_state_tapped appears
+
+test "a plain Save is the disabled one in the tree, Save enabled is the other"
+  see exactly 2 "Save"
+  tap "Save" enabled
+  see exact "Tapped: Save"
+
+test "checked picks the checked one of two Agree rows"
+  tap "Agree" checked
+  see exact "Agree: off/off"
+
+test "selected picks the selected chip"
+  tap "Tab" selected
+  see exact "Tapped: Tab selected"
+
+test "an ordinal counts only the widgets in the state"
+  tap 1st "Save" enabled
+  see exact "Tapped: Save"
+
+test "filled and empty tell two fields apart"
+  type "x" into #wf_state_field_blank empty
+  see #wf_state_field_blank is filled
+  clear #wf_state_field_filled filled
+  see #wf_state_field_filled is empty
+
+test "a text and an id: the text inside the keyed widget"
+  tap "Save" in #wf_state_save_on
+  see exact "Tapped: Save"

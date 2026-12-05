@@ -141,6 +141,22 @@ tap 2nd regex "Item \\d+"
 
 A backslash is written twice inside a ProbeScript string. `.` also matches a line break, and the expression has to match all of the text (`Item.*` finds "Item 1" and not "My Item"). The container or anchor of `in`, `below` and the other scoped forms stays a substring. A pattern that is not a valid expression fails the step with the reason. `probe test --match-whole` makes every text selector without a mode of its own whole-text. These forms need a `probe_agent` that reports `text_match`.
 
+## Telling duplicates apart by state
+
+Two widgets with the same label, a disabled "Save" next to an enabled one, can be told apart by their state. A state word after the selector of an action keeps only the widgets in that state:
+
+```
+tap "Save" enabled              # the enabled one of two Save buttons
+tap #agree checked
+tap "Home" selected
+tap 2nd "Item" enabled          # the second of the enabled ones
+clear #name filled
+type "x" into "Email" focused
+tap "Save" in #save             # a text AND an id: the text at or inside the widget with that key
+```
+
+The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`. The state is read as `see ... is <state>` reads it, so a widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in it. If no widget is in the state, the step fails and says how many widgets the selector names without it. `see` keeps `is <state>`, which asserts instead of filtering. The state needs a `probe_agent` that reports `selector_state`.
+
 ## Matching text in several languages
 
 Prefer `#key` selectors (locale-independent). When you select by visible text, matching is a case-sensitive substring by
@@ -466,6 +482,18 @@ The device's own light or dark mode, not one app's. The app is not relaunched; a
 Settings. See [Android](/platform/android/#appearance) and [iOS](/platform/ios/).
 
 Text after the value is not rejected. The line ends after the value, and the rest is read as the next statement, the same as after `set language`.
+
+The Maestro spellings are accepted and are the same steps: `set dark mode on` / `set dark mode off` (`set appearance dark` / `light`), `set orientation landscape` (`rotate landscape`, with the value required) and `see dark mode` / `see light mode` (`see appearance dark` / `light`). Unlike `set appearance`, these three reject text after the value.
+
+## Font Scale
+
+```
+set font scale 1.3                 # Android: a factor from 0.5 to 3.0
+set font scale accessibility-large # iOS simulator: a content size category
+set font scale 1.0                 # back to the default (Android; `large` on iOS)
+```
+
+The device's text size, not one app's; the running app is not relaunched and picks the change up through `MediaQuery.textScalerOf`. Android takes a factor, an iOS simulator takes a content size category, and a value of the other kind is refused when the step runs, before a command runs. The size stays until a later step sets it back. A physical iOS device is refused (change it in Settings > Display & Brightness > Text Size). The same setting is `probe device set font_scale`. See [Android](/platform/android/#appearance) and [iOS](/platform/ios/).
 
 To check the mode, `see appearance dark` (or `light`) reads the platform brightness through the agent, so it follows `set appearance` and also a mode the person changed by hand. It is the device's setting, not the theme the app draws with: an app that forces its own theme still answers with what the device is set to. `don't see appearance dark` asserts the other mode. `auto` is a setting, not a state a device reports, so `see appearance auto` is a parse error. It needs a `probe_agent` that reports `see_selected`; an older agent is refused before the step is sent.
 

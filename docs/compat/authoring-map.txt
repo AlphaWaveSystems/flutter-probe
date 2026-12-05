@@ -28,7 +28,7 @@ type-step :: ^type\b :: native|webview|system field :: Type
 type-native-step :: ^type native\b :: :: TypeNative
 see-step :: ^see\b :: native|webview|system dialog|appearance|request|response|memory|cpu|slow frames|frame time|slowest frame :: See,SeeWithAi,SeeAnyOf
 dont-see-step :: ^(don't see|dont see)\b :: native|webview|system dialog|appearance :: DontSee,DontSeeAnyOf
-see-appearance-step :: ^(see|don't see|dont see) appearance\b :: :: SeeAppearance
+see-appearance-step :: ^(see|don't see|dont see) (appearance|dark mode|light mode)\b :: :: SeeAppearance
 see-native-step :: ^(see|don't see|dont see) native\b :: :: SeeNative,DontSeeNative
 tap-webview-step :: ^tap\b.*webview :: :: TapInWebView
 type-webview-step :: ^type\b.*webview :: :: TypeInWebView
@@ -84,6 +84,9 @@ set-location-step :: ^set location\b :: :: SetLocation
 set-language-step :: ^set language\b :: :: SetLanguage
 set-appearance-step :: ^set appearance\b :: :: SetAppearance
 set-airplane-step :: ^set airplane\b :: :: SetAirplaneMode
+set-dark-mode-step :: ^set dark mode\b :: :: -
+set-orientation-step :: ^set orientation\b :: :: -
+set-font-scale-step :: ^set font scale\b :: :: -
 toggle-appearance-step :: ^toggle appearance\b :: :: -
 toggle-airplane-step :: ^toggle airplane mode\b :: :: -
 start-recording-step :: ^start recording\b :: :: -
@@ -124,4 +127,5 @@ swipe-distance :: \bover \d+ percent :: :: -
 waypoint-line :: ? :: :: -
 containing-suffix :: \bcontaining\b :: :: -
 match-mode :: \b(exact|regex) " :: :: -
+state-filter :: ^(tap|long press|double tap|clear|toggle|type) .*\b(enabled|disabled|checked|focused|selected|filled|empty)\b :: :: -
 (none) :: :: :: Pinch[deprecated; the parser has no pinch step]
