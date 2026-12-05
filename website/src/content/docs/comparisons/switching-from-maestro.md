@@ -121,9 +121,9 @@ The left column is the Maestro command, the right one is what the converter writ
 | `waitForAnimationToEnd` | `wait for idle` | |
 | `wait` | `wait N seconds` | |
 | `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s |
-| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android` |
+| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android`; a `platform` next to `visible` or `notVisible` (Maestro ANDs the keys) becomes the one block inside the other; `platform: Web` and a `true: <script>` condition are TODOs |
 | `repeat: {times}` | `repeat N times` | |
-| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `while: {true: <script>}` is a TODO, never `repeat 1 times` |
+| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `platform` in the `while` wraps the loop in `if platform is ...`. A `while: {true: <script>}` is a TODO with a warning, never `repeat 1 times`; compare script text in ProbeScript with `repeat until "<n>" equals "3"` |
 | `retry: {maxRetries: N}` | `retry N+1 times` | Maestro's `maxRetries` counts the repeats after the first run (default 1, at most 3, so up to 4 runs); ProbeScript's `retry N times` counts every attempt. A value over 3 is capped as Maestro does, with a warning |
 | `takeScreenshot` | `take screenshot "name"` | the name is `path`; `cropOn` and `label` are not kept |
 | `assertScreenshot` | `compare screenshot "name"` | the name is `path` without `.png`; `thresholdPercentage` moves to `visual.threshold` in `probe.yaml` and `cropOn` is not kept, each with a warning |

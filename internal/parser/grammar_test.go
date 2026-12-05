@@ -938,18 +938,25 @@ var grammarProductionExamples = []productionExample{
 		want: repeat("http_call", 4)},
 
 	// block statements
-	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n",
-		want: []string{"if", "if", "if", "if"},
+	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n  if \"<n>\" equals \"3\"\n    tap \"H\"\n  otherwise\n    tap \"I\"\n  if \"<n>\" is not empty\n    tap \"J\"\n",
+		want: []string{"if", "if", "if", "if", "if", "if"},
 		check: func(t *testing.T, p *parser.Program) {
 			c := p.Tests[0].Body[1].(parser.ConditionalStep)
 			if len(c.Then) != 1 || len(c.Else) != 1 {
 				t.Fatalf("else alias not parsed: %+v", c)
 			}
+			v := p.Tests[0].Body[4].(parser.ConditionalStep)
+			if v.Value == nil || v.Value.Op != parser.ValueEquals || v.Value.Left != "<n>" || v.Value.Right != "3" || len(v.Else) != 1 {
+				t.Fatalf("value condition not parsed: %+v", v)
+			}
 		}},
-	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n  repeat while \"More\" appears up to 4 times\n    tap \"More\"\n  repeat until #done\n    swipe up\n", want: []string{"repeat", "repeat", "repeat", "repeat"},
+	{production: "repeat-step", src: "test \"t\"\n  repeat 3 times\n    swipe left\n  repeat 2\n    tap \"x\"\n  repeat while \"More\" appears up to 4 times\n    tap \"More\"\n  repeat until #done\n    swipe up\n  repeat until \"<n>\" equals \"3\" up to 8 times\n    tap \"x\"\n  repeat while \"<s>\" is empty\n    tap \"x\"\n", want: []string{"repeat", "repeat", "repeat", "repeat", "repeat", "repeat"},
 		check: func(t *testing.T, p *parser.Program) {
 			if p.Tests[0].Body[0].(parser.LoopStep).Count != 3 || p.Tests[0].Body[1].(parser.LoopStep).Count != 2 {
 				t.Fatal("repeat counts wrong")
+			}
+			if l := p.Tests[0].Body[4].(parser.LoopStep); l.Value == nil || !l.Until || l.Max != 8 || l.Value.Op != parser.ValueEquals {
+				t.Fatalf("value loop not parsed: %+v", l)
 			}
 		}},
 	{production: "retry-step", src: "test \"t\"\n  retry 3 times\n    tap \"x\"\n  retry\n    tap \"y\"\n", want: []string{"retry", "retry"},

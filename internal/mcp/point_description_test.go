@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -229,4 +230,57 @@ func TestShakeDescriptionSaysWhereItWorksAndFails(t *testing.T) {
 		return
 	}
 	t.Fatal("write_test is not in tools")
+}
+
+// write_test's description, the cheat sheet and mcp.md show the comparison of two texts as a condition and as a loop condition (FP-251), and write_test
+// accepts the forms end to end: it parses them, writes the file, and refuses a loop that is missing its comparison.
+func TestWriteTestValueConditionsFP251(t *testing.T) {
+	forms := []string{`if "<n>" equals "3"`, `repeat until "<n>" equals "3" up to 8 times`}
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{forms[0], forms[1], "store text of #count as n"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not mention %q", want)
+			}
+		}
+	}
+	for _, doc := range []struct{ name, text string }{{"cheat sheet", cheatSheetMD}, {"mcp.md", readDoc(t, mcpGuidePath)}} {
+		for _, want := range forms {
+			if !strings.Contains(doc.text, want) {
+				t.Errorf("%s does not show %q", doc.name, want)
+			}
+		}
+	}
+
+	dir := isolate(t)
+	path := filepath.Join(dir, "tests", "counter.probe")
+	src := "test \"counter\"\n  store text of #count as n\n  repeat until \"<n>\" equals \"3\" up to 8 times\n    tap \"Add\"\n    store text of #count as n\n  if \"<n>\" equals \"3\"\n    see \"Done\"\n  otherwise\n    fail \"counter is <n>\"\n"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": src}); isErr || !strings.Contains(text, "Written") {
+		t.Fatalf("write_test refused the value conditions: error=%v %q", isErr, text)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != src {
+		t.Fatalf("the written file differs: %v", err)
+	}
+	bad := filepath.Join(dir, "tests", "bad.probe")
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": bad, "content": "test \"t\"\n  repeat until \"<n>\" equals\n    tap \"Add\"\n"}); !isErr || !strings.Contains(text, "quoted text to compare") {
+		t.Fatalf("want a syntax error for a loop without the compared text, got error=%v %q", isErr, text)
+	}
+	if _, err := os.Stat(bad); err == nil {
+		t.Fatal("a refused write created the file")
+	}
+}
+
+// migrate_maestro returns the platform and script conditions (FP-251): a platform with a screen condition nests, a script condition is a TODO with a warning.
+func TestMigrateMaestro_ConditionsFP251(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "appId: com.example.app\n---\n- runFlow:\n    when:\n      platform: iOS\n      visible: \"Allow\"\n    commands:\n      - tapOn: \"Allow\"\n- repeat:\n    while:\n      true: ${n < 3}\n    commands:\n      - tapOn: \"Next\"\n"})
+	for _, want := range []string{`if platform is ios`, `if \"Allow\" appears`, `# TODO: repeat while with a script`, "converted_with_todos"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "repeat 1 times") {
+		t.Errorf("a script loop became repeat 1 times:\n%s", text)
+	}
 }

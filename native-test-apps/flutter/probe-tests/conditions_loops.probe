@@ -1,0 +1,45 @@
+# FP-251: conditions and loops on the platform and on text the script holds, against the tap counter of this fixture.
+#   probe test flutter/probe-tests/conditions_loops.probe --config flutter/probe-tests/probe.yaml --device <serial>   (from native-test-apps/)
+
+before each test
+  restart the app
+
+test "repeat until the counter label shows 3"
+  repeat until "Taps: 3" appears up to 6 times
+    tap "Tap Me"
+  see "Taps: 3"
+
+test "repeat until a stored counter equals 3"
+  store text of #native_counter as c
+  repeat until "<c>" equals "Taps: 3" up to 6 times
+    tap "Tap Me"
+    store text of #native_counter as c
+  see "Taps: 3"
+
+test "repeat while a stored counter is not 2 stops at 2"
+  store text of #native_counter as c
+  repeat while "<c>" does not equal "Taps: 2" up to 6 times
+    tap "Tap Me"
+    store text of #native_counter as c
+  see "Taps: 2"
+
+test "an if on a stored value picks the branch"
+  tap "Tap Me"
+  store text of #native_counter as c
+  if "<c>" equals "Taps: 1"
+    tap "Tap Me"
+  otherwise
+    fail "the counter reads <c>, expected Taps: 1"
+  see "Taps: 2"
+
+test "a platform branch runs the branch of the connected device"
+  if platform is android
+    tap "Tap Me"
+  otherwise
+    tap "Tap Me"
+    tap "Tap Me"
+  if platform is ios
+    tap "Tap Me"
+    tap "Tap Me"
+    tap "Tap Me"
+  see "Taps: 1"
