@@ -18,7 +18,7 @@ import (
 
 // Crash evidence in a run (docs/proposals/crash-anr-capture.md, slice S2): when a step fails with a lost connection, the runner asks whether the app under test
 // died, and if it did, collects the evidence once, before anything relaunches the app. It is off unless the run asks for it (defaults.crash_evidence or
-// --crash-evidence), Android only, and it adds no adb call to a run in which no step lost its connection. The evidence is held in memory and printed as one line
+// --crash-evidence), Android and iOS simulator only (crash_sim.go), and it adds no adb call to a run in which no step lost its connection. The evidence is held in memory and printed as one line
 // when the test fails; writing it into the reports and files is slice S3.
 
 const (
