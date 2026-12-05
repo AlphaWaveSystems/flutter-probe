@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the new screenshot, sharding, device and Maestro-config abilities. Docs only.
+- Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
 
 ## [0.34.0] - 2026-12-05
 
