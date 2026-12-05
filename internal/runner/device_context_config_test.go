@@ -30,16 +30,18 @@ func populatedConfig() *config.Config {
 // Fields of DeviceContext that NewConfiguredDeviceContext does not set from probe.yaml, each with its reason. A new exported field is
 // in neither list until someone decides: TestConfiguredContextSetsEveryField fails until it is set by the constructor or listed here.
 var notSetByConstructor = map[string]string{
-	"Manager":     "nil in the test: the caller's device manager, passed in and set by NewDeviceContext",
-	"CLIVersion":  "set by the run that knows the binary's version",
-	"Language":    "set by `set language` / --locale during the run",
-	"CrashADB":    "a test fake",
-	"CrashPoll":   "a test fake",
-	"WebViewADB":  "a test fake",
-	"WebViewOpen": "a test fake",
-	"SettingsRun": "a test fake",
-	"NoPrompt":    "a lane of a parallel or composite run: ApplyClearGate sets it; a single-device context never does",
-	"Follower":    "the connect that found the agent sets it (probe test, a parallel lane); a context without one makes its own on first use (portFollower)",
+	"Manager":         "nil in the test: the caller's device manager, passed in and set by NewDeviceContext",
+	"CLIVersion":      "set by the run that knows the binary's version",
+	"Language":        "set by `set language` / --locale during the run",
+	"CrashADB":        "a test fake",
+	"CrashPoll":       "a test fake",
+	"CrashHost":       "a test fake",
+	"CrashReportsDir": "a test fake",
+	"WebViewADB":      "a test fake",
+	"WebViewOpen":     "a test fake",
+	"SettingsRun":     "a test fake",
+	"NoPrompt":        "a lane of a parallel or composite run: ApplyClearGate sets it; a single-device context never does",
+	"Follower":        "the connect that found the agent sets it (probe test, a parallel lane); a context without one makes its own on first use (portFollower)",
 }
 
 func TestConfiguredContextSetsEveryField(t *testing.T) {

@@ -41,6 +41,7 @@ type TestResult struct {
 	VideoURL    string           // cloud provider video URL (session-level)
 	DeviceID    string           // device serial/UDID that ran this test
 	DeviceName  string           // human-readable device name
+	Shard       int              // 1-based shard (device) of a --shard-all run that ran this test; 0 otherwise
 	Perf        []perf.Metrics   // measurements the test took (`start measuring` ... `stop measuring`)
 	PerfNew     []string         // measurements with no entry in the baseline (not compared)
 	PerfSkipped int              // measurements not compared: the window spans an app restart or has no memory/frame data
@@ -51,7 +52,8 @@ type TestResult struct {
 	FailedSelector *FailedSelector
 	// Proposal is advisory report text set after the run by `probe test --ai-heal`. It never changes Passed or Error.
 	Proposal *SelectorProposal
-	// Crash is set on a failed test whose app died during it, when the run asked for crash evidence. It is held in memory and printed as one line; it is not in the reports yet.
+	// Crash is set on a failed test whose app died during it, when the run asked for crash evidence. It is printed as one line, is the "crash" object of the JSON
+	// report and its files (crash text, exit entries, the log of the test) are listed in Artifacts.
 	Crash *CrashReport
 	// TimedOut is set on a failed test whose attempt ran past defaults.test_timeout (or --test-timeout). TimeLimit is that
 	// limit; both are zero when the limit is off, and the reports leave them out then.
@@ -65,6 +67,8 @@ type TestResult struct {
 	// MaxStepsPerTest that were left out. Both are empty for a test that did not run steps (a skipped or a dry-run test).
 	Steps        []StepRecord
 	StepsDropped int
+	// Analysis is the AI review of the screens of a passing test, set only by `probe test --analyze`. Advisory: it never changes Passed.
+	Analysis []ScreenAnalysis
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -116,6 +120,11 @@ type Runner struct {
 
 // RunOptions configures a test run.
 type RunOptions struct {
+	// Analyze is `probe test --analyze`: after a test passes, its final screen is reviewed by the model of the ai: block (spelling, layout, UI defects) and
+	// the findings are kept in TestResult.Analysis. AnalyzeSteps also reviews the screen after every step of the test body. Off by default; nothing
+	// is sent to a model unless Analyze is set and ai: is configured. The review never changes a result.
+	Analyze, AnalyzeSteps bool
+
 	NewRecorder func(device string) StepRecorder // nil = no recording; called once per device
 
 	// OnClient, when set, is called with the new client each time a step reconnects the run after it restarted the app (restart the app,
@@ -148,7 +157,9 @@ type RunOptions struct {
 	ClearGate    ClearGate // how `clear app data` is answered on the lanes of a parallel or composite run (see ClearGate)
 
 	Env        map[string]string // probe test -e NAME=VALUE: wins over the process environment and probe.yaml environment: for ${NAME} (FP-246)
-	ShardIndex int               // 1-based N of --shard N/M, the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
+	ShardIndex int               // 1-based N of --shard N/M, or the 1-based device of --shard-split/--shard-all: the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
+	ShardCount int               // M of --shard N/M, or N of --shard-split/--shard-all: the value of ${PROBE_SHARD_COUNT}; 0 = not sharded
+	ShardAll   bool              // the run is --shard-all: every device runs every file, so artifact names and report identities carry the device
 
 	Contracts *pact.Builder // when set, the non-mocked HTTP exchanges of every passed test attempt are added to it (probe test --contracts-out, FP-212)
 
@@ -231,6 +242,7 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetImplicitWait(r.cfg.Defaults.ImplicitWait)
 	exec.SetPerfFrameBudget(r.cfg.Perf.FrameBudgetMs)
 	exec.SetAI(r.cfg.AI)
+	exec.SetAnalyze(r.opts.Analyze)
 	exec.SetContractFiles(r.cfg.ContractPaths())
 	exec.SetEnv(r.envLayers())
 	exec.useNote = r.missingUsesNote()
@@ -246,7 +258,7 @@ func (r *Runner) newExecutor() *Executor {
 
 // envLayers is where ${NAME} values come from for this run: the -e flags, the probe.yaml environment: block and the shard index.
 func (r *Runner) envLayers() EnvLayers {
-	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex}
+	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex, ShardCount: r.opts.ShardCount}
 }
 
 // Run executes all specified test files and returns results.
@@ -641,7 +653,11 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 
 	// Run test body
 	if runErr == nil {
-		runErr = exec.RunBody(attemptCtx, t.Body)
+		runErr = exec.runBodyAnalyzed(attemptCtx, t.Body, r.opts.AnalyzeSteps)
+	}
+	// --analyze: the final screen of a test that passed. A failed test is not reviewed: it already has its failure.
+	if runErr == nil {
+		exec.analyzeScreen(attemptCtx, "final screen")
 	}
 	// The attempt's own deadline ended it while the run was not cancelled: the failure is the limit, named for the step it was on. The
 	// step is read now, before the cleanup starts its own steps.
@@ -679,6 +695,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 			if grace.crash != nil {
 				fmt.Printf("    \033[31m💥\033[0m  %s\n", grace.crash.Line())
 				r.writeCrashFilesFor(grace.crash, file, name, r.curAttempt)
+				grace.artifacts = withCrashArtifacts(grace.artifacts, grace.crash)
 			}
 			return TestResult{
 				TestName:   name,
@@ -712,6 +729,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 
 	crash := failedTestCrash(exec, runErr)
 	r.writeCrashFilesFor(crash, file, name, r.curAttempt)
+	artifacts = withCrashArtifacts(artifacts, crash)
 
 	return TestResult{
 		Crash:          crash,
@@ -732,7 +750,16 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		StartedAt:      start,
 		Steps:          stepList,
 		StepsDropped:   stepsDropped,
+		Analysis:       passedAnalysis(runErr, exec.Analysis()),
 	}
+}
+
+// passedAnalysis keeps the AI review of a test only when it passed: a failed test's report is its failure.
+func passedAnalysis(runErr error, a []ScreenAnalysis) []ScreenAnalysis {
+	if runErr != nil {
+		return nil
+	}
+	return a
 }
 
 // videoRecorder is what an attempt needs from a recording: start it, and stop it for the file it wrote.
@@ -986,7 +1013,7 @@ func PullArtifacts(ctx context.Context, results []TestResult, dc *DeviceContext,
 		// The folder the copies would go to is a link, too wide, or changed while it was opened: nothing is copied into it, and no path
 		// the agent named is kept.
 		for i := range results {
-			results[i].Artifacts = nil
+			results[i].Artifacts = withCrashArtifacts(nil, results[i].Crash) // the crash files are the runner's own, written on the host
 		}
 		return
 	}
@@ -1000,6 +1027,11 @@ func PullArtifacts(ctx context.Context, results []TestResult, dc *DeviceContext,
 	for i := range results {
 		var localPaths []string
 		for _, remotePath := range results[i].Artifacts {
+			// The crash files of a failed test are written by the runner on the host (never named by the agent): they are listed as they are
+			if isCrashFile(results[i].Crash, remotePath) {
+				localPaths = append(localPaths, remotePath)
+				continue
+			}
 			// Skip video files that are already in the output directory
 			if filepath.IsAbs(remotePath) {
 				if _, err := os.Stat(remotePath); err == nil {

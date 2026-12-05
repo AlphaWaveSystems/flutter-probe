@@ -61,12 +61,12 @@ var deviceTools = []mcpTool{
 	},
 	{
 		Name:        "set_permissions",
-		Description: `Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. permission is camera, location, microphone, storage, contacts, phone, calendar, sms, bluetooth or notifications (Android), photos (iOS), or all. action is grant, deny (revoke) or reset (iOS: back to not asked yet; Android has no unset state, so reset revokes). The device and the app id must be named (use list_devices). An iOS simulator closes the app when a permission changes, so start it again afterwards; iOS cannot grant notifications this way (answer the alert with system_dialog). Physical iOS devices are not supported. Values are checked before anything runs.`,
+		Description: `Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. permission is one of Maestro's names (bluetooth, calendar, camera, contacts, location, medialibrary, microphone, notifications, phone, sms, storage on Android; calendar, camera, contacts, location, medialibrary, microphone, motion, photos, reminders, siri on an iOS simulator), a full Android id such as android.permission.CAMERA, or all; a name the platform lacks (health, homekit, speech, usertracking, or photos on Android) is refused with the reason. iOS location takes a level: "location always", "location inuse", "location never"; "photos limited" cannot be set by simctl and is refused. action is grant, deny (revoke) or reset (also called unset: back to not asked yet so the OS prompts again; Android revokes and clears the user-set and user-fixed flags, iOS runs simctl privacy reset). The device and the app id must be named (use list_devices). An iOS simulator closes the app when a permission changes, so start it again afterwards; iOS cannot grant notifications this way (answer the alert with system_dialog). Physical iOS devices are not supported. Values are checked before anything runs.`,
 		InputSchema: mcpSchema{Type: "object", Required: []string{"device", "app", "permission", "action"}, Properties: map[string]mcpProp{
 			"device":     {Type: "string", Description: "Serial (Android) or simulator UDID (iOS) of the device"},
 			"app":        {Type: "string", Description: "Application id (Android) or bundle id (iOS), such as com.example.app"},
-			"permission": {Type: "string", Description: "camera | location | microphone | storage | contacts | phone | calendar | sms | bluetooth | notifications | photos | all"},
-			"action":     {Type: "string", Description: "grant | deny | reset"},
+			"permission": {Type: "string", Description: "A Maestro name (camera, location, microphone, storage, medialibrary, contacts, phone, calendar, sms, bluetooth, notifications, photos, motion, reminders, siri), a level (location always|inuse|never, photos limited), a full Android id (android.permission.CAMERA), or all"},
+			"action":     {Type: "string", Description: "grant | deny | reset (alias unset: back to not asked yet)"},
 			"platform":   {Type: "string", Description: "android or ios; worked out from the device name when left out (a UDID is an iOS simulator)"},
 		}},
 	},
@@ -297,22 +297,36 @@ type permArgs struct {
 	Platform   string `json:"platform"`
 }
 
+// permCmd is one host command of set_permissions and the name it is reported under.
+type permCmd struct {
+	devsettings.Command
+	Label string
+}
+
+// permissionActions are the actions set_permissions takes and the permission action each is; allow and unset are the names the
+// ProbeScript steps use for grant and reset.
+var permissionActions = map[string]device.PermAction{
+	"grant": device.PermAllow, "allow": device.PermAllow,
+	"deny":  device.PermDeny,
+	"reset": device.PermUnset, "unset": device.PermUnset,
+}
+
 // permissionCommands validates the request and returns the host commands that apply it, one per permission string (Android) or
-// one in all (iOS).
-func permissionCommands(a permArgs) (devsettings.Platform, []devsettings.Command, error) {
+// one per simctl call (iOS). Android reset is `pm revoke` plus clearing the user-set and user-fixed flags (back to not asked yet).
+func permissionCommands(a permArgs) (devsettings.Platform, []permCmd, error) {
 	if err := devsettings.CheckDevice(a.Device); err != nil {
 		return "", nil, err
 	}
 	if err := devsettings.CheckApp(a.App); err != nil {
 		return "", nil, err
 	}
-	action := strings.ToLower(strings.TrimSpace(a.Action))
-	if action != "grant" && action != "deny" && action != "reset" {
+	action, ok := permissionActions[strings.ToLower(strings.TrimSpace(a.Action))]
+	if !ok {
 		return "", nil, fmt.Errorf("action must be grant, deny or reset, not %q", a.Action)
 	}
-	name := strings.ToLower(strings.TrimSpace(a.Permission))
+	name := strings.TrimSpace(a.Permission)
 	if name == "" {
-		return "", nil, fmt.Errorf("permission is required: one of %s, or all", strings.Join(permissionNames(), ", "))
+		return "", nil, fmt.Errorf("permission is required: one of %s, a full Android id such as android.permission.CAMERA, or all", strings.Join(permissionNames(), ", "))
 	}
 	p, err := devicePlatform(a.Device, a.Platform)
 	if err != nil {
@@ -321,34 +335,45 @@ func permissionCommands(a permArgs) (devsettings.Platform, []devsettings.Command
 	switch p {
 	case devsettings.Android:
 		var perms []string
-		if name == "all" {
+		act := action
+		if strings.EqualFold(name, "all") {
 			for _, list := range device.AndroidPermissions {
 				perms = append(perms, list...)
 			}
+			perms = append(perms, "android.permission.ACCESS_BACKGROUND_LOCATION")
 			sort.Strings(perms)
-		} else {
-			if perms, err = device.ResolveAndroidPermissions(name); err != nil {
-				return "", nil, err
-			}
+		} else if perms, act, err = device.ResolveAndroid(name, action); err != nil {
+			return "", nil, err
 		}
-		verb := "grant"
-		if action != "grant" {
-			verb = "revoke" // Android has no unset state to go back to: deny and reset both revoke
-		}
-		cmds := make([]devsettings.Command, 0, len(perms))
+		app := shellquote.Arg(a.App)
+		cmds := make([]permCmd, 0, len(perms))
 		for _, perm := range perms {
-			cmds = append(cmds, devsettings.Command{Name: "adb", Args: []string{"-s", a.Device, "shell", "pm", verb, shellquote.Arg(a.App), perm}})
+			var shell string
+			switch act {
+			case device.PermAllow:
+				shell = "pm grant " + app + " " + perm
+			case device.PermDeny:
+				shell = "pm revoke " + app + " " + perm
+			default:
+				shell = "pm revoke " + app + " " + perm + " && pm clear-permission-flags " + app + " " + perm + " user-set user-fixed"
+			}
+			cmds = append(cmds, permCmd{Command: devsettings.Command{Name: "adb", Args: []string{"-s", a.Device, "shell", shell}}, Label: strings.TrimPrefix(perm, "android.permission.")})
 		}
 		return p, cmds, nil
 	default:
-		svc := "all"
-		if name != "all" {
-			if svc, err = device.ResolveIOSService(name); err != nil {
-				return "", nil, err
-			}
+		if strings.EqualFold(name, "all") {
+			verb := map[device.PermAction]string{device.PermAllow: "grant", device.PermDeny: "revoke", device.PermUnset: "reset"}[action]
+			return p, []permCmd{{Command: devsettings.Command{Name: "xcrun", Args: []string{"simctl", "privacy", a.Device, verb, "all", a.App}}, Label: "all"}}, nil
 		}
-		verb := map[string]string{"grant": "grant", "deny": "revoke", "reset": "reset"}[action]
-		return p, []devsettings.Command{{Name: "xcrun", Args: []string{"simctl", "privacy", a.Device, verb, svc, a.App}}}, nil
+		ops, err := device.ResolveIOSPermission(name, action)
+		if err != nil {
+			return "", nil, err
+		}
+		cmds := make([]permCmd, 0, len(ops))
+		for _, op := range ops {
+			cmds = append(cmds, permCmd{Command: devsettings.Command{Name: "xcrun", Args: []string{"simctl", "privacy", a.Device, op.Verb, op.Service, a.App}}, Label: op.Service})
+		}
+		return p, cmds, nil
 	}
 }
 
@@ -395,10 +420,8 @@ func (s *Server) setPermissions(id any, rawArgs json.RawMessage) *mcpResponse {
 	var done, failed []string
 	for _, c := range cmds {
 		out, runErr := run.Run(ctx, c.Name, c.Args...)
-		what := c.Args[len(c.Args)-1]
-		if p == devsettings.Android {
-			what = strings.TrimPrefix(what, "android.permission.")
-		} else {
+		what := c.Label
+		if p == devsettings.IOS {
 			what = strings.TrimSpace(a.Permission)
 		}
 		switch {
@@ -407,13 +430,12 @@ func (s *Server) setPermissions(id any, rawArgs json.RawMessage) *mcpResponse {
 		case p == devsettings.Android && adbOutputFailed(string(out)):
 			failed = append(failed, what+": "+firstLine("", string(out)))
 		default:
-			done = append(done, what)
+			if len(done) == 0 || done[len(done)-1] != what {
+				done = append(done, what) // one simctl call per service: "location always" is two, reported once
+			}
 		}
 	}
-	verb := map[string]string{"grant": "granted", "deny": "revoked", "reset": "reset"}[action]
-	if p == devsettings.Android && action == "reset" {
-		verb = "revoked (Android has no unset state)"
-	}
+	verb := map[device.PermAction]string{device.PermAllow: "granted", device.PermDeny: "revoked", device.PermUnset: "reset (the OS asks again)"}[permissionActions[action]]
 	var b strings.Builder
 	fmt.Fprintf(&b, "set_permissions %s (%s) %s: ", a.Device, p, a.App)
 	if len(done) > 0 {

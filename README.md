@@ -459,9 +459,10 @@ allow permission "camera"
 deny permission "location"
 grant all permissions
 revoke all permissions
+unset permission "camera"
 ```
 
-Or once for the whole run: `probe test tests/ --grant notifications,camera`. On an iOS simulator `deny permission "notifications"` (app not running) reinstalls the app to reset the system decision, because iOS never asks twice. Android grants through
+`unset permission` puts a permission back to "not asked yet" so the OS prompts again. Names also take a full Android id (`"android.permission.CAMERA"`) and the iOS levels `"location always"`, `"location inuse"`, `"location never"`. Or once for the whole run: `probe test tests/ --grant notifications,camera`. On an iOS simulator `deny permission "notifications"` (app not running) reinstalls the app to reset the system decision, because iOS never asks twice. Android grants through
 `adb shell pm grant` (including `POST_NOTIFICATIONS`), the iOS simulator through `simctl privacy`. iOS
 notifications have no simctl service, so probe answers the system alert itself: `--grant notifications` (and
 `allow permission "notifications"`) tap **Allow** when the alert appears, using the iOS system-dialog driver
@@ -624,7 +625,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe ios-driver install\|status\|stop` | Manage the iOS system-dialog driver (XCUITest runner) |
 | `probe ai doctor` | Optional: check the configured `ai:` provider |
 | `probe triage --input results.json` | Optional: explain failures with the configured model (advisory) |
-| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails, `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
+| `probe migrate maestro [dir\|file]` | Convert Maestro YAML flows to ProbeScript, lint the output, print a verdict per file and a summary of the TODOs left, exit non-zero when a file fails (`--strict`: also when any step was lost or approximated, that is a TODO step or a warning such as an option key ProbeScript has no form for), `--report <file>` writes JSON, `--format annotations` (experimental) writes annotated Dart for `flutter_probe_annotation` instead of `.probe` files (recursive, mirrors subdirectories; a `config.yaml` workspace converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; `runFlow` helpers become recipe files; regex selectors, `evalScript` and `${ENV}` placeholders are flagged with TODO comments and warnings) |
 | `probe version` | Print CLI version |
 | `probe license activate <key>` / `probe license status` | Store and verify an offline-verified (Ed25519) license key for hosted features (local use never needs one) |
 | `probe-convert` | Convert tests from other frameworks |
@@ -648,6 +649,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--agent-port <n>` | `48686` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators can't collide. A failed dial names the process holding the port |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera` (Android `pm grant`, iOS simulator `simctl privacy`; iOS notifications: a watcher taps Allow when the alert appears) |
 | `--ai-triage` | off | Optional: after the run, explain failures with the configured `ai:` model (advisory; never changes results) |
+| `--analyze` | off | Optional, opt in: after each test that passes, the vision model of the `ai:` block reviews its final screen for spelling, layout and UI defects and an HTML report is written (`analysis.html` in the reports folder). Needs `ai:` in `probe.yaml` (`provider: local` keeps screenshots on your machine); `ai.redact` regions are blacked out before sending. Advisory; never changes results or the exit code. `--analyze-steps` also reviews the screen after every step (at most 20 screens per test); `--analyze-report FILE` sets the report path |
 | `--ai-heal` | off | Optional: after the run, propose a replacement selector for each selector step that ran into its timeout in the JSON report (advisory; never applied; never changes results) |
 
 ## Studio (Beta Preview)
@@ -735,7 +737,7 @@ Every CLI feature is accessible from MCP. Key capabilities an agent can use:
 
 - **Composite tests** — `write_test` supports the full `composite test` syntax; `run_tests` accepts a `composite_devices` parameter (`"A=host:port/token B=udid"`)
 - **Structured results** — pass `--format json` in `run_tests`'s `flags` to get machine-readable output, then call `get_report` or `generate_report` for HTML
-- **Parallel/shard** — `--parallel` or `--shard 1/3` via `flags`
+- **Parallel/shard** — `--parallel`, `--shard 1/3`, `--shard-split 2` or `--shard-all 2` via `flags`
 - **Long and multi-device runs** — `run_tests` blocks until the run ends, so a run that outlasts your client's tool timeout is reported as failed. Use `start_tests` (same arguments) to get a `job_id` at once, poll `test_status` for the state and the last lines of output, then read `test_result`; `cancel_tests` stops a run. Jobs live in the `probe-mcp` process and are killed when it exits
 - **WiFi physical devices** — `--host <ip> --token <tok>` via `flags`
 - **Android + iOS shutdown** — `shutdown_device` accepts `udid` (iOS) or `serial` (Android)
@@ -887,6 +889,7 @@ The `ai:` block can also power, with the same provider (a local model needs no A
 |---|---|
 | Check the provider | `probe ai doctor` — endpoint, model, text, and whether the model can see images |
 | Explain failures | `probe test --ai-triage`, or later `probe triage --input reports/results.json`; MCP tool `triage_failure` |
+| Review passing tests for spelling, layout and UI defects | `probe test --analyze`: an HTML report of what the configured vision model found on each passing test's final screen (bring your own key or a local model; nothing is sent without the flag) |
 | Propose a selector for a failed step | `probe test --ai-heal --format json` adds a `selector_proposal` to the failed result. It is not applied and not verified, and the step stays failed |
 | Generate tests | `probe generate ...` uses the configured provider (Claude stays the default with no `ai.provider`) |
 | Text-only models | `ai.vision: false` judges `see "..." with ai` from the screen's visible texts instead of a screenshot |
@@ -1156,7 +1159,13 @@ probe test tests/ --parallel
 
 # CI: split files across matrix jobs (each job = 1 emulator)
 probe test tests/ --shard 1/3 --device emulator-5554
+
+# Like Maestro: over N running devices of one machine
+probe test tests/ --shard-split 2   # each test file on one device (6 files = 3 + 3)
+probe test tests/ --shard-all 2     # the whole suite on each device
 ```
+
+`--shard-split` and `--shard-all` divide by file (a file's tests stay together), take the first N connected devices or the ones named with `--devices a,b`, and give each test `${PROBE_SHARD_INDEX}` (1..N), `${PROBE_SHARD_COUNT}` and `${PROBE_DEVICE_ID}`; see the [CLI reference](https://flutterprobe.dev/tools/cli-reference/#sharding-over-devices).
 
 Pass values to a run with `-e` (repeatable): `probe test tests/ -e USER=ana -e API=http://localhost:8080`, then write `${USER}` or `${USER:-guest}` (a default for an unset or empty value) in a step. A value comes from `-e`, else the shell's environment, else the `environment:` block of `probe.yaml`; `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in.
 

@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "4bf553c8eac6cd22f64d08060fef62820b9e0868540191b58258cb3ce0f6b8e8";
+export const SOURCE_SHA256 = "19eb3cc5e76d9b079ad387312d9a31e9f10000b265616d67f4131a198761eb19";
 
 export const COMMANDS = [
   {
@@ -69,12 +69,6 @@ export const COMMANDS = [
     "command": "press enter",
     "syntax": "press enter",
     "description": "Press the keyboard action key (done / go / search / send) on the focused text field; warns if no field has focus",
-    "category": "Actions"
-  },
-  {
-    "command": "press lock, press power, press volume up, press volume down",
-    "syntax": "press volume up",
-    "description": "Press a hardware button of the device from the host, as `press home` does (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). An Android emulator or phone takes all four through `adb shell input keyevent` (lock is `KEYCODE_SLEEP`: the screen goes off and the device locks; power is the power key itself, which toggles the screen). An iOS simulator takes `press lock` through the Simulator app's Device > Lock and fails on the other three, because it has no power or volume key; a physical iPhone fails on all four. Without a local device (cloud mode) the step fails, never a silent pass",
     "category": "Actions"
   },
   {
@@ -468,6 +462,18 @@ export const COMMANDS = [
     "category": "Permissions"
   },
   {
+    "command": "unset permission",
+    "syntax": "unset permission \"camera\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`)",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset all permissions",
+    "syntax": "unset all permissions",
+    "description": "Reset every permission so the OS asks again",
+    "category": "Permissions"
+  },
+  {
     "command": "take screenshot",
     "syntax": "take screenshot \"name\"",
     "description": "Save a PNG screenshot",
@@ -507,6 +513,18 @@ export const COMMANDS = [
     "command": "paste from clipboard",
     "syntax": "paste from clipboard",
     "description": "Read clipboard contents (stored in `<clipboard>` variable)",
+    "category": "Clipboard"
+  },
+  {
+    "command": "copy text of",
+    "syntax": "copy text of #orderId to clipboard or copy text of \"Order id\" to clipboard (also copy #orderId to clipboard)",
+    "description": "Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
+    "category": "Clipboard"
+  },
+  {
+    "command": "erase N characters",
+    "syntax": "erase 5 characters or erase characters",
+    "description": "Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key`",
     "category": "Clipboard"
   },
   {

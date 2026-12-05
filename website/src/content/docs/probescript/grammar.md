@@ -177,7 +177,7 @@ keyword lookup:
 compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long press" | "double tap"
                  | "before all tests" | "after all tests" | "before all" | "after all"
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
-                 | "clear app data" | "grant all permissions" | "revoke all permissions"
+                 | "clear app data" | "grant all permissions" | "revoke all permissions" | "unset all permissions" | "unset permission"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
                  | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
@@ -424,8 +424,8 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | wait-step | wait-optional-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
-           | permission-step | grant-revoke-step
-           | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | permission-step | grant-revoke-step | unset-permission-step
+           | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
@@ -476,6 +476,9 @@ The first matching row wins.
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
 | `allow`, `deny`, `allow permission`, `deny permission` | `permission-step` |
 | `grant`, `revoke`, `grant all permissions`, `revoke all permissions` | `grant-revoke-step` |
+| `unset permission`, `unset all permissions` | `unset-permission-step` |
+| `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
+| `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
 | `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
@@ -883,8 +886,15 @@ permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" 
                     [ "permission" | "permissions" ] ;
 grant-revoke-step = ( "grant all permissions" | "revoke all permissions" | "grant" | "revoke" ) , fillers ,
                     [ "all" ] , fillers , [ "permission" | "permissions" ] ;
+unset-permission-step = ( "unset permission" , fillers , STRING , fillers , [ "permission" | "permissions" ] )
+                      | "unset all permissions" ;               (* back to "not asked yet": the OS prompts again (FP-257) *)
+                                                                (* STRING of permission-step and unset-permission-step: a name (camera, location, medialibrary ...),
+                                                                   a full Android id (android.permission.CAMERA) or a name with a level: "location always" | "location inuse"
+                                                                   | "location never" | "photos limited"; the platform rules are in the permissions section of the dictionary *)
 
 copy-step            = "copy" , fillers , [ STRING ] , rest-of-line ;    (* "to clipboard" is swallowed *)
+copy-text-step       = "copy" , fillers , ( "text" , "of" , fillers , selector | ID ) , fillers , [ "clipboard" ] ;   (* FP-250: the text a widget shows goes on the device clipboard and into <clipboard>, as Maestro's copyTextFrom; nothing else may follow the selector; needs an agent that reports `read_text` *)
+erase-step           = "erase" , [ NUMBER ] , ( "characters" | "character" | "chars" | "char" ) ;   (* FP-250: backspaces the focused field NUMBER times (1 to 100, default 50 like Maestro's eraseText); a line that is erase and anything else is a recipe call *)
 paste-step           = "paste" , rest-of-line ;                         (* "from clipboard" is swallowed *)
 set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
@@ -956,6 +966,10 @@ test "permissions"
   allow "microphone"
   grant all permissions
   revoke all permissions
+  unset permission "camera"
+  unset all permissions
+  allow permission "location always"
+  allow permission "android.permission.CAMERA"
 ```
 
 ```probe
@@ -963,6 +977,14 @@ test "clipboard"
   copy "user@example.com" to clipboard
   paste from clipboard
   type "<clipboard>" into "Email"
+```
+
+```probe
+test "copy a generated id and type it elsewhere"
+  copy text of #orderId to clipboard
+  tap on #search_field
+  erase 5 characters
+  type "<clipboard>"
 ```
 
 ```probe
@@ -1434,7 +1456,7 @@ random           = "random.email" | "random.name" | "random.phone" | "random.uui
 | recipe parameter | by position from the quoted arguments of the call |
 | `with examples` column | one value per row, by column header |
 | `store "v" as name`, `read ... into name` | assigned when the step runs |
-| `paste from clipboard` | `"<clipboard>"` |
+| `paste from clipboard`, `copy text of ... to clipboard` | `"<clipboard>"` |
 | `call ...` | `"<response.status>"`, `"<response.body>"` |
 | `"<random.*>"` | generated fresh each time the string is resolved |
 
@@ -1485,7 +1507,7 @@ env-default   = { any character except "}" } ;                    (* may be empt
 `${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
 and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
 the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
-UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+UDID of the device the test runs on), `PROBE_SHARD_INDEX` (`N` of `--shard N/M`, or the device's number 1..N of `--shard-split N` / `--shard-all N`) and `PROBE_SHARD_COUNT` (`M`, or `N`; both unset when the run is not sharded). The same names are visible in
 every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
 
 ```probe

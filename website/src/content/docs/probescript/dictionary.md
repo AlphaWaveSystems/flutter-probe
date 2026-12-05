@@ -119,8 +119,10 @@ Commands that manage OS-level app permissions.
 | `deny permission` | `deny permission "location"` | Revoke a specific permission |
 | `grant all permissions` | `grant all permissions` | Grant all known runtime permissions |
 | `revoke all permissions` | `revoke all permissions` | Revoke all runtime permissions |
+| `unset permission` | `unset permission "camera"` | Back to "not asked yet": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`) |
+| `unset all permissions` | `unset all permissions` | Reset every permission so the OS asks again |
 
-Supported permission names: `camera`, `microphone`, `location`, `storage`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`.
+Supported permission names: `camera`, `microphone`, `location`, `storage`, `medialibrary`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`, `motion`, `reminders`, `siri`; a full Android id such as `android.permission.CAMERA`; and the levels `"location always"`, `"location inuse"`, `"location never"` and `"photos limited"` (iOS; limited is refused on a simulator). A name the platform lacks is refused with the reason; see [Permission Management](/platform/app-lifecycle/#permission-management).
 
 ## Screenshots & Visual
 
@@ -142,6 +144,8 @@ Commands for clipboard interaction.
 |---|---|---|
 | `copy to clipboard` | `copy "text" to clipboard` | Copy text to the device clipboard |
 | `paste from clipboard` | `paste from clipboard` | Read clipboard contents (stored in `<clipboard>` variable) |
+| `copy text of` | `copy text of #orderId to clipboard` or `copy text of "Order id" to clipboard` (also `copy #orderId to clipboard`) | Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message |
+| `erase N characters` | `erase 5 characters` or `erase characters` | Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key` |
 
 ## Device
 

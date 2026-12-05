@@ -76,8 +76,9 @@ func crashFolderName(file, name string, attempt int) string {
 	return base + "-" + hex.EncodeToString(sum[:4])
 }
 
-// writeCrashFiles writes the evidence of one failed test attempt under dir/<folder>/ (see crashFolderName) and returns the paths it wrote: exit.txt (one line per exit entry of the app) and, when
-// the crash buffer held anything, crash.txt (its lines). Everything written is cleaned line by line. An error leaves whatever was already written in place and is
+// writeCrashFiles writes the evidence of one failed test attempt under dir/<folder>/ (see crashFolderName) and returns the paths it wrote: exit.txt (one line per exit entry of the app), when
+// the crash buffer or the crash report held anything, crash.txt (its lines), and the log of the test's seconds when it could be read (logcat.txt on Android,
+// simulator.log on an iOS simulator). Everything written is cleaned line by line. An error leaves whatever was already written in place and is
 // returned for the caller to print; the report then simply lists no files.
 func writeCrashFiles(dir, file, name string, attempt int, c *CrashReport) ([]string, error) {
 	if c == nil {
@@ -120,6 +121,21 @@ func writeCrashFiles(dir, file, name string, attempt int, c *CrashReport) ([]str
 		}
 		written = append(written, p)
 	}
+	if len(c.LogLines) > 0 && (c.LogName == "logcat.txt" || c.LogName == "simulator.log") { // only the two names this code sets
+		var b strings.Builder
+		b.WriteString("# the log from the start of the test to the failure (" + c.LogName + ")\n")
+		for _, l := range c.LogLines {
+			b.WriteString(device.CleanOneLine(l, crashFieldRunes) + "\n")
+		}
+		if c.LogTruncated {
+			b.WriteString("# (cut: the start of the log was left out)\n")
+		}
+		p := filepath.Join(base, c.LogName)
+		if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+			return written, err
+		}
+		written = append(written, p)
+	}
 	return written, nil
 }
 
@@ -133,9 +149,35 @@ func (r *Runner) writeCrashFilesFor(c *CrashReport, file, name string, attempt i
 	if r.cfg != nil && r.cfg.Reports != "" {
 		dir = filepath.Join(r.cfg.Reports, "crash")
 	}
-	files, err := writeCrashFiles(dir, file, name, attempt, c)
+	key := file
+	if r.opts.ShardAll { // the same file runs on every device: the device keeps one device's evidence from overwriting another's
+		key += "\x00" + r.opts.DeviceID
+	}
+	files, err := writeCrashFiles(dir, key, name, attempt, c)
 	if err != nil {
 		fmt.Printf("    \033[33m⚠\033[0m  crash evidence files: %v\n", err)
 	}
 	c.Files = files
+}
+
+// withCrashArtifacts lists the crash files among the artifacts of a failed test, so every report that lists artifacts (JSON, JUnit with --junit-artifacts,
+// the MCP result) carries them. A test with no crash evidence is unchanged.
+func withCrashArtifacts(artifacts []string, c *CrashReport) []string {
+	if c == nil {
+		return artifacts
+	}
+	return append(append([]string(nil), artifacts...), c.Files...)
+}
+
+// isCrashFile reports whether path is one of the files the runner wrote for the crash evidence c.
+func isCrashFile(c *CrashReport, path string) bool {
+	if c == nil {
+		return false
+	}
+	for _, f := range c.Files {
+		if f == path {
+			return true
+		}
+	}
+	return false
 }

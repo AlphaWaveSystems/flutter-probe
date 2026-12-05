@@ -138,6 +138,7 @@ const (
 	TOKEN_DENY       // "deny"
 	TOKEN_GRANT      // "grant"
 	TOKEN_REVOKE     // "revoke"
+	TOKEN_UNSET      // "unset permission" / "unset all permissions" (compound): back to not asked yet
 	TOKEN_PERMISSION // "permission"
 	TOKEN_ALL        // "all"
 

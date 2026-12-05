@@ -22,6 +22,8 @@ var deniedVerbConsts = []string{
 	"VerbShake", "VerbPress", "VerbPressKey", "VerbTakeShot", "VerbCompareShot", "VerbDumpTree", "VerbSaveLogs", "VerbPause", "VerbLog", "VerbRestart",
 	"VerbClearAppData", "VerbClearKeychain", "VerbPressHome", "VerbPressDeviceKey", "VerbBackgroundApp", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbKill", "VerbCopyClipboard",
 	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbToggleAppearance", "VerbToggleAirplaneMode", "VerbStartRecording", "VerbStopRecording", "VerbOpenLink", "VerbStore", "VerbStoreText",
+	"VerbClearAppData", "VerbClearKeychain", "VerbPressHome", "VerbBackgroundApp", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbKill", "VerbCopyClipboard",
+	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbToggleAppearance", "VerbToggleAirplaneMode", "VerbStartRecording", "VerbStopRecording", "VerbOpenLink", "VerbStore", "VerbStoreText", "VerbCopyText", "VerbErase",
 	"VerbEnrollBiometric", "VerbBiometricMatch", "VerbBiometricNoMatch", "VerbDeliverSignal", "VerbReadWithAI", "VerbAddMedia", "VerbTapNative",
 	"VerbTypeNative", "VerbTapWebView", "VerbTypeWebView", "VerbStoreWebView",
 }

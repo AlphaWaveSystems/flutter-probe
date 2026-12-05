@@ -436,6 +436,10 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return PerfStep{Kind: PerfStop, Line: tok.Line}, nil
 	}
 
+	if p.eraseLine() {
+		return p.parseErase()
+	}
+
 	switch tok.Type {
 	case TOKEN_OPEN:
 		// PT-23: "open" is also a legal first word of a user-defined recipe
@@ -572,6 +576,8 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseGrantRevokeAll(VerbGrantAllPerms)
 	case TOKEN_REVOKE:
 		return p.parseGrantRevokeAll(VerbRevokeAllPerms)
+	case TOKEN_UNSET:
+		return p.parseUnsetPermission()
 	case TOKEN_KILL:
 		return p.parseActionKill()
 	case TOKEN_COPY:
@@ -1301,6 +1307,18 @@ func (p *Parser) parsePermissionAction(verb ActionVerb) (Step, error) {
 	}
 	p.consumeNewline()
 	return ActionStep{Verb: verb, Name: name, Line: line}, nil
+}
+
+// parseUnsetPermission handles: unset permission "camera" / unset all permissions (FP-257). The lexer reads both as one compound
+// token, so the literal tells them apart.
+func (p *Parser) parseUnsetPermission() (Step, error) {
+	tok := p.peek()
+	if strings.HasPrefix(tok.Literal, "unset all") {
+		p.advance()
+		p.consumeNewline()
+		return ActionStep{Verb: VerbUnsetAllPerms, Line: tok.Line}, nil
+	}
+	return p.parsePermissionAction(VerbUnsetPermission)
 }
 
 // parseGrantRevokeAll handles: grant all permissions / revoke all permissions
@@ -2500,6 +2518,9 @@ func (p *Parser) parseActionCopy() (Step, error) {
 	line := p.peek().Line
 	p.advance() // copy
 	p.skipFillers()
+	if step, err := p.tryCopyText(line); step != nil || err != nil {
+		return step, err
+	}
 	text := ""
 	if p.peek().Type == TOKEN_STRING {
 		text = p.advance().Literal

@@ -23,7 +23,7 @@ defaults:
   retry_failed_tests: 1
   grant_permissions_on_clear: true
   match: exact                 # text matching: exact (default) or loose (fold case, accents, apostrophes, whitespace); --match-loose overrides
-  crash_evidence: false        # Android: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
+  crash_evidence: false        # Android and iOS simulator: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
   implicit_wait: 0s            # retry tap/type/see on "not found" for up to this long (Maestro-style); 0 = off. --implicit-wait overrides
   include_tags: []             # run only tests carrying any of these tags (OR; case and a leading @ ignored), e.g. [smoke, critical]. --include-tags / --tag replace the list
   exclude_tags: []             # skip tests carrying any of these tags, applied after include_tags, e.g. [wip, flaky]. --exclude-tags replaces the list
@@ -310,7 +310,7 @@ test "sign in"
 - A `with examples` row (or CSV column) of the same name overrides the entry for that row.
 - `${NAME}` finds these entries too. Precedence, highest first: `probe test -e NAME=VALUE`, the shell's environment, this block. So a CI job can override a file value with `-e` or `export`, and the file value is the fallback when neither is given. `<NAME>` placeholders see this block and `-e` (a `-e` value wins), not the shell's environment.
 - The entries are not exported to the process environment of the app or of other programs; they exist inside the test run (recipes called with `use` included).
-- Built-ins that need no entry: `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}`.
+- Built-ins that need no entry: `${PROBE_DEVICE_ID}`, `${PROBE_SHARD_INDEX}` and `${PROBE_SHARD_COUNT}` (the shard of a `--shard N/M`, `--shard-split N` or `--shard-all N` run; unset when the run is not sharded).
 - A value that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output, like a `${NAME}` value.
 - `probe lint` knows these names, so a `<NAME>` from this section is not reported as undefined.
 
