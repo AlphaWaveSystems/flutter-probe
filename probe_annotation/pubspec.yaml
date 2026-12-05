@@ -1,7 +1,7 @@
 name: flutter_probe_annotation
 description: >-
   Dart annotations for FlutterProbe to declare ProbeScript end-to-end tests on Flutter screen classes. Pair with flutter_probe_gen to generate .probe test files at build time.
-version: 0.9.9
+version: 0.10.0
 homepage: https://flutterprobe.dev
 repository: https://github.com/AlphaWaveSystems/flutter-probe
 issue_tracker: https://github.com/AlphaWaveSystems/flutter-probe/issues

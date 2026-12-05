@@ -119,6 +119,21 @@ Version-bearing files (set all to the new `X.Y.Z`):
 - `native-test-apps/flutter/pubspec.lock` (run `flutter pub get` there)
 - `CHANGELOG.md` (move Unreleased into `[X.Y.Z] - date`, grouped Added / Changed / Security / Fixed / Docs) and `probe_agent/CHANGELOG.md`
 
+Packages with their own version line (not the CLI version): `flutter_probe_annotation` (`probe_annotation/pubspec.yaml`) and
+`flutter_probe_gen` (`probe_gen/pubspec.yaml`). They are published by the same stable tag, but pub.dev refuses a version it already has and
+`publish-pub-dev.yml` skips it, so a package whose `lib/` changed since its version was last set stays at the old code forever (both sat at 0.9.9
+from 2026-05-13 until 0.10.0). Before the tag:
+
+- Run `scripts/check-pub-version-bump.sh`. It fails for a package with a change under `lib/` after the commit that last changed its `version:` line.
+  `scripts/release.sh` runs it for a stable version and stops. The fix is a bump in the release PR: set the new version in the pubspec, add a
+  section to the package CHANGELOG, and set the `flutter_probe_annotation: ^X.Y.Z` / `flutter_probe_gen: ^X.Y.Z` install snippets
+  (`scripts/docs_annotations_test.go` checks them against the pubspecs).
+- `probe_gen` pins `flutter_probe_annotation` to the exact same version (no caret), so the generator never resolves an annotation package that lacks the
+  classes it writes. The `dependency_overrides` path stays for development; `dart pub publish` ignores it.
+- `publish-pub-dev.yml` runs the same check at the moment it would skip an already published version, and fails instead of skipping when `lib/` changed.
+- Publish order is annotation first (the gen job `needs` it). A `dart pub publish --dry-run` for `probe_gen` can fail to resolve the new annotation
+  version until it is on pub.dev; that is expected before the first publish, and the pin is not loosened for it.
+
 Greps that find what a bump misses (run them with the **previous** version `P`, and fix every hit that is not history or test data):
 
 ```bash

@@ -1,0 +1,205 @@
+package scripts
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// scripts/check-pub-version-bump.sh stops a Dart package from being skipped by every release: pub.dev refuses a second upload of a
+// version, so a package whose lib/ changed without a version bump is "already published" at release time and its fixes never ship.
+// The tests build a small git repository with two packages and run the script against it.
+
+type pubRepo struct {
+	t   *testing.T
+	dir string
+}
+
+func (r *pubRepo) git(args ...string) string {
+	r.t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", r.dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		r.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+func (r *pubRepo) write(rel, text string) {
+	r.t.Helper()
+	writeFile(r.t, filepath.Join(r.dir, rel), text)
+}
+
+func (r *pubRepo) commit(msg string) { r.git("add", "-A"); r.git("commit", "-q", "-m", msg) }
+
+func pubspec(name, version, description string) string {
+	return "name: " + name + "\ndescription: " + description + "\nversion: " + version + "\n"
+}
+
+func newPubRepo(t *testing.T) *pubRepo {
+	t.Helper()
+	r := &pubRepo{t: t, dir: t.TempDir()}
+	r.git("init", "-q", "-b", "main")
+	r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first"))
+	r.write("alpha/lib/a.dart", "// a\n")
+	r.write("beta/pubspec.yaml", pubspec("beta", "2.0.0", "first"))
+	r.write("beta/lib/b.dart", "// b\n")
+	r.commit("initial")
+	return r
+}
+
+func runBump(t *testing.T, root string, pkgs ...string) (string, int) {
+	t.Helper()
+	args := append([]string{filepath.Join(snippetRoot, "scripts", "check-pub-version-bump.sh"), root}, pkgs...)
+	cmd := exec.Command("bash", args...)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			t.Fatalf("run: %v", err)
+		}
+		code = ee.ExitCode()
+	}
+	return out.String(), code
+}
+
+func TestPubVersionBump(t *testing.T) {
+	t.Run("a package untouched since its version was set passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		out, code := runBump(t, r.dir, "alpha", "beta")
+		if code != 0 || !strings.Contains(out, "ok   alpha 1.0.0") || !strings.Contains(out, "ok   beta 2.0.0") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a change under lib after the version was set fails and names the file", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed\n")
+		r.commit("fix alpha")
+		out, code := runBump(t, r.dir, "alpha", "beta")
+		if code != 1 {
+			t.Fatalf("exit %d, want 1:\n%s", code, out)
+		}
+		if !strings.Contains(out, "FAIL alpha") || !strings.Contains(out, "alpha/lib/a.dart") || strings.Contains(out, "FAIL beta") {
+			t.Fatalf("the failure must name alpha and its file, and not beta:\n%s", out)
+		}
+	})
+
+	t.Run("a new file under lib counts, a deleted one counts", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/src/new.dart", "// new\n")
+		r.commit("add")
+		if _, code := runBump(t, r.dir, "alpha"); code != 1 {
+			t.Fatalf("a new file under lib: exit %d, want 1", code)
+		}
+		r2 := newPubRepo(t)
+		r2.git("rm", "-q", "beta/lib/b.dart")
+		r2.commit("delete")
+		if _, code := runBump(t, r2.dir, "beta"); code != 1 {
+			t.Fatalf("a deleted file under lib: exit %d, want 1", code)
+		}
+	})
+
+	t.Run("bumping the version after the change passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed\n")
+		r.commit("fix alpha")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		out, code := runBump(t, r.dir, "alpha", "beta")
+		if code != 0 || !strings.Contains(out, "ok   alpha 1.1.0") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a change after the bump fails again", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.write("alpha/lib/a.dart", "// changed after the bump\n")
+		r.commit("fix alpha")
+		if _, code := runBump(t, r.dir, "alpha"); code != 1 {
+			t.Fatalf("exit %d, want 1", code)
+		}
+	})
+
+	t.Run("a change in the same commit as the bump is covered by that bump", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// changed with the bump\n")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("fix and bump alpha")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a change outside lib, or to another package, does not count", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/README.md", "docs\n")
+		r.write("alpha/test/a_test.dart", "// test\n")
+		r.write("alpha/CHANGELOG.md", "# c\n")
+		r.write("beta/lib/b.dart", "// b changed\n")
+		r.commit("docs, tests, and another package")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("alpha: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a pubspec edit that is not the version line does not reset the check", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed\n")
+		r.commit("fix alpha")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "a new description"))
+		r.commit("describe alpha")
+		if _, code := runBump(t, r.dir, "alpha"); code != 1 {
+			t.Fatalf("exit %d, want 1: a description change must not count as a bump", code)
+		}
+	})
+
+	t.Run("uncommitted edits are not judged", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// not committed\n")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a shallow clone is refused, not passed", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed\n")
+		r.commit("fix alpha")
+		clone := filepath.Join(t.TempDir(), "clone")
+		if out, err := exec.Command("git", "clone", "-q", "--depth", "1", "file://"+r.dir, clone).CombinedOutput(); err != nil {
+			t.Fatalf("clone: %v\n%s", err, out)
+		}
+		out, code := runBump(t, clone, "alpha")
+		if code != 2 || !strings.Contains(out, "shallow") {
+			t.Fatalf("exit %d, want 2 with a word about the shallow clone:\n%s", code, out)
+		}
+	})
+
+	t.Run("a package with no version line is an error", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("gamma/pubspec.yaml", "name: gamma\n")
+		r.write("gamma/lib/g.dart", "// g\n")
+		r.commit("gamma")
+		out, code := runBump(t, r.dir, "gamma")
+		if code != 2 || !strings.Contains(out, "no version line") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a directory that is not a repository is an error", func(t *testing.T) {
+		out, code := runBump(t, t.TempDir(), "alpha")
+		if code != 2 || !strings.Contains(out, "not a git repository") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+}

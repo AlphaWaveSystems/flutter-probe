@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 - not yet published (published with the next FlutterProbe release)
+
+- **Release note:** 0.9.9 on pub.dev is from 2026-05-13 and every change listed below is newer, so a project on `^0.9.9` has none of it. `flutter_probe_gen` 0.10.0 pins this exact version. Backward compatible: no existing constructor changed meaning.
+
 
 - **Added (FP-242):** the annotation forms for the 18 grammar productions that had none. Step classes: `PressDeviceKey(DeviceKey)`, `TapAt`, `DoubleTapAt`, `LongPressAt` (with `ScreenPoint.percent` / `ScreenPoint.pixels`), `SwipeBetween`, `SetDarkMode`, `SetOrientation`, `SetFontScale.factor` / `.category`, `ToggleAppearance`, `ToggleAirplaneMode`, `StartRecording`, `StopRecording`, `UnsetPermission`, `UnsetAllPermissions`, `WaitIdle`, `Erase`, `CopyText`, `Travel` (with `Waypoint`) (99 to 117 step classes). New named parameters: `state`, `at`, `times`, `everyMs` on `Tap` (`state` and `at` on `DoubleTap` and `LongPress`, `state` on `Clear`), `startPercent` and `distancePercent` on `Swipe`, `until` on `Scroll`, `matching` on `WaitUntil.appears` / `idAppears`, `appId` and `args` on `Open`, `appId` on `Kill` and `ClearAppData`, `inApp` on `OpenLink`, `of` on `TakeScreenshot` and `CompareScreenshot`, `against` and `withinPercent` on `CompareScreenshot`, `named` on `RecipeStep`, `headers` on `CallHttp`. `Mock` takes `afterSeconds` and has `Mock.networkFailure`; `HttpMethod` gains `patch`, `head`, `options` (added at the end, so the existing values keep their index). `If.platform`, `If.value`, `If.response`, `Repeat.whileAppears`, `untilAppears`, `whileValue`, `untilValue`. Selectors: `TextSel.exact`, `TextSel.regex` (`TextMode`), and `ScopedSel(target, ScopeRelation.x, anchor)` (12 selector classes). Backward compatible: no existing constructor changed meaning. Needs `flutter_probe_gen` from the same release to build the new forms.
 
