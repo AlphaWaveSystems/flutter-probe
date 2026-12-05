@@ -79,6 +79,11 @@ func (s *SimCtl) SetLanguageShutdown(ctx context.Context, udid, bcp47, posix str
 	// plutil edits the file itself. `defaults write <path>` goes through the host's preferences daemon, which
 	// flushes later and so raced the simulator's first boot (it came up in another language).
 	plist := data + "/Library/Preferences/.GlobalPreferences.plist"
+	// Never the Mac's own preferences: a write there changed a developer's laptop language. The file must sit inside this
+	// simulator's own data folder, whatever the UDID or the home folder looked like.
+	if !withinDir(plist, data) || !strings.Contains(plist, "/Library/Developer/CoreSimulator/Devices/") {
+		return fmt.Errorf("set language: refusing to write %q, it is not inside the simulator's own data folder", plist)
+	}
 	if err := os.MkdirAll(filepath.Dir(plist), 0o755); err != nil {
 		return fmt.Errorf("set language: %w", err)
 	}
@@ -97,4 +102,10 @@ func (s *SimCtl) SetLanguageShutdown(ctx context.Context, udid, bcp47, posix str
 		}
 	}
 	return nil
+}
+
+// withinDir reports whether path is dir or lies under it once both are cleaned, so ".." cannot climb out.
+func withinDir(path, dir string) bool {
+	p, d := filepath.Clean(path), filepath.Clean(dir)
+	return p == d || strings.HasPrefix(p, d+string(filepath.Separator))
 }
