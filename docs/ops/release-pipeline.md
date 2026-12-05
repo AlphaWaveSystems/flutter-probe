@@ -128,8 +128,11 @@ from 2026-05-13 until 0.10.0). Before the tag:
   `scripts/release.sh` runs it for a stable version and stops. The fix is a bump in the release PR: set the new version in the pubspec, add a
   section to the package CHANGELOG, and set the `flutter_probe_annotation: ^X.Y.Z` / `flutter_probe_gen: ^X.Y.Z` install snippets
   (`scripts/docs_annotations_test.go` checks them against the pubspecs).
-- `probe_gen` pins `flutter_probe_annotation` to the exact same version (no caret), so the generator never resolves an annotation package that lacks the
-  classes it writes. The `dependency_overrides` path stays for development; `dart pub publish` ignores it.
+- `probe_gen` needs `flutter_probe_annotation` 0.10.x, never older than 0.10.0: its constraint is `">=X.Y.Z <X.(Y+1).0"` for the annotation version `X.Y.Z`
+  (the same reach as `^X.Y.Z` on a 0.x package, written as a range so `dart pub publish --dry-run` has no warning about a single allowed version). The
+  generator then never resolves an annotation package that lacks the classes it writes. `scripts/pub_gen_annotation_range_test.go` checks the range
+  against `probe_annotation/pubspec.yaml`, so a bump of the annotation package fails it until the range is moved with it. The `dependency_overrides`
+  path stays for development; `dart pub publish` ignores it.
 - `publish-pub-dev.yml` runs the same check at the moment it would skip an already published version, and fails instead of skipping when `lib/` changed.
 - Publish order is annotation first (the gen job `needs` it). A `dart pub publish --dry-run` for `probe_gen` can fail to resolve the new annotation
   version until it is on pub.dev; that is expected before the first publish, and the pin is not loosened for it.
