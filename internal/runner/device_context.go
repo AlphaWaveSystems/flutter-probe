@@ -666,6 +666,35 @@ func (dc *DeviceContext) SetAirplaneMode(ctx context.Context, on bool) error {
 	return nil
 }
 
+// SetFontScale sets the device's font scale: a factor from 0.5 to 3.0 on Android ("1.3"), an iOS content size category on a
+// simulator ("accessibility-large"). The factor or category is checked by devsettings before a command runs. A physical iOS device
+// is refused, as `set appearance` is: simctl reaches simulators only. A running Flutter app picks the change up through
+// MediaQuery without a restart.
+func (dc *DeviceContext) SetFontScale(ctx context.Context, value string) error {
+	req, err := fontScaleRequest(dc.Platform, dc.Serial, dc.IsPhysical, value)
+	if err != nil {
+		return fmt.Errorf("set font scale: %w", err)
+	}
+	if err := devsettings.Apply(ctx, dc.SettingsRun, req); err != nil {
+		return fmt.Errorf("set font scale: %w", err)
+	}
+	return nil
+}
+
+// fontScaleRequest turns a `set font scale` step into the request devsettings checks and runs.
+func fontScaleRequest(p device.Platform, serial string, physical bool, value string) (devsettings.Request, error) {
+	switch p {
+	case device.PlatformAndroid:
+		return devsettings.Request{Platform: devsettings.Android, Device: serial, Setting: devsettings.FontScale, Value: value}, nil
+	case device.PlatformIOS:
+		if physical {
+			return devsettings.Request{}, fmt.Errorf("not supported on physical iOS devices: change the text size in Settings > Display & Brightness > Text Size")
+		}
+		return devsettings.Request{Platform: devsettings.IOS, Device: serial, Setting: devsettings.FontScale, Value: value}, nil
+	}
+	return devsettings.Request{}, fmt.Errorf("the platform %q has no font scale setting", p)
+}
+
 // ToggleAppearance flips the device's light or dark mode: it reads the current appearance and sets the other one. It is
 // refused where `set appearance` is (a physical iOS device), and on an Android device whose night mode is auto, which has
 // no current state to flip.

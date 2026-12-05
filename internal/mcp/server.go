@@ -321,6 +321,10 @@ Supports the full ProbeScript syntax:
                      dark mode. The app is not relaunched. A physical iOS device is refused.
                      see appearance dark (or light; don't see appearance dark too) asserts the platform brightness the device is set to, not the theme the
                      app draws with; it needs a probe_agent that reports see_selected.
+                     Maestro spellings, the same steps: set dark mode on|off, see dark mode / see light mode, set orientation landscape.
+  Font scale:      set font scale 1.3 (an Android factor from 0.5 to 3.0) or set font scale accessibility-large (an iOS simulator content size)
+                     sets the device's text size; the app is not relaunched and reads it through MediaQuery. The other platform's kind of value,
+                     or one out of range, fails the step before a command runs; a physical iOS device is refused. The size stays until a step sets it back.
   Selected:        see "Home" is selected (or see #tab_home is selected; don't see ... is selected) says whether a tab, a navigation or bottom navigation
                      destination, a choice, filter or input chip, or a list tile is the selected one; it needs a probe_agent that reports see_selected.
   Airplane mode:   set airplane mode on|off turns an Android emulator's airplane mode on or off. Nothing

@@ -294,6 +294,11 @@
     "body": "see \"${1:the checkout total looks correct}\" with ai",
     "description": "Natural-language visual assertion"
   },
+  "set font scale": {
+    "prefix": "set font scale 1.3",
+    "body": "set font scale ${1:1}.${2:3}",
+    "description": "Set the device's text size without relaunching the app. Android takes a factor from 0.5 to 3.0 (settings put system font_scale); an iOS simulator takes a content size category (simctl ui content_size: extra-small ... extra-extra-extra-large, accessibility-medium ... accessibility-extra-extra-extra-large). A value of the other platform's kind, or one out of range, fails the step before a command runs. A physical iOS device is refused. The size stays until a later step sets it back (1.0 or large/medium)"
+  },
   "set location": {
     "prefix": "set location 37.7749, -122.4194",
     "body": "set location ${1:37}.${2:7749}, -${3:122}.${4:4194}",
