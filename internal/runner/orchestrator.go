@@ -189,6 +189,10 @@ func (po *ParallelOrchestrator) runOnDevice(ctx context.Context, dr *DeviceRun) 
 		}
 	case device.PlatformIOS:
 		token, err = po.manager.ReadTokenIOS(ctx, dr.DeviceID, tokenTimeout, appID)
+		if err == nil {
+			// Simulators share the Mac's loopback: the agent of the second one listens above the configured port (FP-281), and says where.
+			dr.Port = po.manager.SimulatorAgentPort(ctx, dr.DeviceID, appID, dr.Port)
+		}
 	}
 	if err != nil {
 		return nil, &connectError{fmt.Errorf("[%s] token: %w", po.label(dr.DeviceID), err)}

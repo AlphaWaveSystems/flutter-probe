@@ -159,7 +159,7 @@ The package has **no native plugin dependency**; nothing native is linked into y
 
 ### Ports and tokens
 
-The agent listens on `127.0.0.1:48686` (falling back through the next 9 ports and printing `PROBE_PORT=<n>`), prints
+The agent listens on `127.0.0.1:48686` (falling back through the next 9 ports and printing `PROBE_PORT=<n>`; on an iOS simulator it also writes the port it got to `tmp/probe/port` next to its token, so the CLI dials the right simulator when several are running (FP-281)), prints
 `PROBE_TOKEN=<token>` every 3 seconds and writes it to a file the CLI reads. Simulators/emulators use WebSocket;
 physical devices use stateless HTTP POST. If another process holds the port, a failed connection names it
 (`agent port 48686 is held by pid 4242 (Runner)`).
@@ -229,6 +229,7 @@ They arrive a moment after `main`, so listen or wait instead of reading once at 
 - **ARB labels** — `tap l10n "saveButton"` resolves the text from your `gen_l10n` ARB files (`probe.yaml` `l10n.dir`) in the app's current language
 - **Named devices** — every simulator/emulator probe opens is named (`probe device start --name …`), and every test result records the device name and id it ran on
 - **Multi-language apps** — `set language "de"` / `probe test --locale de` / `--locales de,ja,ar` change the app language per test or run; text selectors can match loosely (case, accents, typographic apostrophes, whitespace folded; `probe test --match-loose`), `#key` selectors never depend on the language, `exact "..."` and `regex "..."` before a quoted text compare the whole text or a regular expression instead of a substring (needs an agent that reports `text_match`), a state word after a selector (`tap "Save" enabled`, `tap #agree checked`) picks the widget that is in that state (needs `selector_state`), `tap "Buy" in #row in #list` and `tap #card containing "A" and "B"` scope a selector through several containers or several operands (needs `selector_chains`), and `see any of "Save", "Speichern"` takes alternatives. Guide: [Testing localized apps](https://flutterprobe.dev/advanced/multi-language/)
+- **Typing at the caret** — `type "XY"` with no target inserts the text at the caret of the focused field (a selection is replaced), as the keyboard and Maestro's `inputText` do, so `erase 3 characters` then `type "XY"` keeps what is left; `type "x" into #field` sets the whole text of that field (needs an agent that reports `type_at_caret`; an older agent replaces the text and the CLI warns)
 - **Port-range fallback** — auto-tries ports 48686–48695 if preferred port is busy; logs `PROBE_PORT_BUSY=N (another probe agent is running)` when collision is with a sibling agent
 
 ## Requirements

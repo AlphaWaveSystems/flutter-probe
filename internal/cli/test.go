@@ -705,15 +705,27 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		// Assign host ports: Android devices get unique ports via adb forward,
 		// iOS simulators connect directly on portBase (each sim has its own loopback)
 		androidIdx := 0
+		takenPorts := map[int]bool{}
+		autoPort := agentPortIsDefault(portBase)
 		for i := range deviceRuns {
 			if fileBuckets != nil {
 				deviceRuns[i].Files = fileBuckets[i]
 			}
 			if deviceRuns[i].Platform == device.PlatformAndroid {
-				deviceRuns[i].Port = portBase + androidIdx + 1 // 48687, 48688, ...
+				if autoPort {
+					// FP-281: a free host port per device (a simulator or another session may hold the next numbers), claimed now so no two lanes pick the same one.
+					p, err := dm.ClaimAndroidHostPort(ctx, deviceRuns[i].DeviceID, portBase, cfg.Agent.AgentDevicePort(), true, takenPorts)
+					if err != nil {
+						return fmt.Errorf("device %s: %w", device.CleanOneLine(deviceRuns[i].DeviceID, 80), err)
+					}
+					takenPorts[p] = true
+					deviceRuns[i].Port = p
+				} else {
+					deviceRuns[i].Port = portBase + androidIdx + 1 // 48687, 48688, ...
+				}
 				androidIdx++
 			} else {
-				deviceRuns[i].Port = portBase // iOS: direct localhost:48686
+				deviceRuns[i].Port = portBase // iOS: direct localhost:48686, unless the simulator's agent says another port (FP-281)
 			}
 		}
 
@@ -1153,6 +1165,14 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 					}
 				}
 				dialOpts.Token = token
+				if !isPhysicalIOS && agentHost == "" {
+					// Simulators share the Mac's loopback: the agent of a second one listens above the configured port and writes where (FP-281).
+					if p := dm.SimulatorAgentPort(ctx, deviceSerial, cfg.Project.App, cfg.Agent.Port); p != cfg.Agent.Port {
+						statusInfo(statusW, "the agent on simulator %s listens on port %d, not %d (another simulator or session holds it): connecting to %d", device.CleanOneLine(deviceSerial, 80), p, cfg.Agent.Port, p)
+						cfg.Agent.Port = p
+						dialOpts.Port = p
+					}
+				}
 				if isPhysicalIOS {
 					// Physical iOS: use HTTP POST fallback (no persistent connection to drop)
 					client, err = probelink.DialHTTP(ctx, dialOpts)
@@ -1171,6 +1191,14 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				if err := dm.EnsureADB(ctx, deviceSerial, cfg.Agent.Port); err != nil {
 					trace("android: EnsureADB failed: %v", err)
 					return fmt.Errorf("android setup: %w", err)
+				}
+				// The host side of the forward is shared with every simulator and every other device on this Mac: with the default agent port, take the first free one (FP-281).
+				if hostPort, err := claimHostPort(ctx, dm, cfg, deviceSerial, statusW); err != nil {
+					return fmt.Errorf("port forward: %w", err)
+				} else if hostPort != cfg.Agent.Port {
+					cfg.Agent.DevicePort = cfg.Agent.AgentDevicePort() // the agent in the app keeps listening on the configured port
+					cfg.Agent.Port = hostPort
+					dialOpts.Port = hostPort
 				}
 
 				// Android: grant permissions BEFORE reading token when -y is used.
@@ -1942,4 +1970,22 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 		return "", platform, fmt.Errorf("invalid --device %q for an iOS device: use the UDID of a simulator or of a device, as `probe device list` shows it", serial)
 	}
 	return serial, platform, nil
+}
+
+// agentPortIsDefault reports whether the agent port is the default one, which a run may move away from when it is taken. A port the person set (agent.port,
+// --agent-port) is never moved: a busy one is an error that names the holder (FP-281).
+func agentPortIsDefault(port int) bool { return port == probelink.DefaultPort() }
+
+// claimHostPort claims the host side of the adb forward for an Android device (device.ClaimAndroidHostPort) when the agent port is the default, and says so when it
+// is not the default's first one. With a port the person set it returns that port and creates nothing.
+func claimHostPort(ctx context.Context, dm *device.Manager, cfg *config.Config, serial string, statusW io.Writer) (int, error) {
+	base := cfg.Agent.Port
+	p, err := dm.ClaimAndroidHostPort(ctx, serial, base, cfg.Agent.AgentDevicePort(), agentPortIsDefault(base), nil)
+	if err != nil {
+		return 0, err
+	}
+	if p != base {
+		statusInfo(statusW, "host port %d is taken (another simulator, device or session): forwarding %s on port %d instead", base, device.CleanOneLine(serial, 80), p)
+	}
+	return p, nil
 }

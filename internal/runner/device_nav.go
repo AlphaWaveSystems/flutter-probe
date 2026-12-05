@@ -37,6 +37,12 @@ func (dc *DeviceContext) PressHome(ctx context.Context) error {
 // once the home screen is showing, and nothing else in the script would.
 func (dc *DeviceContext) TakeHomePressed() bool { return dc.homePressed.Swap(false) }
 
+// TakeNeverLaunched reports, once, that this run has not started the app itself: it connected to a process that was already running, which
+// may have been left behind another app or the home screen by an earlier run (FP-279). The first `open the app` uses it to bring the app
+// to the front: the agent's own `open` runs inside the app and passes while the launcher still shows. A restart or launch of this run
+// clears it, as the app is then in front.
+func (dc *DeviceContext) TakeNeverLaunched() bool { return !dc.launched.Swap(true) }
+
 // PressDeviceKey presses a hardware key of the device: lock, power, volume up or volume down (FP-256). Android, an emulator or
 // a phone, takes all four through adb. An iOS simulator takes lock through the Simulator app (Device > Lock); the Simulator has no
 // power or volume key. A physical iPhone has no host command for any of them. Every case that cannot press the key fails with a

@@ -58,7 +58,7 @@ func compatCases() []compatCase {
 		{Group: taps, Command: "doubleTapOn", YAML: "- doubleTapOn: \"Photo\"\n"},
 
 		// Text input
-		{Group: text, Command: "inputText", YAML: "- inputText: \"user@test.com\"\n", Note: "After a tap on a field the text is aimed at that field (`type \"...\" into #id`)."},
+		{Group: text, Command: "inputText", YAML: "- inputText: \"user@test.com\"\n", Note: "Inserted at the caret of the focused field, as Maestro does (`type \"...\" into #id` would replace the whole text, so it is not written)."},
 		{Group: text, Command: "inputText", Variant: "after a tap on an id", YAML: "- tapOn:\n    id: email\n- inputText: \"user@test.com\"\n"},
 		{Group: text, Command: "eraseText", YAML: "- eraseText\n"},
 		{Group: text, Command: "eraseText", Variant: "a count", YAML: "- eraseText: 5\n"},

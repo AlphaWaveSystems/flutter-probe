@@ -645,8 +645,8 @@ func TestConvertYAML_OptionalTypeIntoAndAnimation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`tap on "Allow" if visible`, `erase characters`, `type "a@b.c" into #login_email_field`,
-		`type "secret" into #login_password_field`, `see "Welcome" optional`, "wait for idle"} {
+	for _, want := range []string{`tap on "Allow" if visible`, `erase characters`, `type "a@b.c"`,
+		`type "secret"`, `see "Welcome" optional`, "wait for idle"} {
 		if !strings.Contains(probe, want) {
 			t.Errorf("missing %q in:\n%s", want, probe)
 		}

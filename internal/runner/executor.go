@@ -876,6 +876,12 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			if err := e.deviceCtx.LaunchApp(ctx); err != nil {
 				return fmt.Errorf("open the app: %w", err)
 			}
+		} else if e.deviceCtx != nil && e.deviceCtx.Manager != nil && e.deviceCtx.TakeNeverLaunched() {
+			// FP-279: the run attached to an app that was already running, perhaps behind the launcher from an earlier run. Bring it forward
+			// without a restart (state and connection stay); a device that cannot is warned about, as before the step passed without it.
+			if err := e.deviceCtx.BringToForeground(ctx); err != nil {
+				fmt.Printf("    \033[33m⚠\033[0m  open the app: could not bring the app to the front: %v\n", err)
+			}
 		}
 		screen := ""
 		if a.Sel != nil {

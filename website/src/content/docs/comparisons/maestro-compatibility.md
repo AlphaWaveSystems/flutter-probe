@@ -77,8 +77,8 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 | `- inputRandomNumber` | converted | `type "<random.number>"` |  |  |
 | `- inputRandomPersonName` | converted | `type "<random.name>"` |  |  |
 | `- inputRandomText` | converted | `type "<random.text>"` |  |  |
-| `- inputText: "user@test.com"` | converted | `type "user@test.com"` |  | After a tap on a field the text is aimed at that field (`type "..." into #id`). |
-| after a tap on an id<br>`- tapOn:`<br>`    id: email`<br>`- inputText: "user@test.com"` | converted | `tap on #email`<br>`type "user@test.com" into #email` |  |  |
+| `- inputText: "user@test.com"` | converted | `type "user@test.com"` |  | Inserted at the caret of the focused field, as Maestro does (`type "..." into #id` would replace the whole text, so it is not written). |
+| after a tap on an id<br>`- tapOn:`<br>`    id: email`<br>`- inputText: "user@test.com"` | converted | `tap on #email`<br>`type "user@test.com"` |  |  |
 | `- pasteText` | converted | `paste from clipboard`<br>`type "<clipboard>"` |  |  |
 | `- setClipboard: hello` | converted | `copy "hello" to clipboard` |  |  |
 

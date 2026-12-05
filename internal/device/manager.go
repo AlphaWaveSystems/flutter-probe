@@ -461,6 +461,16 @@ func (m *Manager) RemoveForward(ctx context.Context, serial string, hostPort int
 	return m.adb.RemoveForward(ctx, serial, hostPort)
 }
 
+// SimulatorAgentPort returns the port to dial for the app in an iOS simulator: the one its agent wrote next to its token (FP-281, see ios.SimCtl.ReadAgentPort), else
+// configured. Several simulators share the Mac's loopback, so the agent of the second one listens on a port above the configured one. A physical device, an agent that
+// writes no port file and an unreadable file all give configured back.
+func (m *Manager) SimulatorAgentPort(ctx context.Context, udid, bundleID string, configured int) int {
+	if p := m.simctl.ReadAgentPort(ctx, udid, bundleID); p != 0 {
+		return p
+	}
+	return configured
+}
+
 // ReadTokenIOS reads the ProbeAgent token from an iOS device.
 // For simulators, reads the token file via simctl.
 // For physical devices, reads from idevicesyslog.
