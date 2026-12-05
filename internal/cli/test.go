@@ -183,6 +183,8 @@ func init() {
 	// Destructive operations
 	f.BoolP("yes", "y", false, "auto-confirm destructive operations (clear app data, permissions)")
 
+	registerAnalyzeFlags(testCmd)
+
 	// Optional AI triage (advisory, after results are final; never affects the run)
 	f.Bool("ai-triage", false, "after the run, ask the configured ai: model to explain failures (advisory; needs ai: in probe.yaml; never changes results or the exit code)")
 	f.Bool("ai-heal", false, "after the run, ask the configured ai: model to propose a replacement selector for each selector step that ran into its timeout, in the JSON report (advisory; needs ai: in probe.yaml; never applied; never changes results or the exit code)")
@@ -532,6 +534,15 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err := validateAIConfig(files, cfg); err != nil {
 		return err
 	}
+	analyze, analyzeSteps, err := analyzeRequested(cmd)
+	if err != nil {
+		return err
+	}
+	if analyze && !dryRun {
+		if err := validateAnalyzeConfig(cfg); err != nil {
+			return err
+		}
+	}
 
 	// l10n "key": load the ARB catalog and fail before any device work when a key
 	// does not resolve for the languages this run uses.
@@ -682,14 +693,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 		pactOut := newContractsOut(cmd, cfg)
 		opts := runner.RunOptions{
-			Contracts:   pactOut.Builder(),
-			NewRecorder: newRecorder,
-			Files:       files,
-			Tags:        tags,
-			ExcludeTags: excludeTags,
-			Timeout:     timeout,
-			Verbose:     verbose,
-			Grant:       grantPerms,
+			Contracts:    pactOut.Builder(),
+			NewRecorder:  newRecorder,
+			Files:        files,
+			Tags:         tags,
+			ExcludeTags:  excludeTags,
+			Timeout:      timeout,
+			Verbose:      verbose,
+			Grant:        grantPerms,
+			Analyze:      analyze && !dryRun,
+			AnalyzeSteps: analyzeSteps && !dryRun,
 		}
 		opts.Env, opts.ShardIndex, opts.ShardCount = runEnv, shardIndex, shardCount
 		opts.ShardAll = plan.Mode == runner.ShardAll
@@ -730,6 +743,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 		if aiTriage, _ := cmd.Flags().GetBool("ai-triage"); aiTriage {
 			maybeAITriage(ctx, statusW, cfg, results, cfg.Reports)
+		}
+		if analyze && !dryRun {
+			writeAnalysisReport(statusW, cfg, results, analysisReportPath(cmd, cfg))
 		}
 
 		return parallelRunError(results, orchErr)
@@ -1397,6 +1413,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		Grant:         grantPerms,
 		VideoEnabled:  videoEnabled,
 		VideoDir:      videoDir,
+		Analyze:       analyze && !dryRun,
+		AnalyzeSteps:  analyzeSteps && !dryRun,
 	}
 	opts.Env, opts.ShardIndex = runEnv, shardIndex
 
@@ -1605,6 +1623,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	// FP-14: optional, advisory, after everything else is done. Cannot fail.
 	if aiTriage, _ := cmd.Flags().GetBool("ai-triage"); aiTriage {
 		maybeAITriage(ctx, statusW, cfg, results, cfg.Reports)
+	}
+	if analyze && !dryRun {
+		writeAnalysisReport(statusW, cfg, results, analysisReportPath(cmd, cfg))
 	}
 
 	return failedRunError(results, errTestFailed)
@@ -1891,4 +1912,3 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 	}
 	return serial, platform, nil
 }
-

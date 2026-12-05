@@ -67,6 +67,8 @@ type TestResult struct {
 	// MaxStepsPerTest that were left out. Both are empty for a test that did not run steps (a skipped or a dry-run test).
 	Steps        []StepRecord
 	StepsDropped int
+	// Analysis is the AI review of the screens of a passing test, set only by `probe test --analyze`. Advisory: it never changes Passed.
+	Analysis []ScreenAnalysis
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -118,6 +120,11 @@ type Runner struct {
 
 // RunOptions configures a test run.
 type RunOptions struct {
+	// Analyze is `probe test --analyze`: after a test passes, its final screen is reviewed by the model of the ai: block (spelling, layout, UI defects) and
+	// the findings are kept in TestResult.Analysis. AnalyzeSteps also reviews the screen after every step of the test body. Off by default; nothing
+	// is sent to a model unless Analyze is set and ai: is configured. The review never changes a result.
+	Analyze, AnalyzeSteps bool
+
 	NewRecorder func(device string) StepRecorder // nil = no recording; called once per device
 
 	// OnClient, when set, is called with the new client each time a step reconnects the run after it restarted the app (restart the app,
@@ -235,6 +242,7 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetImplicitWait(r.cfg.Defaults.ImplicitWait)
 	exec.SetPerfFrameBudget(r.cfg.Perf.FrameBudgetMs)
 	exec.SetAI(r.cfg.AI)
+	exec.SetAnalyze(r.opts.Analyze)
 	exec.SetContractFiles(r.cfg.ContractPaths())
 	exec.SetEnv(r.envLayers())
 	exec.useNote = r.missingUsesNote()
@@ -645,7 +653,11 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 
 	// Run test body
 	if runErr == nil {
-		runErr = exec.RunBody(attemptCtx, t.Body)
+		runErr = exec.runBodyAnalyzed(attemptCtx, t.Body, r.opts.AnalyzeSteps)
+	}
+	// --analyze: the final screen of a test that passed. A failed test is not reviewed: it already has its failure.
+	if runErr == nil {
+		exec.analyzeScreen(attemptCtx, "final screen")
 	}
 	// The attempt's own deadline ended it while the run was not cancelled: the failure is the limit, named for the step it was on. The
 	// step is read now, before the cleanup starts its own steps.
@@ -738,7 +750,16 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		StartedAt:      start,
 		Steps:          stepList,
 		StepsDropped:   stepsDropped,
+		Analysis:       passedAnalysis(runErr, exec.Analysis()),
 	}
+}
+
+// passedAnalysis keeps the AI review of a test only when it passed: a failed test's report is its failure.
+func passedAnalysis(runErr error, a []ScreenAnalysis) []ScreenAnalysis {
+	if runErr != nil {
+		return nil
+	}
+	return a
 }
 
 // videoRecorder is what an attempt needs from a recording: start it, and stop it for the file it wrote.
