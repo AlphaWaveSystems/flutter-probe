@@ -35,6 +35,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 	tapNotConverted := false // the previous tapOn became a TODO: nothing is focused
 	for i, step := range steps {
 		line, warn := c.convertStep(step)
+		optWarns := c.unconsumedOptions(step)
 		if _, ok := step["tapOn"]; ok {
 			lastField = tapFieldSelector(step["tapOn"])
 			tapNotConverted = strings.HasPrefix(line, "# TODO")
@@ -59,6 +60,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		if warn != "" {
 			warns = append(warns, warn)
 		}
+		warns = append(warns, optWarns...)
 		lines = append(lines, line)
 		// The soft keyboard stays open after text entry and can cover the button the
 		// flow taps next (Maestro's own scroll or tap dismisses it implicitly). Close it
@@ -196,6 +198,8 @@ type converter struct {
 	recipeFiles map[string]bool
 	// workspace is the Maestro workspace config, nil when there is none.
 	workspace *Workspace
+	// probing is set while unconsumedOptions converts a step again with one option removed; it keeps that conversion from probing in turn.
+	probing bool
 }
 
 // Options tunes ConvertFileWith.
@@ -503,11 +507,17 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 
 		switch v := raw.(type) {
 		case map[string]interface{}:
+			warnings = append(warnings, headerWarnings(v)...)
 			if id, ok := v["appId"].(string); ok {
 				appID = id
 			}
 			if n, ok := v["name"].(string); ok && strings.TrimSpace(n) != "" {
 				flowName = strings.TrimSpace(n)
+			}
+			if ts, ok := v["tags"].(string); ok {
+				if ts = tagWord(ts); ts != "" {
+					tags = append(tags, ts)
+				}
 			}
 			if tl, ok := v["tags"].([]interface{}); ok {
 				for _, t := range tl {
@@ -568,7 +578,7 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 
 	if len(c.flowEnv) > 0 {
-		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; export them before `probe test` and ProbeScript expands ${NAME} from the environment", strings.Join(c.flowEnv, ", ")))
+		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; pass them with `probe test -e NAME=VALUE` (or probe.yaml environment:, or ${NAME:-default} in the step) and ProbeScript expands ${NAME}", strings.Join(c.flowEnv, ", ")))
 	}
 
 	for _, h := range []struct {

@@ -762,3 +762,38 @@ func TestMigrateMaestro_WebsiteDocumentsFormat(t *testing.T) {
 		}
 	}
 }
+
+// FP-245: migrate_maestro always reports todo_steps and warning_steps, names an ignored option key, and with strict "true" fails the call
+// (isError) when a step was lost or approximated.
+func TestMigrateMaestro_StrictAndCountsFP245(t *testing.T) {
+	lossy := "appId: com.example\njsEngine: rhino\n---\n- tapOn:\n    text: Go\n    longPress: true\n"
+	call := func(args map[string]any) (string, bool) {
+		resp := roundTrip(t, map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": "migrate_maestro", "arguments": args},
+		})
+		res := resp["result"].(map[string]any)
+		isErr, _ := res["isError"].(bool)
+		return res["content"].([]any)[0].(map[string]any)["text"].(string), isErr
+	}
+
+	text, isErr := call(map[string]any{"yaml": lossy})
+	if isErr {
+		t.Errorf("without strict the call must not be an error:\n%s", text)
+	}
+	for _, want := range []string{`"warning_steps": 2`, `"todo_steps": 0`, `option \"longPress\" is not supported`, `key \"jsEngine\" is not supported`, "2 warning step(s)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+
+	text, isErr = call(map[string]any{"yaml": lossy, "strict": "true"})
+	if !isErr || !strings.Contains(text, "strict:") {
+		t.Errorf("strict must fail the call and say why (isError=%v):\n%s", isErr, text)
+	}
+
+	text, isErr = call(map[string]any{"yaml": "appId: com.example\n---\n- launchApp\n- tapOn: Go\n", "strict": "true"})
+	if isErr {
+		t.Errorf("strict must pass for a flow that converts without loss:\n%s", text)
+	}
+}

@@ -29,6 +29,9 @@ type FileReport struct {
 	Verdict  string   `json:"verdict"`
 	TODOs    int      `json:"todos"`
 	TODOList []string `json:"todo_lines,omitempty"`
+	// WarningSteps counts the converter warnings that mean a step was lost or approximated (not lint findings, not the notes that only
+	// ask you to export a variable).
+	WarningSteps int `json:"warning_steps"`
 	// Probe is the converted ProbeScript; it is set only for a dry run.
 	Probe string `json:"probe,omitempty"`
 	// Dart is the annotated Dart of --format annotations; it is set only for a dry run (Probe then holds the ProbeScript it was made from).
@@ -40,11 +43,15 @@ type FileReport struct {
 // Report is the result of a whole migration: one entry per file and a summary by category.
 // The CLI prints it and writes it with --report; the MCP tool returns the same shape.
 type Report struct {
-	Files      []FileReport   `json:"files"`
-	Converted  int            `json:"converted"`
-	WithTODOs  int            `json:"converted_with_todos"`
-	Failed     int            `json:"failed"`
-	Categories map[string]int `json:"categories,omitempty"`
+	Files     []FileReport `json:"files"`
+	Converted int          `json:"converted"`
+	WithTODOs int          `json:"converted_with_todos"`
+	Failed    int          `json:"failed"`
+	// TODOSteps and WarningSteps are the totals over every file: steps left as a TODO and steps lost or approximated with a warning.
+	// `probe migrate maestro --strict` and the MCP tool's strict option fail when either is above zero or a file failed.
+	TODOSteps    int            `json:"todo_steps"`
+	WarningSteps int            `json:"warning_steps"`
+	Categories   map[string]int `json:"categories,omitempty"`
 	// ProbeYAML is the probe.yaml written for a Maestro workspace config (dry runs carry the
 	// text only); Notes lists workspace settings probe.yaml cannot hold.
 	ProbeYAML string   `json:"probe_yaml,omitempty"`
@@ -139,6 +146,7 @@ func MigrateFormat(files []YAMLFile, outputDir string, cfg *config.Config, dryRu
 			}
 		}
 		fr.Warnings = warns
+		fr.WarningSteps = stepWarnings(warns)
 		if err != nil {
 			fr.Verdict = VerdictFailed
 			fr.Errors = []string{err.Error()}
@@ -201,6 +209,10 @@ func MigrateFormat(files []YAMLFile, outputDir string, cfg *config.Config, dryRu
 		}
 		rep.Files = append(rep.Files, fr)
 	}
+	for _, fr := range rep.Files {
+		rep.TODOSteps += fr.TODOs
+		rep.WarningSteps += fr.WarningSteps
+	}
 	return rep
 }
 
@@ -223,6 +235,18 @@ func category(todo string) string {
 
 // Failures reports whether any file failed.
 func (r Report) Failures() bool { return r.Failed > 0 }
+
+// Lossy reports whether any step was lost or approximated: a TODO step, a warning that says a step was approximated or dropped, or a file
+// that failed. It is what --strict checks.
+func (r Report) Lossy() bool { return r.Failed > 0 || r.TODOSteps > 0 || r.WarningSteps > 0 }
+
+// StrictError is the error text for a strict run that found losses; empty when nothing was lost or approximated.
+func (r Report) StrictError() string {
+	if !r.Lossy() {
+		return ""
+	}
+	return fmt.Sprintf("strict: %d TODO step(s), %d warning step(s) and %d failed file(s): every step must convert without loss", r.TODOSteps, r.WarningSteps, r.Failed)
+}
 
 // Summary returns the lines of the per-file verdicts and the category summary.
 func (r Report) Summary() string {
@@ -247,6 +271,7 @@ func (r Report) Summary() string {
 		fmt.Fprintf(&b, "note: %s\n", n)
 	}
 	fmt.Fprintf(&b, "\n%d converted, %d converted with TODOs, %d failed (of %d)\n", r.Converted, r.WithTODOs, r.Failed, len(r.Files))
+	fmt.Fprintf(&b, "%d TODO step(s), %d warning step(s) (steps lost or approximated)\n", r.TODOSteps, r.WarningSteps)
 	if len(r.Categories) > 0 {
 		names := make([]string, 0, len(r.Categories))
 		for k := range r.Categories {

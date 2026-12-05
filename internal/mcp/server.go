@@ -529,7 +529,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Nothing is dropped silently: every option key of a command that the converter has no ProbeScript form for, and every flow header key it does not read (jsEngine, properties, ...), gets a warning that names it, and the result counts todo_steps and warning_steps (steps lost or approximated); pass strict \"true\" to fail the call when either is above zero. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -537,6 +537,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 				"output":  {Type: "string", Description: "Output directory for .probe files (default: alongside each source file)"},
 				"yaml":    {Type: "string", Description: "Inline Maestro YAML to convert instead of a file; nothing is written and the ProbeScript is returned in the result (source is then not needed)"},
 				"dry_run": {Type: "string", Description: "\"true\" converts and lints without writing any file; each file's `probe` field holds the ProbeScript (and `dart` the annotated Dart with format annotations)"},
+				"strict":  {Type: "string", Description: "\"true\" makes the call fail (isError) when any step was lost or approximated: a TODO step, a conversion warning (an option key ProbeScript has no form for is named in one) or a failed file; the same as probe migrate maestro --strict. The result always reports todo_steps and warning_steps, strict or not."},
 				"format":  {Type: "string", Description: "\"probe\" (default) writes .probe files; \"annotations\" (experimental) writes annotated Dart files for flutter_probe_annotation, the same as probe migrate maestro --format annotations"},
 			},
 		},
@@ -837,7 +838,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["path"], "", "--list", "")
 		return textResp(req.ID, out, err)
 	case "migrate_maestro":
-		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true")
+		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true", args["strict"] == "true")
 	case "lint":
 		extra := ""
 		if args["contract"] == "true" {
@@ -906,7 +907,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 
 // migrateMaestro converts Maestro YAML flows to ProbeScript, sharing the
 // exact discovery + conversion code the CLI's `probe migrate maestro` uses.
-func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun bool) *mcpResponse {
+func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun, strict bool) *mcpResponse {
 	if !migrate.ValidFormat(format) {
 		return errResp(id, -32602, fmt.Sprintf("migrate_maestro: unknown format %q: use probe (the default) or annotations (experimental)", format))
 	}
@@ -940,7 +941,15 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format strin
 	// The same report the CLI prints; nothing is written to stdout, which carries the JSON-RPC stream.
 	rep := migrate.MigrateFormat(files, output, cfg, dryRun, format)
 	data, _ := json.MarshalIndent(rep, "", "  ")
-	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
+	text := rep.Summary() + "\nReport (JSON):\n" + string(data)
+	var strictErr error
+	if strict {
+		if msg := rep.StrictError(); msg != "" {
+			text = msg + "\n\n" + text
+			strictErr = errors.New(msg)
+		}
+	}
+	return textResp(id, text, strictErr)
 }
 
 // getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
