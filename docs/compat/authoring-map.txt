@@ -93,7 +93,8 @@ start-recording-step :: ^start recording\b :: :: -
 stop-recording-step :: ^stop recording\b :: :: -
 verify-browser-step :: ^verify external browser\b :: :: VerifyExternalBrowser
 add-media-step :: ^add media\b :: :: AddMedia
-take-screenshot-step :: ^take screenshot\b :: :: TakeScreenshot
+take-screenshot-step :: ^take screenshot\b :: \bof ["#]|^take screenshot of\b :: TakeScreenshot
+screenshot-crop :: ^take screenshot\b.*\bof\b :: :: -
 compare-screenshot-step :: ^compare screenshot\b :: :: CompareScreenshot
 dump-tree-step :: ^dump\b :: :: DumpWidgetTree
 save-logs-step :: ^save (device )?logs\b :: :: SaveLogs

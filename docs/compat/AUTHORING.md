@@ -28,7 +28,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `clear-requests-step` | yes (1 example) | `ClearRecordedRequests` | no | yes | yes |
 | `clear-step` | yes (1 example) | `Clear` | yes | yes | yes |
 | `close-step` | yes (1 example) | `Close` | no | yes | yes |
-| `compare-screenshot-step` | yes (1 example) | `CompareScreenshot`; partial: the "of <selector>" scope: CompareScreenshot takes a name only | yes | yes | yes |
+| `compare-screenshot-step` | yes (1 example) | `CompareScreenshot`; partial: the "of <selector>" scope, the "against" baseline path and "within N percent": CompareScreenshot takes a name only (FP-263) | yes | yes | yes |
 | `composite-def` | yes (1 example) | `OnDevice` | yes | yes | yes |
 | `containing-suffix` | defined; no parser example of its own | none: the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only | yes | no | yes |
 | `copy-step` | yes (1 example) | `CopyToClipboard` | yes | yes | yes |
@@ -72,6 +72,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `retry-step` | yes (1 example) | `Retry` | yes | yes | yes |
 | `rotate-step` | yes (1 example) | `Rotate` | no | yes | yes |
 | `save-logs-step` | yes (1 example) | `SaveLogs` | no | yes | yes |
+| `screenshot-crop` | yes (1 example) | none: the "of <selector>" crop of take screenshot: TakeScreenshot takes a name only (FP-263) | yes | yes | yes |
 | `scroll-step` | yes (1 example) | `Scroll`; partial: the "until <target> appears" part of a scroll: Scroll has no until field yet | yes | yes | yes |
 | `see-appearance-step` | yes (1 example) | `SeeAppearance` | no | yes | yes |
 | `see-metric-step` | yes (1 example) | `SeeMetric` | yes | yes | yes |
@@ -138,5 +139,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-115 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+116 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

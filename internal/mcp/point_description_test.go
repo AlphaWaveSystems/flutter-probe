@@ -417,3 +417,62 @@ func TestWriteTestShowsAndAcceptsCopyTextAndErase(t *testing.T) {
 		}
 	}
 }
+
+// FP-263: the screenshot steps' crop, baseline path and match percentage are in write_test's description and mcp.md, and the tools take them end to end:
+// write_test keeps them, migrate_maestro writes them for takeScreenshot and assertScreenshot.
+func TestScreenshotStepsThroughTheMCP(t *testing.T) {
+	forms := []string{`against "refs/home.png"`, "within 95 percent", `take screenshot "card" of "Card"`}
+	for _, tool := range tools {
+		if tool.Name == "write_test" {
+			for _, w := range forms {
+				if !strings.Contains(tool.Description, w) {
+					t.Errorf("write_test description does not contain %q", w)
+				}
+			}
+		}
+		if tool.Name == "migrate_maestro" && !strings.Contains(tool.Description, "thresholdPercentage becomes within N percent") {
+			t.Error("migrate_maestro description does not say what assertScreenshot becomes")
+		}
+	}
+	raw, err := os.ReadFile("../../website/src/content/docs/tools/mcp.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{`against "baselines/hero.png" within 95 percent`, `take screenshot "price" of "Price Label"`} {
+		if !strings.Contains(string(raw), w) {
+			t.Errorf("mcp.md does not contain %q", w)
+		}
+	}
+
+	dir := isolate(t)
+	script := "test \"shots\"\n  take screenshot \"price\" of \"Price Label\"\n  compare screenshot \"hero\" against \"refs/hero.png\" within 95 percent\n  compare screenshot \"p\" of #price within 99.5 percent\n"
+	path := dir + "/tests/shots.probe"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": script}); isErr {
+		t.Fatalf("write_test refused the screenshot forms: %s", text)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := parser.ParseFile(string(written))
+	if err != nil {
+		t.Fatalf("the written script does not parse: %v", err)
+	}
+	body := prog.Tests[0].Body
+	if a, ok := body[0].(parser.ActionStep); !ok || a.Verb != parser.VerbTakeShot || a.Sel == nil || a.Sel.Text != "Price Label" {
+		t.Errorf("take screenshot of lost on the way: %+v", body[0])
+	}
+	if a, ok := body[1].(parser.ActionStep); !ok || a.BaselinePath != "refs/hero.png" || a.MatchPercent != 95 {
+		t.Errorf("against/within lost on the way: %+v", body[1])
+	}
+
+	text, isErr := annCall(t, "migrate_maestro", map[string]any{"yaml": "- takeScreenshot:\n    path: card\n    cropOn:\n      id: price\n- assertScreenshot:\n    path: refs/hero.png\n    cropOn:\n      id: hero\n    thresholdPercentage: 98\n"})
+	if isErr {
+		t.Fatalf("migrate_maestro: %s", text)
+	}
+	for _, w := range []string{`take screenshot \"card\" of #price`, `compare screenshot \"hero\" of #hero against \"refs/hero.png\" within 98 percent`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("migrate_maestro result does not contain %s:\n%s", w, text)
+		}
+	}
+}

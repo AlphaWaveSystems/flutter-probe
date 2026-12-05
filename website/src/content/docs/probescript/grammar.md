@@ -1053,17 +1053,24 @@ test "dark mode, orientation and font scale"
 
 ```ebnf
 take-screenshot-step    = "take" , fillers , [ "screenshot" ] ,
-                          [ "called" , text-operand | STRING ] ;
+                          [ "called" , text-operand | STRING ] , [ screenshot-crop ] ;
+screenshot-crop         = "of" , selector ;   (* FP-263: also saves the picture cropped to that widget, <name>_cropped.png *)
 compare-screenshot-step = "compare" , fillers , [ "screenshot" ] , fillers ,
-                          ( "called" , text-operand | STRING ) , [ "of" , selector ] ;
+                          ( "called" , text-operand | STRING ) , [ "of" , selector ] ,
+                          [ "against" , STRING ] , [ "within" , NUMBER , "percent" ] ;
 dump-tree-step          = "dump" , fillers , [ "widget" ] , [ "tree" ] ;
 save-logs-step          = "save" , fillers , [ "device" ] , [ "logs" ] ;
 store-step              = "store" , fillers , text-operand , fillers , [ "as" ] , fillers , [ WORD | STRING ] ;
 deliver-signal-step     = "deliver" , fillers , "signal" , fillers , text-operand , fillers , [ STRING ] ;
 ```
 
-`compare screenshot` requires a name. `of <selector>` scopes it to one widget. `deliver signal`
-defaults its value to `"true"`.
+`compare screenshot` requires a name. `of <selector>` scopes it to one widget, and on `take screenshot` it
+also saves the picture cropped to that widget (`<name>_cropped.png`). `against "<path>"` names the baseline
+image, a `.png` path relative to the project folder (`.png` is added when there is no extension; an absolute
+path, a path that leaves the project folder with `..`, and any other extension are errors). `within N percent`
+is the share of the picture that must be unchanged, above 0 up to 100 (`within 95 percent` allows 5 percent of
+the pixels to differ); without it the `visual.threshold` of `probe.yaml` applies. The clauses come in this order
+and end the line. `deliver signal` defaults its value to `"true"`.
 
 ```probe
 test "screenshots and diagnostics"
@@ -1073,6 +1080,10 @@ test "screenshots and diagnostics"
   compare screenshot "baseline"
   compare screenshot "price_tag" of "Price Label"
   compare screenshot called "hero"
+  take screenshot "price_crop" of "Price Label"
+  compare screenshot "hero" against "baselines/hero.png"
+  compare screenshot "hero" within 95 percent
+  compare screenshot "price_tag" of "Price Label" against "baselines/price.png" within 99 percent
   dump tree
   dump the widget tree
   save logs

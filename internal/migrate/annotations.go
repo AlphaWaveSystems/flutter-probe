@@ -763,10 +763,16 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 	case parser.VerbForegroundApp:
 		return one("ForegroundApp()"), nil
 	case parser.VerbTakeShot:
+		if a.Sel != nil {
+			return nil, gapForm("screenshot-crop", "the \"of <selector>\" crop: TakeScreenshot takes a name only")
+		}
 		return one("TakeScreenshot(%s)", dartString(a.Name)), nil
 	case parser.VerbCompareShot:
 		if a.Sel != nil {
 			return nil, gapForm("compare-screenshot-step", "the \"of <selector>\" scope: CompareScreenshot takes a name only")
+		}
+		if a.BaselinePath != "" || a.MatchPercent > 0 {
+			return nil, gapForm("compare-screenshot-step", "the \"against\" baseline path and the \"within N percent\" match: CompareScreenshot takes a name only")
 		}
 		return one("CompareScreenshot(%s)", dartString(a.Name)), nil
 	case parser.VerbDumpTree:

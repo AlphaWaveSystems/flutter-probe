@@ -4,6 +4,7 @@ package migrate
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -1956,7 +1957,8 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 
 		case "takeScreenshot":
 			name := ""
-			warn := ""
+			var warns []string
+			of := ""
 			switch v := val.(type) {
 			case string:
 				name = v
@@ -1965,18 +1967,17 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				if name == "" {
 					name, _ = v["name"].(string)
 				}
-				var dropped []string
-				for _, k := range []string{"cropOn", "label"} {
-					if v[k] != nil {
-						dropped = append(dropped, "takeScreenshot "+k+" was not preserved")
-					}
+				var w string
+				of, w = cropOnClause("takeScreenshot", v["cropOn"])
+				warns = appendNonEmpty(warns, w)
+				if v["label"] != nil {
+					warns = append(warns, "takeScreenshot label was not preserved")
 				}
-				warn = strings.Join(dropped, "; ")
 			}
 			if name == "" {
 				name = "screenshot"
 			}
-			return fmt.Sprintf("take screenshot %q", name), warn
+			return fmt.Sprintf("take screenshot %q%s", name, of), strings.Join(warns, "; ")
 
 		case "evalScript":
 			src, _ := val.(string)
@@ -2067,30 +2068,53 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return strings.Join(lines, "\n"), strings.Join(warns, "; ")
 
 		case "assertScreenshot":
+			// Maestro's path is the reference image and thresholdPercentage the percentage that must match (default 95);
+			// cropOn narrows both pictures to an element. They become `of`, `against` and `within` (FP-263).
 			name := "screenshot"
+			ref := ""
+			of := ""
+			threshold := 95.0
 			var warns []string
 			switch v := val.(type) {
 			case string:
-				if v != "" {
-					name = strings.TrimSuffix(v, ".png")
-				}
+				ref = v
 			case map[string]interface{}:
-				// Maestro's keys are path (the reference image, with its extension) and thresholdPercentage; name is kept for older flows.
 				if n, ok := v["path"].(string); ok && n != "" {
-					name = strings.TrimSuffix(n, ".png")
+					ref = n
 				} else if n, ok := v["name"].(string); ok && n != "" {
 					name = n
 				}
+				var w string
+				of, w = cropOnClause("assertScreenshot", v["cropOn"])
+				warns = appendNonEmpty(warns, w)
 				for _, k := range []string{"thresholdPercentage", "threshold"} {
-					if _, has := v[k]; has {
-						warns = append(warns, fmt.Sprintf("assertScreenshot %s was not preserved — the match threshold is visual.threshold in probe.yaml (Maestro's default is 95 percent)", k))
+					raw, has := v[k]
+					if !has {
+						continue
+					}
+					if f, ok := toFloat64(raw); ok && f > 0 && f <= 100 {
+						threshold = f
+					} else {
+						warns = append(warns, fmt.Sprintf("assertScreenshot %s %v is not a number from above 0 to 100 (a variable or an expression is not read), so it was not preserved — Maestro's default of 95 percent is used", k, raw))
 					}
 				}
-				if v["cropOn"] != nil {
-					warns = append(warns, "assertScreenshot cropOn was not preserved — the whole screen is compared (use `compare screenshot \"name\" of \"text\"` after taking the baseline the same way)")
+			}
+			against := ""
+			if ref != "" {
+				stem := strings.TrimSuffix(filepath.Base(filepath.FromSlash(ref)), ".png")
+				if stem != "" && stem != "." {
+					name = stem
+				}
+				if rel, ok := baselineRef(ref); ok {
+					against = fmt.Sprintf(" against %q", rel)
+					if strings.Contains(rel, "/") {
+						warns = append(warns, fmt.Sprintf("assertScreenshot path %q is read from the project folder (Maestro reads it from the flow's folder); move the image or change the path", ref))
+					}
+				} else {
+					warns = append(warns, fmt.Sprintf("assertScreenshot path %q cannot be used as a baseline path (it is absolute, leaves the project folder or is not a .png file), so the baseline is named %q and kept in visual-baselines", ref, name))
 				}
 			}
-			return fmt.Sprintf("compare screenshot %q", name), strings.Join(warns, "; ")
+			return fmt.Sprintf("compare screenshot %q%s%s within %s percent", name, of, against, strconv.FormatFloat(threshold, 'f', -1, 64)), strings.Join(warns, "; ")
 
 		case "ifdef", "skipOn", "onlyOn":
 			return fmt.Sprintf("# %s: %v — conditional platform checks require manual migration", key, val),
@@ -3149,4 +3173,36 @@ func simpleAssertTrue(src string) (string, bool) {
 		return fmt.Sprintf("assert %q %s %q", left, cmp.verb, right), true
 	}
 	return "", false
+}
+
+// cropOnClause is the ` of <selector>` of a takeScreenshot / assertScreenshot cropOn. A selector with more than an id or a text, or none, gives no clause and a
+// warning that the whole screen is used.
+func cropOnClause(cmd string, v interface{}) (clause, warn string) {
+	if v == nil {
+		return "", ""
+	}
+	if op, ok := scopedOperand(v); ok {
+		return " of " + op, ""
+	}
+	return "", fmt.Sprintf("%s cropOn was not preserved — only an id or a text selector can crop (`of \"text\"` or `of #id`), so the whole screen is used", cmd)
+}
+
+// baselineRef is the path of an assertScreenshot reference image as `against` takes it: relative, inside the project folder, a .png.
+// A leading "./" is dropped. A path that does not qualify gives ok false.
+func baselineRef(p string) (string, bool) {
+	p = strings.ReplaceAll(p, `\`, "/")
+	if p == "" || strings.HasPrefix(p, "/") || strings.Contains(p, ":") || strings.Contains(p, "${") || hasControl(p) {
+		return "", false
+	}
+	clean := path.Clean(p)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	if path.Ext(clean) == "" {
+		clean += ".png"
+	}
+	if strings.ToLower(path.Ext(clean)) != ".png" {
+		return "", false
+	}
+	return clean, true
 }

@@ -51,6 +51,39 @@ compare screenshot "total_price" of "Total"
 compare screenshot "avatar" of #profile_avatar
 ```
 
+`take screenshot "price" of "Price Label"` does the same for a plain screenshot: the full picture is saved as
+always, and the picture cropped to the widget is saved next to it as `<name>_cropped.png`.
+
+### Match percentage
+
+`within N percent` says how much of the picture must be unchanged for the step to pass, a number above 0 up to 100.
+`within 95 percent` allows 5 percent of the pixels to differ (a pixel differs when its color moves by more than
+`pixel_delta`); `within 100 percent` allows none. It replaces the `visual.threshold` of `probe.yaml` for that step only:
+
+```
+compare screenshot "home" within 95 percent
+compare screenshot "banner" of #banner within 99 percent
+```
+
+A failed step says how much matched: `visual regression: "home" matches 93.00% of the pixels, needs at least 95%`.
+(`within 5 seconds` is still the step timeout, on every step; only `within N percent` after a `compare screenshot` is a match percentage.)
+
+### Explicit baseline path
+
+By default the baseline is `visual-baselines/<name>.png`. `against "<path>"` names the reference image yourself, for
+instance one per platform or one that is kept with the feature:
+
+```
+compare screenshot "home" against "baselines/ios/home.png"
+compare screenshot "home" of "Header" against "baselines/header" within 98 percent
+```
+
+The path is relative to the project folder (where `probe test` runs) and ends in `.png`; `.png` is added when there
+is no extension. An absolute path, a path that leaves the project folder with `..`, and any other extension are
+errors, and a value read from a page cannot be used in it. Like a named baseline, the file is written on the first
+run (with its folders) when it does not exist; delete it to take a new one. The clauses go in this order:
+`of`, `against`, `within`.
+
 Any comparison in which a pixel differs writes a diff image to `reports/visual-diff/` showing exactly which pixels
 changed (a comparison with no differing pixel writes none). The image is listed with the test's screenshots, so the HTML
 report shows it next to them, for a failed comparison and for one that passed under the threshold; the failure message

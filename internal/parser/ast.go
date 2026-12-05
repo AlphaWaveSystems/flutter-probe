@@ -298,8 +298,12 @@ type ActionStep struct {
 	Repeat  int            `json:",omitempty"`
 	EveryMs int            `json:",omitempty"`
 	WebView *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
-	Count   int            `json:",omitempty"` // for VerbErase: how many characters to erase; omitted at 0, so the AST of every other step serializes as before
-	Line    int
+	// FP-263: for compare screenshot: the reference image (`against "path.png"`, "" = the baseline named by the step's name) and how much of the
+	// picture must be unchanged (`within 95 percent`, 0 = the visual.threshold of probe.yaml). Both are omitted at their zero value.
+	BaselinePath string  `json:",omitempty"`
+	MatchPercent float64 `json:",omitempty"`
+	Count        int     `json:",omitempty"` // for VerbErase: how many characters to erase; omitted at 0, so the AST of every other step serializes as before
+	Line         int
 }
 
 func (a ActionStep) nodeType() string { return "action" }

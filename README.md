@@ -355,6 +355,8 @@ wait until "Message sent" appears in webview
 take screenshot "checkout_page"                # capture
 compare screenshot "checkout_page"             # baseline on first run, diff after
 compare screenshot "total_price" of "Total"    # crop the comparison to one widget
+compare screenshot "home" against "refs/home.png" within 95 percent  # explicit baseline, 95% must match
+take screenshot "price" of "Total"             # also save the picture cropped to one widget
 ```
 
 ### Scrolling, idling and negative checks
