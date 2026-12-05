@@ -363,25 +363,53 @@ var fixWaits = map[parser.WaitKind]bool{parser.WaitAppears: true, parser.WaitDis
 func fixProfile(s parser.Step) (string, bool) {
 	switch st := s.(type) {
 	case parser.ActionStep:
-		if !fixVerbs[st.Verb] || st.WebView != nil || st.DeepLink || st.To != nil || st.Until != nil || st.Direction != "" || st.DirectionWord != "" || st.Percent != 0 || st.Name != "" {
+		if !fixVerbs[st.Verb] || st.WebView != nil || st.DeepLink || st.To != nil || st.Until != nil || st.Direction != "" || st.DirectionWord != "" || st.Percent != 0 || st.Name != "" ||
+			st.AppID != "" || len(st.Args) != 0 || st.BaselinePath != "" || st.MatchPercent != 0 || st.Count != 0 {
 			return "", false
 		}
 		// The target's shape (a step with a target, or without) is part of the profile, and so is the text a `type` types: only the
 		// selector may change, never what is typed, and `type "bob" into "Email"` is neither `type "bob"` nor `type "pw" into "Email"`.
-		return fmt.Sprintf("action:%s:optional=%t:ifvisible=%t:target=%t:typed=%q", st.Verb, st.Optional, st.IfVisible, st.Sel != nil, st.Text), true
+		// How the step acts (a point, a repeat, a swipe's start and time) is what it does, not what it looks for: it stays as it is.
+		return fmt.Sprintf("action:%s:optional=%t:ifvisible=%t:target=%t:typed=%q:at=%s:endat=%s:dur=%d:repeat=%d:every=%d:start=%d:sel=%s",
+			st.Verb, st.Optional, st.IfVisible, st.Sel != nil, st.Text, pointKey(st.At), pointKey(st.EndAt), st.DurationMs, st.Repeat, st.EveryMs, st.StartPercent, selectorShape(st.Sel)), true
 	case parser.AssertStep:
 		if st.WithAI || st.Native || st.WebView != nil || st.Appearance != "" {
 			return "", false
 		}
-		return fmt.Sprintf("assert:negated=%t:count=%t:check=%d:checkval=%q:pattern=%t:optional=%t:any=%t",
-			st.Negated, st.Count != 0, st.Check, st.CheckVal, st.Pattern != "", st.Optional, len(st.Any) > 0), true
+		return fmt.Sprintf("assert:negated=%t:count=%t:check=%d:checkval=%q:pattern=%t:optional=%t:any=%t:sel=%s",
+			st.Negated, st.Count != 0, st.Check, st.CheckVal, st.Pattern != "", st.Optional, len(st.Any) > 0, selectorShape(&st.Sel)), true
 	case parser.WaitStep:
 		if !fixWaits[st.Kind] || st.WebView != nil || st.Duration != 0 {
 			return "", false
 		}
-		return fmt.Sprintf("wait:%d:pattern=%t:any=%t", st.Kind, st.Pattern != "", len(st.Any) > 0), true
+		return fmt.Sprintf("wait:%d:pattern=%t:any=%t:optional=%t", st.Kind, st.Pattern != "", len(st.Any) > 0, st.Optional), true
 	}
 	return "", false
+}
+
+// pointKey writes a point, or "-" for none.
+func pointKey(p *parser.Point) string {
+	if p == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%g,%g,%t", p.X, p.Y, p.Percent)
+}
+
+// selectorShape is what a selector keeps when a fix changes what it looks for: how the quoted text is compared (`exact`, a pattern), the
+// state the widget must be in (`enabled`), whether the target is scoped (an ordinal, `in`, below/above, `containing`), which relation and how many
+// scopes. The text, the id, the type name and the names of the scopes are what a fix is there to change, so they are not in it. A plain text, id
+// or type selector is one shape: `"Add"` and `#add` may replace each other.
+func selectorShape(s *parser.Selector) string {
+	if s == nil {
+		return "-"
+	}
+	class := "plain"
+	switch s.Kind {
+	case parser.SelectorText, parser.SelectorID, parser.SelectorType:
+	default:
+		class = fmt.Sprint(int(s.Kind))
+	}
+	return fmt.Sprintf("%s/%s/match=%q/state=%q/anc=%d/also=%d", class, s.Relation, s.Match, s.State, len(s.Ancestors.List()), len(s.Also.List()))
 }
 
 // interpolations are the forms the runner fills in when a step runs: ${ENV} and <variable> or <generator(...)>.

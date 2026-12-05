@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
 
+### Fixed
+
+- Studio: **Replace the line** no longer drops what a step does or how it matches. The check kept the verb, the flags and the typed text, but not the fields added since: a repeat (`tap "Add" 3 times every 200 ms`), a point (`tap at 50%,50%`), `exact` and `regex`, a state (`enabled`), a scope (`in "Cart"`, `below`, `containing`) and the `optional` of a `wait until`. A suggestion that changed one of them was put in the editor without a word; it is refused now, with the reason. A test lists every field of the action, assert and wait steps and of the selector and fails when the parser gains one that is not classified.
+
 ## [0.34.0] - 2026-12-05
 
 0.34.0 brings FlutterProbe close to Maestro's feature set, publishes a Maestro compatibility table that a test checks against the converter, and makes steps that passed when a person could not have done them fail. Read **Changed (behaviour)** before you upgrade: several steps that used to pass now fail, one step (`type` with no target) edits text differently, and screenshots on a simulator or emulator show more of the screen. The entries below, under Added and Fixed, carry the details of each ticket.
