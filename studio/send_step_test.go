@@ -56,9 +56,9 @@ func TestSaveStepWritesTheCallGrammarAndNothingElse(t *testing.T) {
 func TestSaveStepStopsWhereTheGrammarEnds(t *testing.T) {
 	typed := "tok-valueXYZ9"
 	for name, in := range map[string]SaveStepInput{
-		"PATCH":                       {Method: "PATCH", URL: "https://a.example.test/x", Body: "{}"},
-		"HEAD":                        {Method: "HEAD", URL: "https://a.example.test/x"},
-		"OPTIONS":                     {Method: "OPTIONS", URL: "https://a.example.test/x"},
+		"a method with no word":       {Method: "TRACE", URL: "https://a.example.test/x"},
+		"HEAD with a body":            {Method: "HEAD", URL: "https://a.example.test/x", Body: "x"},
+		"OPTIONS with a body":         {Method: "OPTIONS", URL: "https://a.example.test/x", Body: "x"},
 		"no method":                   {URL: "https://a.example.test/x"},
 		"GET with a body":             {Method: "GET", URL: "https://a.example.test/x", Body: "x"},
 		"a control char":              {Method: "POST", URL: "https://a.example.test/x", Body: "a\x01b"},
@@ -174,9 +174,9 @@ func TestSaveStepTouchesNothing(t *testing.T) {
 
 // The two checks that stand behind the code that builds the step are tested alone, because that code keeps them from ever firing.
 func TestSaveStepChecksStandOnTheirOwn(t *testing.T) {
-	if !leftover(`call GET "https://a.example.test/x?q=urlquery4321abcd"`, "https://a.example.test/x?q=urlquery4321abcd", "") ||
-		!leftover(`call POST "https://a.example.test/x" with body "{\"password\":\"hunter2-Xk9pq\"}"`, "https://a.example.test/x", `{"password":"hunter2-Xk9pq"}`) ||
-		leftover(`call GET "https://a.example.test/x?q=${Q}"`, "https://a.example.test/x?q=urlquery4321abcd", "") {
+	if !leftover(`call GET "https://a.example.test/x?q=urlquery4321abcd"`, "https://a.example.test/x?q=urlquery4321abcd", nil, "") ||
+		!leftover(`call POST "https://a.example.test/x" with body "{\"password\":\"hunter2-Xk9pq\"}"`, "https://a.example.test/x", nil, `{"password":"hunter2-Xk9pq"}`) ||
+		leftover(`call GET "https://a.example.test/x?q=${Q}"`, "https://a.example.test/x?q=urlquery4321abcd", nil, "") {
 		t.Error("leftover")
 	}
 	for name, c := range map[string]struct{ line, method, url, body string }{
@@ -186,19 +186,17 @@ func TestSaveStepChecksStandOnTheirOwn(t *testing.T) {
 		"another method":                       {`call GET "https://a.example.test/x"`, "POST", "https://a.example.test/x", ""},
 		"not a line of the grammar":            {`call "x`, "GET", "x", ""},
 	} {
-		if err := verifyCall(c.line, c.method, c.url, c.body); err == nil {
+		if err := verifyCall(c.line, c.method, c.url, nil, c.body); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if err := verifyCall(`call POST "https://a.example.test/x" with body "a\tb\n\"c\""`, "POST", "https://a.example.test/x", "a\tb\n\"c\""); err != nil {
+	if err := verifyCall(`call POST "https://a.example.test/x" with body "a\tb\n\"c\""`, "POST", "https://a.example.test/x", nil, "a\tb\n\"c\""); err != nil {
 		t.Errorf("a good line: %v", err)
 	}
-	// Methods the call step has no word for are refused with the reason, not by the read-back.
-	for _, m := range []string{"PATCH", "HEAD", "OPTIONS"} {
-		_, err := buildCallStep(SaveStepInput{Method: m, URL: "https://a.example.test/x"})
-		if err == nil || !strings.Contains(err.Error(), "GET, POST, PUT and DELETE") {
-			t.Errorf("%s: %v", m, err)
-		}
+	// A method the call step has no word for is refused with the reason, not by the read-back, and the reason does not repeat what was typed.
+	_, err := buildCallStep(SaveStepInput{Method: "TRACE", URL: "https://a.example.test/x"})
+	if err == nil || !strings.Contains(err.Error(), "GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS") || strings.Contains(err.Error(), "TRACE") {
+		t.Errorf("TRACE: %v", err)
 	}
 	// A short value under a credential name in free text is replaced too, and one name used twice gets two placeholders.
 	s, err := buildCallStep(SaveStepInput{Method: "POST", URL: "https://a.example.test/x?a=1&a=2", Body: "the password: abc ok"})

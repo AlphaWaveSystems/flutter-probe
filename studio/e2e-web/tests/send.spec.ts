@@ -342,32 +342,33 @@ test.describe("Send request (fake backends on 127.0.0.1)", () => {
     await expect(page.locator("#send-panel")).toBeVisible();
   }
 
-  test("sr-10 Save as step inserts a call line into the open test: placeholders for what must not be written, no headers, no request", async ({ page }) => {
+  test("sr-10 Save as step inserts a call line into the open test: placeholders for what must not be written, headers as typed except credentials, no request", async ({ page }) => {
     const b = await backend();
     try {
       await openSendWithFile(page);
-      await expect(page.locator("#send-save-note")).toContainText("Headers are not saved");
+      await expect(page.locator("#send-save-note")).toContainText("never written");
       await expect(page.locator("#send-save-note")).toContainText("read the step before you save the file");
       await fill(page, `${b.url}/v1/reset/${netSecret}?token=${netSecret}&id=7`, { method: "POST", headers: `Authorization: Bearer ${netSecret}\nX-Note: hello`, body: JSON.stringify({ name: "Jane", password: netSecret, email: netEmail }) });
       await page.click("#btn-send-save");
       await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
-      await expect(page.locator("#send-status")).toContainText("2 headers were not saved");
+      await expect(page.locator("#send-status")).toContainText("PROBE_SAVED_AUTHORIZATION");
       await expect(page.locator("#send-status")).toContainText("PROBE_SAVED_TOKEN");
       const editor = page.locator("#editor .view-lines");
       await expect(editor).toContainText("call POST");
       await expect(editor).toContainText("${PROBE_SAVED_TOKEN}");
       await expect(editor).toContainText("${PROBE_SAVED_PASSWORD}");
       await expect(editor).toContainText("counter increments and resets"); // the test it went into is still there
-      const text = await editor.innerText();
-      for (const bad of [netSecret, netEmail, "jane.doe", "Authorization", "Bearer", "X-Note", "hunter2"]) expect(text, bad).not.toContain(bad);
+      const text = (await editor.innerText()).replace(/\u00a0/g, " "); // the editor draws a space as a no-break space
+      for (const bad of [netSecret, netEmail, "jane.doe", "Bearer", "hunter2"]) expect(text, bad).not.toContain(bad);
+      expect(text).toContain("${PROBE_SAVED_AUTHORIZATION}"); // the credential header is a variable, never its value
+      expect(text).toContain("X-Note: hello"); // a header that is not a credential is written as typed
       expect(b.hits()).toBe(0); // saving asks nobody: no request, and no dialog
       await expect(overlay(page)).toBeHidden();
       // What the call step cannot say is not saved, and the editor does not change.
       const before = await editorLines(page);
-      await fill(page, `${b.url}/ok`, { method: "PATCH", body: "{}" });
+      await fill(page, `${b.url}/ok`, { method: "HEAD", body: "{}" });
       await page.click("#btn-send-save");
-      await expect(page.locator("#send-status")).toContainText("PATCH");
-      await expect(page.locator("#send-status")).toContainText("cannot be saved as a step");
+      await expect(page.locator("#send-status")).toContainText("a HEAD request has no body to save");
       // A request the runner would fill in is not saved either, and the sentence repeats nothing typed.
       await fill(page, `${b.url}/ok`, { method: "POST", body: '{"note":"${REV_DEPLOY_TOKEN}"}' });
       await page.click("#btn-send-save");

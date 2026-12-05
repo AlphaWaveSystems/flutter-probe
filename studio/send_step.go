@@ -11,21 +11,26 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alphawavesystems/flutter-probe/internal/httpcall"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 )
 
 // Saving a request typed in the Send panel as a ProbeScript step. The step is the existing `call METHOD "url" [with body "..."]`, nothing
 // else: if the grammar cannot say the request exactly (a method it has no word for, a body with a control character), nothing is saved.
 // Every value that the Network tab's redactor would hide, and every value that looks like a credential or a person's address, is written
-// as ${NAME}, which `probe test` fills from the environment and masks in its output, and the step says which names to set. Headers are
-// not saved at all: the function is not given any. It reads the typed request only: not an answer, not the allowed hosts, and it makes no
-// request and writes nothing; the window inserts the lines into the open editor, and saving the file is the editor's own.
+// as ${NAME}, which `probe test` fills from the environment and masks in its output, and the step says which names to set. The methods are
+// GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS (every one the grammar has a word for). Headers are written as `with header "Name: value"`:
+// the whole value of a header under a credential name (Authorization, Cookie, an API key ...) is ${NAME}, never the value, and in any other
+// header a token that looks like a credential, an email address or a card number is. It reads the typed request only: not an answer, not
+// the allowed hosts, and it makes no request and writes nothing; the window inserts the lines into the open editor, and saving the file is
+// the editor's own.
 
-// SaveStepInput is the typed request without its headers.
+// SaveStepInput is the typed request.
 type SaveStepInput struct {
-	Method string `json:"method"`
-	URL    string `json:"url"`
-	Body   string `json:"body"`
+	Method  string       `json:"method"`
+	URL     string       `json:"url"`
+	Headers []SendHeader `json:"headers"`
+	Body    string       `json:"body"`
 }
 
 // SavedStep is what the window inserts.
@@ -211,24 +216,34 @@ const (
 func buildCallStep(in SaveStepInput) (SavedStep, error) {
 	method := strings.ToUpper(strings.TrimSpace(in.Method))
 	switch method {
-	case "GET", "POST", "PUT", "DELETE":
+	case "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS":
 	case "":
 		return SavedStep{}, errors.New("there is no method to save")
-	case "PATCH", "HEAD", "OPTIONS":
-		return SavedStep{}, fmt.Errorf("the call step knows GET, POST, PUT and DELETE, so a %s request cannot be saved as a step", method)
 	default:
 		// What was typed in the method box is not repeated: it could be anything.
-		return SavedStep{}, errors.New("the call step knows GET, POST, PUT and DELETE, so this request cannot be saved as a step")
+		return SavedStep{}, errors.New("the call step knows GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS, so this request cannot be saved as a step")
+	}
+	if len(in.Headers) > httpcall.MaxHeaders {
+		return SavedStep{}, fmt.Errorf("the request has more than %d headers, so nothing was saved", httpcall.MaxHeaders)
 	}
 	u, _, _, err := splitTarget(in.URL)
 	if err != nil {
 		return SavedStep{}, err
 	}
 	// Invisible and control characters are not dropped (the step would say another body than the one typed) and not written: the save stops.
-	for _, text := range []string{in.URL, in.Body} {
-		runes := []rune(text)
+	// A header is one line: a line break or a tab in a name or a value is refused too.
+	type typedText struct {
+		text      string
+		multiline bool
+	}
+	texts := []typedText{{in.URL, true}, {in.Body, true}}
+	for _, h := range in.Headers {
+		texts = append(texts, typedText{h.Name, false}, typedText{h.Value, false})
+	}
+	for _, tt := range texts {
+		runes := []rune(tt.text)
 		for i, r := range runes {
-			if r == '\n' || r == '\t' || (r == '\r' && i+1 < len(runes) && runes[i+1] == '\n') {
+			if tt.multiline && (r == '\n' || r == '\t' || (r == '\r' && i+1 < len(runes) && runes[i+1] == '\n')) {
 				continue
 			}
 			if r < 0x20 || hiddenRune(r) {
@@ -240,16 +255,24 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 	// `probe test` fills ${NAME} from the environment and <name> and <random.*> from its variables whenever a step runs, and there is no way
 	// to write them literally: a step that held one would do something other than what was typed (and could put an environment value into the
 	// request). So the save stops, naming the form and nothing else.
-	for _, text := range []string{in.URL, body} {
+	checked := []string{in.URL, body}
+	for _, h := range in.Headers {
+		checked = append(checked, h.Name, h.Value)
+	}
+	for _, text := range checked {
 		if form := interpolatedForm(text); form != "" {
 			return SavedStep{}, fmt.Errorf("the request has %s, which probe test fills in when the step runs, so it cannot be saved as typed", form)
 		}
 	}
-	if body != "" && method == "GET" {
-		return SavedStep{}, errors.New("a GET request has no body to save")
+	if body != "" && !bodyMethods[method] {
+		return SavedStep{}, fmt.Errorf("a %s request has no body to save", method)
 	}
 	var ph placeholders
 	savedURL, err := safeURL(u, &ph)
+	if err != nil {
+		return SavedStep{}, err
+	}
+	savedHeaders, err := safeHeaders(in.Headers, &ph)
 	if err != nil {
 		return SavedStep{}, err
 	}
@@ -261,13 +284,20 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 		return SavedStep{}, fmt.Errorf("the request has more than %d values to replace, so nothing was saved", maxPlaceholders)
 	}
 	line := "call " + method + " " + probeString(savedURL)
+	for i, h := range savedHeaders {
+		if i == 0 {
+			line += " with header " + probeString(h)
+		} else {
+			line += " and header " + probeString(h)
+		}
+	}
 	if savedBody != "" {
 		line += " with body " + probeString(savedBody)
 	}
 	if corruptLineForTest != nil {
 		line = corruptLineForTest(line)
 	}
-	if err := checkSavedLine(line, in.URL, body, method, savedURL, savedBody, &ph); err != nil {
+	if err := checkSavedLine(line, in.URL, in.Headers, body, method, savedURL, savedHeaders, savedBody, &ph); err != nil {
 		return SavedStep{}, err
 	}
 	out := SavedStep{Lines: []string{line}, Fill: ph.order}
@@ -286,27 +316,33 @@ var corruptLineForTest func(line string) string
 // checkSavedLine is every check on the finished line, in one place that the build always goes through: nothing typed that the saver
 // recognises is left in it (the same heuristics as the echo scrubber, plus emails and card numbers), the only ${...} in it are the
 // placeholders it made, no <name> is in it, and the ProbeScript parser reads it back as exactly this request.
-func checkSavedLine(line, rawURL, body, method, savedURL, savedBody string, ph *placeholders) error {
-	if leftover(line, rawURL, body) {
+func checkSavedLine(line, rawURL string, rawHeaders []SendHeader, body, method, savedURL string, savedHeaders []string, savedBody string, ph *placeholders) error {
+	if leftover(line, rawURL, rawHeaders, body) {
 		return errors.New("a value that looks like a credential could not be hidden, so nothing was saved")
 	}
-	for _, m := range envForm.FindAllString(savedURL+"\x00"+savedBody, -1) {
+	for _, m := range envForm.FindAllString(savedURL+"\x00"+strings.Join(savedHeaders, "\x00")+"\x00"+savedBody, -1) {
 		if !ph.used[strings.TrimSuffix(strings.TrimPrefix(m, "${"), "}")] {
 			return errors.New("the step would hold a ${NAME} that is not one it generated, so nothing was saved")
 		}
 	}
-	if varForm.MatchString(savedURL + "\x00" + savedBody) {
+	if varForm.MatchString(savedURL + "\x00" + strings.Join(savedHeaders, "\x00") + "\x00" + savedBody) {
 		return errors.New("the step would hold a <name> that probe test fills in, so nothing was saved")
 	}
-	return verifyCall(line, method, savedURL, savedBody)
+	return verifyCall(line, method, savedURL, savedHeaders, savedBody)
 }
 
 // leftover says whether any value found in the typed request is still in the line, whatever the code that built it did: a typed value
 // the echo scrubber would remember, an email address, or a card number. It uses the same heuristics as the saver, so it catches a bug
 // in the saver and not a shape the heuristics do not know.
-func leftover(line, rawURL, body string) bool {
+func leftover(line, rawURL string, headers []SendHeader, body string) bool {
 	low := strings.ToLower(line)
-	for v := range collectTyped(rawURL, nil, body).items {
+	typed := collectTyped(rawURL, nil, body).items
+	for _, h := range headers { // one at a time: two headers of one name are both typed values
+		for v := range collectTyped("", map[string]string{strings.TrimSpace(h.Name): h.Value}, "").items {
+			typed[v] = true
+		}
+	}
+	for v := range typed {
 		if strings.Contains(low, strings.ToLower(v)) {
 			return true
 		}
@@ -315,16 +351,61 @@ func leftover(line, rawURL, body string) bool {
 }
 
 // verifyCall parses the line with the real parser and compares what it reads with what was meant.
-func verifyCall(line, method, wantURL, wantBody string) error {
+func verifyCall(line, method, wantURL string, wantHeaders []string, wantBody string) error {
 	prog, err := parser.ParseFile("test \"x\"\n  " + line + "\n")
 	if err != nil || len(prog.Tests) != 1 || len(prog.Tests[0].Body) != 1 {
 		return errors.New("ProbeScript cannot read this request back as a call step, so nothing was saved")
 	}
 	step, ok := prog.Tests[0].Body[0].(parser.HTTPCallStep)
-	if !ok || step.Method != method || step.URL != wantURL || step.Body != wantBody {
+	if !ok || step.Method != method || step.URL != wantURL || step.Body != wantBody || !equalStrings(step.Headers, wantHeaders) {
 		return errors.New("ProbeScript cannot say this request exactly as a call step, so nothing was saved")
 	}
 	return nil
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// bodyMethods are the methods whose request may have a body, as in the Send panel.
+var bodyMethods = map[string]bool{"POST": true, "PUT": true, "PATCH": true, "DELETE": true}
+
+// headerName is an HTTP token: what a header name may be made of.
+var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
+
+// safeHeaders writes each header as "Name: value", in the order typed. The whole value of a header under a credential name (Authorization,
+// Proxy-Authorization, Cookie, an API key or a token header) is a placeholder, scheme word included: the environment variable holds what the
+// header should say ("Bearer ..."). In any other header, a token that looks like a credential, an email address or a card number is a
+// placeholder and the rest is kept as typed. A name that is not a token or that looks like a credential stops the save.
+func safeHeaders(headers []SendHeader, ph *placeholders) ([]string, error) {
+	var out []string
+	for _, h := range headers {
+		name := strings.TrimSpace(h.Name)
+		if name == "" || len(name) > 200 || !headerName.MatchString(name) {
+			return nil, errors.New("a header name is not one a step can hold, so nothing was saved")
+		}
+		if looksSecret(name) || keyHoldsCredential(name) || stepEmail.MatchString(name) || len(cardRuns(name)) > 0 {
+			return nil, errors.New("a header name looks like a credential, so nothing was saved")
+		}
+		value := strings.TrimSpace(h.Value)
+		switch {
+		case value == "":
+		case isSecretName(name):
+			value = ph.next(name)
+		default:
+			value = safeText(value, ph)
+		}
+		out = append(out, name+": "+value)
+	}
+	return out, nil
 }
 
 // safeURL writes the address with every path segment that looks like a credential and every query value as a placeholder. The query

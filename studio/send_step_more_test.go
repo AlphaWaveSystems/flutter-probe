@@ -248,7 +248,7 @@ func TestCheckSavedLineEachCheckAlone(t *testing.T) {
 		for _, n := range used {
 			ph.used[n] = true
 		}
-		return checkSavedLine(line(u), rawURL, "", "GET", u, "", ph)
+		return checkSavedLine(line(u), rawURL, nil, "", "GET", u, nil, "", ph)
 	}
 	if err := check("https://a.example.test/x?q=jane.doe@example.com", "https://a.example.test/x"); err == nil || !strings.Contains(err.Error(), "could not be hidden") {
 		t.Errorf("an email left in the line: %v", err)
