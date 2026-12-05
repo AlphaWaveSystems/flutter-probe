@@ -4,6 +4,8 @@ package maestro
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/alphawavesystems/probe-convert/convert"
@@ -115,22 +117,23 @@ func convertStep(step map[string]interface{}) (string, string) {
 		switch key {
 		case "launchApp":
 			return "open the app", ""
-		case "stopApp":
-			return "close the app", ""
+		case "stopApp", "killApp":
+			// `close the app` backs out of the route in the agent; it does not stop the app.
+			return "kill the app", ""
 		case "tapOn":
-			return fmt.Sprintf("tap on %s", quoteVal(val)), ""
+			return selectorStep(key, "tap on", "tap at", val)
 		case "longPressOn":
-			return fmt.Sprintf("long press on %s", quoteVal(val)), ""
+			return selectorStep(key, "long press on", "long press at", val)
 		case "doubleTapOn":
-			return fmt.Sprintf("double tap on %s", quoteVal(val)), ""
+			return selectorStep(key, "double tap on", "double tap at", val)
 		case "inputText":
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
 		case "clearState":
 			return "clear app data", ""
 		case "assertVisible":
-			return fmt.Sprintf("see %s", quoteVal(val)), ""
+			return selectorStep(key, "see", "", val)
 		case "assertNotVisible":
-			return fmt.Sprintf("don't see %s", quoteVal(val)), ""
+			return selectorStep(key, "don't see", "", val)
 		case "scroll", "scrollDown":
 			return "scroll down", ""
 		case "scrollUp":
@@ -178,6 +181,12 @@ func convertStep(step map[string]interface{}) (string, string) {
 			return fmt.Sprintf("take screenshot %q", name), ""
 		case "evalScript":
 			src, _ := val.(string)
+			if strings.Contains(src, "${") || strings.Contains(src, "output.") {
+				// Maestro expressions (`${...}`, `output.x`) are not Dart: a line of them
+				// would not compile, so leave the original as a comment to port by hand.
+				return fmt.Sprintf("# TODO: evalScript uses Maestro expressions with no Dart form — port by hand: %s", oneLine(src)),
+					"evalScript uses Maestro expressions; left as a comment"
+			}
 			dartCode := transpileJSToDart(src)
 			lines := []string{
 				"run dart:",
@@ -185,7 +194,7 @@ func convertStep(step map[string]interface{}) (string, string) {
 				fmt.Sprintf("  // Original: %s", src),
 				fmt.Sprintf("  %s", dartCode),
 			}
-			return strings.Join(lines, "\n"), ""
+			return strings.Join(lines, "\n"), "evalScript was converted by text substitution only (JS to Dart); review the run dart: block"
 		case "setAirplaneMode":
 			enabled, _ := val.(bool)
 			// ProbeScript has no network/airplane-mode step: leave a comment, not a step
@@ -232,7 +241,7 @@ func convertStep(step map[string]interface{}) (string, string) {
 				"  // Platform guard — adapt to your needs",
 				guard,
 			}
-			return strings.Join(lines, "\n"), ""
+			return strings.Join(lines, "\n"), fmt.Sprintf("%s is a commented platform guard, not a runtime condition; uncomment and adapt it", key)
 		case "openLink":
 			link, _ := val.(string)
 			return fmt.Sprintf("open link %q", link), ""
@@ -248,7 +257,7 @@ func convertStep(step map[string]interface{}) (string, string) {
 					"  // Set mock location — requires platform-level GPS mocking",
 					fmt.Sprintf("  // Coordinates: %.4f, %.4f", lat, lng),
 				}
-				return strings.Join(lines, "\n"), ""
+				return strings.Join(lines, "\n"), "setLocation has no ProbeScript step; only the adb/simctl commands are left as comments"
 			}
 			return "# setLocation — missing coordinates", "setLocation missing coordinates"
 		default:
@@ -263,8 +272,14 @@ func convertStringStep(cmd string) (string, string) {
 	switch cmd {
 	case "launchApp":
 		return "open the app", ""
-	case "stopApp":
-		return "close the app", ""
+	case "stopApp", "killApp":
+		return "kill the app", ""
+	case "clearState":
+		return "clear app data", ""
+	case "scroll", "scrollDown":
+		return "scroll down", ""
+	case "scrollUp":
+		return "scroll up", ""
 	case "back":
 		return "go back", ""
 	case "hideKeyboard":
@@ -307,6 +322,10 @@ func extractPlatform(val interface{}) string {
 	return "unknown"
 }
 
+// quoteVal renders a scalar Maestro value as a quoted ProbeScript string.
+// A map or list is never formatted with %v (that printed "map[...]" into the
+// output): callers split selectors with selectorStep, and anything else is
+// reduced to an empty string the caller turns into a TODO.
 func quoteVal(v interface{}) string {
 	switch s := v.(type) {
 	case string:
@@ -321,6 +340,88 @@ func quoteVal(v interface{}) string {
 		if text, ok := s["text"].(string); ok {
 			return fmt.Sprintf("%q", text)
 		}
+		return ""
+	case []interface{}:
+		return ""
+	case nil:
+		return `""`
 	}
 	return fmt.Sprintf("%q", fmt.Sprintf("%v", v))
+}
+
+var pointRe = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(%?)\s*,\s*(\d+(?:\.\d+)?)\s*(%?)\s*$`)
+
+// probePoint turns a Maestro point ("47%,83%" or "120,300") into the ProbeScript
+// point text. It reports false unless both numbers share one unit and a percent
+// is from 0 to 100.
+func probePoint(s string) (string, bool) {
+	m := pointRe.FindStringSubmatch(s)
+	if m == nil || m[2] != m[4] {
+		return "", false
+	}
+	if m[2] == "%" {
+		var x, y float64
+		fmt.Sscanf(m[1], "%f", &x)
+		fmt.Sscanf(m[3], "%f", &y)
+		if x > 100 || y > 100 {
+			return "", false
+		}
+	}
+	return m[1] + m[2] + "," + m[3] + m[4], true
+}
+
+// selectorStep converts a Maestro selector step (tapOn, assertVisible, ...)
+// without ever printing a Go map. Text and id selectors convert; a lone point
+// converts for the tap family; selector keys the converter cannot express are
+// named in a TODO comment and a warning instead of being dropped silently.
+func selectorStep(cmd, verb, pointVerb string, val interface{}) (string, string) {
+	m, isMap := val.(map[string]interface{})
+	if !isMap {
+		if q := quoteVal(val); q != "" {
+			return fmt.Sprintf("%s %s", verb, q), ""
+		}
+		return unconvertedSelector(cmd, nil)
+	}
+	_, hasID := m["id"].(string)
+	_, hasText := m["text"].(string)
+	if !hasID && !hasText {
+		if pt, ok := m["point"].(string); ok && pointVerb != "" && len(m) == 1 {
+			if p, ok := probePoint(pt); ok {
+				return fmt.Sprintf("%s %s", pointVerb, p), ""
+			}
+		}
+		return unconvertedSelector(cmd, m)
+	}
+	line := fmt.Sprintf("%s %s", verb, quoteVal(m))
+	var dropped []string
+	for k := range m {
+		if k != "id" && k != "text" {
+			dropped = append(dropped, k)
+		}
+	}
+	if len(dropped) == 0 {
+		return line, ""
+	}
+	sort.Strings(dropped)
+	list := strings.Join(dropped, ", ")
+	return fmt.Sprintf("# TODO: %s selector key(s) %s not converted: the step uses only its text or id\n%s", cmd, list, line),
+		fmt.Sprintf("%s selector key(s) dropped: %s", cmd, list)
+}
+
+func unconvertedSelector(cmd string, m map[string]interface{}) (string, string) {
+	var keys []string
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	what := "a selector ProbeScript cannot express"
+	if len(keys) > 0 {
+		what += " (" + strings.Join(keys, ", ") + ")"
+	}
+	return fmt.Sprintf("# TODO: %s with %s — pick an id or text selector", cmd, what),
+		fmt.Sprintf("%s selector not converted: %s", cmd, strings.Join(keys, ", "))
+}
+
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }

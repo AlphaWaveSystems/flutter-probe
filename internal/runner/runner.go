@@ -143,6 +143,9 @@ type RunOptions struct {
 	Grant        []string  // permissions to pre-grant before the first test (--grant)
 	ClearGate    ClearGate // how `clear app data` is answered on the lanes of a parallel or composite run (see ClearGate)
 
+	Env        map[string]string // probe test -e NAME=VALUE: wins over the process environment and probe.yaml environment: for ${NAME} (FP-246)
+	ShardIndex int               // 1-based N of --shard N/M, the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
+
 	Contracts *pact.Builder // when set, the non-mocked HTTP exchanges of every passed test attempt are added to it (probe test --contracts-out, FP-212)
 
 	MeasureAll    bool           // open a measuring window around every test that does not measure itself
@@ -225,6 +228,7 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetPerfFrameBudget(r.cfg.Perf.FrameBudgetMs)
 	exec.SetAI(r.cfg.AI)
 	exec.SetContractFiles(r.cfg.ContractPaths())
+	exec.SetEnv(r.envLayers())
 	exec.useNote = r.missingUsesNote()
 	exec.OnStep(r.onStep)
 	if r.deviceCtx != nil {
@@ -234,6 +238,11 @@ func (r *Runner) newExecutor() *Executor {
 	exec.SetStepContext(r.curFile, r.curTest, r.curAttempt)
 	exec.startedAt = time.Now()
 	return exec
+}
+
+// envLayers is where ${NAME} values come from for this run: the -e flags, the probe.yaml environment: block and the shard index.
+func (r *Runner) envLayers() EnvLayers {
+	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex}
 }
 
 // Run executes all specified test files and returns results.
@@ -1435,12 +1444,15 @@ func appPrivateFile(appID, remotePath string) bool {
 	return strings.HasPrefix(rest, appID+"/")
 }
 
-// seedVars sets the variables a test starts with. The probe.yaml environment: entries come first, so a data-driven row of
-// the same name wins. A value that looks like a credential is masked in output like a ${ENV} value (FP-181).
+// seedVars sets the variables a test starts with. The probe.yaml environment: entries come first, then the -e flags (which
+// win over them, as they do for ${NAME}), so a data-driven row of the same name wins over both. A value that looks like a
+// credential is masked in output like a ${ENV} value (FP-181).
 func (r *Runner) seedVars(exec *Executor, rowVars map[string]string) {
-	for k, v := range r.cfg.Env {
-		exec.SetVar(k, v)
-		sysdialog.NoteEnvValue(k, v)
+	for _, layer := range []map[string]string{r.cfg.Env, r.opts.Env} {
+		for k, v := range layer {
+			exec.SetVar(k, v)
+			sysdialog.NoteEnvValue(k, v)
+		}
 	}
 	for k, v := range rowVars {
 		exec.SetVar(k, v)

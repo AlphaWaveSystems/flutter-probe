@@ -1455,9 +1455,28 @@ test "filler words"
 
 ## 8. Semantic notes that EBNF cannot express
 
-**Environment variables.** At run time `${NAME}` inside any quoted text (a `STRING`, including selectors) is
-replaced by the environment variable `NAME`; the step line prints the template and the value is scrubbed from
-errors. The parser does not see this: a `${...}` is ordinary string content to the grammar.
+**Environment variables.** At run time `${NAME}` and `${NAME:-default}` inside any quoted text (a `STRING`, including
+selectors) are replaced by the value of `NAME`; the step line prints the template and the value is scrubbed from
+errors. The parser does not see this: a `${...}` is ordinary string content to the grammar. The text the runtime reads
+inside a `STRING` is:
+
+```ebnf
+env-reference = "${" , env-name , [ ":-" , env-default ] , "}" ;   (* only inside the content of a STRING *)
+env-name      = ( letter | "_" ) , { letter | digit | "_" } ;
+env-default   = { any character except "}" } ;                    (* may be empty *)
+```
+
+`${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
+and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
+the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
+UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
+
+```probe
+test "sign in with a default"
+  type "${TEST_USER:-guest@example.com}" into "Email"
+  open link "${BASE_URL:-https://example.com}/login"
+```
 
 **Bare `type` and `clear` act on the focused field.** `type "x"` without `into`, and `clear` without a
 selector, target the text field that has focus (an error when none has).
