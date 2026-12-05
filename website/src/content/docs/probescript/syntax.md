@@ -104,6 +104,10 @@ tap at 50%,50%                          # a tap at a point: percent of the scree
 double tap at 10%,90%
 long press at 5%,5%
 long press "Item" at 90%,50%            # a point inside an element, in percent of it
+tap "Add" 3 times                       # three taps, 100 ms apart (2 to 50 taps)
+tap "Add" 3 times every 200 ms          # three taps, 200 ms apart (1 to 10000 ms)
+tap "Map" at 80%,20% 2 times            # a repeat of a point inside an element
+tap at 50%,50% 4 times every 50 ms      # a repeat of a point on the screen; only tap repeats, not double tap or long press
 swipe right on "Menu" from 2 percent    # start 2 percent in from the left edge of "Menu": an edge swipe for a drawer
 press backspace                         # delete the character before the caret in the focused field
 scroll down

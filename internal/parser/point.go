@@ -65,11 +65,19 @@ func (p *Parser) parseScreenPoint(verb ActionVerb, word string, line int) (Step,
 	if err != nil {
 		return nil, err
 	}
+	times, every := 0, 0
+	if verb == VerbTap {
+		if times, every, err = p.parseRepeat(line, word); err != nil {
+			return nil, err
+		}
+	} else if err := p.refuseRepeat(line, word); err != nil {
+		return nil, err
+	}
 	if p.peek().Type != TOKEN_NEWLINE && p.peek().Type != TOKEN_DEDENT && p.peek().Type != TOKEN_EOF {
 		return nil, fmt.Errorf("line %d: %s at a point must end the line; %q is not part of it", line, word, p.peek().Literal)
 	}
 	p.consumeNewline()
-	return ActionStep{Verb: verb, At: pt, Line: line}, nil
+	return ActionStep{Verb: verb, At: pt, Repeat: times, EveryMs: every, Line: line}, nil
 }
 
 // parseElementPoint reads an optional `at N%,M%` after a target: a point inside the element. Only percent is allowed
@@ -129,4 +137,48 @@ func (p *Parser) parsePointSwipe(line int) (Step, error) {
 	}
 	p.consumeNewline()
 	return ActionStep{Verb: VerbSwipe, At: from, EndAt: to, DurationMs: dur, Line: line}, nil
+}
+
+// Limits of a repeated tap (FP-249). A tap repeated more than MaxTapRepeat times is a loop that `repeat` says better.
+const (
+	MaxTapRepeat      = 50
+	MaxTapEveryMs     = 10000
+	DefaultTapEveryMs = 100
+)
+
+// parseRepeat reads an optional `N times [every M ms]` after a tap's target or point. It returns 0, 0 when there is none. A word that
+// is not `times` after the number is left for the caller (an ordinal or a count is not ours to take).
+func (p *Parser) parseRepeat(line int, word string) (times, everyMs int, err error) {
+	if p.peek().Type != TOKEN_INT || p.peekAt(1).Type != TOKEN_TIMES {
+		return 0, 0, nil
+	}
+	n, _ := strconv.Atoi(p.advance().Literal)
+	p.advance() // times
+	if n < 2 || n > MaxTapRepeat {
+		return 0, 0, fmt.Errorf("line %d: %s %d times is out of range: use 2 to %d (one tap needs no count)", line, word, n, MaxTapRepeat)
+	}
+	if !p.peekLiteral("every") {
+		return n, 0, nil
+	}
+	p.advance() // every
+	if p.peek().Type != TOKEN_INT {
+		return 0, 0, fmt.Errorf("line %d: %s ... every needs a wait in milliseconds, for example: %s \"Item\" 3 times every 200 ms", line, word, word)
+	}
+	ms, _ := strconv.Atoi(p.advance().Literal)
+	if !(p.peekLiteral("ms") || p.peekLiteral("milliseconds")) {
+		return 0, 0, fmt.Errorf("line %d: %s ... every %d needs the unit ms", line, word, ms)
+	}
+	p.advance()
+	if ms < 1 || ms > MaxTapEveryMs {
+		return 0, 0, fmt.Errorf("line %d: %s ... every %d ms is out of range: use 1 to %d", line, word, ms, MaxTapEveryMs)
+	}
+	return n, ms, nil
+}
+
+// refuseRepeat is the error for `N times` after a step that does not repeat: ignoring it would run one gesture where the script says several.
+func (p *Parser) refuseRepeat(line int, word string) error {
+	if p.peek().Type == TOKEN_INT && p.peekAt(1).Type == TOKEN_TIMES {
+		return fmt.Errorf("line %d: %s does not take a repeat count; only tap does (use `repeat N times` around it)", line, word)
+	}
+	return nil
 }

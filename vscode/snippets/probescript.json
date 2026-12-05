@@ -204,6 +204,11 @@
     "body": "${1|tap,double tap,long press|} at ${2:50}%,${3:50}%",
     "description": "Gesture at a point: percent of the screen, or logical pixels without the percent signs"
   },
+  "Repeated tap": {
+    "prefix": "taptimes",
+    "body": "tap \"${1:Item}\" ${2:3} times every ${3:200} ms",
+    "description": "Tap the same target several times with a wait between two taps (2 to 50 taps, 1 to 10000 ms)"
+  },
   "Swipe between points": {
     "prefix": "swipefrom",
     "body": "swipe from ${1:50}%,${2:80}% to ${3:50}%,${4:20}% over ${5:400} ms",

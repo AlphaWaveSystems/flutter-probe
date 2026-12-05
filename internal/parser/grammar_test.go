@@ -667,6 +667,16 @@ var grammarProductionExamples = []productionExample{
 		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "Buy" in #card`, `tap #buy in #card`, `tap "Buy" below #head`, `tap #card containing "A"`, `tap "x" if visible optional`),
 		want: repeat("action:tap", 12)},
 	{production: "point-step", src: testBody(`tap at 50%,50%`, `double tap at 10,20`, `long press at 5.5%,95%`), want: []string{"action:tap", "action:double_tap", "action:long_press"}},
+	{production: "tap-repeat", src: testBody(`tap "Item" 3 times`, `tap "Item" at 80%,20% 2 times every 200 ms`, `tap at 50%,50% 4 times every 50 ms`, `tap #row 5 times if visible`),
+		want: repeat("action:tap", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			for i, w := range [][2]int{{3, 0}, {2, 200}, {4, 50}, {5, 0}} {
+				a := p.Tests[0].Body[i].(parser.ActionStep)
+				if a.Repeat != w[0] || a.EveryMs != w[1] {
+					t.Fatalf("step %d: repeat %d every %d; want %v", i, a.Repeat, a.EveryMs, w)
+				}
+			}
+		}},
 	{production: "element-point", src: testBody(`tap "Item" at 90%,50%`, `long press #row at 0%,100%`, `double tap "Img" at 50%,50%`),
 		want: []string{"action:tap", "action:long_press", "action:double_tap"}},
 	{production: "percent-point", src: testBody(`tap at 0%,100%`), want: []string{"action:tap"}},

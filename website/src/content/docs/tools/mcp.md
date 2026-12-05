@@ -59,7 +59,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `get_report` | Read the most recently modified JSON test run report |
 | `perf_trend` | Show how a measured performance number (memory, CPU, frames, data) changed over past runs |
 | `perf_compare` | Compare two performance baseline files and list what got worse |
-| `generate_report` | Generate a standalone HTML report from a JSON results file |
+| `generate_report` | Generate a standalone HTML report from a JSON results file (`format: "html-detailed"` adds the step list of every test) |
 | `generate_test` | AI-generate a `.probe` test from a natural language prompt, with the configured `ai:` model (a local model works) |
 | `system_dialog` | List, see, tap, dismiss or wait for OS system dialogs (permission alerts, the iOS share sheet, StoreKit sign-in) on a simulator/emulator; `sign-in-sandbox` provisions the StoreKit tester. Typing is deliberately not exposed (secrets) |
 | `triage_failure` | Optional, advisory: explain failures in a JSON report with the configured `ai:` model (a local model works). Never affects results |
@@ -199,6 +199,8 @@ test "swipe the pager"
   tap at 50%,50%                         # percent of the screen; tap at 120,300 is logical pixels
   long press "Item" at 90%,50%           # a point inside an element, in percent of it
   swipe from 80%,50% to 20%,50% over 400 ms
+  tap "Add" 3 times every 200 ms         # three taps, 200 ms apart (2 to 50 taps; 100 ms when `every` is left out)
+  tap "Map" at 80%,20% 2 times           # a repeat of a point inside an element
 ```
 
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
@@ -259,7 +261,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
-| `generate_report` | Generate a standalone HTML test report from a JSON results file. |
+| `generate_report` | Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. |
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
@@ -349,7 +351,8 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--launch-timeout 3m` | Timeout for `restart the app`/`clear app data` specifically (default 120s) — raise this if those steps time out on an app with an expensive cold-launch path (e.g. Firebase App Check init) |
 | `-v` | Verbose step output — prints `→ step` before each step and `✓/✗ step (Xs)` after; slow steps (>5s) emit `⏱` progress ticks and a `⚠` warning at 80% of timeout. Recommended when diagnosing failures. |
 | `--format json` | Structured JSON results (pipe to `get_report`) |
-| `--format junit` | JUnit XML for CI systems |
+| `--format junit` | JUnit XML for CI systems; add `--test-suite-name NAME` to put the whole run into one `<testsuite>` of that name |
+| `--format html` / `--format html-detailed` | One self-contained HTML page (a failed test's screenshots are inside it); `html-detailed` adds every test's step list and all screenshots. Pass `-o reports/report.html` in `flags` and read the file: the page is large, so give it a file rather than stdout. The `format` argument of the run tools stays `text` or `json` (it selects the shape of the tool's own result); the report formats go through `flags` |
 | `--dry-run` | Validate syntax without a device connection |
 | `--parallel` | Distribute tests across all connected devices |
 | `--shard 1/3` | Run 1/3 of test files (for CI matrix builds) |
