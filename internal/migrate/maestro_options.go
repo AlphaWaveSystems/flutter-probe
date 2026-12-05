@@ -3,6 +3,7 @@ package migrate
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -53,6 +54,38 @@ func (c *converter) noOpOption(cmd, key string, val interface{}) bool {
 	return !b
 }
 
+// tapRepeatIsDefault reports whether a tap's `repeat` or `delay` is Maestro's own default, so the converter writes one plain tap and ignoring the key
+// loses nothing: `repeat: 1` is one tap, and `delay` only spaces out the taps of a `repeat` above 1.
+func tapRepeatIsDefault(cmd, key string, opts map[string]interface{}) bool {
+	if cmd != "tapOn" && cmd != "doubleTapOn" && cmd != "longPressOn" {
+		return false
+	}
+	n, ok := optNumber(opts["repeat"])
+	switch key {
+	case "repeat":
+		return ok && n == 1
+	case "delay":
+		return !ok || n <= 1
+	}
+	return false
+}
+
+// optNumber reads a YAML number (int, float or a numeric string) from an option value.
+func optNumber(v interface{}) (float64, bool) {
+	switch x := v.(type) {
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case float64:
+		return x, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil
+	}
+	return 0, false
+}
+
 // unconsumedOptions returns one warning per option key of the step's command that the converter did not read.
 func (c *converter) unconsumedOptions(step MaestroStep) []string {
 	if c.probing {
@@ -86,7 +119,7 @@ func (c *converter) unconsumedOptions(step MaestroStep) []string {
 	}
 	var warns []string
 	for _, k := range keys {
-		if c.noOpOption(cmd, k, opts[k]) {
+		if c.noOpOption(cmd, k, opts[k]) || tapRepeatIsDefault(cmd, k, opts) {
 			continue
 		}
 		clone := deepCopyMap(step)

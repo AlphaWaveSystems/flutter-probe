@@ -30,7 +30,7 @@ func TestConvertYAML_UnknownOptionKeyIsWarnedFP245(t *testing.T) {
 		{"tapOn", "- tapOn:\n    text: Go\n    bogusKey: 1\n", "bogusKey"},
 		{"tapOn longPress", "- tapOn:\n    text: Go\n    longPress: true\n", "longPress"},
 		{"tapOn waitToSettleTimeoutMs", "- tapOn:\n    text: Go\n    waitToSettleTimeoutMs: 500\n", "waitToSettleTimeoutMs"},
-		{"tapOn repeat", "- tapOn:\n    text: Go\n    repeat: 3\n    delay: 50\n", "repeat"},
+		{"tapOn retryTapIfNoChange", "- tapOn:\n    text: Go\n    retryTapIfNoChange: true\n", "retryTapIfNoChange"},
 		{"longPressOn", "- longPressOn:\n    text: Go\n    x1: 1\n", "x1"},
 		{"doubleTapOn", "- doubleTapOn:\n    id: go\n    x1: 1\n", "x1"},
 		{"inputText", "- inputText:\n    text: hi\n    x1: 1\n", "x1"},
