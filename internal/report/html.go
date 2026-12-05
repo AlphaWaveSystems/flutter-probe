@@ -2,10 +2,10 @@
 package report
 
 import (
-	"github.com/alphawavesystems/flutter-probe/internal/perf"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/alphawavesystems/flutter-probe/internal/perf"
 	"html"
 	"io"
 	"net/http"
@@ -132,20 +132,22 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 	passed, failed, skipped := 0, 0, 0
 	var totalDur time.Duration
 	type resultJSON struct {
-		Name     string   `json:"name"`
-		File     string   `json:"file"`
-		Passed   bool     `json:"passed"`
-		Skipped  bool     `json:"skipped"`
-		DurMs    int64    `json:"dur_ms"`
-		Error    string   `json:"error,omitempty"`
-		Shots    []string `json:"shots,omitempty"`
-		Tags     []string `json:"tags,omitempty"`
-		Perf     []perf.Metrics `json:"perf,omitempty"`
-		TimedOut  bool           `json:"timed_out,omitempty"`          // the test ran past its limit
-		Source    string         `json:"source,omitempty"`             // file:line of the Dart annotation a generated test comes from
-		TimeLimit float64        `json:"time_limit_seconds,omitempty"` // the limit it ran under, only when set
-		Steps     []stepJSON     `json:"steps,omitempty"`              // html-detailed only
-		StepsDropped int         `json:"steps_dropped,omitempty"`
+		Name         string         `json:"name"`
+		File         string         `json:"file"`
+		Passed       bool           `json:"passed"`
+		Skipped      bool           `json:"skipped"`
+		DurMs        int64          `json:"dur_ms"`
+		Error        string         `json:"error,omitempty"`
+		Crash        string         `json:"crash,omitempty"` // why the app died, one line (--crash-evidence)
+		Files        []string       `json:"files,omitempty"` // text artifacts (crash text, device log), shown as links
+		Shots        []string       `json:"shots,omitempty"`
+		Tags         []string       `json:"tags,omitempty"`
+		Perf         []perf.Metrics `json:"perf,omitempty"`
+		TimedOut     bool           `json:"timed_out,omitempty"`          // the test ran past its limit
+		Source       string         `json:"source,omitempty"`             // file:line of the Dart annotation a generated test comes from
+		TimeLimit    float64        `json:"time_limit_seconds,omitempty"` // the limit it ran under, only when set
+		Steps        []stepJSON     `json:"steps,omitempty"`              // html-detailed only
+		StepsDropped int            `json:"steps_dropped,omitempty"`
 	}
 	var rows []resultJSON
 	for _, r := range results {
@@ -171,6 +173,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		if r.Error != nil {
 			rj.Error = r.Error.Error()
 		}
+		if r.Crash != nil {
+			rj.Crash = r.Crash.Line()
+		}
 		rj.TimedOut = r.TimedOut
 		rj.Source = r.SourceRef()
 		if r.TimeLimit > 0 {
@@ -182,12 +187,17 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 			arts = r.Artifacts // a run's own results carry their artifacts
 		}
 		for _, art := range arts {
+			shown := art
 			if filepath.IsAbs(art) {
 				if rel, err := filepath.Rel(reportDir, art); err == nil {
-					art = rel
+					shown = rel
 				}
 			}
-			rj.Shots = append(rj.Shots, shot(art, embed))
+			if ext := strings.ToLower(filepath.Ext(art)); ext == ".txt" || ext == ".log" {
+				rj.Files = append(rj.Files, shown) // text is a link, not an image
+			} else {
+				rj.Shots = append(rj.Shots, shot(shown, embed))
+			}
 		}
 		if h.Detailed {
 			rj.StepsDropped = r.StepsDropped
@@ -278,8 +288,8 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 	}
 
 	tmpl, err := template.New("report").Funcs(template.FuncMap{
-		"escape": html.EscapeString,
-		"join":   strings.Join,
+		"escape":  html.EscapeString,
+		"join":    strings.Join,
 		"sprintf": fmt.Sprintf,
 	}).Parse(reportTemplate)
 	if err != nil {
@@ -440,6 +450,8 @@ function render(results) {
     }).join('');
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
+    const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
+    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
     const perfHtml = (r.perf||[]).map(m => {
@@ -462,7 +474,7 @@ function render(results) {
         '<span class="test-dur">'+r.dur_ms+'ms</span>' +
       '</div>' +
       '<div class="test-detail" id="detail-'+i+'">' +
-        (err||shotsHtml||perfHtml||stepsHtml ? err+stepsHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
+        (err||crashHtml||filesHtml||shotsHtml||perfHtml||stepsHtml ? err+crashHtml+stepsHtml+filesHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
       '</div>' +
     '</div>';
   }).join('');

@@ -20,13 +20,14 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
 | `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
 | `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
-| `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` (Android), `photos` (iOS) or `all`; values are checked before anything runs |
+| `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is a Maestro name (`camera`, `location`, `microphone`, `storage`, `medialibrary`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` on Android; `photos`, `motion`, `reminders`, `siri` on iOS), a full Android id such as `android.permission.CAMERA`, an iOS level (`location always`, `location inuse`, `location never`) or `all`; `action` is `grant`, `deny` or `reset` (also `unset`: back to not asked yet, so the OS asks again). A name the platform lacks, and `photos limited` (simctl cannot set it), are refused with the reason; values are checked before anything runs |
 
 `device_logs` and `set_permissions` take a named device and never `booted`. Example calls:
 
 ```json
 { "name": "device_logs", "arguments": { "device": "emulator-5554", "lines": 100, "level": "W", "filter": "flutter" } }
 { "name": "set_permissions", "arguments": { "device": "emulator-5554", "app": "com.example.app", "permission": "camera", "action": "grant" } }
+{ "name": "set_permissions", "arguments": { "device": "emulator-5554", "app": "com.example.app", "permission": "camera", "action": "unset" } }
 ```
 
 The log text is cut to the newest lines within about 48 KB, and home paths, tokens, keys and passwords are masked before it is returned. On an iOS simulator `simctl privacy` closes the app when a permission changes, so start it again afterwards; iOS cannot grant `notifications` this way (answer the alert with `system_dialog`), and physical iOS devices are not supported. Android has no unset state, so `reset` revokes.
@@ -40,7 +41,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `read_test` | Read the contents of a `.probe` file |
 | `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file. A path inside `tests/generated/` is refused (see [Annotation-driven tests](#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen)) |
 | `run_script` | Execute inline ProbeScript without creating a file |
-| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
+| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category, the counts `todo_steps` and `warning_steps` (steps lost or approximated; `strict: "true"` makes the call an error when either is above zero) and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
 | `run_tests` | Run `.probe` test files (supports composite multi-device tests via `composite_devices`) |
 | `start_tests` | Start the same run in the background and return a `job_id` at once, for a multi-device run or one that outlasts your client's tool timeout |
 | `test_status` | Progress of a background run: state (`running`, `passed`, `failed`, `cancelled`), elapsed seconds and the last lines of output |
@@ -99,6 +100,16 @@ Studio's Send request, Network tab and Explain failures methods are deliberately
 test "show the total"
   store text of #total as amount         # any selector: store text of "Balance" as bal
   see "Total: <amount>"
+```
+
+`write_test` also copies a widget's text to the clipboard and erases characters from the focused field, the forms Maestro calls `copyTextFrom` and `eraseText` (the copy needs a `probe_agent` that reports `read_text`, the erase one that reports `press_key`; an older agent is refused with an update message):
+
+```probe
+test "reuse a generated id"
+  copy text of #orderId to clipboard     # also: copy #orderId to clipboard; the text is in <clipboard> afterwards
+  tap on #search_field
+  erase 5 characters                     # backspaces the focused field 5 times (1 to 100); erase characters is 50
+  type "<clipboard>"
 ```
 
 `write_test` also asserts which tab, navigation destination, chip or list tile is selected, and whether the device is in dark or light mode (needs a `probe_agent` that reports `see_selected`; an older agent is refused with an update message):
@@ -312,6 +323,9 @@ This table is generated from the server's own `tools/list`, so it always matches
     {"name": "checkout", "file": "tests/b.probe", "status": "failed", "duration_ms": 5000,
      "error": "step 3: see \"Done\" timed out", "device": "emulator-5554", "attempts": 2, "timed_out": true,
      "source": "lib/checkout.dart:42", "artifacts": ["shots/checkout.png"]},
+    {"name": "crash", "file": "tests/d.probe", "status": "failed", "duration_ms": 3000, "error": "tap: connection closed",
+     "artifacts": ["crash/crash-1a2b3c4d/exit.txt", "crash/crash-1a2b3c4d/crash.txt", "crash/crash-1a2b3c4d/logcat.txt"],
+     "crash": {"kind": "native_crash", "gone": true, "pid": 3682, "summary": "Fatal signal 6 (SIGABRT)", "files": ["crash/crash-1a2b3c4d/crash.txt"]}},
     {"name": "legacy", "file": "tests/c.probe", "status": "skipped", "duration_ms": 0}
   ]
 }
@@ -322,7 +336,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `success` | `true` when the CLI exited 0 and no test failed |
 | `exit_code` | The CLI's exit code (`-1` when it could not be started) |
 | `total`, `passed`, `failed`, `skipped`, `duration_ms` | Counts and the summed test duration |
-| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out`, `source` (the Dart `file:line` a generated test comes from) and `artifacts` appear only when they apply |
+| `results[]` | One entry per test: `name`, `file`, `status` (`passed`, `failed`, `skipped`), `duration_ms`; `error`, `device`, `attempts` (only after a re-run), `timed_out`, `source` (the Dart `file:line` a generated test comes from), `artifacts` and `crash` (with `--crash-evidence` in `flags`: why the app of a failed test died, with the crash text and the log of the test among the artifacts) appear only when they apply |
 | `job_id`, `state`, `duration_s` | Added by `test_result` |
 
 When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
@@ -362,6 +376,8 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--dry-run` | Validate syntax without a device connection |
 | `--parallel` | Distribute tests across all connected devices |
 | `--shard 1/3` | Run 1/3 of test files (for CI matrix builds) |
+| `--shard-split 2` | Split the suite over 2 running devices: each test file goes to one device (6 files = 3 + 3), like Maestro's `--shard-split`. A test reads its device's number with `${PROBE_SHARD_INDEX}` (1..N) and `${PROBE_SHARD_COUNT}` |
+| `--shard-all 2` | Run the whole suite on each of 2 running devices, like Maestro's `--shard-all`; each result carries a `shard` number. Name the devices with `--devices a,b` in `flags` (or `a,b` as the `device` argument), otherwise the first N connected ones are used; fewer running than N is an error. Not combinable with `--shard N/M` |
 | `-e NAME=VALUE` | Set `${NAME}` for the steps of the run, repeatable (`flags: "-e USER=ana -e API=http://localhost:8080"`; a value holds no spaces, because `flags` is split on spaces). It wins over the shell's environment and the `environment:` block of probe.yaml. A step may say `${NAME:-default}`. Works in `run_script` too. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in |
 | `--shard-root <dir>` | Directory the shard keys are taken from. Give the same one in every shard job (see the [CI/CD guide](/ci-cd/github-actions/)) |
 | `--host <ip> --token <t>` | WiFi mode for physical devices |
@@ -374,6 +390,7 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `test_output_dir` (parameter) | The folder the run's artifacts go to (`--test-output-dir`): `test_output_dir: "build/probe-results"`. It overrides `reports_folder` of `probe.yaml`. Which files run, and their order, is `tests.include` / `tests.execution_order` in `probe.yaml` |
 | `--record` | Write a step-by-step recording of each test attempt under `reports_folder/recordings/`: steps, screenshots, widget trees, the app's Dart HTTP calls (credentials redacted) and an offline viewer. Local only; never uploaded. `--record-dir DIR` changes the folder |
 | `--stream` | Emit one ndjson line per test as it completes (requires `--format json`) |
+| `--analyze` | Optional, opt in: after each test that passes, the vision model of the `ai:` block reviews its final screen for spelling, layout and UI defects and an HTML report is written (`reports/analysis.html`, or `--analyze-report FILE`; read the file, it is not returned as text). `--analyze-steps` also reviews the screen after every step (at most 20 screens per test). Needs `ai:` in `probe.yaml` (`provider: local` keeps screenshots on the machine); `ai.redact` regions are blacked out before sending. Advisory: never changes results or the exit code |
 | `--ai-heal` | Optional, advisory: with an `ai:` block in `probe.yaml`, add a `selector_proposal` to each selector step that ran into its timeout in the JSON report. Not applied and not verified; the step stays failed and results do not change |
 
 For example, an agent that wants the contract the app relies on runs the suite and then reads the files:
@@ -1038,7 +1055,7 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 
 > "Convert this Maestro flow and tell me what is left to fix."
 
-1. `migrate_maestro` with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. A plain `launchApp` becomes `restart the app` (Maestro stops a running app first) and `retry` with `maxRetries: N` becomes `retry N+1 times` (Maestro counts the repeats after the first run). Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
+1. `migrate_maestro` (pass `strict: "true"` to make the call an error when any step was lost or approximated; the result always reports `todo_steps` and `warning_steps`, and names every option key ProbeScript has no form for in a warning) with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. A plain `launchApp` becomes `restart the app` (Maestro stops a running app first) and `retry` with `maxRetries: N` becomes `retry N+1 times` (Maestro counts the repeats after the first run). Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
 2. Fix the TODO lines, then `write_test` the result, or call `migrate_maestro` again with `source` and `output` to write the files
 3. For a whole Maestro workspace (a folder with `config.yaml`), pass the folder as `source`: only the flows the config selects convert, and the result carries the `probe_yaml` text and notes. The `probe.yaml` holds `tests.include` (the `flows` globs, `.yaml` read as `.probe`), `tests.execution_order` and `tests.continue_on_failure` (from `executionOrder`), `defaults.include_tags` / `defaults.exclude_tags` and `reports_folder` (from `testOutputDir`); each `config.yaml` key with no `probe.yaml` equivalent (platform and cloud settings, an unknown key) is one note naming it
 4. For annotated Dart instead of `.probe` files (**experimental**), pass `format: "annotations"` (the same as `probe migrate maestro --format annotations`). Each flow becomes a `@ProbeSuite` class of annotation steps (`Tap(text: 'Sign In')`, `See('Home')`, ...) that you put under `lib/` of a package with `flutter_probe_annotation` and `flutter_probe_gen`; `dart run build_runner build` then writes the `.probe` files. A step the annotations have no form for yet (for example a tap at a screen point, or `scroll until`) stays in the Dart as a `// TODO(migrate)` comment, with a warning and a count under `annotation-gap` in the summary. With `yaml` or `dry_run: "true"` each file's `dart` field holds the Dart and `probe` the ProbeScript it was made from

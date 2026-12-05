@@ -64,6 +64,11 @@
     "body": "composite test \"${1:name}\"",
     "description": "Define a multi-device test"
   },
+  "copy text of": {
+    "prefix": "copy text of #orderId to clipboard",
+    "body": "copy text of #${1:orderId} to clipboard",
+    "description": "Put the text a widget of the app shows on the device clipboard and into <clipboard>, like Maestro's copyTextFrom and maestro.copiedText. Needs a probe_agent that reports read_text; an older agent is refused with an update message"
+  },
   "copy to clipboard": {
     "prefix": "copy \"text\" to clipboard",
     "body": "copy \"${1:text}\" to clipboard",
@@ -108,6 +113,11 @@
     "prefix": "drag #source to #target",
     "body": "drag #${1:source} to #${2:target}",
     "description": "Drag one widget to another"
+  },
+  "erase N characters": {
+    "prefix": "erase 5 characters",
+    "body": "erase ${1:5} characters",
+    "description": "Backspace the focused text field N times (1 to 100; erase characters is 50, like Maestro's eraseText). A field shorter than N is emptied. Needs a probe_agent that reports press_key"
   },
   "if (value)": {
     "prefix": "if \"<n>\" equals \"3\"",
@@ -358,6 +368,11 @@
     "prefix": "type \"text\" into \"Field\" optional",
     "body": "type \"${1:text}\" into \"${2:Field}\" optional",
     "description": "Attempt to type; continue if the field isn't found"
+  },
+  "unset permission": {
+    "prefix": "unset permission \"camera\"",
+    "body": "unset permission \"${1:camera}\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: pm revoke and clear the user-set and user-fixed flags; iOS simulator: simctl privacy reset)"
   },
   "wait N seconds": {
     "prefix": "wait 5 seconds",

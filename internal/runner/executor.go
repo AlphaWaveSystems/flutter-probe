@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alphawavesystems/flutter-probe/internal/ai"
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -58,6 +59,11 @@ type Executor struct {
 	aiProvider           ai.VisionProvider  // nil unless ai.provider/ai.api_key are both set and valid
 	aiConfigErr          error              // set by SetAI when ai.provider has an unrecognized value
 	aiText               ai.TextCompleter   // set only when ai.vision: false (text-only `with ai`)
+	analyzeOn            bool               // `probe test --analyze`: screens of this attempt are reviewed by the AI model
+	analyzeStopped       bool               // a review failed, so the rest of the attempt sends nothing more
+	analyzeHashed        bool               // analyzeLast holds the hash of the last screen sent
+	analyzeLast          [32]byte
+	analysis             []ScreenAnalysis
 	selectorFailures     []selectorFailure  // failed selector steps of this executor, for FailedSelector
 	resolvedSelectors    []resolvedSelector // selectors the running step resolved, cleared when the step ends
 	maxReconnectAttempts int                // max auto-reconnect attempts per call (default 4)
@@ -609,6 +615,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "grant all permissions"
 		case parser.VerbRevokeAllPerms:
 			return "revoke all permissions"
+		case parser.VerbUnsetPermission:
+			return fmt.Sprintf("unset permission %q", s.Name)
+		case parser.VerbUnsetAllPerms:
+			return "unset all permissions"
 		case parser.VerbLongPress:
 			if d := pointDescription(s); d != "" {
 				return d
@@ -660,6 +670,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("add media %q", s.Name)
 		case parser.VerbTapNative:
 			return fmt.Sprintf("tap native %q", s.Name)
+		case parser.VerbCopyText:
+			if s.Sel != nil {
+				return fmt.Sprintf("copy text of %q to clipboard", s.Sel.Text)
+			}
+		case parser.VerbErase:
+			return fmt.Sprintf("erase %d characters", s.Count)
 		case parser.VerbStoreText:
 			if s.Sel != nil {
 				return fmt.Sprintf("store text of %q as %q", s.Sel.Text, capShown(s.Name))
@@ -1127,6 +1143,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		}
 		return e.relaunchAfterIOSPermissionChange(ctx)
 
+	case parser.VerbUnsetPermission:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetPermission(ctx, a.Name); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetAllPerms:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetAllPermissions(ctx); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
 	case parser.VerbKill:
 		if e.deviceCtx == nil {
 			fmt.Println("    \033[33m⚠\033[0m  Skipping kill (cloud mode)")
@@ -1251,6 +1285,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 
 	case parser.VerbStoreText:
 		return e.runStoreText(ctx, a)
+
+	case parser.VerbCopyText:
+		// FP-250: the text a widget of the app shows goes on the clipboard and into <clipboard>, the way Maestro's copyTextFrom fills maestro.copiedText.
+		text, err := e.readTextToCopy(ctx, a)
+		if err != nil {
+			return err
+		}
+		err = e.client.CopyToClipboard(ctx, text)
+		e.clipboard().afterCopy(false, err) // after the copy: a copy that failed must not clear what the clipboard still holds
+		if err != nil {
+			return err
+		}
+		e.setVar("clipboard", text, false)
+		fmt.Printf("    copied %d characters to the clipboard\n", utf8.RuneCountInString(text))
+		return nil
+
+	case parser.VerbErase:
+		return e.runErase(ctx, a)
 
 	case parser.VerbStoreWebView:
 		return e.runStoreWebView(ctx, a)
@@ -2237,11 +2289,12 @@ func parseEnvRef(m string) (name, def string, hasDef bool) {
 
 // EnvLayers is where ${NAME} values come from besides the process environment. The order, highest first, is
 // Flag (probe test -e NAME=VALUE), the process environment, File (the probe.yaml environment: block), then the built-ins
-// PROBE_DEVICE_ID and PROBE_SHARD_INDEX.
+// PROBE_DEVICE_ID, PROBE_SHARD_INDEX and PROBE_SHARD_COUNT.
 type EnvLayers struct {
 	Flag       map[string]string
 	File       map[string]string
-	ShardIndex int // 1-based shard of --shard N/M; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardIndex int // 1-based shard of --shard N/M or the device of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardCount int // M of --shard N/M or N of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_COUNT is then unset)
 }
 
 // SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
@@ -2266,6 +2319,10 @@ func (e *Executor) lookupEnv(name string) (string, bool) {
 	case "PROBE_SHARD_INDEX":
 		if e.envLayers.ShardIndex > 0 {
 			return strconv.Itoa(e.envLayers.ShardIndex), true
+		}
+	case "PROBE_SHARD_COUNT":
+		if e.envLayers.ShardCount > 0 {
+			return strconv.Itoa(e.envLayers.ShardCount), true
 		}
 	}
 	return "", false

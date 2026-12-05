@@ -237,6 +237,10 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 	o := r.junit
 	base := junitCase{Name: res.TestName, Classname: path + o.ClassSuffix, File: path}
 	var props []junitProp
+	if res.Shard > 0 { // --shard-all: the same test ran on every device; the shard keeps the cases apart
+		base.Classname += fmt.Sprintf("-shard%d", res.Shard)
+		props = append(props, junitProp{"shard", fmt.Sprint(res.Shard)})
+	}
 	if res.Row >= 0 && strings.Contains(res.TestName, "[row ") {
 		props = append(props, junitProp{"row", fmt.Sprint(res.Row + 1)})
 	}
@@ -295,6 +299,7 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 		}
 		// the artifacts of all attempts belong to the case that carries the final outcome
 		out[len(out)-1].c.SystemOut = o.artifactLines(res.Artifacts)
+		addCrashLine(&out[len(out)-1].c, res.Crash)
 		return out
 	}
 	var extra []junitProp
@@ -303,6 +308,7 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 	}
 	one := mk(res.Passed, res.Skipped, res.Error, res.Duration, extra...)
 	one.c.SystemOut = o.artifactLines(res.Artifacts)
+	addCrashLine(&one.c, res.Crash)
 	return []timedCase{one}
 }
 
@@ -387,6 +393,21 @@ func (r *Reporter) junitSuiteProps() *junitProps {
 		return nil
 	}
 	return &junitProps{Props: p}
+}
+
+// addCrashLine puts the one-line crash evidence of a failed test under the failure's text, so the JUnit report says why the app died. A test with no crash
+// evidence, or one that did not fail, is unchanged.
+func addCrashLine(c *junitCase, crash *CrashReport) {
+	if crash == nil {
+		return
+	}
+	line := crash.Line()
+	switch {
+	case c.Failure != nil:
+		c.Failure.Text += "\n  " + line
+	case c.Error != nil:
+		c.Error.Text += "\n  " + line
+	}
 }
 
 // cleanSuiteName is the --test-suite-name as the report writes it: masked, one line, trimmed, cut to MaxSuiteNameRunes.

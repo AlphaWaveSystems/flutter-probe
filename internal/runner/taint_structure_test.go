@@ -906,7 +906,7 @@ func setVarCalls(fset *token.FileSet, f *ast.File) []setVarCall {
 // added here by someone who has read the taint design.
 var expectedSetVarCalls = map[setVarCall]int{
 	{"Executor.SetVar", "false"}:                  1, // a data-driven row
-	{"Executor.runAction", "false"}:               0, // (none: the clipboard and the store pass their own taint)
+	{"Executor.runAction", "false"}:               1, // copy text of: the text of a widget of the app (not a page) goes into <clipboard>, untainted (FP-250)
 	{"Executor.runAction", "len(by) > 0"}:         1, // store: a copy of a tainted value is tainted
 	{"Executor.runAction", "e.clipboard().get()"}: 1, // paste: the taint of what was copied
 	{"Executor.runReadWithAI", "false"}:           1, // the text an AI provider read from a screenshot (a stated limit)

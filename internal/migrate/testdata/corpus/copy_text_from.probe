@@ -1,0 +1,11 @@
+# Converted from Maestro — app: com.example.shop
+
+test "copy_text_from"
+  restart the app
+  copy text of #order_id to clipboard
+  tap on #search_field
+  type "<clipboard>" into #search_field
+  copy text of "Order total" to clipboard
+  erase characters
+  erase 100 characters
+  paste from clipboard

@@ -28,6 +28,7 @@ const (
 	crashMaxLineRunes   = 240                    // the printed line
 	crashWindowGrace    = 10 * time.Second       // an exit entry may be this much older than the start of the test and still belong to it
 	crashMaxWindow      = 6 * time.Hour
+	crashLogMaxBytes    = 256 << 10 // the log slice kept with a report
 )
 
 // crashTotalTimeout bounds everything one collection does. It is a variable only so a test can shorten it; nothing else changes it.
@@ -86,6 +87,11 @@ type CrashReport struct {
 	Evidence device.CrashEvidence
 	// Files are the files written for this report (absolute paths), set by the runner when the test failed; empty when none were.
 	Files []string
+	// LogLines is the device's log (Android) or the process's log (iOS simulator) from the start of the test to the failure: cleaned, masked and cut. LogName is the
+	// file it is written to ("logcat.txt" or "simulator.log"). Empty when the log could not be read.
+	LogLines     []string
+	LogName      string
+	LogTruncated bool
 }
 
 // Line is the one line printed for a failed test. It holds only masked text and is cut by the collector.
@@ -171,8 +177,21 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 	scr := hosted.NewScrubber() // one per collection: it counts and is not safe for two goroutines
 	redact := func(s string) string { return scr.ScrubText(sysdialog.ScrubKnown(s)) }
 	var gone *CrashReport
+	var now time.Time
+	// withLog adds the device's log of the test's seconds to a report: read once, after the death is known, on its own look at the device.
+	withLog := func(c *CrashReport) *CrashReport {
+		if c == nil {
+			return nil
+		}
+		lines, cut, err := device.AndroidLogSlice(ctx, p.runner, p.serial, now.Add(-since), redact, crashLogMaxBytes)
+		if err == nil && len(lines) > 0 {
+			c.LogLines, c.LogName, c.LogTruncated = lines, "logcat.txt", cut
+		}
+		return c
+	}
 	for attempt := 1; attempt <= crashPolls; attempt++ {
-		now, err := p.deviceNow(ctx)
+		var err error
+		now, err = p.deviceNow(ctx)
 		if err != nil {
 			return nil
 		}
@@ -193,7 +212,7 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 				}
 			}
 			ev.Summary = device.CleanOneLine(ev.Summary, 160)
-			return &CrashReport{Gone: !alive, Kind: rec.Kind, Evidence: ev}
+			return withLog(&CrashReport{Gone: !alive, Kind: rec.Kind, Evidence: ev})
 		case dead:
 			gone = &CrashReport{Gone: true, Kind: device.ExitUnknown, Evidence: ev}
 		default:
@@ -207,7 +226,7 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 			}
 		}
 	}
-	return gone
+	return withLog(gone)
 }
 
 // collectCrashOnce looks at the device for the evidence of a dead app. Its contract, which other callers rely on and which must stay stable:
@@ -222,6 +241,10 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 //     uses up one of the looks: pass a fresh context with its own bound, derived from the run's context so that a cancelled run still stops it at once.
 func (e *Executor) collectCrashOnce(ctx context.Context) {
 	dc := e.deviceCtx
+	if dc != nil && dc.Platform == device.PlatformIOS {
+		e.collectSimCrashOnce(ctx)
+		return
+	}
 	if dc == nil || !dc.CrashEvidence || dc.Platform != device.PlatformAndroid || !device.ValidPackageName(dc.AppID) || e.crashReport != nil || e.crashTries >= crashMaxCollections || ctx.Err() != nil {
 		return // a cancelled context makes no call and does not use up one of the tries
 	}
