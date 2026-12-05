@@ -488,7 +488,7 @@ React to what your backend or BFF returns: `wait for response GET "/api/orders" 
 
 ### Named devices
 
-Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial). `probe device start --platform ios --name probe-checkout` boots (or creates) a simulator under that name; running Android emulators are listed and reported by their AVD name.
+Every simulator or emulator probe opens has a name, and every test result records the device it ran on (name and id/serial; physical devices by model or serial). `probe device start --platform ios --name probe-checkout` boots (or creates) a simulator under that name; running Android emulators are listed and reported by their AVD name. `probe device start --device-model pixel_6 --device-os android-35 --device-locale de_DE` (or `iPhone-17` / `iOS-26-5` with `--platform ios`) creates the AVD or simulator when it is missing, as `maestro start-device` does (`--force-create` recreates it), and `probe hierarchy [--format json]` prints the widget tree.
 
 ### Multi-language apps
 

@@ -15,7 +15,8 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe perf trend` / `probe perf compare` | Show a measured number over past runs, or compare two baseline files. See [Performance testing](/advanced/performance/) |
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
-| `probe device start` | Start an emulator/simulator. `--name` names the iOS simulator it boots (created when missing); Android emulators run under their AVD name |
+| `probe device start` | Start an emulator/simulator. `--name` names the iOS simulator it boots (created when missing); Android emulators run under their AVD name. `--device-model`, `--device-os`, `--device-locale` and `--force-create` create the device on demand, as `maestro start-device` |
+| `probe hierarchy` | Print the widget tree of the running app, as text or `--format json` (like `maestro hierarchy`) |
 | `probe ide serve` | Editor transport for editor extensions: JSON-RPC 2.0 on stdin and stdout, two read-only methods (`lint_text`, `list_devices`). See [Editor transport](/tools/editor-transport/) |
 | `probe record` | Record user interactions as ProbeScript |
 | `probe report` | Generate HTML report from test results |
@@ -319,9 +320,23 @@ probe device list
 probe device start --platform android
 probe device start --platform ios
 probe device start --platform ios --name probe-checkout   # boot (or create) a simulator called probe-checkout
+probe device start --platform android --device-model pixel_6 --device-os android-35 --device-locale de_DE   # creates probe-pixel_6-android-35 when missing
+probe device start --platform ios --device-model iPhone-17 --device-os iOS-26-5 --device-locale de_DE      # creates probe-iPhone-17-iOS-26-5 when missing
+probe device start --platform ios --device-model iPhone-17 --name probe-checkout --force-create           # delete and recreate that simulator
 probe device view --device <id>                            # interactive device view over a local WebSocket (preview)
 probe device set appearance dark --device <id>             # dark mode, font scale, app language, orientation, deep link
 ```
+
+**Creating a device on demand.** `--device-model`, `--device-os`, `--device-locale` and `--force-create` follow Maestro's `start-device`. When no AVD or simulator of that name exists it is created and named `probe-<model>-<os>` (or the `--avd` / `--name` you give); one that exists is started as it is, and refused with a message when it was made from another model or OS. `--force-create` deletes the device of that name and creates it again. Model and OS use Maestro's spelling: iOS `iPhone-17` and `iOS-26-5` (see `xcrun simctl list devicetypes` and `runtimes`), Android `pixel_6` (an `avdmanager` device id, default `pixel_6`) and `android-35` (default: the newest phone system image installed). A missing Android system image is never downloaded: the error names the `sdkmanager` command. `--device-locale` takes `de_DE` or `de-DE` (a language and a region) and sets the language of the device itself: an iOS simulator gets it before it boots (a simulator that is already running is refused, not restarted), an Android emulator gets it through `adb root` and a framework restart, which needs a `google_apis` or plain system image, not a Play Store one. Maestro's `--platform web` and its deprecated `--os-version` are not supported.
+
+## probe hierarchy
+
+```bash
+probe hierarchy --device <id>                    # the agent's dump: one widget per line, Type(key=...)
+probe hierarchy --format json --device <id>      # {"widgets":[{"type","key","children":[...]}]}
+```
+
+Prints the widget tree of the app on a device so you can find the selectors a test needs. The app must be running with the probe agent. It runs a `dump widget tree` step through `probe test`, so `--config` works as it does there, and a text field's value is masked as in any dump. The MCP tool `get_widget_tree` takes `format: "json"` for the same JSON.
 
 `probe device view` starts a hub on `127.0.0.1` with a one-time token and prints one JSON line with `url`, `token` and `device`. It shows the Flutter layer from the on-device agent (not the status bar or system dialogs), accepts tap, long press, swipe and typed text, and writes no files. The protocol is described in [`docs/studio-device-protocol.md`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/studio-device-protocol.md). The VS Code command "FlutterProbe: Open Device View" uses it.
 

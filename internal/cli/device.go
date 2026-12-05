@@ -41,16 +41,34 @@ var deviceListCmd = &cobra.Command{
 
 var deviceStartCmd = &cobra.Command{
 	Use:   "start",
-	Short: "Start an Android emulator or iOS simulator",
+	Short: "Start an Android emulator or iOS simulator, creating it on demand",
+	Long: `Start an Android emulator or iOS simulator.
+
+Without options the first AVD (or the simulator named by --udid / --name) is started.
+--device-model, --device-os, --device-locale and --force-create choose or create the device, as
+'maestro start-device' does: a missing AVD or simulator is created and named probe-<model>-<os> (or the
+--avd / --name you give), an existing one of that name is started as it is, and --force-create replaces it.
+A missing Android system image is never downloaded: the error names the sdkmanager command.`,
+	Example: `  probe device start --platform android --device-model pixel_6 --device-os android-35 --device-locale de_DE
+  probe device start --platform ios --device-model iPhone-17 --device-os iOS-26-5 --name my-sim`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx := context.Background()
 		platform, _ := cmd.Flags().GetString("platform")
 		avd, _ := cmd.Flags().GetString("avd")
+		opts := startOptionsFromFlags(cmd)
 
 		dm := device.NewManager()
 
 		switch platform {
 		case "android":
+			if opts.Requested() {
+				d, err := dm.StartAndroidWith(ctx, avd, opts, 0)
+				if err != nil {
+					return err
+				}
+				statusOK(os.Stdout, "Emulator %s (%s) is online", d.Name, d.ID)
+				return nil
+			}
 			if avd == "" {
 				// List available AVDs and pick first
 				adb := device.NewADB()
@@ -69,6 +87,15 @@ var deviceStartCmd = &cobra.Command{
 		case "ios":
 			udid, _ := cmd.Flags().GetString("udid")
 			name, _ := cmd.Flags().GetString("name")
+			if opts.Requested() {
+				opts.Name = name
+				d, err := dm.StartIOSWith(ctx, udid, opts)
+				if err != nil {
+					return err
+				}
+				statusOK(os.Stdout, "Simulator %s (%s) is booted", d.Name, d.ID)
+				return nil
+			}
 			fmt.Println("  Booting iOS simulator...")
 			d, err := dm.StartIOSNamed(ctx, udid, name)
 			if err != nil {
@@ -82,7 +109,22 @@ var deviceStartCmd = &cobra.Command{
 	},
 }
 
+// startOptionsFromFlags reads --device-model, --device-os, --device-locale and --force-create.
+func startOptionsFromFlags(cmd *cobra.Command) device.StartOptions {
+	f := cmd.Flags()
+	var o device.StartOptions
+	o.Model, _ = f.GetString("device-model")
+	o.OS, _ = f.GetString("device-os")
+	o.Locale, _ = f.GetString("device-locale")
+	o.ForceCreate, _ = f.GetBool("force-create")
+	return o
+}
+
 func init() {
+	deviceStartCmd.Flags().String("device-model", "", "create the device when missing with this model: iOS iPhone-11, Android pixel_6 (the name defaults to probe-<model>-<os>)")
+	deviceStartCmd.Flags().String("device-os", "", "OS version of the device to create: iOS iOS-18-2, Android android-35 (default: the newest installed)")
+	deviceStartCmd.Flags().String("device-locale", "", "language and region of the device, such as de_DE (applied as it boots; a running simulator is not restarted)")
+	deviceStartCmd.Flags().Bool("force-create", false, "delete and recreate the AVD or simulator of that name instead of starting it")
 	deviceStartCmd.Flags().StringP("platform", "p", "android", "platform: android | ios")
 	deviceStartCmd.Flags().String("avd", "", "AVD name to start (default: first available)")
 	deviceStartCmd.Flags().String("udid", "", "iOS simulator UDID to boot (default: auto-select)")

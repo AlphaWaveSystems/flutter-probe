@@ -24,6 +24,7 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/updatecheck"
+	"github.com/alphawavesystems/flutter-probe/internal/widgettree"
 )
 
 // Version is reported in the MCP `initialize` response. Override at startup
@@ -163,7 +164,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name:        "start_device",
-		Description: "Boot an Android emulator (by AVD name) or iOS simulator (by UDID). Blocks until the device is online. Returns the booted device's id, name, platform, and state.",
+		Description: "Boot an Android emulator (by AVD name) or iOS simulator (by UDID). Blocks until the device is online. Returns the booted device's id, name, platform, and state. With device_model, device_os, device_locale or force_create it works like `maestro start-device`: a missing AVD or simulator is created (named probe-<model>-<os> unless avd/name is given), an existing one of that name is started as it is, and force_create replaces it. A missing Android system image is not downloaded; the error names the sdkmanager command.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"platform"},
@@ -173,6 +174,11 @@ var tools = []mcpTool{
 				"udid":     {Type: "string", Description: "iOS simulator UDID (optional for ios; auto-selects if omitted)"},
 				"name":     {Type: "string", Description: "iOS simulator name: boots the simulator with this name, creating it when missing. Every simulator probe opens is named so test results are tied to a device"},
 				"timeout":  {Type: "string", Description: "Boot timeout as a Go duration, e.g. 90s (default 120s)"},
+
+				"device_model":  {Type: "string", Description: "Model to create when the device is missing: iOS iPhone-11 (see xcrun simctl list devicetypes), Android pixel_6 (an avdmanager device id; default pixel_6)"},
+				"device_os":     {Type: "string", Description: "OS version to create: iOS iOS-18-2 (or 18.2), Android android-35 (or 35; default the newest installed phone image)"},
+				"device_locale": {Type: "string", Description: "Language and region of the device, such as de_DE or pt-BR, applied while it boots (an already running simulator is refused, not restarted)"},
+				"force_create":  {Type: "string", Description: "\"true\" deletes and recreates the AVD or simulator of that name instead of starting it"},
 			},
 		},
 	},
@@ -209,6 +215,7 @@ var tools = []mcpTool{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"device":  {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"format":  {Type: "string", Description: "\"json\" returns the tree as JSON ({\"widgets\":[{\"type\",\"key\",\"children\"}]}, the same as `probe hierarchy --format json`); default \"text\", the agent's one-line-per-widget dump"},
 				"compact": {Type: "string", Description: "\"true\" returns only the widgets with a key and the controls and text widgets (Text, TextField, buttons, AppBar, Scaffold, ...), one per line as Type or Type key=<key>, nested by the kept widgets; a widget without a key prints no key. Default: the full tree"},
 			},
 		},
@@ -795,7 +802,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "set_permissions":
 		return s.setPermissions(req.ID, params.Arguments)
 	case "get_widget_tree":
-		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true")
+		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true", args["format"])
 	case "read_test":
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
@@ -946,7 +953,10 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format strin
 }
 
 // getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
-func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpResponse {
+func (s *Server) getWidgetTree(id any, deviceID string, compact bool, format string) *mcpResponse {
+	if format != "" && format != "text" && format != "json" {
+		return errResp(id, -32602, "format must be \"text\" or \"json\"")
+	}
 	script := "test \"mcp_widget_tree\"\n  dump widget tree\n"
 	out, err := s.runInlineScript(script, "", deviceID)
 	if err != nil {
@@ -958,6 +968,13 @@ func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpRespon
 	}
 	if compact {
 		tree = compactWidgetTree(tree)
+	}
+	if format == "json" {
+		j, err := widgettree.JSON(tree)
+		if err != nil {
+			return textResp(id, "widget tree to JSON: "+err.Error(), err)
+		}
+		tree = j
 	}
 	return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
 		"content": []map[string]any{{"type": "text", "text": tree}},
@@ -1454,6 +1471,8 @@ type devManager interface {
 	Start(ctx context.Context, avdName string, bootTimeout, pollInterval time.Duration) (*device.Device, error)
 	StartIOS(ctx context.Context, udid string) (*device.Device, error)
 	StartIOSNamed(ctx context.Context, udid, name string) (*device.Device, error)
+	StartAndroidWith(ctx context.Context, avd string, o device.StartOptions, bootTimeout time.Duration) (*device.Device, error)
+	StartIOSWith(ctx context.Context, udid string, o device.StartOptions) (*device.Device, error)
 	SimCtl() *ios.SimCtl
 	ADB() *device.ADB
 }
@@ -1528,6 +1547,11 @@ func (s *Server) startDevice(id any, raw json.RawMessage) *mcpResponse {
 		UDID     string `json:"udid"`
 		Name     string `json:"name"`
 		Timeout  string `json:"timeout"`
+
+		DeviceModel  string `json:"device_model"`
+		DeviceOS     string `json:"device_os"`
+		DeviceLocale string `json:"device_locale"`
+		ForceCreate  string `json:"force_create"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &args); err != nil {
@@ -1554,6 +1578,23 @@ func (s *Server) startDevice(id any, raw json.RawMessage) *mcpResponse {
 	dm := deviceManager()
 	var booted *device.Device
 	var err error
+	opts := device.StartOptions{Model: args.DeviceModel, OS: args.DeviceOS, Locale: args.DeviceLocale, ForceCreate: args.ForceCreate == "true", Name: args.Name}
+	if opts.Requested() {
+		if platform == "android" {
+			booted, err = dm.StartAndroidWith(ctx, args.AVD, opts, timeout)
+		} else {
+			booted, err = dm.StartIOSWith(ctx, args.UDID, opts)
+		}
+		if err != nil {
+			return textResp(id, "start device: "+err.Error(), err)
+		}
+		return jsonResp(id, map[string]any{
+			"id":       booted.ID,
+			"name":     booted.Name,
+			"platform": string(booted.Platform),
+			"state":    booted.State,
+		})
+	}
 	switch platform {
 	case "android":
 		if args.AVD == "" {
