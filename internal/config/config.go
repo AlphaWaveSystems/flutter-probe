@@ -51,6 +51,7 @@ type Config struct {
 	Hosted    HostedConfig     `yaml:"hosted"`
 	Contracts ContractsConfig  `yaml:"contracts"`
 	Env       map[string]string `yaml:"environment"`
+	Tests     TestsConfig      `yaml:"tests"`
 
 	// ProbeVersion pins the FlutterProbe CLI release the project is tested with: an exact release ("0.25.1") or a
 	// release line ("0.25.x"). Empty means no pin. probe test refuses to start when the running CLI does not meet it.
@@ -88,6 +89,21 @@ type ContractsConfig struct {
 	// OpenAPI lists OpenAPI 3.x documents (JSON or YAML). A single path or a list is accepted. A relative path is relative to the
 	// folder of this probe.yaml.
 	OpenAPI StringList `yaml:"openapi"`
+}
+
+// TestsConfig is the test discovery and execution order of `probe test` (Maestro's workspace config.yaml: flows,
+// executionOrder). Every key is optional; without them `probe test` runs every .probe file under the directory it is
+// given, in name order, and goes on after a failure.
+type TestsConfig struct {
+	// Include lists globs, relative to each directory `probe test` is given, that select the test files: `*` matches inside one
+	// folder, `**` crosses folders, and a leading `!` removes the files a glob matches. At least one glob without `!` is needed.
+	// Empty means every .probe file under the directory, recursively. A file named on the command line is always run.
+	Include StringList `yaml:"include"`
+	// ExecutionOrder names the files to run first, in this order: a file name without .probe (login) or a path ending in the
+	// file (auth/login). The other files follow in name order.
+	ExecutionOrder StringList `yaml:"execution_order"`
+	// ContinueOnFailure false skips the files left in ExecutionOrder after one of them has a failed test. nil and true go on.
+	ContinueOnFailure *bool `yaml:"continue_on_failure"`
 }
 
 // StringList is a YAML value that is either one string or a list of strings.
@@ -232,7 +248,7 @@ type DefaultsConfig struct {
 	TestTimeout             time.Duration `yaml:"test_timeout"`               // wall-clock limit per test attempt (e.g. 90s); 0 = off. A test that runs past it fails with "test exceeded 90s". Overridden by --test-timeout.
 	GrantPermissionsOnClear bool          `yaml:"grant_permissions_on_clear"` // auto-grant all permissions after clear app data
 	DisableAnimations       bool          `yaml:"disable_animations"`         // set timeDilation to 0.001 (animations end within a frame); 0 is not a valid Flutter value
-	Match                   string        `yaml:"match"`                      // text matching: "exact" (default, case-sensitive substring) or "loose" (fold case, accents, apostrophes, whitespace). Overridden by --match-loose.
+	Match                   string        `yaml:"match"`                      // text matching: "exact" (default, case-sensitive substring), "loose" (fold case, accents, apostrophes, whitespace) or "whole" (the selector text must equal the whole text of the widget, like Maestro; a step's own `exact`/`regex` wins). Overridden by --match-loose / --match-whole.
 	CrashEvidence           bool          `yaml:"crash_evidence"`             // when a step loses its connection and the app died (Android), keep why: the exit reason and the crash text, masked, as one line for the failed test. --crash-evidence turns it on for a run. Off by default
 	ClearDataBeforeEachTest bool          `yaml:"clear_data_before_each_test"` // wipe the app's data and relaunch before every test, so each starts from a clean state (default: off). Asked once per run, like `clear app data`: --yes, or "clear-data-without-asking" on a simulator or emulator (`probe prefs`), answers it. Overridden by --clear-data-before-each-test.
 	ImplicitWait            time.Duration `yaml:"implicit_wait"`              // retry tap/type/see/... on "not found" for up to this long before failing (default: 0 = off). Overridden by --implicit-wait.

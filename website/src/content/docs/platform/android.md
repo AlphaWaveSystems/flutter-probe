@@ -7,6 +7,10 @@ description: Android emulator setup, ADB integration, and platform-specific conf
 
 `press home` sends `input keyevent KEYCODE_HOME`, `background the app for 3 seconds` does that, waits, and starts the app's launcher activity again so it returns to the front, and `rotate landscape` sets `accelerometer_rotation 0` and `user_rotation` (portrait, landscape, reverse-portrait, reverse-landscape). Emulators and physical devices take all three. `shake` works on an emulator only: it sets the accelerometer through the emulator console (`adb -s emulator-NNNN emu sensor set acceleration x:y:z`), ten swings of 30 m/s² that alternate sides, then the resting value; a physical Android device has no such command, so the step fails and says so. Not yet checked on a physical device.
 
+## Hardware keys
+
+`press lock`, `press power`, `press volume up` and `press volume down` send `input keyevent` to the one device named by its serial: `KEYCODE_SLEEP` (the screen goes off and the device locks), `KEYCODE_POWER` (the power key itself, so a second press wakes the screen), `KEYCODE_VOLUME_UP` and `KEYCODE_VOLUME_DOWN`. Emulators and physical devices take all four. After `press home`, the next `open the app` launches the app's launcher activity again, so the app comes back to the front without a restart. Checked on an Android 15 emulator; not yet on a physical device. The volume key moves the stream Android picks for the moment (media, ringer), and the first press after a pause may only show the volume panel.
+
 ## Requirements
 
 - Android SDK with platform tools (ADB)
@@ -90,7 +94,7 @@ The path must be absolute, to a file called `adb` outside every repository the `
 
 ## Launch arguments
 
-`project.launch_arguments` and `open the app with "key=value" "flag"` become intent extras of `am start`: `key=value` is a string extra (`--es`), a bare `flag` a true boolean extra (`--ez`). An argument that is not a valid extra key (such as an iOS-style `-flag`) is skipped with a warning. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another package; `clear keychain` is skipped on Android.
+`project.launch_arguments` and `open the app with "key=value" "flag"` become intent extras of `am start`: `key=value` is a string extra (`--es`), a bare `flag` a true boolean extra (`--ez`). An argument that is not a valid extra key (such as an iOS-style `-flag`) is skipped with a warning. `kill the app "id"`, `clear app data "id"` and `open the app "id"` act on another package; `clear keychain` is skipped on Android. The app reads the extras through `ProbeLaunchArguments` (the agent reports what the CLI passed; see [App lifecycle](/platform/app-lifecycle/#reading-the-launch-arguments-in-the-app)); `bring the app to the foreground` starts the launcher activity with no extras and keeps the process.
 
 ## Permissions
 
@@ -100,6 +104,8 @@ Android runtime permissions are granted via `adb shell pm grant`:
 allow permission "camera"          # adb shell pm grant <pkg> android.permission.CAMERA
 deny permission "location"         # adb shell pm revoke <pkg> android.permission.ACCESS_FINE_LOCATION
 grant all permissions              # grants all known runtime permissions
+unset permission "camera"          # pm revoke + clear the user-set/user-fixed flags: the OS asks again
+allow permission "android.permission.READ_CONTACTS"   # a full id passes through
 ```
 
 Available permissions: `notifications`, `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`.

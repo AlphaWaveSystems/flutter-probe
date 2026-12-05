@@ -134,6 +134,7 @@ type SelectorParam struct {
 	TextIsID  bool   `json:"text_is_id,omitempty"` // text is an id, not visible text (positional, relational and containing selectors)
 	RefIsID   bool   `json:"ref_is_id,omitempty"`  // container or anchor is an id, not visible text
 	Loose     bool   `json:"loose,omitempty"`      // fold case, accents, apostrophes and whitespace when matching text
+	Match     string `json:"match,omitempty"`      // how Text is compared: "" a substring (default), "exact" the whole text, "regex" a regular expression that matches the whole text (FP-258)
 }
 
 // ScreenshotResult is returned by the take_screenshot command.
@@ -387,6 +388,9 @@ const (
 
 	// Token management
 	MethodSetNextToken = "probe.set_next_token"
+
+	// Launch arguments (FP-262): the CLI tells the agent which arguments it launched the app with
+	MethodSetLaunchArgs = "probe.set_launch_args"
 
 	// New commands (v0.5.7)
 	MethodOpenLink        = "probe.open_link"

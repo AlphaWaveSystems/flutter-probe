@@ -459,9 +459,10 @@ allow permission "camera"
 deny permission "location"
 grant all permissions
 revoke all permissions
+unset permission "camera"
 ```
 
-Or once for the whole run: `probe test tests/ --grant notifications,camera`. On an iOS simulator `deny permission "notifications"` (app not running) reinstalls the app to reset the system decision, because iOS never asks twice. Android grants through
+`unset permission` puts a permission back to "not asked yet" so the OS prompts again. Names also take a full Android id (`"android.permission.CAMERA"`) and the iOS levels `"location always"`, `"location inuse"`, `"location never"`. Or once for the whole run: `probe test tests/ --grant notifications,camera`. On an iOS simulator `deny permission "notifications"` (app not running) reinstalls the app to reset the system decision, because iOS never asks twice. Android grants through
 `adb shell pm grant` (including `POST_NOTIFICATIONS`), the iOS simulator through `simctl privacy`. iOS
 notifications have no simctl service, so probe answers the system alert itself: `--grant notifications` (and
 `allow permission "notifications"`) tap **Allow** when the alert appears, using the iOS system-dialog driver
@@ -498,7 +499,8 @@ Change the app language from a test or per run: `set language "de"`, `probe test
 
 Set the device's light or dark mode from a test with `set appearance dark` (or `light`; `auto` on Android). The app is not relaunched; an app whose theme follows the system setting (`ThemeMode.system` in Flutter) changes with it.
 
-`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission). `shake` shakes an Android emulator or an iOS simulator and fails on a physical device.
+`press home` presses the Home button, `background the app for 3 seconds` sends the app to the background and back, `bring the app to the foreground` brings it forward without a restart (and the app reads the launch arguments of `open the app with "..."` through `ProbeLaunchArguments`), and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission). `shake` shakes an Android emulator or an iOS simulator and fails on a physical device.
+`press home` presses the Home button (the next `open the app` brings the app back), `press lock`, `press power`, `press volume up` and `press volume down` press the hardware keys (Android; an iOS simulator takes `press lock`), `background the app for 3 seconds` sends the app to the background and back, and `rotate landscape` turns an Android device or an iOS simulator (through the Simulator app; it needs the macOS Accessibility permission). `shake` shakes an Android emulator or an iOS simulator and fails on a physical device.
 
 Turn the airplane mode of an Android emulator on or off with `set airplane mode on` (or `off`). Nothing restores the state, so a test that turns it on must turn it off. `toggle airplane mode` and `toggle appearance` flip the current state instead of setting it.
 
@@ -506,7 +508,7 @@ Record part of a test with `start recording "checkout"` and `stop recording`: th
 
 One suite for every language. Select by `#key` (language-independent); use `--match-loose` (or `defaults.match: loose`) to fold
 case, accents, typographic apostrophes and whitespace in text selectors (`anderungen SPEICHERN` matches `Änderungen speichern`);
-list alternatives with `see any of "Save", "Speichern"`. System dialogs are resolved by button **role**. On iOS,
+list alternatives with `see any of "Save", "Speichern"`. A text selector is a substring (`tap "Item 1"` also taps "Item 10"); `tap exact "Item 1"` matches the whole text and `tap regex "Item \\d+"` a regular expression over the whole text, like Maestro (`--match-whole` makes every text selector whole-text). System dialogs are resolved by button **role**. On iOS,
 `tap "Don't Allow" in system dialog` finds the decline button in the 55 locales of the iOS 26.5 runtime, and on Android
 permission dialogs that use the stock permission controller ids work in any language (OEM permission screens without those ids are not covered). `deny permission "notifications"` answers an alert with Allow and Don't Allow
 buttons; it has not been run against a real notification alert in every language.
@@ -547,7 +549,7 @@ run dart:
 
 Co-locate `.probe` tests with the Flutter widgets they exercise. Two Dart packages handle this:
 
-- **`flutter_probe_annotation`** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 98 step classes and 11 selector classes (hooks, loops, conditionals, recipes, examples, multi-device composite tests).
+- **`flutter_probe_annotation`** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 99 step classes and 11 selector classes (hooks, loops, conditionals, recipes, examples, multi-device composite tests).
 - **`flutter_probe_gen`** — a `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
 Add to your Flutter app's `pubspec.yaml`:
@@ -642,12 +644,14 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |
 | `--include-tags <tags>` | — | Run only tests with one of these tags (comma-separated = OR, repeatable; case and a leading `@` ignored). `--tag` / `-t` is the same flag. `defaults.include_tags` in `probe.yaml` sets a default |
+| `--test-output-dir <dir>` | `reports` | Folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides `reports_folder`. `tests.include` globs, `tests.execution_order` and `tests.continue_on_failure` in probe.yaml choose and order the files |
 | `--exclude-tags <tags>` | — | Skip tests with any of these tags (comma-separated, repeatable), applied after the include tags. `defaults.exclude_tags` sets a default |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |
 | `--agent-port <n>` | `48686` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators can't collide. A failed dial names the process holding the port |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera` (Android `pm grant`, iOS simulator `simctl privacy`; iOS notifications: a watcher taps Allow when the alert appears) |
 | `--ai-triage` | off | Optional: after the run, explain failures with the configured `ai:` model (advisory; never changes results) |
+| `--analyze` | off | Optional, opt in: after each test that passes, the vision model of the `ai:` block reviews its final screen for spelling, layout and UI defects and an HTML report is written (`analysis.html` in the reports folder). Needs `ai:` in `probe.yaml` (`provider: local` keeps screenshots on your machine); `ai.redact` regions are blacked out before sending. Advisory; never changes results or the exit code. `--analyze-steps` also reviews the screen after every step (at most 20 screens per test); `--analyze-report FILE` sets the report path |
 | `--ai-heal` | off | Optional: after the run, propose a replacement selector for each selector step that ran into its timeout in the JSON report (advisory; never applied; never changes results) |
 
 ## Studio (Beta Preview)
@@ -735,7 +739,7 @@ Every CLI feature is accessible from MCP. Key capabilities an agent can use:
 
 - **Composite tests** — `write_test` supports the full `composite test` syntax; `run_tests` accepts a `composite_devices` parameter (`"A=host:port/token B=udid"`)
 - **Structured results** — pass `--format json` in `run_tests`'s `flags` to get machine-readable output, then call `get_report` or `generate_report` for HTML
-- **Parallel/shard** — `--parallel` or `--shard 1/3` via `flags`
+- **Parallel/shard** — `--parallel`, `--shard 1/3`, `--shard-split 2` or `--shard-all 2` via `flags`
 - **Long and multi-device runs** — `run_tests` blocks until the run ends, so a run that outlasts your client's tool timeout is reported as failed. Use `start_tests` (same arguments) to get a `job_id` at once, poll `test_status` for the state and the last lines of output, then read `test_result`; `cancel_tests` stops a run. Jobs live in the `probe-mcp` process and are killed when it exits
 - **WiFi physical devices** — `--host <ip> --token <tok>` via `flags`
 - **Android + iOS shutdown** — `shutdown_device` accepts `udid` (iOS) or `serial` (Android)
@@ -887,6 +891,7 @@ The `ai:` block can also power, with the same provider (a local model needs no A
 |---|---|
 | Check the provider | `probe ai doctor` — endpoint, model, text, and whether the model can see images |
 | Explain failures | `probe test --ai-triage`, or later `probe triage --input reports/results.json`; MCP tool `triage_failure` |
+| Review passing tests for spelling, layout and UI defects | `probe test --analyze`: an HTML report of what the configured vision model found on each passing test's final screen (bring your own key or a local model; nothing is sent without the flag) |
 | Propose a selector for a failed step | `probe test --ai-heal --format json` adds a `selector_proposal` to the failed result. It is not applied and not verified, and the step stays failed |
 | Generate tests | `probe generate ...` uses the configured provider (Claude stays the default with no `ai.provider`) |
 | Text-only models | `ai.vision: false` judges `see "..." with ai` from the screen's visible texts instead of a screenshot |
@@ -1156,7 +1161,13 @@ probe test tests/ --parallel
 
 # CI: split files across matrix jobs (each job = 1 emulator)
 probe test tests/ --shard 1/3 --device emulator-5554
+
+# Like Maestro: over N running devices of one machine
+probe test tests/ --shard-split 2   # each test file on one device (6 files = 3 + 3)
+probe test tests/ --shard-all 2     # the whole suite on each device
 ```
+
+`--shard-split` and `--shard-all` divide by file (a file's tests stay together), take the first N connected devices or the ones named with `--devices a,b`, and give each test `${PROBE_SHARD_INDEX}` (1..N), `${PROBE_SHARD_COUNT}` and `${PROBE_DEVICE_ID}`; see the [CLI reference](https://flutterprobe.dev/tools/cli-reference/#sharding-over-devices).
 
 Pass values to a run with `-e` (repeatable): `probe test tests/ -e USER=ana -e API=http://localhost:8080`, then write `${USER}` or `${USER:-guest}` (a default for an unset or empty value) in a step. A value comes from `-e`, else the shell's environment, else the `environment:` block of `probe.yaml`; `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in.
 

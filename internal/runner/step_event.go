@@ -150,6 +150,12 @@ func scopedOperand(v string, isID bool) string {
 
 // selectorText writes a resolved selector the way a ProbeScript step does, for the timeline.
 func selectorText(s parser.Selector) string {
+	if s.Match != "" {
+		// FP-258: the mode is written before the quoted text, as in the script.
+		plain := s
+		plain.Match = ""
+		return s.Match + " " + selectorText(plain)
+	}
 	switch s.Kind {
 	case parser.SelectorID:
 		return "#" + s.Text

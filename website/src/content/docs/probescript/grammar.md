@@ -177,7 +177,7 @@ keyword lookup:
 compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long press" | "double tap"
                  | "before all tests" | "after all tests" | "before all" | "after all"
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
-                 | "clear app data" | "grant all permissions" | "revoke all permissions"
+                 | "clear app data" | "grant all permissions" | "revoke all permissions" | "unset all permissions" | "unset permission"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
                  | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
@@ -423,9 +423,11 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | see-webview-step | see-native-step | see-step | dont-see-step | assert-value-step | assert-defects-step | fail-step
            | wait-step | wait-optional-step
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
-           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
+           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | foreground-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
-           | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
+           | permission-step | grant-revoke-step | unset-permission-step
+           | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
@@ -476,6 +478,9 @@ The first matching row wins.
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
 | `allow`, `deny`, `allow permission`, `deny permission` | `permission-step` |
 | `grant`, `revoke`, `grant all permissions`, `revoke all permissions` | `grant-revoke-step` |
+| `unset permission`, `unset all permissions` | `unset-permission-step` |
+| `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
+| `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
 | `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
@@ -493,6 +498,8 @@ The first matching row wins.
 | an empty line (NEWLINE) | nothing (ignored) |
 | `press home`: exactly these two words | `press-home-step` |
 | `background` followed by optional fillers and `app` | `background-app-step` (any other line starting with `background` is a recipe call, as before) |
+| `bring` followed by `app` and `foreground` or `front` (the words `the` and `to` are optional) | `foreground-app-step` (any other line starting with `bring` is a recipe call, as before) |
+| `press lock`, `press power`, `press volume up`, `press volume down`: exactly these words and then the end of the line | `press-device-key-step` (before `press-key-step`; a longer line such as `press lock screen` is a recipe call, as before) |
 | `press <key>`: `press` directly followed by one of the eight keys and then the end of the line | `press-key-step` (`press enter` is above); any other line that starts with `press` is a recipe call, as before |
 | anything else, including `pinch`, `sync` outside composite tests, unknown words | `recipe-call-step` |
 
@@ -506,17 +513,19 @@ selector         = fillers , ( ordinal-selector | id-selector | text-selector | 
 target-selector  = id-selector | text-selector ;      (* the only forms accepted by type, swipe, scroll and "until" *)
 
 id-selector      = ID , [ scoped-suffix ] ;                          (* #buy in "Alpha", #buy below #header, #card containing "Alpha" *)
-text-selector    = STRING , [ scoped-suffix ] ;
+text-selector    = [ match-mode ] , STRING , [ scoped-suffix ] ;
+match-mode       = "exact" | "regex" ;                              (* how the quoted text is compared; only before a STRING, and case-insensitive as a word *)
 scoped-suffix    = positional-suffix | relational-suffix | containing-suffix ;
 scope-operand    = STRING | ID ;                                    (* the container, the anchor or the inner widget: a text or an #id *)
 positional-suffix = "in" , fillers , scope-operand ;                (* "Price" in "Product Card", "Buy" in #card_a *)
 relational-suffix = ( "below" | "above" | ( "left" | "right" ) , [ "of" ] ) , fillers , [ scope-operand ] ;   (* the operand may be missing only after a STRING *)
 containing-suffix = "containing" , fillers , scope-operand ;        (* #card containing "Alpha": the widget whose subtree holds the operand *)
-ordinal-selector = ORDINAL , fillers , [ STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
+ordinal-selector = ORDINAL , fillers , [ [ match-mode ] , STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
 type-selector    = WORD ;                                           (* widget type name: ElevatedButton *)
 ```
 
-- `text-selector`: matches a widget whose text contains the string.
+- `text-selector`: matches a widget whose text contains the string (case-sensitive; `--match-loose` folds case, accents and whitespace).
+- `match-mode`: how the quoted text of the selector is compared (FP-258). `exact "Item 1"` matches a widget whose whole text is `Item 1` (so it does not find `Item 10`); `regex "Item \\d+"` matches a widget whose whole text matches the regular expression, as Maestro's text selector does (full match, `.` also matches a line break). The word counts as a mode only when a quoted text follows it, so `tap regex` with nothing after it reads as before. It applies to the selector's own text, never to the container or the anchor of a scoped selector, which stay substrings; it composes with `2nd`, `in`, `below` and the other forms, and with `see exactly N` and every action verb. In a ProbeScript string a backslash is written twice (`"\\d"` is the expression `\d`) and `\"` is a quote. A pattern that is no valid regular expression fails the step with the reason. `--match-loose` makes both modes ignore case. `--match-whole` (`defaults.match: whole`) turns every text selector that has no mode of its own into `exact`. The modes need an agent that reports the `text_match` capability; the CLI refuses the step before sending it to an older one. They are not available on `wait until` or `if ... appears`, which keep `appears matching "<regex>"`.
 - `id-selector`: matches `Key('name')` or `Semantics(identifier: 'name')`.
 - `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`.
 - `relational-suffix`: the text (or `#id`) is below / above / left of / right of the anchor, which is a text or an `#id`.
@@ -540,6 +549,9 @@ test "selector forms"
   tap "Submit" above "Footer"
   tap "Cancel" left of "Submit"
   tap "Help" right of "Submit"
+  tap exact "Item 1"
+  tap regex "Item \\d+"
+  tap 2nd regex "Order #\\d+"
   tap "Buy" in #card_a
   tap #buy_b in #card_b
   tap "Buy" below #header
@@ -656,7 +668,7 @@ state-check   = "enabled" | "disabled" | "checked" | "focused" | "selected" | "f
 - At most **one** `state-check` is allowed, optionally followed by one `matching` pattern (a regular expression).
 - `with ai` is only valid on `see`; `don't see ... with ai` is a parse error. Quote the sentence as the selector text.
 - `with ai` is written in lower case and needs an `ai:` block in `probe.yaml`.
-- A text selector matches substrings. For an exact count or zero-state check, anchor the pattern: `see "0 ml" matching "^0 ml$"`. `probe lint` warns, without failing, about a count or zero-state check that has no anchored `matching` pattern.
+- A text selector matches substrings. For an exact count or zero-state check, write `see exact "0 ml"` (or `regex "..."`), or anchor the pattern: `see "0 ml" matching "^0 ml$"`. `probe lint` warns, without failing, about a count or zero-state check that has no anchored `matching` pattern.
 
 ```probe
 test "assertions"
@@ -674,6 +686,9 @@ test "assertions"
   see "Email" matching ".*@.*"
   see "Price" contains "$" matching "[0-9]+"
   see "0 ml" matching "^0 ml$"
+  see exact "0 ml"
+  see regex "Item \\d+"
+  see exactly 3 regex "Item \\d+"
   see exactly 3 "Item"
   see any of "Create Your Account", "Confirm Your Details"
   don't see any of "Error", "Failed"
@@ -871,8 +886,11 @@ press-enter-step = "press enter" ;                  (* the keyboard action key o
 shake-step      = "shake" ;
 pause-step      = "pause" ;
 log-step        = "log" , [ STRING ] ;
+press-device-key-step = "press" , device-key ;   (* a hardware key pressed from the host, ending the line: Android takes all four, an iOS simulator takes lock only, a physical iPhone none; the step fails where the key cannot be pressed *)
+device-key = "lock" | "power" | "volume up" | "volume down" ;
 press-home-step = "press home" ;                                    (* the Home button: the app goes to the background *)
 background-app-step = "background" , fillers , "app" , [ "for" , NUMBER , [ "seconds" | "second" ] ] ;   (* Home, wait (default 1 second, at most 600), the app returns to the front without a restart *)
+foreground-app-step = "bring" , fillers , "app" , [ "to" ] , fillers , ( "foreground" | "front" ) ;   (* FP-262: the app under test comes to the front without a restart; the agent connection and the app's state stay *)
 rotate-step     = "rotate" , fillers , [ WORD | STRING ] ;           (* default: portrait; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)
 
 permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" ) , fillers ,
@@ -880,8 +898,15 @@ permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" 
                     [ "permission" | "permissions" ] ;
 grant-revoke-step = ( "grant all permissions" | "revoke all permissions" | "grant" | "revoke" ) , fillers ,
                     [ "all" ] , fillers , [ "permission" | "permissions" ] ;
+unset-permission-step = ( "unset permission" , fillers , STRING , fillers , [ "permission" | "permissions" ] )
+                      | "unset all permissions" ;               (* back to "not asked yet": the OS prompts again (FP-257) *)
+                                                                (* STRING of permission-step and unset-permission-step: a name (camera, location, medialibrary ...),
+                                                                   a full Android id (android.permission.CAMERA) or a name with a level: "location always" | "location inuse"
+                                                                   | "location never" | "photos limited"; the platform rules are in the permissions section of the dictionary *)
 
 copy-step            = "copy" , fillers , [ STRING ] , rest-of-line ;    (* "to clipboard" is swallowed *)
+copy-text-step       = "copy" , fillers , ( "text" , "of" , fillers , selector | ID ) , fillers , [ "clipboard" ] ;   (* FP-250: the text a widget shows goes on the device clipboard and into <clipboard>, as Maestro's copyTextFrom; nothing else may follow the selector; needs an agent that reports `read_text` *)
+erase-step           = "erase" , [ NUMBER ] , ( "characters" | "character" | "chars" | "char" ) ;   (* FP-250: backspaces the focused field NUMBER times (1 to 100, default 50 like Maestro's eraseText); a line that is erase and anything else is a recipe call *)
 paste-step           = "paste" , rest-of-line ;                         (* "from clipboard" is swallowed *)
 set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
@@ -953,6 +978,10 @@ test "permissions"
   allow "microphone"
   grant all permissions
   revoke all permissions
+  unset permission "camera"
+  unset all permissions
+  allow permission "location always"
+  allow permission "android.permission.CAMERA"
 ```
 
 ```probe
@@ -960,6 +989,14 @@ test "clipboard"
   copy "user@example.com" to clipboard
   paste from clipboard
   type "<clipboard>" into "Email"
+```
+
+```probe
+test "copy a generated id and type it elsewhere"
+  copy text of #orderId to clipboard
+  tap on #search_field
+  erase 5 characters
+  type "<clipboard>"
 ```
 
 ```probe
@@ -1333,13 +1370,22 @@ test "gps route"
 
 ```ebnf
 recipe-call-step = call-token , { call-token } ;
-call-token       = STRING | INT | ? any other token except NEWLINE and DEDENT ? ;
+call-token       = STRING | INT | named-argument | ? any other token except NEWLINE and DEDENT ? ;
+named-argument   = ARG-NAME , "=" , ( STRING | NUMBER ) ;   (* FP-260: no space before or after the "=" *)
+ARG-NAME         = ( LETTER | "_" ) , { LETTER | DIGIT | "_" } ;   (* ASCII letters; the word directly before an "=" that is directly followed by a quote or a digit *)
 ```
 
 Any line that is not one of the statements above is a recipe call. The parser records the words
 lower-cased and joined by spaces; every quoted string becomes the placeholder `<arg>` in the name and an
 argument in order. A bare number is kept both ways: as part of the name (`step 2 of onboarding`) and as
 an argument (`increment counter "Likes" 3`); the runtime tries the name first.
+
+A `named-argument` (`NAME="text"` or `NAME=3`, written without spaces around the `=`) is not part of the
+name and not a positional argument: the parser keeps it apart, in the order written, and a name given twice in
+one call is an error. The call `sign in as with email="a@b.co" password="pw"` has the plain name
+`sign in as with`, which the runtime reads as `sign in as` (the filler words `with`, `and`, `the` and `then` are
+dropped when a name is looked up). A line where an `=` has a space next to it is read as before, the `=` being
+skipped.
 
 ```probe
 recipe "sign in as" (email, password)
@@ -1371,6 +1417,8 @@ test "recipe call forms"
   clear search
   open most recent post
   the dismiss onboarding
+  sign in as with email="a@b.co" password="pw"
+  sign in as "a@b.co" with password="pw"
 ```
 
 ## 6. Lexical conventions in practice
@@ -1428,10 +1476,11 @@ random           = "random.email" | "random.name" | "random.phone" | "random.uui
 
 | Source of a variable | How it is bound |
 |---|---|
-| recipe parameter | by position from the quoted arguments of the call |
+| recipe parameter | by position from the quoted arguments of the call, or by name (`NAME="value"`); read in the caller's scope when the call starts, and put back to what it was when the recipe ends |
+| named argument of a call that is no parameter | a variable `"<NAME>"` and the environment value `${NAME}` for the length of the call (and the recipes it calls) |
 | `with examples` column | one value per row, by column header |
 | `store "v" as name`, `read ... into name` | assigned when the step runs |
-| `paste from clipboard` | `"<clipboard>"` |
+| `paste from clipboard`, `copy text of ... to clipboard` | `"<clipboard>"` |
 | `call ...` | `"<response.status>"`, `"<response.body>"` |
 | `"<random.*>"` | generated fresh each time the string is resolved |
 
@@ -1482,7 +1531,7 @@ env-default   = { any character except "}" } ;                    (* may be empt
 `${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
 and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
 the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
-UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+UDID of the device the test runs on), `PROBE_SHARD_INDEX` (`N` of `--shard N/M`, or the device's number 1..N of `--shard-split N` / `--shard-all N`) and `PROBE_SHARD_COUNT` (`M`, or `N`; both unset when the run is not sharded). The same names are visible in
 every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
 
 ```probe

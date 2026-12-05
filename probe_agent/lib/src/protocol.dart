@@ -125,6 +125,7 @@ class ProbeMethods {
   static const pasteClipboard = 'probe.paste_clipboard';
   static const verifyBrowser = 'probe.verify_browser';
   static const setNextToken = 'probe.set_next_token';
+  static const setLaunchArgs = 'probe.set_launch_args';
 
   // New methods (v0.5.7)
   static const openLink = 'probe.open_link';

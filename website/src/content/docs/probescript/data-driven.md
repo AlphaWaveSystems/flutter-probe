@@ -17,8 +17,9 @@ test "login"
 
 Where the value comes from, first match wins: `probe test -e NAME=VALUE` (repeatable), the shell's environment, then the
 `environment:` block of `probe.yaml` ([configuration](/advanced/configuration/#environment)). The same names work inside
-every recipe a test calls with `use`. Two built-ins are always available: `${PROBE_DEVICE_ID}` (the serial or UDID of
-the device the test runs on) and `${PROBE_SHARD_INDEX}` (the `N` of `--shard N/M`, unset when not sharded).
+every recipe a test calls with `use`, and a recipe call can set a value for its own length with a [named argument](/probescript/recipes/#arguments-by-name) (`login with USER="ana"`), which is looked up first. Three built-ins are always available: `${PROBE_DEVICE_ID}` (the serial or UDID of
+the device the test runs on), `${PROBE_SHARD_INDEX}` (the `N` of `--shard N/M`, or the device's number 1..N of `--shard-split N` and
+`--shard-all N`; unset when not sharded) and `${PROBE_SHARD_COUNT}` (the `M` or the `N`).
 
 `${NAME:-default}` uses `default` when `NAME` is unset or empty, like the shell (the default ends at the first `}`):
 

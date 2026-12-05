@@ -1,0 +1,43 @@
+# Needs the textmatch build: flutter build apk --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=textmatch (see the README).
+# FP-258: "Item 1" is part of "Item 10". A plain text is a substring, `exact` the whole text, `regex` a regular expression over the whole text.
+
+before each test
+  restart the app
+  wait until #wf_match_tapped appears
+
+test "a plain text is a substring, so Item 1 is two matches"
+  see exactly 2 "Item 1"
+
+test "exact finds Item 1 only"
+  see exactly 1 exact "Item 1"
+  see exactly 1 exact "Item 10"
+  don't see exact "Item"
+
+test "exact taps Item 1 and not Item 10"
+  tap exact "Item 1"
+  see "Tapped: Item 1" matching "^Tapped: Item 1$"
+
+test "exact taps Item 10 on its own"
+  tap exact "Item 10"
+  see exact "Tapped: Item 10"
+
+test "regex finds the three numbered items and not My Item 3"
+  see exactly 3 regex "Item \\d+"
+  see exactly 2 regex "Item \\d"
+  see exactly 1 regex "Order #\\d+"
+  see exactly 4 regex ".*Item.*"
+
+test "regex taps by pattern"
+  tap regex "Order #\\d+"
+  see exact "Tapped: Order #42"
+
+test "starts with does not find My Item 3"
+  see exactly 3 regex "Item.*"
+
+test "an ordinal counts the matches of the mode"
+  tap 2nd regex "Item \\d+"
+  see exact "Tapped: Item 2"
+
+test "a pattern that matches nothing is not found"
+  don't see regex "Item \\d{3}"
+  don't see exact "item 1"

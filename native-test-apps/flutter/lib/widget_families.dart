@@ -24,6 +24,7 @@ const widgetFamilies = <String>[
   'gestures',
   'pickers',
   'points',
+  'textmatch',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -40,6 +41,7 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'gestures' => const GesturesFamilyScreen(),
   'pickers' => const PickersFamilyScreen(),
   'points' => const PointsFamilyScreen(),
+  'textmatch' => const TextMatchFamilyScreen(),
   _ => null,
 };
 
@@ -184,6 +186,10 @@ class _TextInputFamilyScreenState extends State<TextInputFamilyScreen> {
   String _password = '';
   String _multi = '';
   String _cupertino = '';
+  String _target = '';
+  // A different id on every launch, so a test cannot hard-code it: it has to read it from the screen (FP-250).
+  final String _generatedId =
+      'ORD-${(DateTime.now().millisecondsSinceEpoch % 100000).toString().padLeft(5, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +278,20 @@ class _TextInputFamilyScreenState extends State<TextInputFamilyScreen> {
           _state(
             'wf_cupertino_state',
             'Cupertino: ${_cupertino.isEmpty ? '(empty)' : _cupertino}',
+          ),
+          // FP-250: a generated id to read (store text of, copy text of) and a field to use it in (erase N characters).
+          _state('wf_generated_id', _generatedId),
+          _s(
+            'wf_target_field',
+            (k) => TextField(
+              key: k,
+              decoration: const InputDecoration(hintText: 'Target'),
+              onChanged: (v) => setState(() => _target = v),
+            ),
+          ),
+          _state(
+            'wf_target_state',
+            'Target: ${_target.isEmpty ? '(empty)' : _target}',
           ),
           // A screen height plus 600 dp of space: the list builds only what is within 250 dp of the screen, so the widget below is not built on any screen size, and a
           // test scrolls to it (docs/compat/MATRIX.md, the scroll cell).
@@ -1815,4 +1835,34 @@ class _PointsFamilyScreenState extends State<PointsFamilyScreen> {
       ),
     );
   }
+}
+
+/// Texts that are part of one another, for the text match modes (FP-258): a plain `tap "Item 1"` also finds "Item 10", `exact` and `regex` do
+/// not. Every row shows what was tapped as `Tapped: <text>`.
+class TextMatchFamilyScreen extends StatefulWidget {
+  const TextMatchFamilyScreen({super.key});
+
+  @override
+  State<TextMatchFamilyScreen> createState() => _TextMatchFamilyScreenState();
+}
+
+class _TextMatchFamilyScreenState extends State<TextMatchFamilyScreen> {
+  static const rows = ['Item 1', 'Item 2', 'Item 10', 'My Item 3', 'Order #42', 'Order #4a'];
+  String _tapped = 'none';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Text match')),
+    body: ListView(
+      children: [
+        for (final row in rows)
+          InkWell(
+            key: ValueKey('wf_match_${row.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_').toLowerCase()}'),
+            onTap: () => setState(() => _tapped = row),
+            child: Padding(padding: const EdgeInsets.all(16), child: Text(row)),
+          ),
+        _state('wf_match_tapped', 'Tapped: $_tapped'),
+      ],
+    ),
+  );
 }

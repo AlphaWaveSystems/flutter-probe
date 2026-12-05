@@ -15,6 +15,7 @@ const (
 	TOKEN_IDENT   // unquoted word
 	TOKEN_ID      // #login_button
 	TOKEN_ORDINAL // 1st 2nd 3rd etc.
+	TOKEN_ARGNAME // NAME= glued to a quoted text or a number: a named argument of a recipe call (FP-260); the literal is NAME
 
 	// Top-level keywords
 	TOKEN_TEST
@@ -138,6 +139,7 @@ const (
 	TOKEN_DENY       // "deny"
 	TOKEN_GRANT      // "grant"
 	TOKEN_REVOKE     // "revoke"
+	TOKEN_UNSET      // "unset permission" / "unset all permissions" (compound): back to not asked yet
 	TOKEN_PERMISSION // "permission"
 	TOKEN_ALL        // "all"
 

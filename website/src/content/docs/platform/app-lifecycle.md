@@ -74,14 +74,42 @@ clear keychain                             # iOS simulator: keychain only, app d
 
 `project.launch_arguments` in `probe.yaml` lists arguments for every launch of the app. On iOS they are process arguments (simulator and physical device); on Android each is an intent extra of `am start`: `key=value` a string extra, a bare `key` a true boolean one. The agent stays connected to the app under test, so the steps naming another app are limited to launch, kill and clear data. `clear keychain` only works on an iOS simulator and resets the keychain of all apps there; Android and physical iOS devices skip it with a warning.
 
+### Reading the launch arguments in the app
+
+The Dart side of an app cannot read them: `main(args)`, `Platform.executableArguments` and `Platform.environment` are empty for the process arguments of an iOS app (checked on an iOS simulator) and for the intent extras of an Android activity, and the agent is pure Dart with no native code. So after a launch that passed arguments, the CLI tells the agent what it passed as soon as it connects, and the app reads them from `ProbeLaunchArguments` in `flutter_probe_agent` (the agent release after 0.33.0; an older agent ignores the report and the app sees none):
+
+```dart
+import 'package:flutter_probe_agent/flutter_probe_agent.dart';
+
+ProbeLaunchArguments.current;            // ['mode=fast', 'debug'] (empty until reported, and for an app started by hand)
+ProbeLaunchArguments.has('debug');       // true: the whole argument, or the key of a key=value one
+ProbeLaunchArguments.value('mode');      // 'fast'; '' for a bare key; null when not passed
+ProbeLaunchArguments.listenable;         // a ValueListenable: rebuild a widget when they arrive
+await ProbeLaunchArguments.waitFor();    // the arguments, or [] after 10 seconds
+```
+
+The arguments arrive a moment after `main` ran (the CLI reports them on its connection), so do not read them once at the top of `main`: listen, or wait. They are what the CLI gave the OS, on Android only those that are valid extra keys. A launch from the CLI with no arguments, or by hand, reports none.
+
+## Bring the app to the foreground
+
+```
+press home
+bring the app to the foreground   # also: bring the app to the front
+```
+
+Brings the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`open the app` does not do this: it asks the agent to open a screen, and after `kill the app` it relaunches). The launcher is started again with no launch arguments, so the arguments of the last launch are kept. Run on an Android emulator and an iOS simulator; a physical iOS device uses `devicectl device process launch` and has not been run. Skipped with a warning in cloud mode.
+
 ## Home, background and rotate
 
 ```
-press home                       # the Home button: the app goes to the background
+press home                       # the Home button: the app goes to the background; the next `open the app` brings it back
+press lock                       # lock the device (also press power, press volume up, press volume down; see below)
 background the app for 3 seconds # Home, wait, then the app returns to the front (no restart, state is kept)
 rotate landscape                 # portrait | landscape | reverse-portrait | reverse-landscape | left | right
 shake                            # Android emulator or iOS simulator; fails on a physical device
 ```
+
+`press lock`, `press power`, `press volume up` and `press volume down` press a hardware button from the host (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). Android takes all four through `adb shell input keyevent`; an iOS simulator takes `press lock` through the Simulator app and fails the other three, a physical iPhone fails all four, and a run without a local device fails the step: it never passes without pressing. After `press home`, `open the app` launches the app again and brings it to the front without a restart; after `press lock` or `press power` the screen stays as it is until you press power again. These steps have been run on an Android 15 emulator only.
 
 `background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` turns it through the Simulator app's Rotate Left and Rotate Right shortcuts (simctl has no rotate command; see the iOS page for what it needs). A physical iOS device skips all three with a warning. Rotate has been run on an iOS simulator; the others have not been run on a device yet.
 
@@ -108,20 +136,47 @@ deny permission "camera"
 revoke all permissions
 ```
 
+### Unsetting permissions (the OS asks again)
+
+`unset permission` puts a permission back to "not asked yet", so the system prompt appears the next time the app asks (Maestro's `unset`). `unset all permissions` does it for every permission.
+
+```
+unset permission "camera"
+unset all permissions
+```
+
+On Android `unset` runs `pm revoke` and clears the user-set and user-fixed flags a denial in the system dialog leaves behind (`pm clear-permission-flags`), so `dumpsys package` shows the permission as not granted with no flags. On an iOS simulator it runs `simctl privacy reset`. iOS keeps a notification decision for good: `unset permission "notifications"` reinstalls the app, like `deny permission "notifications"` does when the app is not running. Physical iOS devices cannot change permissions from the host: the steps skip with a warning.
+
+### Names, Android ids and levels
+
+The name is a quoted string. Besides the short names in the table below it can be:
+
+- a full Android permission id, `allow permission "android.permission.READ_CONTACTS"` (or a custom id): it passes through to `pm grant` as it is, and a typo or an id the app never declared fails the step. It is an error on iOS.
+- a name with a level: `"location always"` (iOS: Always Allow, Android: fine, coarse and background location), `"location inuse"` (While Using the App), `"location never"` (a deny), `"photos limited"`. A level only goes with `allow`. `"photos limited"` is refused on a simulator, because `simctl privacy` can only grant full photo access; limited access is chosen in the system picker.
+- a name the platform lacks is refused with the reason instead of being skipped: `photos`, `motion`, `reminders`, `siri`, `homekit`, `speech` and `usertracking` are iOS permissions; `bluetooth`, `phone`, `sms` and `storage` are Android ones; `health` cannot be set from outside the app on either platform. For the App Tracking Transparency alert and other alerts without a simctl service use the system dialog steps ([System dialogs](/tools/system-dialogs/)).
+
 ### Available permissions
 
-| Permission | Android | iOS |
+The names are the ones on the Maestro permissions page (a test checks the table against that list).
+
+| Permission | Android | iOS simulator (`simctl privacy` service) |
 |------------|---------|-----|
 | `notifications` | `POST_NOTIFICATIONS` | — (answered via the system alert, see [System dialogs](/tools/system-dialogs/)) |
 | `camera` | `CAMERA` | `camera` |
-| `location` | `ACCESS_FINE_LOCATION` | `location` |
+| `location` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | `location` (`location always` adds `location-always`) |
 | `microphone` | `RECORD_AUDIO` | `microphone` |
-| `storage` | `READ_EXTERNAL_STORAGE` | `photos` |
-| `contacts` | `READ_CONTACTS` | `contacts` |
-| `phone` | `CALL_PHONE` | — |
-| `calendar` | `READ_CALENDAR` | `calendar` |
-| `sms` | `READ_SMS` | — |
-| `bluetooth` | `BLUETOOTH_CONNECT` | — |
+| `storage` | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | — |
+| `medialibrary` | `READ_MEDIA_AUDIO`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | `media-library` |
+| `photos` | — | `photos` |
+| `contacts` | `READ_CONTACTS`, `WRITE_CONTACTS` | `contacts-limited` |
+| `phone` | `READ_PHONE_STATE`, `CALL_PHONE` | — |
+| `calendar` | `READ_CALENDAR`, `WRITE_CALENDAR` | `calendar` |
+| `sms` | `READ_SMS`, `SEND_SMS` | — |
+| `bluetooth` | `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` | — |
+| `motion` | — | `motion` |
+| `reminders` | — | `reminders` |
+| `siri` | — | `siri` |
+| `homekit`, `speech`, `usertracking`, `health` | — | — (no tool can set them; refused with the reason) |
 
 ### Auto-grant on clear
 

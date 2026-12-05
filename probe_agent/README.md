@@ -198,6 +198,19 @@ optional `ProbeAdvertiser` hook that you implement in your app (no mDNS plugin i
 | Red screen after closing a dialog on 0.10 – 0.14 | Fixed in 0.15.0: upgrade. |
 | Version-mismatch warning | Use the same minor version of the CLI and the agent. |
 
+## Launch arguments
+
+`open the app with "mode=fast" "debug"` and `project.launch_arguments` start the app with launch arguments. Dart cannot read them itself, so the CLI reports them to the agent after it connects and the app reads them with `ProbeLaunchArguments`:
+
+```dart
+ProbeLaunchArguments.value('mode');   // 'fast' (null when not passed, '' for a bare key)
+ProbeLaunchArguments.has('debug');    // true
+ProbeLaunchArguments.listenable;      // a ValueListenable<List<String>>: rebuild when they arrive
+await ProbeLaunchArguments.waitFor(); // the arguments, or [] after 10 seconds
+```
+
+They arrive a moment after `main`, so listen or wait instead of reading once at startup. An app started by hand has none.
+
 ## Features
 
 - **WebSocket + HTTP transports** — persistent connection for simulators, stateless HTTP for physical devices
@@ -215,7 +228,7 @@ optional `ProbeAdvertiser` hook that you implement in your app (no mDNS plugin i
 - **Backend awareness** — the agent records the app's `dart:io` HTTP traffic (credential headers and `?key=`/`?token=` query values redacted, 64 KB bodies, last 300 exchanges; `PROBE_HTTP_CAPTURE=false` disables) and applies `mock` rules for real, so tests can `wait for response`, assert on status/JSON, branch on server data and simulate slow or failing backends. Start the agent before the app creates its HTTP clients. Guide: [Testing against backend data](https://flutterprobe.dev/advanced/backend-data/)
 - **ARB labels** — `tap l10n "saveButton"` resolves the text from your `gen_l10n` ARB files (`probe.yaml` `l10n.dir`) in the app's current language
 - **Named devices** — every simulator/emulator probe opens is named (`probe device start --name …`), and every test result records the device name and id it ran on
-- **Multi-language apps** — `set language "de"` / `probe test --locale de` / `--locales de,ja,ar` change the app language per test or run; text selectors can match loosely (case, accents, typographic apostrophes, whitespace folded; `probe test --match-loose`), `#key` selectors never depend on the language, and `see any of "Save", "Speichern"` takes alternatives. Guide: [Testing localized apps](https://flutterprobe.dev/advanced/multi-language/)
+- **Multi-language apps** — `set language "de"` / `probe test --locale de` / `--locales de,ja,ar` change the app language per test or run; text selectors can match loosely (case, accents, typographic apostrophes, whitespace folded; `probe test --match-loose`), `#key` selectors never depend on the language, `exact "..."` and `regex "..."` before a quoted text compare the whole text or a regular expression instead of a substring (needs an agent that reports `text_match`), and `see any of "Save", "Speichern"` takes alternatives. Guide: [Testing localized apps](https://flutterprobe.dev/advanced/multi-language/)
 - **Port-range fallback** — auto-tries ports 48686–48695 if preferred port is busy; logs `PROBE_PORT_BUSY=N (another probe agent is running)` when collision is with a sibling agent
 
 ## Requirements

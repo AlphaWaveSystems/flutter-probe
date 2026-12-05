@@ -40,6 +40,12 @@ class FixtureApp extends StatelessWidget {
     // PROBE_FIXTURE_LOAD=true builds the load screen (used by probe-tests/load/): sustained background work, the kind a real
     // app's SDKs do (PT-25). See FixtureLoadScreen.
     const loadScreen = bool.fromEnvironment('PROBE_FIXTURE_LOAD', defaultValue: false);
+    // PROBE_FIXTURE_LAUNCH_ARGS=true builds the launch-arguments screen (used by probe-tests/launch/): it prints the arguments the CLI
+    // launched the app with, as the agent reports them (ProbeLaunchArguments).
+    const launchArgsScreen = bool.fromEnvironment('PROBE_FIXTURE_LAUNCH_ARGS', defaultValue: false);
+    if (launchArgsScreen) {
+      return const MaterialApp(title: 'Probe Fixture (Flutter)', home: FixtureLaunchArgsScreen());
+    }
     // PROBE_FIXTURE_WIDGETS=<family> builds the screen of one widget family (see widget_families.dart, used by probe-tests/widgets/).
     const widgetFamily = String.fromEnvironment('PROBE_FIXTURE_WIDGETS');
     if (widgetFamily.isNotEmpty) {
@@ -57,6 +63,30 @@ class FixtureApp extends StatelessWidget {
               : loadScreen
                   ? const FixtureLoadScreen()
                   : const FixtureScreen(),
+    );
+  }
+}
+
+/// Prints the launch arguments of the app (probe-tests/launch/): the list as the agent reports it, and the value of the `mode` argument.
+class FixtureLaunchArgsScreen extends StatelessWidget {
+  const FixtureLaunchArgsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ValueListenableBuilder<List<String>>(
+          valueListenable: ProbeLaunchArguments.listenable,
+          builder: (context, args, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Launch arguments screen'),
+              Text(args.isEmpty ? 'Launch args: (none)' : 'Launch args: ${args.join(' | ')}', key: const ValueKey('fixture_launch_args')),
+              Text('Mode: ${ProbeLaunchArguments.value('mode') ?? '(not set)'}', key: const ValueKey('fixture_launch_mode')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

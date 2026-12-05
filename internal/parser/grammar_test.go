@@ -666,6 +666,11 @@ var grammarProductionExamples = []productionExample{
 	{production: "tap-step", src: testBody(`tap "Login"`, `tap #login`, `tap ElevatedButton`, `tap 2nd "Add"`,
 		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "Buy" in #card`, `tap #buy in #card`, `tap "Buy" below #head`, `tap #card containing "A"`, `tap "x" if visible optional`),
 		want: repeat("action:tap", 12)},
+	{production: "match-mode", src: testBody(`tap exact "A"`, "tap regex \"A \\\\d+\"", `tap 2nd regex "A.*"`, `tap exact "A" in #card`, `tap regex "A" below "B"`, `long press exact "A"`),
+		want: []string{"action:tap", "action:tap", "action:tap", "action:tap", "action:tap", "action:long_press"}},
+	{production: "match-mode", src: testBody(`see exact "A"`, `see exactly 3 regex "A \\d+"`, `don't see regex "A.*"`), want: []string{"assert", "assert", "assert:negated"}},
+	{production: "match-mode", src: testBody(`type "x" into regex "F.*"`, `swipe up on exact "C"`, `scroll down until regex "I \\d+" appears`, `clear exact "F"`),
+		want: []string{"action:type", "action:swipe", "action:scroll", "action:clear"}},
 	{production: "point-step", src: testBody(`tap at 50%,50%`, `double tap at 10,20`, `long press at 5.5%,95%`), want: []string{"action:tap", "action:double_tap", "action:long_press"}},
 	{production: "tap-repeat", src: testBody(`tap "Item" 3 times`, `tap "Item" at 80%,20% 2 times every 200 ms`, `tap at 50%,50% 4 times every 50 ms`, `tap #row 5 times if visible`),
 		want: repeat("action:tap", 4),
@@ -833,7 +838,16 @@ var grammarProductionExamples = []productionExample{
 			}
 		}},
 	{production: "press-home-step", src: testBody(`press home`), want: []string{"action:press_home"}},
+	{production: "press-device-key-step", src: testBody(`press lock`, `press power`, `press volume up`, `press volume down`), want: repeat("action:press_device_key", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			for i, want := range []string{"lock", "power", "volume up", "volume down"} {
+				if got := p.Tests[0].Body[i].(parser.ActionStep).Name; got != want {
+					t.Fatalf("step %d: key %q, want %q", i, got, want)
+				}
+			}
+		}},
 	{production: "background-app-step", src: testBody(`background the app`, `background app for 3 seconds`), want: repeat("action:background_app", 2)},
+	{production: "foreground-app-step", src: testBody(`bring the app to the foreground`, `bring app to the front`, `bring the app foreground`), want: repeat("action:foreground_app", 3)},
 	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
 	{production: "go-back-step", src: testBody(`go back`), want: []string{"action:go_back"}},
 	{production: "press-key-step", src: testBody(`press tab`, `press backspace`, `press enter`), want: []string{"action:press_key", "action:press_key", "action:press_enter"},
@@ -851,8 +865,12 @@ var grammarProductionExamples = []productionExample{
 		want: []string{"action:allow_permission", "action:deny_permission", "action:allow_permission", "action:deny_permission"}},
 	{production: "grant-revoke-step", src: testBody(`grant all permissions`, `revoke all permissions`, `grant permissions`),
 		want: []string{"action:grant_all_permissions", "action:revoke_all_permissions", "action:grant_all_permissions"}},
+	{production: "unset-permission-step", src: testBody(`unset permission "camera"`, `unset permission "location always"`, `unset all permissions`),
+		want: []string{"action:unset_permission", "action:unset_permission", "action:unset_all_permissions"}},
 	{production: "copy-step", src: testBody(`copy "text" to clipboard`, `copy "text"`), want: repeat("action:copy_clipboard", 2)},
 	{production: "paste-step", src: testBody(`paste from clipboard`, `paste`), want: repeat("action:paste_clipboard", 2)},
+	{production: "copy-text-step", src: testBody(`copy text of #orderId to clipboard`, `copy text of "Order id" to clipboard`, `copy #orderId to clipboard`, `copy text of #orderId`), want: repeat("action:copy_text", 4)},
+	{production: "erase-step", src: testBody(`erase 5 characters`, `erase 1 char`, `erase characters`), want: repeat("action:erase", 3)},
 	{production: "start-measuring-step", src: testBody(`start measuring "checkout"`, `start measuring`), want: repeat("perf:start", 2)},
 	{production: "stop-measuring-step", src: testBody(`stop measuring`), want: []string{"perf:stop"}},
 	{production: "see-metric-step", src: testBody(`see memory below 300 MB`, `see memory growth below 20 MB`, `see cpu below 60 percent`, `see cpu peak below 90 percent`, `see slow frames below 5 percent`, `see frame time below 16 ms`, `see slowest frame below 100 ms`, `see data transferred below 2 MB`),

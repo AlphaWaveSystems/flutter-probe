@@ -22,8 +22,10 @@ defaults:
   video: false
   retry_failed_tests: 1
   grant_permissions_on_clear: true
-  match: exact                 # text matching: exact (default) or loose (fold case, accents, apostrophes, whitespace); --match-loose overrides
+  match: exact                 # text matching: exact (default, a case-sensitive substring), loose (fold case, accents, apostrophes, whitespace) or whole (the selector text must equal the widget's whole text, like Maestro); --match-loose / --match-whole override
   crash_evidence: false        # Android: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
+  match: exact                 # text matching: exact (default) or loose (fold case, accents, apostrophes, whitespace); --match-loose overrides
+  crash_evidence: false        # Android and iOS simulator: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
   implicit_wait: 0s            # retry tap/type/see on "not found" for up to this long (Maestro-style); 0 = off. --implicit-wait overrides
   include_tags: []             # run only tests carrying any of these tags (OR; case and a leading @ ignored), e.g. [smoke, critical]. --include-tags / --tag replace the list
   exclude_tags: []             # skip tests carrying any of these tags, applied after include_tags, e.g. [wip, flaky]. --exclude-tags replaces the list
@@ -81,7 +83,12 @@ ai:
     - selector: "#credit_card_field"
 
 recipes_folder: tests/recipes
-reports_folder: reports
+reports_folder: reports       # where a run writes screenshots, videos, recordings, crash evidence; --test-output-dir overrides it
+
+tests:
+  include: ["**", "!wip/**"]  # which .probe files `probe test <dir>` runs: globs relative to <dir>; default: every file, recursively
+  execution_order: [signup, verify]  # these files run first, in this order; the others follow in name order
+  continue_on_failure: true   # false: after a failed test in an ordered file, skip the rest of execution_order
 
 l10n:
   dir: lib/l10n             # folder with your .arb files, for l10n "key" in tests
@@ -132,6 +139,18 @@ The agent is not part of the pin. `probe test` prints `probe CLI X / agent A` on
 | `retry_failed_tests` | int | `0` | Re-run a failing test up to this many extra times (0 = off); also `--retry-failed N` |
 | `test_timeout` | duration | `0` (off) | Wall-clock limit per test attempt, e.g. `90s`; a test that runs past it fails with `test exceeded 90s`. Each retry gets its own limit. Overridden by `--test-timeout`; a value below 1s, or negative, is an error. See [timeouts and retries](/advanced/timeouts-and-retries/#a-limit-for-each-test) |
 | `grant_permissions_on_clear` | bool | `false` | Auto-grant permissions after `clear app data`, on a single-device, parallel or composite run. `--yes` grants too; `--no-grant-on-clear` turns it off |
+
+### tests
+
+Which test files `probe test <dir>` runs, and in which order. The keys follow Maestro's workspace `config.yaml` (`flows`, `executionOrder`), and `probe migrate maestro` writes them from it. Every key is optional: without `tests:` the command runs every `.probe` file under the folder, recursively, in name order, and goes on after a failure.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `include` | list of globs | all files, recursively | Globs relative to **each folder** given to `probe test` (`tests/` when none is given). `*` and `?` stay inside one folder, `**` crosses folders, a bare folder name (`auth`) is the files directly inside it. A glob starting with `!` removes the files an include glob selected (the order of the list does not matter). At least one glob without `!` is required, as in Maestro; a list of only `!` globs is refused. A file named on the command line (`probe test tests/wip/x.probe`) is always run |
+| `execution_order` | list of names | — | Files to run first, in this order. A name is a file name without `.probe` (`login`) or a path that ends the file's path (`auth/login`, with or without `.probe`). A name several files share selects all of them; a name no file matches is a warning, not an error. The other files run after them in name order. Not kept with `--shard` or `--parallel` (a warning says so) |
+| `continue_on_failure` | bool | `true` | `false`: when a test of an ordered file fails, the ordered files after it are skipped (reported as skipped, with the reason) and the files outside `execution_order` still run. Same default as Maestro's `continueOnFailure` |
+
+Differences from Maestro: Maestro's default `flows` is `*` (the top folder only), while without `tests.include` probe runs the whole folder, as it always did; and a Maestro flow may be named in `flowsOrder` by its `name:`, while `execution_order` names files (the converter rewrites such a name to its file).
 
 ### devices
 
@@ -310,7 +329,7 @@ test "sign in"
 - A `with examples` row (or CSV column) of the same name overrides the entry for that row.
 - `${NAME}` finds these entries too. Precedence, highest first: `probe test -e NAME=VALUE`, the shell's environment, this block. So a CI job can override a file value with `-e` or `export`, and the file value is the fallback when neither is given. `<NAME>` placeholders see this block and `-e` (a `-e` value wins), not the shell's environment.
 - The entries are not exported to the process environment of the app or of other programs; they exist inside the test run (recipes called with `use` included).
-- Built-ins that need no entry: `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}`.
+- Built-ins that need no entry: `${PROBE_DEVICE_ID}`, `${PROBE_SHARD_INDEX}` and `${PROBE_SHARD_COUNT}` (the shard of a `--shard N/M`, `--shard-split N` or `--shard-all N` run; unset when the run is not sharded).
 - A value that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output, like a `${NAME}` value.
 - `probe lint` knows these names, so a `<NAME>` from this section is not reported as undefined.
 

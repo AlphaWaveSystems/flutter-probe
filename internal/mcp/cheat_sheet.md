@@ -5,7 +5,7 @@ A file holds `test "name"` blocks (and recipes, hooks, composite tests); steps a
 
 ### Reserved words
 
-test, recipe, use, before, after, on, open, tap, type, see, assert, wait, swipe, scroll, clear, close, drag, pinch, rotate, toggle, shake, press, if, otherwise, else, repeat, retry, times, optional, for, each, when, respond, the, a, an, in, into, at, of, to, from, is, are, that, this, it, with, as, and, until, appears, disappears, enabled, disabled, checked, contains, exactly, button, field, app, page, network, idle, load, seconds, second, dart, run, get, post, put, delete, body, examples, matching, between, take, compare, screenshot, called, dump, widget, tree, save, device, logs, pause, log, back, home, failure, restart, allow, deny, grant, revoke, permission, permissions, all, kill, copy, paste, call, below, above, left, right, focused, link, animations, animation, store, composite, sync, biometric, enroll, deliver, signal, read, travel, over, verify, set, location, language, clipboard, don't see, dont see, go back, press enter, long press, double tap, before all tests, after all tests, before all, after all, before each test, after each test, before each, after each, on failure, with examples, clear app data, grant all permissions, revoke all permissions, allow permission, deny permission, set location, set language, set appearance, set airplane mode, toggle appearance, toggle airplane mode, start recording, stop recording, verify external browser, add media
+test, recipe, use, before, after, on, open, tap, type, see, assert, wait, swipe, scroll, clear, close, drag, pinch, rotate, toggle, shake, press, if, otherwise, else, repeat, retry, times, optional, for, each, when, respond, the, a, an, in, into, at, of, to, from, is, are, that, this, it, with, as, and, until, appears, disappears, enabled, disabled, checked, contains, exactly, button, field, app, page, network, idle, load, seconds, second, dart, run, get, post, put, delete, body, examples, matching, between, take, compare, screenshot, called, dump, widget, tree, save, device, logs, pause, log, back, home, failure, restart, allow, deny, grant, revoke, permission, permissions, all, kill, copy, paste, call, below, above, left, right, focused, link, animations, animation, store, composite, sync, biometric, enroll, deliver, signal, read, travel, over, verify, set, location, language, clipboard, don't see, dont see, go back, press enter, long press, double tap, before all tests, after all tests, before all, after all, before each test, after each test, before each, after each, on failure, with examples, clear app data, grant all permissions, revoke all permissions, unset all permissions, unset permission, allow permission, deny permission, set location, set language, set appearance, set airplane mode, toggle appearance, toggle airplane mode, start recording, stop recording, verify external browser, add media
 
 ### Imports
 
@@ -157,6 +157,9 @@ test "selector forms"
   tap "Submit" above "Footer"
   tap "Cancel" left of "Submit"
   tap "Help" right of "Submit"
+  tap exact "Item 1"
+  tap regex "Item \\d+"
+  tap 2nd regex "Order #\\d+"
   tap "Buy" in #card_a
   tap #buy_b in #card_b
   tap "Buy" below #header
@@ -232,6 +235,9 @@ test "assertions"
   see "Email" matching ".*@.*"
   see "Price" contains "$" matching "[0-9]+"
   see "0 ml" matching "^0 ml$"
+  see exact "0 ml"
+  see regex "Item \\d+"
+  see exactly 3 regex "Item \\d+"
   see exactly 3 "Item"
   see any of "Create Your Account", "Confirm Your Details"
   don't see any of "Error", "Failed"
@@ -373,6 +379,10 @@ test "permissions"
   allow "microphone"
   grant all permissions
   revoke all permissions
+  unset permission "camera"
+  unset all permissions
+  allow permission "location always"
+  allow permission "android.permission.CAMERA"
 ```
 
 ```probe
@@ -380,6 +390,14 @@ test "clipboard"
   copy "user@example.com" to clipboard
   paste from clipboard
   type "<clipboard>" into "Email"
+```
+
+```probe
+test "copy a generated id and type it elsewhere"
+  copy text of #orderId to clipboard
+  tap on #search_field
+  erase 5 characters
+  type "<clipboard>"
 ```
 
 ```probe
@@ -611,6 +629,8 @@ test "recipe call forms"
   clear search
   open most recent post
   the dismiss onboarding
+  sign in as with email="a@b.co" password="pw"
+  sign in as "a@b.co" with password="pw"
 ```
 
 ### 6. Lexical conventions in practice

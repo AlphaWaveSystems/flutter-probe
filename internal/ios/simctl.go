@@ -373,6 +373,12 @@ func (s *SimCtl) RevokePrivacy(ctx context.Context, udid, bundleID, service stri
 	return err
 }
 
+// Privacy runs `simctl privacy <udid> <verb> <service> <bundle>`: verb is grant, revoke or reset (back to not asked yet).
+func (s *SimCtl) Privacy(ctx context.Context, udid, verb, service, bundleID string) error {
+	_, err := s.run(ctx, "privacy", udid, verb, service, bundleID)
+	return err
+}
+
 // ResetPrivacy resets all privacy permissions for an app on the simulator.
 func (s *SimCtl) ResetPrivacy(ctx context.Context, udid, bundleID string) error {
 	_, err := s.run(ctx, "privacy", udid, "reset", "all", bundleID)

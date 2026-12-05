@@ -436,6 +436,10 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return PerfStep{Kind: PerfStop, Line: tok.Line}, nil
 	}
 
+	if p.eraseLine() {
+		return p.parseErase()
+	}
+
 	switch tok.Type {
 	case TOKEN_OPEN:
 		// PT-23: "open" is also a legal first word of a user-defined recipe
@@ -480,6 +484,14 @@ func (p *Parser) parseStepInner() (Step, error) {
 		}
 		if p.pressKeyLine() {
 			return p.parseActionPressKey()
+		}
+		if key, n := p.pressDeviceKeyLine(); n > 0 {
+			p.advance() // press
+			for i := 0; i < n; i++ {
+				p.advance()
+			}
+			p.consumeNewline()
+			return ActionStep{Verb: VerbPressDeviceKey, Name: key, Line: tok.Line}, nil
 		}
 		return p.parseRecipeCall()
 	case TOKEN_PRESS_ENTER:
@@ -564,6 +576,8 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseGrantRevokeAll(VerbGrantAllPerms)
 	case TOKEN_REVOKE:
 		return p.parseGrantRevokeAll(VerbRevokeAllPerms)
+	case TOKEN_UNSET:
+		return p.parseUnsetPermission()
 	case TOKEN_KILL:
 		return p.parseActionKill()
 	case TOKEN_COPY:
@@ -610,6 +624,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 	default:
 		if p.backgroundLine() {
 			return p.parseBackgroundApp()
+		}
+		if p.foregroundLine() {
+			return p.parseForegroundApp()
 		}
 		if p.failLine() {
 			return p.parseFail()
@@ -691,7 +708,7 @@ func (p *Parser) clearTakesBareWord() bool {
 	defer func() { p.pos = saved }()
 	p.advance() // clear
 	p.skipFillers()
-	return p.peek().Type == TOKEN_IDENT
+	return p.peek().Type == TOKEN_IDENT && !p.atMatchMode()
 }
 
 // ---- Action parsers ----
@@ -810,7 +827,7 @@ func (p *Parser) parseActionType() (Step, error) {
 	}
 	var sel *Selector
 	// "into the 'Field' field"
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -848,7 +865,7 @@ func (p *Parser) parseActionSwipe() (Step, error) {
 	}
 	p.skipFillers()
 	var sel *Selector
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -913,7 +930,7 @@ func (p *Parser) parseActionScroll() (Step, error) {
 	dir := p.parseDirection()
 	p.skipFillers()
 	var sel *Selector
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -925,7 +942,7 @@ func (p *Parser) parseActionScroll() (Step, error) {
 	if p.peek().Type == TOKEN_UNTIL {
 		p.advance()
 		p.skipFillers()
-		if p.peek().Type != TOKEN_STRING && p.peek().Type != TOKEN_ID {
+		if !p.atTargetStart() {
 			return nil, fmt.Errorf("line %d: \"scroll ... until\" needs a target: scroll down until \"Text\" appears, or until #id appears", line)
 		}
 		u := p.parseSelector()
@@ -1021,6 +1038,42 @@ func (p *Parser) pressHomeLine() bool {
 	return end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF
 }
 
+// deviceKeys are the hardware keys of the device that `press <key>` takes (FP-256), spelled as the step names them. The value is
+// the words after press. They are pressed from the host, not by the agent.
+var deviceKeys = map[string][]string{
+	"lock":        {"lock"},
+	"power":       {"power"},
+	"volume up":   {"volume", "up"},
+	"volume down": {"volume", "down"},
+}
+
+// DeviceKeys returns the hardware keys `press <key>` takes besides home, for the lint and the docs.
+func DeviceKeys() []string { return []string{"lock", "power", "volume up", "volume down"} }
+
+// pressDeviceKeyLine reports whether the line at the cursor is `press lock`, `press power`, `press volume up` or `press
+// volume down` and nothing else, and returns the key and how many words follow press. Every other line that starts with press
+// stays a recipe call, so only a recipe named exactly like one of these loses to the step. It consumes nothing.
+func (p *Parser) pressDeviceKeyLine() (string, int) {
+	for key, words := range deviceKeys {
+		ok := true
+		for i, w := range words {
+			t := p.peekAt(i + 1)
+			if t.Type == TOKEN_STRING || strings.ToLower(t.Literal) != w {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		end := p.peekAt(len(words) + 1).Type
+		if end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF {
+			return key, len(words)
+		}
+	}
+	return "", 0
+}
+
 // backgroundLine reports whether the line is `background [the] app ...` (FP-179): the first word, then optional fillers, then the word app.
 // A recipe called "background colour" keeps working. It consumes nothing.
 func (p *Parser) backgroundLine() bool {
@@ -1034,6 +1087,50 @@ func (p *Parser) backgroundLine() bool {
 	}
 	t := p.peekAt(i)
 	return t.Type == TOKEN_APP || (t.Type != TOKEN_STRING && strings.ToLower(t.Literal) == "app")
+}
+
+// foregroundWords reads the words of a line after its first word, up to the end of the line: the fillers and the word "to" are dropped, each
+// word is lower-cased, and a quoted string makes the line not a match (ok false). It consumes nothing.
+func (p *Parser) foregroundWords() (words []string, ok bool) {
+	for i := 1; ; i++ {
+		t := p.peekAt(i)
+		switch t.Type {
+		case TOKEN_NEWLINE, TOKEN_DEDENT, TOKEN_EOF:
+			return words, true
+		case TOKEN_STRING:
+			return nil, false
+		}
+		if IsFiller(t.Type) {
+			continue
+		}
+		w := strings.ToLower(t.Literal)
+		if w == "to" || w == "the" {
+			continue
+		}
+		words = append(words, w)
+	}
+}
+
+// foregroundLine reports whether the line is `bring [the] app [to the] foreground` or `... front` (FP-262). A recipe called "bring ..." with other
+// words keeps working. It consumes nothing.
+func (p *Parser) foregroundLine() bool {
+	first := p.peek()
+	if first.Type == TOKEN_STRING || strings.ToLower(first.Literal) != "bring" {
+		return false
+	}
+	words, ok := p.foregroundWords()
+	return ok && len(words) == 2 && words[0] == "app" && (words[1] == "foreground" || words[1] == "front")
+}
+
+// parseForegroundApp handles `bring the app to the foreground`: the app under test comes to the front without a restart. Nothing else changes: the
+// agent connection and the app's state stay.
+func (p *Parser) parseForegroundApp() (Step, error) {
+	line := p.peek().Line
+	for t := p.peek(); t.Type != TOKEN_NEWLINE && t.Type != TOKEN_DEDENT && t.Type != TOKEN_EOF; t = p.peek() {
+		p.advance()
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbForegroundApp, Line: line}, nil
 }
 
 // parseBackgroundApp handles `background the app [for N seconds]`: Home, a pause of N seconds (default 1), then the app returns to the front.
@@ -1257,6 +1354,18 @@ func (p *Parser) parsePermissionAction(verb ActionVerb) (Step, error) {
 	}
 	p.consumeNewline()
 	return ActionStep{Verb: verb, Name: name, Line: line}, nil
+}
+
+// parseUnsetPermission handles: unset permission "camera" / unset all permissions (FP-257). The lexer reads both as one compound
+// token, so the literal tells them apart.
+func (p *Parser) parseUnsetPermission() (Step, error) {
+	tok := p.peek()
+	if strings.HasPrefix(tok.Literal, "unset all") {
+		p.advance()
+		p.consumeNewline()
+		return ActionStep{Verb: VerbUnsetAllPerms, Line: tok.Line}, nil
+	}
+	return p.parsePermissionAction(VerbUnsetPermission)
 }
 
 // parseGrantRevokeAll handles: grant all permissions / revoke all permissions
@@ -2088,10 +2197,20 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 	// collect idents / strings until newline
 	var parts, numParts []string
 	var args, numArgs []string
+	var named []NamedArg
 	hasNum := false
 	for p.peek().Type != TOKEN_NEWLINE && !p.atEOF() && p.peek().Type != TOKEN_DEDENT {
 		tok := p.advance()
 		switch tok.Type {
+		case TOKEN_ARGNAME:
+			// FP-260: NAME="value" / NAME=3; the lexer only makes the token when a string or a number follows
+			val := p.advance()
+			for _, n := range named {
+				if n.Name == tok.Literal {
+					return nil, fmt.Errorf("line %d: the argument %s is given twice in this recipe call", line, tok.Literal)
+				}
+			}
+			named = append(named, NamedArg{Name: tok.Literal, Value: val.Literal})
 		case TOKEN_STRING:
 			args = append(args, tok.Literal)
 			numArgs = append(numArgs, tok.Literal)
@@ -2110,7 +2229,7 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 		}
 	}
 	p.consumeNewline()
-	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Line: line}
+	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Named: named, Line: line}
 	if hasNum {
 		rc.NumName, rc.NumArgs = strings.Join(numParts, " "), numArgs
 	}
@@ -2172,6 +2291,7 @@ func (p *Parser) parseSelector() Selector {
 		p.advance()
 		p.skipFillers()
 		text := ""
+		match := p.parseMatchMode()
 		if p.peek().Type == TOKEN_STRING {
 			text = p.advance().Literal
 		} else if p.peek().Type == TOKEN_ID {
@@ -2194,8 +2314,12 @@ func (p *Parser) parseSelector() Selector {
 			}
 		}
 		_ = container
-		return Selector{Kind: SelectorOrdinal, Text: text, Ordinal: ord}
+		return Selector{Kind: SelectorOrdinal, Text: text, Ordinal: ord, Match: match}
 	}
+
+	// FP-258: `exact "Item 1"` / `regex "Item \\d+"` before a quoted text says how it is compared.
+	match := p.parseMatchMode()
+	tok = p.peek()
 
 	// #id selector, alone or scoped (FP-173): #id in "List", #id below "Title", #id containing "Name"
 	if tok.Type == TOKEN_ID {
@@ -2216,17 +2340,18 @@ func (p *Parser) parseSelector() Selector {
 			p.skipFillers()
 			if p.peek().Type == TOKEN_STRING {
 				container := p.advance().Literal
-				return Selector{Kind: SelectorPositional, Text: text, Container: container}
+				return Selector{Kind: SelectorPositional, Text: text, Container: container, Match: match}
 			}
 			if p.peek().Type == TOKEN_ID {
 				container := strings.TrimPrefix(p.advance().Literal, "#")
-				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true}
+				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true, Match: match}
 			}
 		}
 		if sel, ok := p.parseScopedSuffix(text, false, true); ok {
+			sel.Match = match
 			return sel
 		}
-		return Selector{Kind: SelectorText, Text: text}
+		return Selector{Kind: SelectorText, Text: text, Match: match}
 	}
 
 	// Bare ident (widget type or keyword)
@@ -2237,6 +2362,43 @@ func (p *Parser) parseSelector() Selector {
 
 	// Fallback
 	return Selector{Kind: SelectorText, Text: ""}
+}
+
+// atMatchMode reports whether the next tokens are a match mode word (`exact` or `regex`) followed by a quoted text. Consumes nothing.
+func (p *Parser) atMatchMode() bool {
+	t := p.peek()
+	if t.Type != TOKEN_IDENT || p.peekAt(1).Type != TOKEN_STRING {
+		return false
+	}
+	switch strings.ToLower(t.Literal) {
+	case MatchExact, MatchRegex:
+		return true
+	}
+	return false
+}
+
+// atTargetStart reports whether the next token starts the target of a type, swipe or scroll step: a quoted text, an #id, or a match mode word and a quoted text.
+func (p *Parser) atTargetStart() bool {
+	return p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID || p.atMatchMode()
+}
+
+// parseMatchMode reads the word before a quoted text that says how it is compared (FP-258): `exact` (the whole text) or `regex` (a regular expression that
+// must match the whole text). It consumes the word only when a quoted text follows it, so a widget type or a recipe word that happens to be spelled
+// `regex` or `exact` reads as it always did. It returns "" and consumes nothing otherwise.
+func (p *Parser) parseMatchMode() string {
+	if !p.atMatchMode() {
+		return ""
+	}
+	t := p.peek()
+	switch strings.ToLower(t.Literal) {
+	case MatchExact:
+		p.advance()
+		return MatchExact
+	case MatchRegex:
+		p.advance()
+		return MatchRegex
+	}
+	return ""
 }
 
 // parseScopedSuffix reads what may follow a selector's first operand (FP-173): `in <ref>`, `below|above|left of|right of <ref>` or `containing <ref>`, where <ref> is a
@@ -2456,6 +2618,9 @@ func (p *Parser) parseActionCopy() (Step, error) {
 	line := p.peek().Line
 	p.advance() // copy
 	p.skipFillers()
+	if step, err := p.tryCopyText(line); step != nil || err != nil {
+		return step, err
+	}
 	text := ""
 	if p.peek().Type == TOKEN_STRING {
 		text = p.advance().Literal

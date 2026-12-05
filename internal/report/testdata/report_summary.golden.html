@@ -116,6 +116,8 @@ function render(results) {
     }).join('');
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
+    const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
+    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
     const perfHtml = (r.perf||[]).map(m => {
@@ -138,7 +140,7 @@ function render(results) {
         '<span class="test-dur">'+r.dur_ms+'ms</span>' +
       '</div>' +
       '<div class="test-detail" id="detail-'+i+'">' +
-        (err||shotsHtml||perfHtml||stepsHtml ? err+stepsHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
+        (err||crashHtml||filesHtml||shotsHtml||perfHtml||stepsHtml ? err+crashHtml+stepsHtml+filesHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
       '</div>' +
     '</div>';
   }).join('');

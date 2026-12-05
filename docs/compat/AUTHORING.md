@@ -32,6 +32,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `composite-def` | yes (1 example) | `OnDevice` | yes | yes | yes |
 | `containing-suffix` | defined; no parser example of its own | none: the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only | yes | no | yes |
 | `copy-step` | yes (1 example) | `CopyToClipboard` | yes | yes | yes |
+| `copy-text-step` | yes (1 example) | none: copy text of a widget to the clipboard: no step class yet (FP-250) | yes | yes | yes |
 | `dart-step` | yes (1 example) | `RunDart` | yes | yes | yes |
 | `deliver-signal-step` | yes (1 example) | `DeliverSignal` | yes | yes | yes |
 | `dont-see-step` | yes (1 example) | `DontSee`, `DontSeeAnyOf` | yes | yes | yes |
@@ -40,7 +41,9 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `dump-tree-step` | yes (1 example) | `DumpWidgetTree` | no | yes | yes |
 | `element-point` | yes (1 example) | none: the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet | yes | no | no |
 | `enroll-biometric-step` | yes (1 example) | `EnrollBiometric` | no | yes | yes |
+| `erase-step` | yes (1 example) | none: erase N characters: no step class yet (FP-250) | yes | yes | yes |
 | `fail-step` | yes (1 example) | `Fail` | yes | yes | no |
+| `foreground-app-step` | yes (1 example) | `ForegroundApp` | yes | yes | no |
 | `go-back-step` | yes (1 example) | `GoBack` | no | yes | yes |
 | `grant-revoke-step` | yes (1 example) | `GrantAllPermissions`, `RevokeAllPermissions` | no | yes | yes |
 | `http-call-step` | yes (1 example) | `CallHttp` | yes | yes | yes |
@@ -49,6 +52,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `kill-step` | yes (1 example) | `Kill`; partial: killing another app by id: Kill takes no argument | no | yes | yes |
 | `log-step` | yes (1 example) | `Log` | yes | yes | yes |
 | `long-press-step` | yes (1 example) | `LongPress` | yes | yes | yes |
+| `match-mode` | yes (3 examples) | none: the exact and regex text modes of a selector: the selector classes compare a substring only | yes | no | yes |
 | `mock-step` | yes (1 example) | `Mock`; partial: the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them | yes | yes | yes |
 | `open-app-step` | yes (1 example) | `Open`; partial: "open the app" for another app id and launch arguments: Open takes no arguments | yes | yes | yes |
 | `open-link-step` | yes (1 example) | `OpenLink`; partial: the "in the app" suffix: OpenLink has no field for it | yes | yes | yes |
@@ -57,6 +61,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `pause-step` | yes (1 example) | `Pause` | no | yes | yes |
 | `permission-step` | yes (1 example) | `AllowPermission`, `DenyPermission` | yes | yes | yes |
 | `point-step` | yes (1 example) | none: tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms) | no | no | no |
+| `press-device-key-step` | yes (1 example) | none: press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256) | no | yes | no |
 | `press-enter-step` | yes (1 example) | `Press` (deprecated) | no | yes | yes |
 | `press-home-step` | yes (1 example) | `Press` (deprecated) | yes | no | yes |
 | `press-key-step` | yes (1 example) | `Press` (deprecated) | yes | yes | no |
@@ -111,6 +116,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `type-native-step` | yes (1 example) | `TypeNative` | yes | yes | yes |
 | `type-step` | yes (1 example) | `Type` | yes | yes | yes |
 | `type-webview-step` | yes (1 example) | `TypeInWebView` | yes | yes | yes |
+| `unset-permission-step` | yes (1 example) | none: unset permission and unset all permissions: no step class yet (FP-257) | yes | yes | yes |
 | `verify-browser-step` | yes (1 example) | `VerifyExternalBrowser` | no | yes | yes |
 | `wait-animations-step` | yes (1 example) | `WaitForAnimations` | no | yes | yes |
 | `wait-any-step` | yes (1 example) | `WaitUntilAnyOf` | yes | yes | yes |
@@ -128,5 +134,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-105 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+111 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

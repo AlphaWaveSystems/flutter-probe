@@ -15,7 +15,7 @@ The main CLI's `probe migrate maestro` (and the `migrate_maestro` MCP tool) is t
 
 | Source framework | Extensions | Listed constructs | Full | Partial | Manual | How the level is checked |
 |------------------|------------|-------------------|------|---------|--------|--------------------------|
-| Maestro | `.yaml`, `.yml` | 30 | 24 | 6 | 0 | each construct is converted and its level checked by `TestConformanceCatalogMatchesConverter` |
+| Maestro | `.yaml`, `.yml` | 31 | 25 | 6 | 0 | each construct is converted and its level checked by `TestConformanceCatalogMatchesConverter` |
 | Gherkin (Cucumber) | `.feature` | 34 | 34 | 0 | 0 | catalog declaration; example files are converted and compared to golden output |
 | Robot Framework | `.robot` | 29 | 28 | 1 | 0 | catalog declaration; example files are converted and compared to golden output |
 | Detox | `.js`, `.ts` | 22 | 22 | 0 | 0 | catalog declaration; example files are converted and compared to golden output |

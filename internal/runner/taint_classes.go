@@ -44,6 +44,7 @@ var taintClasses = map[string]taintClass{
 	"VerbStartRecording":  classLiteral, // the name is a file name stem, used as written
 	"VerbAllowPermission": classLiteral,
 	"VerbDenyPermission":  classLiteral,
+	"VerbUnsetPermission": classLiteral,
 	"VerbDeliverSignal":   classLiteral,
 	"DartBlock":           classLiteral,
 	"TravelStep":          classLiteral,
@@ -66,6 +67,7 @@ var taintClasses = map[string]taintClass{
 	"VerbTapWebView":  classUI,
 	"VerbTypeWebView": classUI,
 	"VerbReadWithAI":  classUI,
+	"VerbCopyText":    classUI, // the text of a widget of the app under test goes on the clipboard untainted
 	"VerbStoreText":   classUI, // the text of a widget of the app under test: stored untainted
 	"AssertStep":      classUI,
 	"AssertValueStep": classUI, // compares two texts the script holds; a page value may be compared, never sent anywhere
@@ -95,13 +97,17 @@ var taintClasses = map[string]taintClass{
 	"VerbClearAppData":       classNoString,
 	"VerbGrantAllPerms":      classNoString,
 	"VerbRevokeAllPerms":     classNoString,
+	"VerbUnsetAllPerms":      classNoString,
 	"VerbKill":               classNoString,
 	"VerbClearKeychain":      classNoString,
 	"VerbPressHome":          classNoString,
+	"VerbPressDeviceKey":     classNoString,
+	"VerbErase":              classNoString,
 	"VerbToggleAppearance":   classNoString,
 	"VerbToggleAirplaneMode": classNoString,
 	"VerbStopRecording":      classNoString,
 	"VerbBackgroundApp":      classNoString,
+	"VerbForegroundApp":      classNoString,
 	"VerbVerifyBrowser":      classNoString,
 	"VerbEnrollBiometric":    classNoString,
 	"VerbBiometricMatch":     classNoString,
@@ -128,7 +134,7 @@ var literalHandlers = map[string]struct{ fn string }{
 	"VerbOpen": {"runAction"}, "VerbClose": {"runAction"}, "VerbRotate": {"runAction"}, "VerbPressKey": {"runAction"},
 	"VerbLog": {"runAction"}, "VerbSetLocation": {"runAction"}, "VerbSetAppearance": {"runAction"}, "VerbSetAirplaneMode": {"runAction"},
 	"VerbStartRecording":  {"runAction"},
-	"VerbAllowPermission": {"runAction"}, "VerbDenyPermission": {"runAction"}, "VerbDeliverSignal": {"runAction"},
+	"VerbAllowPermission": {"runAction"}, "VerbDenyPermission": {"runAction"}, "VerbUnsetPermission": {"runAction"}, "VerbDeliverSignal": {"runAction"},
 }
 
 // sourceHandlers names the function of each source step.
@@ -144,5 +150,5 @@ var propagateRules = map[string]struct {
 	"VerbStore":          {fn: "runAction", mustCall: []string{"resolveT"}, setVars: []string{"len(by) > 0"}},
 	"VerbCopyClipboard":  {fn: "runAction", mustCall: []string{"resolveT", "afterCopy"}},
 	"VerbPasteClipboard": {fn: "runAction", setVars: []string{"e.clipboard().get()"}},
-	"RecipeCall":         {fn: "runRecipeCall", setVars: []string{"false"}}, // the argument text is expanded where the parameter is used
+	"RecipeCall":         {fn: "runRecipeCall", mustCall: []string{"bindText"}, setVars: []string{"b.taint"}}, // the arguments are expanded at the call, in the caller's scope (FP-260), and carry the taint of what they hold
 }

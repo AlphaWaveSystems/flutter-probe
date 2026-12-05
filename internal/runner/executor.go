@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alphawavesystems/flutter-probe/internal/ai"
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -46,10 +47,11 @@ type Executor struct {
 	timeout              time.Duration
 	recipes              map[string]parser.RecipeDef // loaded recipes by name
 	envWarned            map[string]bool
-	useNote              string            // appended to "unknown recipe call" (missing `use` targets)
-	vars                 map[string]string // variable scope for data-driven tests
-	clip                 *clipboardTaint   // the taint of the device clipboard; shared by the executors of one device (see clipboard)
-	tainted              map[string]bool   // names of variables whose value came from a page (see taint.go); nothing in production code sets one yet
+	useNote              string              // appended to "unknown recipe call" (missing `use` targets)
+	vars                 map[string]string   // variable scope for data-driven tests
+	clip                 *clipboardTaint     // the taint of the device clipboard; shared by the executors of one device (see clipboard)
+	callEnv              []map[string]string // the named arguments of the recipe calls that are running, outermost first (see runRecipeCall)
+	tainted              map[string]bool     // names of variables whose value came from a page (see taint.go); nothing in production code sets one yet
 	verbose              bool
 	depth                int                // indentation depth for verbose logging
 	artifacts            []string           // collected screenshot paths (on-device)
@@ -58,6 +60,11 @@ type Executor struct {
 	aiProvider           ai.VisionProvider  // nil unless ai.provider/ai.api_key are both set and valid
 	aiConfigErr          error              // set by SetAI when ai.provider has an unrecognized value
 	aiText               ai.TextCompleter   // set only when ai.vision: false (text-only `with ai`)
+	analyzeOn            bool               // `probe test --analyze`: screens of this attempt are reviewed by the AI model
+	analyzeStopped       bool               // a review failed, so the rest of the attempt sends nothing more
+	analyzeHashed        bool               // analyzeLast holds the hash of the last screen sent
+	analyzeLast          [32]byte
+	analysis             []ScreenAnalysis
 	selectorFailures     []selectorFailure  // failed selector steps of this executor, for FailedSelector
 	resolvedSelectors    []resolvedSelector // selectors the running step resolved, cleared when the step ends
 	maxReconnectAttempts int                // max auto-reconnect attempts per call (default 4)
@@ -597,6 +604,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "clear keychain"
 		case parser.VerbPressHome:
 			return "press home"
+		case parser.VerbForegroundApp:
+			return "bring the app to the foreground"
+		case parser.VerbPressDeviceKey:
+			return "press " + s.Name
 		case parser.VerbBackgroundApp:
 			return fmt.Sprintf("background the app for %g seconds", float64(s.DurationMs)/1000)
 		case parser.VerbRotate:
@@ -609,6 +620,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "grant all permissions"
 		case parser.VerbRevokeAllPerms:
 			return "revoke all permissions"
+		case parser.VerbUnsetPermission:
+			return fmt.Sprintf("unset permission %q", s.Name)
+		case parser.VerbUnsetAllPerms:
+			return "unset all permissions"
 		case parser.VerbLongPress:
 			if d := pointDescription(s); d != "" {
 				return d
@@ -660,6 +675,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("add media %q", s.Name)
 		case parser.VerbTapNative:
 			return fmt.Sprintf("tap native %q", s.Name)
+		case parser.VerbCopyText:
+			if s.Sel != nil {
+				return fmt.Sprintf("copy text of %q to clipboard", s.Sel.Text)
+			}
+		case parser.VerbErase:
+			return fmt.Sprintf("erase %d characters", s.Count)
 		case parser.VerbStoreText:
 			if s.Sel != nil {
 				return fmt.Sprintf("store text of %q as %q", s.Sel.Text, capShown(s.Name))
@@ -826,6 +847,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 				return err
 			}
 		}
+		// FP-256: after `press home` the app is behind the home screen. Launching it again puts it back in front without a restart
+		// (the same call `background the app` ends with); the agent's own `open` could not, as it runs inside the backgrounded app.
+		if e.deviceCtx != nil && e.deviceCtx.TakeHomePressed() {
+			if err := e.deviceCtx.LaunchApp(ctx); err != nil {
+				return fmt.Errorf("open the app: %w", err)
+			}
+		}
 		screen := ""
 		if a.Sel != nil {
 			screen = a.Sel.Text
@@ -965,6 +993,19 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.PressHome(ctx)
+
+	case parser.VerbForegroundApp:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping bring the app to the foreground (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.BringToForeground(ctx)
+	case parser.VerbPressDeviceKey:
+		// Like rotate and shake (FP-248): without a device there is no button to press, and the step fails rather than pass.
+		if e.deviceCtx == nil {
+			return fmt.Errorf("press %s: not supported without a local device (cloud mode): the button is pressed from the host with adb or the Simulator app", a.Name)
+		}
+		return e.deviceCtx.PressDeviceKey(ctx, a.Name)
 
 	case parser.VerbBackgroundApp:
 		if e.deviceCtx == nil {
@@ -1127,6 +1168,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		}
 		return e.relaunchAfterIOSPermissionChange(ctx)
 
+	case parser.VerbUnsetPermission:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetPermission(ctx, a.Name); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetAllPerms:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetAllPermissions(ctx); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
 	case parser.VerbKill:
 		if e.deviceCtx == nil {
 			fmt.Println("    \033[33m⚠\033[0m  Skipping kill (cloud mode)")
@@ -1251,6 +1310,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 
 	case parser.VerbStoreText:
 		return e.runStoreText(ctx, a)
+
+	case parser.VerbCopyText:
+		// FP-250: the text a widget of the app shows goes on the clipboard and into <clipboard>, the way Maestro's copyTextFrom fills maestro.copiedText.
+		text, err := e.readTextToCopy(ctx, a)
+		if err != nil {
+			return err
+		}
+		err = e.client.CopyToClipboard(ctx, text)
+		e.clipboard().afterCopy(false, err) // after the copy: a copy that failed must not clear what the clipboard still holds
+		if err != nil {
+			return err
+		}
+		e.setVar("clipboard", text, false)
+		fmt.Printf("    copied %d characters to the clipboard\n", utf8.RuneCountInString(text))
+		return nil
+
+	case parser.VerbErase:
+		return e.runErase(ctx, a)
 
 	case parser.VerbStoreWebView:
 		return e.runStoreWebView(ctx, a)
@@ -2024,11 +2101,47 @@ func (e *Executor) runRecipeCall(ctx context.Context, rc parser.RecipeCall) erro
 		}
 		return fmt.Errorf("line %d: unknown recipe call %q — no recipe with that name is defined; check recipes_folder and 'use' statements for a typo or a missing recipe file%s", rc.Line, rc.Name, e.useNote)
 	}
-	// Bind arguments to parameter names
+	// FP-260: the arguments are read in the caller's scope, before any of them is bound, and bound for the length of the call only: a parameter (or a
+	// named argument) is put back the way it was when the recipe ends, so two recipes can use the same name, and a recipe never changes a variable of its
+	// caller. A value a recipe stores under another name stays, so a recipe can still hand a result back.
+	type binding struct {
+		name, value string
+		taint       bool
+	}
+	var binds []binding
+	named := make(map[string]string, len(rc.Named))
+	for _, n := range rc.Named {
+		named[n.Name] = n.Value
+	}
 	for i, param := range recipe.Params {
-		if i < len(args) {
-			e.setVar(param, args[i], false) // the argument text is expanded where the parameter is used, and is tainted then if it mentions a tainted variable
+		if _, byName := named[param]; byName || i >= len(args) {
+			continue // a named argument wins over the positional one for the same parameter
 		}
+		v, tainted := e.bindText(args[i])
+		binds = append(binds, binding{param, v, tainted})
+	}
+	var callEnv map[string]string
+	for _, n := range rc.Named {
+		v, tainted := e.bindText(n.Value)
+		binds = append(binds, binding{n.Name, v, tainted})
+		if callEnv == nil {
+			callEnv = make(map[string]string, len(rc.Named))
+		}
+		callEnv[n.Name] = v
+	}
+	names := make([]string, len(binds))
+	for i, b := range binds {
+		names[i] = b.name
+	}
+	saved := e.saveVars(names)
+	defer e.restoreVars(saved)
+	for _, b := range binds {
+		e.setVar(b.name, b.value, b.taint)
+	}
+	if callEnv != nil {
+		// ${NAME} inside the recipe sees a named argument first, the way a Maestro runFlow env value does
+		e.callEnv = append(e.callEnv, callEnv)
+		defer func() { e.callEnv = e.callEnv[:len(e.callEnv)-1] }()
 	}
 	e.depth++
 	err := e.RunBody(ctx, recipe.Body)
@@ -2237,18 +2350,25 @@ func parseEnvRef(m string) (name, def string, hasDef bool) {
 
 // EnvLayers is where ${NAME} values come from besides the process environment. The order, highest first, is
 // Flag (probe test -e NAME=VALUE), the process environment, File (the probe.yaml environment: block), then the built-ins
-// PROBE_DEVICE_ID and PROBE_SHARD_INDEX.
+// PROBE_DEVICE_ID, PROBE_SHARD_INDEX and PROBE_SHARD_COUNT.
 type EnvLayers struct {
 	Flag       map[string]string
 	File       map[string]string
-	ShardIndex int // 1-based shard of --shard N/M; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardIndex int // 1-based shard of --shard N/M or the device of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardCount int // M of --shard N/M or N of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_COUNT is then unset)
 }
 
 // SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
 func (e *Executor) SetEnv(l EnvLayers) { e.envLayers = l }
 
-// lookupEnv resolves a ${NAME} name: flag > process environment > probe.yaml environment: > built-ins.
+// lookupEnv resolves a ${NAME} name: a named argument of a running recipe call > flag > process environment > probe.yaml environment: > built-ins.
 func (e *Executor) lookupEnv(name string) (string, bool) {
+	// the named arguments of the recipe calls that are running, innermost first (FP-260)
+	for i := len(e.callEnv) - 1; i >= 0; i-- {
+		if v, ok := e.callEnv[i][name]; ok {
+			return v, true
+		}
+	}
 	if v, ok := e.envLayers.Flag[name]; ok {
 		return v, true
 	}
@@ -2266,6 +2386,10 @@ func (e *Executor) lookupEnv(name string) (string, bool) {
 	case "PROBE_SHARD_INDEX":
 		if e.envLayers.ShardIndex > 0 {
 			return strconv.Itoa(e.envLayers.ShardIndex), true
+		}
+	case "PROBE_SHARD_COUNT":
+		if e.envLayers.ShardCount > 0 {
+			return strconv.Itoa(e.envLayers.ShardCount), true
 		}
 	}
 	return "", false
@@ -2461,7 +2585,20 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		TextIsID:  s.TargetID,
 		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
+		Match:     matchMode(s),
 	}
+}
+
+// matchMode is the comparison mode a selector sends to the agent: its own `exact` or `regex`, else the whole-text mode `--match-whole` turns on for the
+// plain text selectors. An #id and a widget type are never compared as text, so they carry none.
+func matchMode(s parser.Selector) string {
+	if s.Match != "" {
+		return s.Match
+	}
+	if WholeMatching() && s.Kind != parser.SelectorID && s.Kind != parser.SelectorType {
+		return parser.MatchExact
+	}
+	return ""
 }
 
 // shownDiff is the diff image path for an error message, or a plain "none" when no file was written.

@@ -40,6 +40,8 @@ ProbeScript supports multiple strategies for identifying widgets:
 | Text match | `"text"` | `tap "Submit"` |
 | Widget key | `#keyName` | `tap #loginButton` |
 | Widget type | `<TypeName>` | `tap <ElevatedButton>` |
+| Whole text | `exact "text"` | `tap exact "Item 1"` (not "Item 10") |
+| Regular expression | `regex "pattern"` (matches the whole text) | `tap regex "Item \\d+"` |
 | Ordinal | `1st "Item"`, `2nd "Item"` | `tap 2nd "Add"` |
 | Positional | `"text" in "Container"` | `tap "Edit" in "Settings"` |
 | Scoped by id | `"text" in #id`, `#id in #id` | `tap "Buy" in #card_b` |
@@ -97,6 +99,8 @@ swipe from 50%,80% to 50%,20%           # a swipe between two points: percent of
 swipe from 50%,80% to 50%,20% over 500 ms   # the same, taking 500 ms (1 to 10000)
 store text of #total as amount          # the text a widget shows, in a variable: <amount> (needs a probe_agent that reports read_text)
 store text of "Balance" as bal          # any selector works; a container reads as the texts below it; an obscured field is refused
+copy text of #orderId to clipboard      # the text a widget shows, on the clipboard and in <clipboard> (also: copy #orderId to clipboard)
+erase 5 characters                      # backspace the focused field 5 times (1 to 100); erase characters is 50
 assert "<amount>" equals "<expected>"    # compare two texts the script holds: equals, does not equal, contains, does not contain, is empty, is not empty
 assert "<amount>" is not empty
 fail "the total never loaded"           # stop the test, failed, with this message (placeholders expand)
@@ -123,6 +127,19 @@ the target only exists once enough has been scrolled — and then brings the tar
 It stops early when the list can't move further, and fails with the visible texts if the target never
 shows up. It is the equivalent of Maestro's `scrollUntilVisible`. Use `on "List"` to pick which
 scrollable when a screen has several.
+
+## Exact and regular-expression text
+
+A quoted text is a **substring** by default, so `tap "Item 1"` also finds "Item 10". Put `exact` or `regex` before the text to say how it is compared (the same on `tap`, `see`, `type ... into`, `scroll`, `swipe` and the other selector steps):
+
+```
+tap exact "Item 1"              # the whole text is Item 1
+tap regex "Item \\d+"           # the whole text matches the expression, like Maestro's text selector
+see exactly 3 regex "Order #\\d+"
+tap 2nd regex "Item \\d+"
+```
+
+A backslash is written twice inside a ProbeScript string. `.` also matches a line break, and the expression has to match all of the text (`Item.*` finds "Item 1" and not "My Item"). The container or anchor of `in`, `below` and the other scoped forms stays a substring. A pattern that is not a valid expression fails the step with the reason. `probe test --match-whole` makes every text selector without a mode of its own whole-text. These forms need a `probe_agent` that reports `text_match`.
 
 ## Matching text in several languages
 
@@ -349,7 +366,10 @@ press enter                        # keyboard action key on the focused field (M
 go back                            # pop the current route (no-op + warning at the root; use "close the app" to exit); takes no arguments, so words after it on the same line are a separate step
 rotate landscape                   # rotate the device (Android, iOS simulator; a physical iPhone warns and skips)
 press home                         # the Home button: the app goes to the background
+press lock                         # lock the device (Maestro pressKey: Lock); Android, and an iOS simulator through the Simulator app
+press power                        # the power key (Android only); press volume up / press volume down are Android only too
 background the app for 3 seconds   # Home, wait, then the app returns to the front
+bring the app to the foreground    # the app comes to the front with no restart: process, agent connection and state stay (FP-262)
 shake                              # shake the device (Android emulator, iOS simulator; fails on a physical device)
 log "checkpoint reached"           # print to test output
 pause                              # 1-second pause
@@ -399,6 +419,17 @@ copy "user@example.com" to clipboard
 paste from clipboard               # stores result in <clipboard> variable
 type "<clipboard>" into "Email"    # use the pasted value
 ```
+
+To reuse text the app shows (a generated order id, a code), copy it from the widget instead of typing a literal. The text goes on the device clipboard and into `<clipboard>`; `store text of ... as name` keeps it under a name of your own, which no later copy overwrites:
+
+```
+copy text of #orderId to clipboard          # also: copy text of "Order id" to clipboard, copy #orderId to clipboard
+tap on #search_field
+erase 5 characters                          # the focused field loses its last 5 characters (1 to 100; erase characters is 50)
+type "<clipboard>"
+```
+
+`copy text of` needs a `probe_agent` that reports `read_text`, and `erase` one that reports `press_key`; an older agent is refused with an update message. A widget whose text is hidden (a password field) is refused. `copy "literal" to clipboard` is unchanged. Before this form, `copy text of #id to clipboard` parsed as a copy of the empty text and passed without copying anything.
 
 ## Localized text from ARB files
 
@@ -743,6 +774,9 @@ allow permission "notifications"
 deny permission "camera"
 grant all permissions
 revoke all permissions
+unset permission "camera"            # back to "not asked yet": the OS asks again
+allow permission "location always"   # iOS Always Allow; also "location inuse", "location never"
+allow permission "android.permission.READ_CONTACTS"   # a full Android id
 ```
 
 See [App Lifecycle](/platform/app-lifecycle/) for details on how these work across platforms.

@@ -119,7 +119,7 @@ func TestWriteTestDescriptionShowsHomeBackgroundRotate(t *testing.T) {
 		if tool.Name != "write_test" {
 			continue
 		}
-		for _, want := range []string{"press home", "background the app for 3 seconds", "rotate portrait|landscape|reverse-portrait|reverse-landscape"} {
+		for _, want := range []string{"press home", "background the app for 3 seconds", "bring the app to the foreground", "ProbeLaunchArguments", "rotate portrait|landscape|reverse-portrait|reverse-landscape"} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("write_test description does not mention %q", want)
 			}
@@ -321,6 +321,99 @@ func TestWriteTestRepeatedTap(t *testing.T) {
 		path := filepath.Join(dir, "tests", "bad.probe")
 		if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": "test \"t\"\n  " + bad + "\n"}); !isErr {
 			t.Errorf("write_test accepted %q: %s", bad, text)
+		}
+	}
+}
+
+// FP-258: write_test's description and mcp.md show the text modes, migrate_maestro's description says what a regular-expression selector becomes, and
+// the tools do what they say: write_test accepts the forms and keeps them, migrate_maestro writes the regex form.
+func TestTextModesThroughTheMCP(t *testing.T) {
+	for _, tool := range tools {
+		switch tool.Name {
+		case "write_test":
+			for _, w := range []string{`tap exact "Item 1"`, `tap regex "Item \\d+"`, "text_match", "--match-whole"} {
+				if !strings.Contains(tool.Description, w) {
+					t.Errorf("write_test description does not contain %q", w)
+				}
+			}
+		case "migrate_maestro":
+			if !strings.Contains(tool.Description, `tap on regex "Item.*"`) {
+				t.Error("migrate_maestro description does not say a regular-expression selector becomes the regex form")
+			}
+		}
+	}
+	raw, err := os.ReadFile("../../website/src/content/docs/tools/mcp.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{`tap exact "Item 1"`, `tap regex "Item \\d+"`, "text_match", "--match-whole"} {
+		if !strings.Contains(string(raw), w) {
+			t.Errorf("mcp.md does not contain %q", w)
+		}
+	}
+
+	dir := isolate(t)
+	script := "test \"pick\"\n  tap exact \"Item 1\"\n  tap regex \"Item \\\\d+\"\n  see exactly 3 regex \"Order #\\\\d+\"\n"
+	path := dir + "/tests/pick.probe"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": script}); isErr {
+		t.Fatalf("write_test refused the text modes: %s", text)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := parser.ParseFile(string(written))
+	if err != nil {
+		t.Fatalf("the written script does not parse: %v", err)
+	}
+	if a, ok := prog.Tests[0].Body[1].(parser.ActionStep); !ok || a.Sel.Match != parser.MatchRegex || a.Sel.Text != `Item \d+` {
+		t.Errorf("the regex mode was lost on the way: %+v", prog.Tests[0].Body[1])
+	}
+
+	text, isErr := annCall(t, "migrate_maestro", map[string]any{"yaml": "- tapOn: \"Item.*\"\n- tapOn: \"Order #\\\\d+\"\n- assertVisible: \"Item \\\\d+\"\n"})
+	if isErr {
+		t.Fatalf("migrate_maestro: %s", text)
+	}
+	for _, w := range []string{`tap on regex \"Item.*\"`, `tap on regex \"Order #\\\\d+\"`, `see regex \"Item \\\\d+\"`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("migrate_maestro result does not contain %s:\n%s", w, text)
+		}
+	}
+	if strings.Contains(text, "# TODO") {
+		t.Errorf("migrate_maestro left a TODO for a regex selector:\n%s", text)
+	}
+}
+
+// write_test's description shows how to copy a widget's text to the clipboard and erase characters (FP-250), and the tool takes both end to end.
+func TestWriteTestShowsAndAcceptsCopyTextAndErase(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{"copy text of #orderId to clipboard", "erase 5 characters", "erase characters is 50", "<clipboard>"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+	}
+	const script = "test \"reuse a generated id\"\n  open the app\n  copy text of #orderId to clipboard\n  tap on #search_field\n  erase 5 characters\n  type \"<clipboard>\"\n  store text of #orderId as id\n  type \"<id>\" into #other\n"
+	dir := isolate(t)
+	path := dir + "/reuse.probe"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": script}); isErr {
+		t.Fatalf("write_test refused the script: %s", text)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != script {
+		t.Fatalf("the file is %q (%v); want the script as written", got, err)
+	}
+	for _, bad := range []string{"erase 101 characters", "erase 0 characters", "copy text of"} {
+		bp := dir + "/bad.probe"
+		text, isErr := annCall(t, "write_test", map[string]any{"path": bp, "content": "test \"t\"\n  " + bad + "\n"})
+		if !isErr {
+			t.Errorf("write_test accepted %q: %s", bad, text)
+		}
+		if _, err := os.Stat(bp); err == nil {
+			t.Errorf("a refused %q created the file", bad)
+			os.Remove(bp)
 		}
 	}
 }

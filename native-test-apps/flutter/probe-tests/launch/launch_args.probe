@@ -1,0 +1,23 @@
+# Needs the launch-arguments build: flutter build apk --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_LAUNCH_ARGS=true
+# (iOS simulator: flutter build ios --simulator --debug with the same defines). Run it with
+# `probe test launch/ --config probe.yaml --device <serial or UDID>`. Android arguments are `key=value` or `key`; iOS ones are process
+# arguments, so the same test names `mode=fast` (an iOS app reads it as one argument, the agent splits it at the first `=`).
+
+test "an app started without arguments has none"
+  restart the app
+  wait until "Launch arguments screen" appears
+  see "Launch args: (none)"
+  see "Mode: (not set)"
+
+test "the app sees the launch arguments it is opened with"
+  open the app with "mode=fast" "debug"
+  wait until "Launch args: mode=fast | debug" appears
+  see "Mode: fast"
+
+test "bring the app to the foreground keeps the state and the arguments"
+  open the app with "mode=slow"
+  wait until "Mode: slow" appears
+  press home
+  bring the app to the foreground
+  wait until "Launch arguments screen" appears
+  see "Launch args: mode=slow"

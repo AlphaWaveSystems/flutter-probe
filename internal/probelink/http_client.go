@@ -106,6 +106,9 @@ func (c *HTTPClient) Call(ctx context.Context, method string, params any) (json.
 	if err := checkScopedSelectors(h, req.Params); err != nil {
 		return nil, err
 	}
+	if err := checkTextMatch(h, req.Params); err != nil {
+		return nil, err
+	}
 
 	data, err := json.Marshal(req)
 	if err != nil {

@@ -23,6 +23,7 @@ Commands that interact with the app's UI.
 | `drag` | `drag #source to #target` | Drag one widget to another |
 | `press <key>` | `press tab` | Press tab, escape, backspace, space, up, down, left or right. With a field focused: tab and the arrows move the focus, escape leaves the field, backspace deletes the character before the caret and space inserts a space. With nothing focused: tab moves the focus to the first focusable widget (no warning, and nothing happens when there is none); escape does nothing (no warning); an arrow moves the focus into a field in its direction when one exists, and does nothing otherwise (no warning); backspace and space warn that no text field has focus. With a field focused, an arrow with nothing in its direction warns that there is nothing to move the focus to. Android and iOS. The agent must report the `press_key` capability in its handshake: an agent that does not report it fails the step with a message to update it, whatever its version number. A recipe named exactly one of these keys is shadowed by the step; a `press` line with another word is a recipe call. |
 | `press enter` | `press enter` | Press the keyboard action key (done / go / search / send) on the focused text field; warns if no field has focus |
+| `press lock`, `press power`, `press volume up`, `press volume down` | `press volume up` | Press a hardware button of the device from the host, as `press home` does (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). An Android emulator or phone takes all four through `adb shell input keyevent` (lock is `KEYCODE_SLEEP`: the screen goes off and the device locks; power is the power key itself, which toggles the screen). An iOS simulator takes `press lock` through the Simulator app's Device > Lock and fails on the other three, because it has no power or volume key; a physical iPhone fails on all four. Without a local device (cloud mode) the step fails, never a silent pass |
 | `go back` | `go back` | Pop the current route. At the root route it does nothing and warns (it never exits the app; use `close the app`) |
 | `open` | `open the app` | Launch the app (CLI-side) and reconnect |
 | `close` | `close the app` | Close the app |
@@ -51,7 +52,7 @@ Commands that verify the state of the UI.
 
 | Command | Syntax | Description |
 |---|---|---|
-| `see` | `see "Text"` | Assert that text is visible on screen. A text selector matches substrings; use `see matching` for an exact count or zero-state check. The value of an obscured (password) field is never matched |
+| `see` | `see "Text"` | Assert that text is visible on screen. A text selector matches substrings; use `see exact "..."` (or `see matching`) for an exact count or zero-state check. The value of an obscured (password) field is never matched |
 | `don't see` | `don't see "Text"` | Assert that text is NOT visible (`dont see` is accepted too) |
 | `see native` | `see native "..."` | Assert a native (non-Flutter) UI element matching the query is present — matched by uiautomator's text or resource-id. Android only; treated as "not found" on other platforms |
 | `don't see native` | `don't see native "..."` | Assert a native UI element matching the query is NOT present |
@@ -105,6 +106,7 @@ Commands that control the app process.
 | `kill the app` | `kill the app` | Force-stop without relaunching; `kill the app "com.other.app"` stops another app on the device |
 | `open the app` | `open the app` | Launch the app and reconnect |
 | `open the app with` | `open the app with "-ui_test" "mode=fast"` | Restart the app with launch arguments (iOS: process arguments; Android: `key=value` string extras, a bare `key` is a true boolean extra). `open the app "com.other.app"` launches another app |
+| `bring the app to the foreground` | `bring the app to the foreground` | Bring the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`bring the app to the front` is the same). The launcher is started with no launch arguments. Not run on a physical iOS device yet |
 | `clear keychain` | `clear keychain` | iOS simulator only: reset the keychain of ALL apps on the simulator and keep the app data. Asks for confirmation like `clear app data`; skipped with a warning on Android and physical iOS |
 | `clear app data` | `clear app data` | Wipe all app data and relaunch (skipped on physical iOS); `clear app data "com.other.app"` wipes another app's data. On an iOS simulator it also resets the keychain of ALL apps on that simulator. On iOS `--yes` cannot answer the notification alert (simctl cannot grant notifications): use `--grant notifications` for that. Asks for confirmation on a terminal; without one (CI, scripts) pass `probe test --yes` or the step fails |
 
@@ -118,8 +120,10 @@ Commands that manage OS-level app permissions.
 | `deny permission` | `deny permission "location"` | Revoke a specific permission |
 | `grant all permissions` | `grant all permissions` | Grant all known runtime permissions |
 | `revoke all permissions` | `revoke all permissions` | Revoke all runtime permissions |
+| `unset permission` | `unset permission "camera"` | Back to "not asked yet": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`) |
+| `unset all permissions` | `unset all permissions` | Reset every permission so the OS asks again |
 
-Supported permission names: `camera`, `microphone`, `location`, `storage`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`.
+Supported permission names: `camera`, `microphone`, `location`, `storage`, `medialibrary`, `notifications`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `photos`, `motion`, `reminders`, `siri`; a full Android id such as `android.permission.CAMERA`; and the levels `"location always"`, `"location inuse"`, `"location never"` and `"photos limited"` (iOS; limited is refused on a simulator). A name the platform lacks is refused with the reason; see [Permission Management](/platform/app-lifecycle/#permission-management).
 
 ## Screenshots & Visual
 
@@ -141,6 +145,8 @@ Commands for clipboard interaction.
 |---|---|---|
 | `copy to clipboard` | `copy "text" to clipboard` | Copy text to the device clipboard |
 | `paste from clipboard` | `paste from clipboard` | Read clipboard contents (stored in `<clipboard>` variable) |
+| `copy text of` | `copy text of #orderId to clipboard` or `copy text of "Order id" to clipboard` (also `copy #orderId to clipboard`) | Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message |
+| `erase N characters` | `erase 5 characters` or `erase characters` | Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key` |
 
 ## Device
 
@@ -375,12 +381,16 @@ How ProbeScript locates widgets in the Flutter widget tree.
 |---|---|---|
 | Text | `"Login"` | Widget whose text contains "Login" |
 | Key | `#sign_in_button` | Widget with `Key('sign_in_button')` or `Semantics(identifier: 'sign_in_button')` |
+| Whole text | `exact "Item 1"` | A widget whose whole text is `Item 1`; a plain `"Item 1"` also finds "Item 10" |
+| Regular expression | `regex "Item \\d+"` | A widget whose whole text matches the regular expression, like Maestro's text selector; a backslash is written twice in a ProbeScript string |
 | Ordinal | `2nd "Item"` | The 2nd widget matching "Item" (also composes with a key: `1st #card_id`) |
 | Positional | `"Price" in "Product Card"` | "Price" text within a "Product Card" container |
 | Positional by id | `"Buy" in #card_a`, `#buy_b in #card_b` | A text or an `#id` within a container that is a text or an `#id` |
 | Relational | `"Submit" below "Email"` | "Submit" positioned below the "Email" widget (also `above`, `left of`, `right of`) |
 | Relational by id | `"Buy" below #header`, `#footer above "Done"` | The same, where either side is a text or an `#id` |
 | Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
+
+`exact` and `regex` go before a quoted text, on every selector step; the container or anchor of a scoped selector stays a substring. They need a `probe_agent` that reports `text_match`; `probe test --match-whole` makes every plain text selector whole-text.
 
 A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
 

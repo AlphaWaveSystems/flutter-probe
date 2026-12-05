@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' show TextField, Tooltip;
 import 'package:flutter/rendering.dart' show RenderIndexedStack;
 import 'package:flutter/widgets.dart';
 
+import 'protocol.dart' show ProbeError;
 import 'textfold.dart';
 
 /// The [ModalRoute] [element] belongs to, found WITHOUT subscribing to it.
@@ -173,10 +174,13 @@ class ProbeFinder {
 
   List<Element> findElements(Map<String, dynamic> sel) {
     _loose = sel['loose'] == true;
+    _matchMode = sel['match'] as String? ?? '';
     try {
+      if (_matchMode == 'regex') _regexFor(sel['text'] as String? ?? '');
       return _findElements(sel);
     } finally {
       _loose = false;
+      _matchMode = '';
     }
   }
 
@@ -194,7 +198,7 @@ class ProbeFinder {
     List<Element> raw;
     switch (kind) {
       case 'text':
-        raw = _findByText(text);
+        raw = _primary(() => _findByText(text));
 
       case 'id':
         final key = text.startsWith('#') ? text.substring(1) : text;
@@ -210,7 +214,7 @@ class ProbeFinder {
         // matching text.
         final ordinalCandidates = text.startsWith('#')
             ? _findByKey(text.substring(1))
-            : _findByText(text);
+            : _primary(() => _findByText(text));
         final matches = ordinalCandidates.where(_isVisible).toList();
         if (ordinal > 0 && ordinal <= matches.length) {
           return [matches[ordinal - 1]];
@@ -224,14 +228,14 @@ class ProbeFinder {
           final results = <Element>[];
           for (final c in containers) {
             _visitElement(c, (e) {
-              if (_matchesRef(e, text, textIsId) && _isVisible(e)) {
+              if (_primary(() => _matchesRef(e, text, textIsId)) && _isVisible(e)) {
                 results.add(e);
               }
             });
           }
           return _oncePerText(results);
         }
-        raw = _findRef(text, textIsId);
+        raw = _primary(() => _findRef(text, textIsId));
 
       case 'relational':
         return _findRelational(text, relation, anchor, textIsId: textIsId, anchorIsId: refIsId);
@@ -240,7 +244,7 @@ class ProbeFinder {
         return _findContaining(text, anchor, textIsId: textIsId, innerIsId: refIsId);
 
       default:
-        raw = _findByText(text);
+        raw = _primary(() => _findByText(text));
     }
     // Filter to only visible elements
     return raw.where(_isVisible).toList();
@@ -255,7 +259,7 @@ class ProbeFinder {
     if (anchorBox is! RenderBox) return [];
     final anchorPos = anchorBox.localToGlobal(anchorBox.size.center(Offset.zero));
 
-    final candidates = _findRef(text, textIsId).where(_isVisible).toList();
+    final candidates = _primary(() => _findRef(text, textIsId)).where(_isVisible).toList();
     return candidates.where((e) {
       final ro = e.renderObject;
       if (ro is! RenderBox) return false;
@@ -284,7 +288,7 @@ class ProbeFinder {
   /// FP-173: the visible widgets matching [text] whose subtree (below the widget itself) holds a visible widget matching [inner]: the card that
   /// contains a title, the row that contains a button.
   List<Element> _findContaining(String text, String inner, {bool textIsId = false, bool innerIsId = false}) {
-    final outers = _findRef(text, textIsId).where(_isVisible).toList();
+    final outers = _primary(() => _findRef(text, textIsId)).where(_isVisible).toList();
     return outers.where((outer) {
       var found = false;
       _visitElement(outer, (e) {
@@ -349,8 +353,51 @@ class ProbeFinder {
   /// Text comparison: a plain substring by default; with `loose` matching (selector flag
   /// `loose: true`, from `--match-loose` / `defaults.match: loose`) case, accents, typographic
   /// apostrophes/dashes, full-width forms and whitespace are folded on both sides.
-  bool _textHit(String haystack, String needle) =>
-      _loose ? foldedContains(haystack, needle) : haystack.contains(needle);
+  ///
+  /// FP-258: while a selector's own text is looked up ([_primary]) its `match` mode applies: `exact` is the
+  /// whole text (folded on both sides when loose), `regex` a regular expression that has to match the whole text
+  /// (case-insensitive when loose), like a Maestro text selector. A container or an anchor is never compared this way.
+  bool _textHit(String haystack, String needle) {
+    switch (_activeMode) {
+      case 'exact':
+        return _loose ? foldedEquals(haystack, needle) : haystack == needle;
+      case 'regex':
+        return _regexFor(needle).hasMatch(haystack);
+    }
+    return _loose ? foldedContains(haystack, needle) : haystack.contains(needle);
+  }
+
+  /// The mode the selector asked for (`exact`, `regex` or empty), and the mode in force right now: the first only
+  /// while the selector's own text is being looked up.
+  String _matchMode = '';
+  String _activeMode = '';
+
+  /// Runs [look] with the selector's match mode in force, for the operand that mode is about.
+  T _primary<T>(T Function() look) {
+    _activeMode = _matchMode;
+    try {
+      return look();
+    } finally {
+      _activeMode = '';
+    }
+  }
+
+  final Map<String, RegExp> _regexCache = {};
+
+  /// [pattern] as a regular expression that must match a whole text. A pattern that is no valid expression is the
+  /// test's mistake, so it fails the step with the reason instead of finding nothing.
+  RegExp _regexFor(String pattern) {
+    final key = '${_loose ? 'i' : 's'}$pattern';
+    final cached = _regexCache[key];
+    if (cached != null) return cached;
+    try {
+      final re = RegExp('^(?:$pattern)\$', dotAll: true, caseSensitive: !_loose);
+      if (_regexCache.length > 64) _regexCache.clear();
+      return _regexCache[key] = re;
+    } on FormatException catch (e) {
+      throw ProbeError(ProbeError.invalidParams, 'Invalid regular expression "$pattern": ${e.message}');
+    }
+  }
 
   bool _loose = false;
 
@@ -382,7 +429,7 @@ class ProbeFinder {
     final widget = e.widget;
     if (widget is Text) {
       final data = widget.data;
-      return data != null && (data == text || _textHit(data, text));
+      return data != null && _textHit(data, text);
     }
     if (widget is RichText) {
       return _textHit(widget.text.toPlainText(), text);

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+- Selectors take a `match` mode for their own text: `exact` (the widget's whole text, folded when `loose`) and `regex` (a regular expression that must match the whole text, like Maestro's text selector; case-insensitive when `loose`). The default stays a substring. A container or an anchor of a scoped selector is still a substring. A pattern that is not a valid regular expression fails the step with the reason. The handshake reports the `text_match` capability.
+- Added (FP-262): `ProbeLaunchArguments` (`current`, `has`, `value`, `listenable`, `waitFor`) gives the app the launch arguments the CLI passed to the OS (`open the app with "..."`, `project.launch_arguments`): Dart cannot read process arguments or intent extras, so the CLI reports them over the new method `probe.set_launch_args` after it connects, and the handshake reports the capability `launch_arguments`. Empty for an app started by hand. Backward compatible; an older agent ignores the report.
 - Changed: the `rotate`, `shake` and `toggle` device actions return an error (`rotate is not supported on <platform> by the agent: ...`) instead of answering ok and doing nothing. The CLI performs rotate and shake from the host and sends toggle as a tap, so a normal run never reaches the agent with them.
 
 ## 0.33.0 - 2026-12-04

@@ -63,18 +63,23 @@ kill-step :: ^kill\b :: :: Kill
 clear-data-step :: ^clear app data\b :: :: ClearAppData
 clear-keychain-step :: ^clear keychain\b :: :: ClearKeychain
 go-back-step :: ^go back\b :: :: GoBack
-press-key-step :: ^press\b :: enter|home :: Press[deprecated]
+press-key-step :: ^press\b :: enter|home|lock|power|volume :: Press[deprecated]
 press-enter-step :: ^press enter\b :: :: Press[deprecated]
 press-home-step :: ^press home\b :: :: Press[deprecated]
+press-device-key-step :: ^press (lock|power|volume)\b :: :: -
 shake-step :: ^shake\b :: :: Shake
 pause-step :: ^pause\b :: :: Pause
 log-step :: ^log\b :: :: Log
 background-app-step :: ^background\b :: :: BackgroundApp
+foreground-app-step :: ^bring\b :: :: ForegroundApp
 rotate-step :: ^rotate\b :: :: Rotate
 permission-step :: ^(allow|deny) permission\b :: :: AllowPermission,DenyPermission
+unset-permission-step :: ^unset (all )?permission :: :: -
 grant-revoke-step :: ^(grant|revoke)\b :: :: GrantAllPermissions,RevokeAllPermissions
-copy-step :: ^copy\b :: :: CopyToClipboard
+copy-text-step :: ^copy (the )?(text of|#) :: :: -
+copy-step :: ^copy\b :: text of|#\w :: CopyToClipboard
 paste-step :: ^paste\b :: :: PasteFromClipboard
+erase-step :: ^erase\b :: :: -
 set-location-step :: ^set location\b :: :: SetLocation
 set-language-step :: ^set language\b :: :: SetLanguage
 set-appearance-step :: ^set appearance\b :: :: SetAppearance
@@ -118,4 +123,5 @@ swipe-start :: \bfrom \d+ percent :: :: -
 swipe-distance :: \bover \d+ percent :: :: -
 waypoint-line :: ? :: :: -
 containing-suffix :: \bcontaining\b :: :: -
+match-mode :: \b(exact|regex) " :: :: -
 (none) :: :: :: Pinch[deprecated; the parser has no pinch step]

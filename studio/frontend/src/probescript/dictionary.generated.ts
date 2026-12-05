@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "6e8d8561e2c7ab12832ebe8547bbc51ee57b5d3b6f3293c8a603e82db3d279e5";
+export const SOURCE_SHA256 = "2b5fa8d6eec9c334b31dfffc26b75e53256541b5a64276428d2a3408cd6d090b";
 
 export const COMMANDS = [
   {
@@ -69,6 +69,12 @@ export const COMMANDS = [
     "command": "press enter",
     "syntax": "press enter",
     "description": "Press the keyboard action key (done / go / search / send) on the focused text field; warns if no field has focus",
+    "category": "Actions"
+  },
+  {
+    "command": "press lock, press power, press volume up, press volume down",
+    "syntax": "press volume up",
+    "description": "Press a hardware button of the device from the host, as `press home` does (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). An Android emulator or phone takes all four through `adb shell input keyevent` (lock is `KEYCODE_SLEEP`: the screen goes off and the device locks; power is the power key itself, which toggles the screen). An iOS simulator takes `press lock` through the Simulator app's Device > Lock and fails on the other three, because it has no power or volume key; a physical iPhone fails on all four. Without a local device (cloud mode) the step fails, never a silent pass",
     "category": "Actions"
   },
   {
@@ -200,7 +206,7 @@ export const COMMANDS = [
   {
     "command": "see",
     "syntax": "see \"Text\"",
-    "description": "Assert that text is visible on screen. A text selector matches substrings; use `see matching` for an exact count or zero-state check. The value of an obscured (password) field is never matched",
+    "description": "Assert that text is visible on screen. A text selector matches substrings; use `see exact \"...\"` (or `see matching`) for an exact count or zero-state check. The value of an obscured (password) field is never matched",
     "category": "Assertions"
   },
   {
@@ -426,6 +432,12 @@ export const COMMANDS = [
     "category": "App Lifecycle"
   },
   {
+    "command": "bring the app to the foreground",
+    "syntax": "bring the app to the foreground",
+    "description": "Bring the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`bring the app to the front` is the same). The launcher is started with no launch arguments. Not run on a physical iOS device yet",
+    "category": "App Lifecycle"
+  },
+  {
     "command": "clear keychain",
     "syntax": "clear keychain",
     "description": "iOS simulator only: reset the keychain of ALL apps on the simulator and keep the app data. Asks for confirmation like `clear app data`; skipped with a warning on Android and physical iOS",
@@ -459,6 +471,18 @@ export const COMMANDS = [
     "command": "revoke all permissions",
     "syntax": "revoke all permissions",
     "description": "Revoke all runtime permissions",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset permission",
+    "syntax": "unset permission \"camera\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`)",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset all permissions",
+    "syntax": "unset all permissions",
+    "description": "Reset every permission so the OS asks again",
     "category": "Permissions"
   },
   {
@@ -501,6 +525,18 @@ export const COMMANDS = [
     "command": "paste from clipboard",
     "syntax": "paste from clipboard",
     "description": "Read clipboard contents (stored in `<clipboard>` variable)",
+    "category": "Clipboard"
+  },
+  {
+    "command": "copy text of",
+    "syntax": "copy text of #orderId to clipboard or copy text of \"Order id\" to clipboard (also copy #orderId to clipboard)",
+    "description": "Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
+    "category": "Clipboard"
+  },
+  {
+    "command": "erase N characters",
+    "syntax": "erase 5 characters or erase characters",
+    "description": "Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key`",
     "category": "Clipboard"
   },
   {

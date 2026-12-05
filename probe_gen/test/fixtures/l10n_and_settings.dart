@@ -18,6 +18,7 @@ import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
       ClearKeychain(),
       BackgroundApp(),
       BackgroundApp(seconds: 3),
+      ForegroundApp(),
       AddMedia('fixtures/photo.jpg'),
     ]),
   ],

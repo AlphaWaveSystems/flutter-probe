@@ -33,6 +33,46 @@ func (e *Executor) setVar(name, value string, tainted bool) {
 	delete(e.tainted, name)
 }
 
+// savedVar is what a variable was before a recipe call bound it, so the call can put it back (FP-260).
+type savedVar struct {
+	name       string
+	value      string
+	had        bool
+	wasTainted bool
+}
+
+// saveVars records the current state of the named variables, for restoreVars.
+func (e *Executor) saveVars(names []string) []savedVar {
+	saved := make([]savedVar, 0, len(names))
+	for _, n := range names {
+		v, had := e.vars[n]
+		saved = append(saved, savedVar{name: n, value: v, had: had, wasTainted: e.tainted[n]})
+	}
+	return saved
+}
+
+// restoreVars puts the variables back the way saveVars found them, in reverse order: a variable that did not exist is removed again, one that did gets
+// its value and its taint flag back. It is the only place besides setVar that removes a variable.
+func (e *Executor) restoreVars(saved []savedVar) {
+	for i := len(saved) - 1; i >= 0; i-- {
+		sv := saved[i]
+		if sv.had {
+			e.vars[sv.name] = sv.value
+			if sv.wasTainted {
+				if e.tainted == nil {
+					e.tainted = map[string]bool{}
+				}
+				e.tainted[sv.name] = true
+			} else {
+				delete(e.tainted, sv.name)
+			}
+			continue
+		}
+		delete(e.vars, sv.name)
+		delete(e.tainted, sv.name)
+	}
+}
+
 // taintedNames is the sorted list of tainted variables that still exist.
 func (e *Executor) taintedNames() []string {
 	if len(e.tainted) == 0 {

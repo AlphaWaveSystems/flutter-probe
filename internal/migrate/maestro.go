@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"gopkg.in/yaml.v3"
 )
 
@@ -49,7 +50,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		} else if v, ok := step["inputText"].(string); ok && lastField != "" {
 			line = fmt.Sprintf("type %s into %s", quoteVal(v), lastField)
 		} else if _, ok := step["eraseText"]; (ok || step["_cmd"] == "eraseText") && lastField != "" {
-			line, warn = "clear "+lastField, "eraseText approximated as clear (whole field, not N characters from cursor)"
+			// `erase N characters` acts on the focus the tap gave; the field stays the target of the text entry that follows
 		} else {
 			lastField = ""
 		}
@@ -201,6 +202,10 @@ type converter struct {
 	recipeFiles map[string]bool
 	// workspace is the Maestro workspace config, nil when there is none.
 	workspace *Workspace
+	// inlineRecipes are the recipes made for `runFlow` blocks that pass `env` to inline commands (FP-260); convertDoc writes them before the test.
+	inlineRecipes []string
+	// docName is the name of the flow being converted, for the names of its inline recipes.
+	docName string
 	// probing is set while unconsumedOptions converts a step again with one option removed; it keeps that conversion from probing in turn.
 	probing bool
 }
@@ -252,6 +257,64 @@ func copyTarget(val interface{}) string {
 		}
 	}
 	return "(selector)"
+}
+
+// copyTextFromStep converts copyTextFrom with an id or a text selector (nothing else on it) to `copy text of <selector> to clipboard`: the text goes on the
+// clipboard and into <clipboard>, which is what maestro.copiedText holds in Maestro. A selector with more keys (below, index, regex, ...) would be read
+// as something it is not, so it stays a TODO.
+func copyTextFromStep(val interface{}) (string, bool) {
+	switch v := val.(type) {
+	case string:
+		if lit, ok := literalText(v); ok && !strings.Contains(lit, "${") && strings.TrimSpace(lit) != "" {
+			return "copy text of " + fmt.Sprintf("%q", lit) + " to clipboard", true
+		}
+	case map[string]interface{}:
+		if len(v) != 1 {
+			return "", false
+		}
+		if id, ok := v["id"].(string); ok && plainIDRE.MatchString(id) {
+			return "copy text of #" + id + " to clipboard", true
+		}
+		if t, ok := v["text"].(string); ok {
+			if lit, ok := literalText(t); ok && !strings.Contains(lit, "${") && strings.TrimSpace(lit) != "" {
+				return "copy text of " + fmt.Sprintf("%q", lit) + " to clipboard", true
+			}
+		}
+	}
+	return "", false
+}
+
+// plainIDRE is an id the `#id` form can carry: letters, digits, underscore, dash and dot.
+var plainIDRE = regexp.MustCompile(`^[A-Za-z0-9_.\-]+$`)
+
+// eraseTextStep converts eraseText. Maestro backspaces N characters (default 50, at most 100) from the focused field, which is `erase N characters`. A
+// count above 100 is cut to 100 with a warning, as Maestro cuts it; a count that is not a plain number stays a TODO.
+func eraseTextStep(val interface{}) (string, string) {
+	n := 0
+	switch v := val.(type) {
+	case nil:
+	case int:
+		n = v
+	case float64:
+		n = int(v)
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return fmt.Sprintf("# TODO: eraseText %s — erase takes a plain number of characters (erase 5 characters)", v), "eraseText with a computed count requires manual conversion"
+		}
+		n = parsed
+	default:
+		return "# TODO: eraseText — erase takes a plain number of characters (erase 5 characters)", "eraseText requires manual conversion"
+	}
+	switch {
+	case n <= 0 && val == nil:
+		return "erase characters", ""
+	case n < 1:
+		return "erase characters", "eraseText with a count below 1 is erased as the default 50 characters, as Maestro does"
+	case n > parser.MaxEraseCount:
+		return fmt.Sprintf("erase %d characters", parser.MaxEraseCount), fmt.Sprintf("eraseText %d is cut to %d characters, the most Maestro erases in one step", n, parser.MaxEraseCount)
+	}
+	return fmt.Sprintf("erase %d characters", n), ""
 }
 
 // scriptTarget names the file of a runScript value (`runScript: a.js` or `{file: a.js}`).
@@ -554,6 +617,7 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 
 	c.appID = appID
+	c.docName = name
 
 	var body strings.Builder
 	seqLines, seqWarns := c.convertSeq(steps)
@@ -573,6 +637,10 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 	if len(c.uses) > 0 {
 		sb.WriteString("\n")
+	}
+
+	if strings.Contains(yamlSrc, "MAESTRO_SHARD_INDEX") {
+		warnings = append(warnings, "MAESTRO_SHARD_INDEX (counts from 0) became ${PROBE_SHARD_INDEX:-1}, which counts from 1 (1..N, as in --shard-split N / --shard-all N); the value is one higher than in Maestro but still distinct per device")
 	}
 
 	// ${VAR} placeholders are Maestro env interpolation; they stay literal text.
@@ -608,6 +676,11 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		}
 		sb.WriteString("\n")
 	}
+
+	for _, r := range c.inlineRecipes {
+		sb.WriteString(r + "\n")
+	}
+	c.inlineRecipes = nil
 
 	if asRecipe {
 		rn := c.selfRecipe
@@ -656,7 +729,7 @@ func envPlaceholders(text string) []string {
 			s = s[i+j+1:]
 			continue
 		}
-		if !seen[n] {
+		if !seen[n] && !probeBuiltinEnv[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
@@ -673,8 +746,21 @@ var exprRE = regexp.MustCompile(`\$\{([^}]*)\}`)
 // literalExprRE matches a JavaScript literal inside ${...}: 'text', "text" or a number.
 var literalExprRE = regexp.MustCompile(`^\s*(?:'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
 
+// maestroBuiltinEnv maps the built-in parameters Maestro sets for a flow that runs on a shard to the built-ins `probe test` sets (FP-267).
+// A run that is not sharded has no ${PROBE_SHARD_INDEX}, so the shard number defaults to 1, which is what Maestro's MAESTRO_SHARD_ID is without
+// sharding. MAESTRO_SHARD_INDEX counts from 0 in Maestro and PROBE_SHARD_INDEX counts from 1, so it maps to the same value and ConvertYAML warns
+// (the shards stay distinct, which is what a file or screenshot name uses it for).
+var maestroBuiltinEnv = map[string]string{
+	"MAESTRO_SHARD_ID":    "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_SHARD_INDEX": "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_DEVICE_UDID": "${PROBE_DEVICE_ID}",
+}
+
+// probeBuiltinEnv are the ${NAME}s a run provides itself, so they are not variables to export before the run.
+var probeBuiltinEnv = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true, "PROBE_SHARD_COUNT": true}
+
 // fixExpressions handles ${...} references that are not plain environment names. A literal
-// ('abc', 42) is folded to its value. Anything else is JavaScript (output.x, maestro.copiedText,
+// ('abc', 42) is folded to its value, and maestro.copiedText becomes <clipboard>. Anything else is JavaScript (output.x,
 // 'a' + Math.random()), which ProbeScript cannot evaluate, so its line becomes a TODO instead of
 // a literal environment lookup that would never match.
 func fixExpressions(line string) (string, []string) {
@@ -689,7 +775,13 @@ func fixExpressions(line string) (string, []string) {
 			inner := m[2 : len(m)-1]
 			inner = strings.ReplaceAll(inner, `\"`, `"`) // quoted in a generated string
 			if plainIdentRE.MatchString(inner) {
+				if to, ok := maestroBuiltinEnv[inner]; ok {
+					return to
+				}
 				return m
+			}
+			if strings.TrimSpace(inner) == "maestro.copiedText" {
+				return "<clipboard>" // FP-250: what copyTextFrom copied is what `copy text of ...` leaves in <clipboard>
 			}
 			if g := literalExprRE.FindStringSubmatch(inner); g != nil {
 				return g[1] + g[2] + g[3]
@@ -832,7 +924,11 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 		warn = w
 	}
 	if pat := regexSelector(step); pat != "" && !isPlainWaitAlternation(step) {
-		note := fmt.Sprintf("# TODO: Maestro matches %q as a regular expression; ProbeScript matches text literally here — rewrite it to one literal text (or use `see ... matching`)", pat)
+		if withMode, ok := regexModeLine(step, line, pat); ok {
+			// FP-258: the text selector is a regular expression in Maestro, and `regex "..."` compares the whole text the same way.
+			return withMode, warn
+		}
+		note := fmt.Sprintf("# TODO: Maestro matches %q as a regular expression; ProbeScript matches text literally here — rewrite it to one literal text (or use `see regex \"...\"`)", pat)
 		line = note + "\n" + line
 		w := fmt.Sprintf("selector %q is a regex in Maestro and a literal text in ProbeScript", pat)
 		if warn != "" {
@@ -956,7 +1052,10 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	var body string
 	var warns []string
 	if _, hasFile := mp["file"]; hasFile {
-		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"]}})
+		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"], "env": mp["env"]}})
+		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
+	} else if mp["env"] != nil {
+		inner, w := c.convertInlineRunFlow(map[string]interface{}{"commands": mp["commands"], "env": mp["env"]})
 		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
 	} else {
 		var ws []string
@@ -1024,13 +1123,85 @@ func (c *converter) convertInlineRunFlow(val interface{}) (string, string) {
 		}
 	}
 	lines, warns := c.convertSeq(nested)
+	if mp["env"] != nil {
+		// FP-260: the commands become a recipe of their own, called with the env values as named arguments, so ${NAME} inside them reads the call's value
+		// and nothing leaks into the flow around them
+		suffix, ew := envCallArgs(mp["env"])
+		warns = append(warns, ew...)
+		if suffix != "" {
+			name := c.inlineRecipeName()
+			var sb strings.Builder
+			sb.WriteString(fmt.Sprintf("recipe %q\n", name))
+			for _, l := range lines {
+				writeIndented(&sb, "  ", l)
+			}
+			if !c.probing { // unconsumedOptions converts the step again to see what an option changes; that must not define the recipe twice
+				c.inlineRecipes = append(c.inlineRecipes, sb.String())
+			}
+			lines = []string{name + suffix}
+		}
+	}
 	if label, ok := mp["label"].(string); ok && label != "" {
 		lines = append([]string{"# " + strings.ReplaceAll(label, "\n", " ")}, lines...)
 	}
-	if mp["env"] != nil {
-		warns = append(warns, "runFlow with inline commands has env options — they were dropped; review the steps")
-	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// inlineRecipeName is the name of the next recipe made for an inline runFlow with env: "inline <flow name> <n>", with the words of the flow's name so two
+// converted files never define the same recipe.
+func (c *converter) inlineRecipeName() string {
+	words := strings.Fields(strings.ToLower(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return ' '
+	}, c.docName)))
+	if len(words) == 0 {
+		words = []string{"flow"}
+	}
+	return fmt.Sprintf("inline %s %d", strings.Join(words, " "), len(c.inlineRecipes)+1)
+}
+
+// argNameRE is the name of a recipe argument (see isArgName in the parser).
+var argNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envCallArgs writes the `env:` of a runFlow as the named arguments of a recipe call: ` with A="x" B="y"`, in name order (empty when there is nothing to pass).
+// A value that is not text, a number or a boolean, and a name a recipe argument cannot have, are left out with a warning. Values are written as they are in the flow,
+// so a secret belongs in `${NAME}` (passed with `probe test -e`), not in the flow.
+func envCallArgs(env interface{}) (string, []string) {
+	m, ok := env.(map[string]interface{})
+	if !ok {
+		return "", []string{"runFlow env is not a list of NAME: value entries and was dropped"}
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts, warns []string
+	for _, k := range keys {
+		if !argNameRE.MatchString(k) {
+			warns = append(warns, fmt.Sprintf("runFlow env %q is not a valid argument name (letters, digits and underscores) and was dropped", k))
+			continue
+		}
+		var val string
+		switch v := m[k].(type) {
+		case string:
+			val = v
+		case nil:
+			val = ""
+		case bool, int, int64, uint64, float64:
+			val = fmt.Sprint(v)
+		default:
+			warns = append(warns, fmt.Sprintf("runFlow env %s is not text and was dropped", k))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s=%q", k, val))
+	}
+	if len(parts) == 0 {
+		return "", warns
+	}
+	return " with " + strings.Join(parts, " "), warns
 }
 
 func appendNonEmpty(s []string, v string) []string {
@@ -1059,7 +1230,15 @@ func literalText(s string) (string, bool) {
 			}
 			i++
 			sb.WriteRune(rs[i])
-		case '|', '[', ']', '{', '}', '*', '+', '?', '^', '$':
+		case '$':
+			// a ${NAME} or ${NAME:-default} environment reference is text to fill in (FP-260), not a regex end anchor: it stays as written
+			if end := envRefEnd(rs, i); end > 0 {
+				sb.WriteString(string(rs[i : end+1]))
+				i = end
+				continue
+			}
+			return "", false
+		case '|', '[', ']', '{', '}', '*', '+', '?', '^':
 			return "", false
 		case '.':
 			if i+1 < len(rs) && (rs[i+1] == '*' || rs[i+1] == '+') {
@@ -1071,6 +1250,31 @@ func literalText(s string) (string, bool) {
 		}
 	}
 	return sb.String(), true
+}
+
+// envRefEnd returns the index of the closing brace of the ${NAME} or ${NAME:-default} reference that starts at rs[i], or -1 when none starts there.
+func envRefEnd(rs []rune, i int) int {
+	if i+2 >= len(rs) || rs[i] != '$' || rs[i+1] != '{' {
+		return -1
+	}
+	j := i + 2
+	for j < len(rs) && (rs[j] == '_' || unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j])) {
+		j++
+	}
+	if j == i+2 || j >= len(rs) {
+		return -1
+	}
+	if rs[j] == '}' {
+		return j
+	}
+	if rs[j] == ':' && j+1 < len(rs) && rs[j+1] == '-' {
+		for k := j + 2; k < len(rs); k++ {
+			if rs[k] == '}' {
+				return k
+			}
+		}
+	}
+	return -1
 }
 
 // stepText returns a pointer-like accessor to the selector text of a step that
@@ -1109,6 +1313,9 @@ func normalizeStepText(step MaestroStep) {
 	text, set := stepText(step)
 	if set == nil || text == "" || plainAlternation(text) != nil {
 		return
+	}
+	if oneSidedWildcard(text) {
+		return // `Item.*` keeps its anchor: the converter writes it as a `regex` selector
 	}
 	if lit, ok := literalText(text); ok && lit != text {
 		set(lit)
@@ -1350,13 +1557,47 @@ func seeAnyLine(step MaestroStep) (string, bool) {
 // classes, quantifiers, a wildcard in the middle).
 func regexSelector(step MaestroStep) string {
 	text, _ := stepText(step)
-	if text == "" {
-		return ""
-	}
-	if _, ok := literalText(text); ok {
+	if !isRegexText(text) {
 		return ""
 	}
 	return text
+}
+
+// isRegexText reports whether a Maestro text selector means more than the literal text it shows. Maestro compares the whole text with the
+// expression, so a leading and a trailing `.*` together (`.*Continue.*`) are the same as a substring and are not regex here, but `Item.*` (starts with)
+// and `.*Item` (ends with) are, as is anything with a class, an alternation or a quantifier.
+func isRegexText(text string) bool {
+	if text == "" || strings.HasPrefix(text, "#") {
+		return false
+	}
+	if _, ok := literalText(text); !ok {
+		return true
+	}
+	return oneSidedWildcard(text)
+}
+
+// oneSidedWildcard reports whether a text has a `.*` at one end only (an unescaped one). That is a "starts with" or "ends with", which a substring
+// match would widen.
+func oneSidedWildcard(text string) bool {
+	lead := strings.HasPrefix(text, ".*")
+	trail := strings.HasSuffix(text, ".*") && !strings.HasSuffix(text, `\.*`) && len(text) > 2
+	return lead != trail && text != ".*"
+}
+
+// regexModeLine writes the `regex` mode before the quoted text of a converted tapOn / assertVisible / assertNotVisible line. ok is false when the
+// step is not one of these or the line does not hold the quoted pattern, and the caller keeps its TODO.
+func regexModeLine(step MaestroStep, line, pat string) (string, bool) {
+	switch {
+	case step["tapOn"] != nil, step["assertVisible"] != nil, step["assertNotVisible"] != nil:
+	default:
+		return "", false
+	}
+	quoted := fmt.Sprintf("%q", pat)
+	i := strings.Index(line, quoted)
+	if i < 0 {
+		return "", false
+	}
+	return line[:i] + "regex " + line[i:], true
 }
 
 // plainAlternation splits "A|B|C" into its alternatives when every alternative
@@ -1484,12 +1725,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("scroll %s until %s appears", dir, target), warn
 
 		case "eraseText":
-			// Maestro's eraseText backspaces N characters from the cursor
-			// position; ProbeScript's `clear` empties the whole focused
-			// field. Close enough for the common "guard against stale
-			// pre-fill" pattern this is usually used for, but not identical
-			// — flagging so migrated tests get a manual once-over.
-			return "clear", "eraseText approximated as clear (whole field, not N characters from cursor)"
+			return eraseTextStep(val)
 
 		case "extendedWaitUntil":
 			m, ok := val.(map[string]interface{})
@@ -1621,10 +1857,16 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return "press home", "" // FP-179
 			case "tab", "escape", "backspace", "space", "up", "down", "left", "right":
 				return "press " + k, ""
+			case "lock", "power", "volume up", "volume down":
+				// FP-256: a hardware key, pressed from the host. Android takes all four, an iOS simulator takes lock only.
+				if k == "lock" {
+					return "press lock", ""
+				}
+				return "press " + k, "press " + k + " runs on Android only; an iOS simulator has no " + k + " key and the step fails there"
 			default:
-				// ProbeScript has no other key steps; a made-up step would fail as an
+				// ProbeScript has no other key steps (the Android TV remote keys among them); a made-up step would fail as an
 				// unknown recipe call at runtime.
-				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
+				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, `press lock`, `press power`, `press volume up`, `press volume down`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
 					fmt.Sprintf("pressKey %s was not converted", key)
 			}
 
@@ -1684,10 +1926,15 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				}
 			}
 			if m, ok := val.(map[string]interface{}); ok && m["env"] != nil {
-				if warn != "" {
-					warn += "; "
+				// FP-260: the env values go to the recipe as named arguments; ${NAME} inside it reads them
+				suffix, ew := envCallArgs(m["env"])
+				recipe += suffix
+				for _, w := range ew {
+					if warn != "" {
+						warn += "; "
+					}
+					warn += fmt.Sprintf("runFlow %s: %s", path, w)
 				}
-				warn += fmt.Sprintf("runFlow %s has env options — they were dropped; review the call", path)
 			}
 			return recipe, warn
 
@@ -1735,6 +1982,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				"assertTrue requires manual conversion"
 
 		case "copyTextFrom":
+			if line, ok := copyTextFromStep(val); ok {
+				return line, ""
+			}
 			return fmt.Sprintf("# TODO: copyTextFrom %s — read the text with `run dart:` and keep it with `store \"...\" as name`", copyTarget(val)),
 				"copyTextFrom requires manual conversion"
 
@@ -2001,10 +2251,19 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 	return "", ""
 }
 
-// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or
-// `launchApp`'s own `permissions` option) to ProbeScript permission lines. The
-// special name "all" maps to grant/revoke all permissions; any other name maps to
-// allow/deny permission "<name>". A value other than allow/deny becomes a TODO.
+// permissionsWithoutTooling are the Maestro permission names no platform lets FlutterProbe set from outside the app: `health` has no
+// service on Android or iOS, and simctl privacy has no speech, HomeKit or tracking service. They convert to a TODO and a warning
+// (FP-257); internal/device refuses them with the reason when a hand-written step names one.
+var permissionsWithoutTooling = map[string]bool{"health": true, "speech": true, "homekit": true, "usertracking": true}
+
+// permissionLevelValues are the values Maestro takes on top of allow, deny and unset, per permission (iOS only): location
+// always|inuse|never and photos limited.
+var permissionLevelValues = map[string][]string{"location": {"always", "inuse", "never"}, "photos": {"limited"}}
+
+// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or `launchApp`'s own `permissions` option) to
+// ProbeScript permission lines. The special name "all" maps to grant, revoke or unset all permissions; any other name maps to
+// allow, deny or unset permission "<name>" (a full Android id passes through). The iOS levels become a name with a level
+// (location: always -> "location always", never -> deny). A value or name with no ProbeScript equivalent becomes a TODO and a warning.
 func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	// Deterministic order: map iteration order is randomized in Go, which would
 	// make repeated conversions of the same input produce different (if
@@ -2016,18 +2275,28 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	sort.Strings(names)
 	var lines []string
 	var warns []string
+	todo := func(name string, raw interface{}, why string) {
+		lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — %s", name, raw, why))
+		warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent (%s)", name, raw, why))
+	}
 	for _, name := range names {
-		val := fmt.Sprintf("%v", perms[name])
+		raw := perms[name]
+		val := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", raw)))
 		if name == "all" {
 			switch val {
 			case "allow":
 				lines = append(lines, "grant all permissions")
 			case "deny":
 				lines = append(lines, "revoke all permissions")
+			case "unset":
+				lines = append(lines, "unset all permissions")
 			default:
-				lines = append(lines, fmt.Sprintf("# TODO: permission \"all\" set to %v — only allow/deny convert automatically", perms[name]))
-				warns = append(warns, fmt.Sprintf("permission \"all\" value %v has no direct equivalent", perms[name]))
+				todo(name, raw, "only allow, deny and unset convert")
 			}
+			continue
+		}
+		if permissionsWithoutTooling[name] {
+			todo(name, raw, "FlutterProbe cannot set this permission on Android or an iOS simulator")
 			continue
 		}
 		switch val {
@@ -2035,9 +2304,23 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 			lines = append(lines, fmt.Sprintf("allow permission %q", name))
 		case "deny":
 			lines = append(lines, fmt.Sprintf("deny permission %q", name))
+		case "unset":
+			lines = append(lines, fmt.Sprintf("unset permission %q", name))
 		default:
-			lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — only allow/deny convert automatically", name, perms[name]))
-			warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent", name, perms[name]))
+			levelOK := false
+			for _, l := range permissionLevelValues[name] {
+				levelOK = levelOK || l == val
+			}
+			switch {
+			case !levelOK:
+				todo(name, raw, "only allow, deny and unset convert")
+			case name == "location" && val == "never":
+				lines = append(lines, `deny permission "location"`)
+			case name == "photos" && val == "limited":
+				todo(name, raw, "simctl privacy cannot grant limited photo access, only full (allow)")
+			default:
+				lines = append(lines, fmt.Sprintf("allow permission %q", name+" "+val))
+			}
 		}
 	}
 	return lines, warns
@@ -2376,7 +2659,7 @@ func convertStringStep(cmd string) (string, string) {
 	case "scrollUp":
 		return "scroll up", ""
 	case "eraseText":
-		return "clear", "eraseText approximated as clear (whole field, not N characters from cursor)"
+		return eraseTextStep(nil)
 	case "pasteText":
 		return pasteTextLines, ""
 	case "assertNoDefectsWithAI":
@@ -2637,6 +2920,7 @@ func pressKeyName(key string) string {
 	k := strings.ToLower(strings.TrimSpace(key))
 	k = strings.TrimPrefix(k, "arrow ")
 	k = strings.TrimPrefix(k, "arrow_")
+	k = strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(k)), " ")
 	switch k {
 	case "return":
 		return "enter"

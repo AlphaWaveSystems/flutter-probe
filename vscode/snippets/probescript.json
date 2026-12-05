@@ -146,12 +146,26 @@
     ],
     "description": "Press the Home button: the app goes to the background"
   },
+  "Press device key": {
+    "prefix": "pressdevicekey",
+    "body": [
+      "press ${1|lock,power,volume up,volume down|}"
+    ],
+    "description": "Press a hardware key of the device: lock, power, volume up or volume down (Android; an iOS simulator takes lock only)"
+  },
   "Background the app": {
     "prefix": "backgroundapp",
     "body": [
       "background the app for ${1:3} seconds"
     ],
     "description": "Home, wait, then the app returns to the front"
+  },
+  "Bring the app to the foreground": {
+    "prefix": "foregroundapp",
+    "body": [
+      "bring the app to the foreground"
+    ],
+    "description": "Bring the app to the front without a restart"
   },
   "Clear keychain": {
     "prefix": "clearkeychain",
@@ -358,6 +372,16 @@
     "prefix": "tapin",
     "body": "tap \"${1:Buy}\" in #${2:card_id}",
     "description": "Tap a text inside one container, by its #id (needs a probe_agent that reports scoped_selectors)"
+  },
+  "Exact text selector": {
+    "prefix": "tapexact",
+    "body": "tap exact \"${1:Item 1}\"",
+    "description": "Tap the widget whose whole text is this text, not one that only contains it (needs a probe_agent that reports text_match)"
+  },
+  "Regex text selector": {
+    "prefix": "tapregex",
+    "body": "tap regex \"${1:Item .*}\"",
+    "description": "Tap the widget whose whole text matches the regular expression, like a Maestro text selector; a backslash is written twice in the string (needs a probe_agent that reports text_match)"
   },
   "Containing selector": {
     "prefix": "tapcontaining",
