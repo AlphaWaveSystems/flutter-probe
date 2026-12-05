@@ -637,6 +637,8 @@ test "recipe call forms"
   clear search
   open most recent post
   the dismiss onboarding
+  sign in as with email="a@b.co" password="pw"
+  sign in as "a@b.co" with password="pw"
 ```
 
 ### 6. Lexical conventions in practice
