@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Studio: **Replace the line** no longer drops what a step does or how it matches. The check kept the verb, the flags and the typed text, but not the fields added since: a repeat (`tap "Add" 3 times every 200 ms`), a point (`tap at 50%,50%`), `exact` and `regex`, a state (`enabled`), a scope (`in "Cart"`, `below`, `containing`) and the `optional` of a `wait until`. A suggestion that changed one of them was put in the editor without a word; it is refused now, and the reason names the part that changed. A scope keeps the kind of what it names (`in "Cart"` never becomes `in #cart`, and the other way round); its value is free. A test lists every field of the action, assert and wait steps and of the selector and fails when the parser gains one that is not classified.
 - Studio: the editor no longer shows `tap #login-btn` as a comment. A `#` is a comment only before a space, a tab or the end of the line, which is how the runner reads it; any other `#` starts an `#id` selector and gets its own colour. The highlighter's rules moved to `src/probescript/tokenizer.ts` so a test can run them.
 
 ## [0.34.0] - 2026-12-05
