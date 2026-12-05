@@ -417,6 +417,10 @@ Supports the full ProbeScript syntax:
                      against "refs/home.png" to name the baseline image (a .png
                      inside the project folder) and within 95 percent for how
                      much of the picture must be unchanged (default: visual.threshold).
+                     A baseline that does not exist is created from the screenshot and
+                     the step PASSES with a warning that nothing was compared; pass
+                     --visual-require-baseline in flags (or visual.require_baseline: true
+                     in probe.yaml) to fail instead, like Maestro.
                      take screenshot "card" of "Card" also saves the picture cropped to that widget.
   Recipes:         recipe "name"(params) — reusable step sequences. A call gives
                      arguments by position (sign in as "a@b.co" with "pw") or by
@@ -500,7 +504,7 @@ Key flags for the flags parameter:
 
 For composite multi-device tests use the composite_devices parameter.
 
-Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts, crash (with --crash-evidence, a failed test whose app died: kind, summary, pid, files; the crash text and the log of the test are among the artifacts)}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts, crash (with --crash-evidence, a failed test whose app died: kind, summary, pid, files; the crash text and the log of the test are among the artifacts)}], warnings (the warnings the CLI printed, when there are any: a tests.execution_order name that matches no file, a compare screenshot that created its baseline and compared nothing)}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
 
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
@@ -1127,7 +1131,7 @@ func (s *Server) runScript(id any, script, flags, deviceID string) *mcpResponse 
 }
 
 // formatPropDescription documents the format argument of the run tools.
-const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device). The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
+const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device) and warnings when the CLI printed any. The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
 
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{

@@ -207,6 +207,7 @@ func init() {
 	// Visual regression
 	f.Float64("visual-threshold", 0, "max allowed pixel diff percentage, e.g. 0.5 (default: 0.5)")
 	f.Int("visual-pixel-delta", 0, "per-pixel color distance threshold 0–255 (default: 8)")
+	f.Bool("visual-require-baseline", false, "fail a `compare screenshot` whose baseline image does not exist, instead of saving the screenshot as the baseline and passing (also visual.require_baseline in probe.yaml)")
 
 	// Cloud integration
 	f.Bool("cloud", false, "not implemented: probe test refuses it (it used to be accepted and ignored; a configured cloud token and URL upload the results)")
@@ -471,6 +472,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	if visualPixelDelta != 0 {
 		cfg.Visual.PixelDelta = visualPixelDelta
+	}
+	if v, _ := cmd.Flags().GetBool("visual-require-baseline"); v {
+		cfg.Visual.RequireBaseline = true
 	}
 
 	if err := applyTestTimeout(cmd, cfg); err != nil {
@@ -1515,6 +1519,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	// Configure visual regression if threshold is set.
 	if !dryRun {
 		vc := visual.NewComparatorWithConfig(".", cfg.Visual.Threshold, cfg.Visual.PixelDelta)
+		vc.RequireBaseline = cfg.Visual.RequireBaseline
 		r.SetVisual(vc)
 	}
 

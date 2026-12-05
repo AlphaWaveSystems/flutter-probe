@@ -819,6 +819,7 @@ Configure sensitivity in `probe.yaml`:
 visual:
   threshold: 0.5    # max % of pixels allowed to differ
   pixel_delta: 8    # per-pixel color tolerance (0–255)
+  require_baseline: false  # true: a missing baseline image fails the step instead of being created (CI)
 ```
 
 ## AI-Powered Visual Assertions

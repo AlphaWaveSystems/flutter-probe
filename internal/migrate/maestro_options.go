@@ -29,6 +29,9 @@ var defaultOptionValues = map[string]map[string]string{
 	"scrollUntilVisible": {"direction": "DOWN"},
 }
 
+// defaultScreenshotThreshold is the percentage of equal pixels assertScreenshot needs when thresholdPercentage is not given.
+const defaultScreenshotThreshold = 95.0
+
 // noOpOption reports whether an option key with this value is Maestro's own default, so ignoring it changes nothing: `longPress: false`,
 // `optional: false`, `appId` naming the flow's own app, `direction: DOWN` on scrollUntilVisible, and `stopApp: true` on launchApp (stopApp
 // defaults to true; false is the non-default and must be consumed).
@@ -43,6 +46,11 @@ func (c *converter) noOpOption(cmd, key string, val interface{}) bool {
 		if d, ok := defaultOptionValues[cmd][key]; ok && strings.EqualFold(s, d) {
 			return true
 		}
+	}
+	if cmd == "assertScreenshot" && (key == "thresholdPercentage" || key == "threshold") {
+		// 95 is Maestro's default and the converter writes `within 95 percent` for it: the value is read, not ignored (FP-280).
+		f, ok := toFloat64(val)
+		return ok && f == defaultScreenshotThreshold
 	}
 	b, isBool := val.(bool)
 	if !isBool {

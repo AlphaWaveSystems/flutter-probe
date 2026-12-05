@@ -101,6 +101,7 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `--video-framerate` | `2` | Video framerate (fps) |
 | `--visual-threshold` | `0.5` | Max allowed pixel diff % for visual regression |
 | `--visual-pixel-delta` | `8` | Pixel color delta tolerance |
+| `--visual-require-baseline` | `false` | Fail a `compare screenshot` whose baseline image does not exist, instead of saving the screenshot as the baseline and passing (also `visual.require_baseline` in `probe.yaml`) |
 | `--port <int>` | `48686` | Agent WebSocket port |
 | `--agent-port <int>` | — | Alias of `--port`. Pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators (or a stale process on 48686) can't collide. A failed dial on loopback names the process holding the port. Left out, two devices run at once without a port: an Android device is forwarded on the first free host port from 48686, and an iOS simulator is dialed on the port its agent writes (FP-281). A port you pass is never moved. |
 | `--ai-triage` | `false` | After the run, ask the configured `ai:` model to explain failures (advisory, needs `ai:` in `probe.yaml`). Runs after results are final; cannot change results, reports or the exit code. Writes `<reports>/triage.md` |

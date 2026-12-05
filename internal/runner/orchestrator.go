@@ -248,6 +248,7 @@ func (po *ParallelOrchestrator) runOnDevice(ctx context.Context, dr *DeviceRun) 
 
 	r := New(po.cfg, client, devCtx, deviceOpts)
 	vc := visual.NewComparatorWithConfig(".", po.cfg.Visual.Threshold, po.cfg.Visual.PixelDelta)
+	vc.RequireBaseline = po.cfg.Visual.RequireBaseline
 	r.SetVisual(vc)
 
 	return r.Run(ctx)

@@ -340,6 +340,7 @@ func (s *Server) testResult(id any, args map[string]string) *mcpResponse {
 	output, dropped := j.out.snapshot()
 	if format == formatJSON {
 		res := structuredRun(output, v.exitCode, nil)
+		addWarnings(res, output)
 		res["job_id"] = j.id
 		res["state"] = v.state
 		res["duration_s"] = int(v.elapsed.Seconds())
