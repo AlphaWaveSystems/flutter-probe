@@ -942,7 +942,27 @@ What that proves depends on the tool. Some run their own logic on files in a tem
 
 3. `run_tests` with `{device: "<serial>"}` — `auto` is Android only, and an iOS simulator takes `light` or `dark`
 
-To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`. To check the mode a device is in, write `see appearance dark` (or `light`) in the test.
+To change the mode once without a test, use `set_device_setting` with `setting: "appearance"`. To check the mode a device is in, write `see appearance dark` (or `light`) in the test. `see dark mode` and `see light mode` are accepted as the same assertion, and `set dark mode on|off` and `set orientation landscape` as the Maestro spellings of `set appearance` and `rotate`.
+
+### Text size in a test
+
+> "Check that the checkout screen still fits at a large font on the Android emulator."
+
+1. `list_devices` — find the emulator's serial
+2. `write_test` — a test that sets the font scale, checks the screen, and sets it back (the size stays on the device until a step changes it):
+
+   ```
+   test "checkout at a large font"
+     set font scale 1.5
+     open the app
+     tap "Checkout"
+     see "Place order"
+     set font scale 1.0
+   ```
+
+3. `run_tests` with `{device: "<serial>"}` — Android takes a factor from 0.5 to 3.0; an iOS simulator takes a content size category such as `accessibility-large` (`set font scale accessibility-large`), and a value of the other kind fails the step with a message
+
+To change the size once without a test, use `set_device_setting` with `setting: "font_scale"`.
 
 ### Offline check in a test
 

@@ -592,6 +592,12 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseActionSetAppearance()
 	case TOKEN_SET_AIRPLANE:
 		return p.parseActionSetAirplaneMode()
+	case TOKEN_SET_DARK_MODE:
+		return p.parseActionSetDarkMode()
+	case TOKEN_SET_ORIENTATION:
+		return p.parseActionSetOrientation()
+	case TOKEN_SET_FONT_SCALE:
+		return p.parseActionSetFontScale()
 	case TOKEN_TOGGLE_APPEARANCE:
 		return p.parseActionBareDevice(VerbToggleAppearance)
 	case TOKEN_TOGGLE_AIRPLANE:
@@ -1434,6 +1440,18 @@ func (p *Parser) parseAssertSee(negated bool) (Step, error) {
 			p.consumeNewline()
 			return AssertStep{Negated: negated, Appearance: mode, Optional: optional, Line: line}, nil
 		}
+	}
+
+	// see dark mode / see light mode / don't see dark mode: the Maestro spelling of see appearance dark|light (FP-255). Only the unquoted
+	// words, which were an unknown-step error before, so a quoted "dark mode" text keeps its meaning.
+	if (p.peekLiteral("dark") || p.peekLiteral("light")) && p.peek().Type != TOKEN_STRING &&
+		p.peekAt(1).Type != TOKEN_STRING && strings.EqualFold(p.peekAt(1).Literal, "mode") {
+		mode := strings.ToLower(p.peek().Literal)
+		p.advance() // dark | light
+		p.advance() // mode
+		optional := p.checkOptional()
+		p.consumeNewline()
+		return AssertStep{Negated: negated, Appearance: mode, Optional: optional, Line: line}, nil
 	}
 
 	// see "text" in webview / don't see css:"..." in webview ["page"]
@@ -2704,6 +2722,68 @@ func (p *Parser) parseActionSetAirplaneMode() (Step, error) {
 	p.advance()
 	p.consumeNewline()
 	return ActionStep{Verb: VerbSetAirplaneMode, Name: tok.Literal, Line: line}, nil
+}
+
+// parseActionSetDarkMode handles the Maestro spelling of set appearance (FP-255): set dark mode on / set dark mode to off.
+// It produces the step `set appearance dark` or `set appearance light`, so nothing downstream knows the spelling.
+func (p *Parser) parseActionSetDarkMode() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set dark mode"
+	if p.peek().Type == TOKEN_TO {
+		p.advance()
+	}
+	tok := p.peek()
+	if (tok.Type != TOKEN_STRING && tok.Type != TOKEN_IDENT && tok.Type != TOKEN_ON_KW) || !airplaneStates[tok.Literal] {
+		return nil, fmt.Errorf("line %d: expected on or off after set dark mode", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set dark mode", line, next.Literal)
+	}
+	p.consumeNewline()
+	mode := "light"
+	if tok.Literal == "on" {
+		mode = "dark"
+	}
+	return ActionStep{Verb: VerbSetAppearance, Name: mode, Line: line}, nil
+}
+
+// parseActionSetOrientation handles the Maestro spelling of rotate (FP-255): set orientation landscape / set orientation to
+// "reverse-portrait". It produces the same step as `rotate`, whose value the run checks; here a value is required, because
+// `rotate` alone means portrait but `set orientation` alone is almost certainly an unfinished line.
+func (p *Parser) parseActionSetOrientation() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set orientation"
+	p.skipFillers()
+	tok := p.peek()
+	if tok.Type != TOKEN_IDENT && tok.Type != TOKEN_STRING {
+		return nil, fmt.Errorf("line %d: expected an orientation (portrait, landscape, reverse-portrait or reverse-landscape) after set orientation", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set orientation", line, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbRotate, Name: strings.ToLower(tok.Literal), Line: line}, nil
+}
+
+// parseActionSetFontScale handles: set font scale 1.3 / set font scale to "1.5" / set font scale accessibility-large (FP-255).
+// The value is an Android factor (0.5 to 3.0) or an iOS content size category; which one fits is checked when the step runs,
+// because the parser does not know the device. A number may be written bare or quoted.
+func (p *Parser) parseActionSetFontScale() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set font scale"
+	p.skipFillers()
+	tok := p.peek()
+	if tok.Type != TOKEN_INT && tok.Type != TOKEN_FLOAT && tok.Type != TOKEN_STRING && tok.Type != TOKEN_IDENT {
+		return nil, fmt.Errorf("line %d: expected a factor such as 1.3 or an iOS content size such as accessibility-large after set font scale", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set font scale", line, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbSetFontScale, Name: tok.Literal, Line: line}, nil
 }
 
 // parseActionBareDevice handles the device steps that take no argument: toggle appearance, toggle airplane mode and

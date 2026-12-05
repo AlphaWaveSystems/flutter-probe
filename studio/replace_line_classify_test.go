@@ -21,7 +21,7 @@ var deniedVerbConsts = []string{
 	"VerbOpen", "VerbSwipe", "VerbScroll", "VerbGoBack", "VerbPressEnter", "VerbClear", "VerbClose", "VerbDrag", "VerbPinch", "VerbRotate", "VerbToggle",
 	"VerbShake", "VerbPress", "VerbPressKey", "VerbTakeShot", "VerbCompareShot", "VerbDumpTree", "VerbSaveLogs", "VerbPause", "VerbLog", "VerbRestart",
 	"VerbClearAppData", "VerbClearKeychain", "VerbPressHome", "VerbPressDeviceKey", "VerbBackgroundApp", "VerbForegroundApp", "VerbAllowPermission", "VerbDenyPermission", "VerbGrantAllPerms", "VerbRevokeAllPerms", "VerbUnsetPermission", "VerbUnsetAllPerms", "VerbKill", "VerbCopyClipboard",
-	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbToggleAppearance", "VerbToggleAirplaneMode", "VerbStartRecording", "VerbStopRecording", "VerbOpenLink", "VerbStore", "VerbStoreText", "VerbCopyText", "VerbErase",
+	"VerbPasteClipboard", "VerbSetLocation", "VerbSetLanguage", "VerbSetAppearance", "VerbSetFontScale", "VerbVerifyBrowser", "VerbSetAirplaneMode", "VerbToggleAppearance", "VerbToggleAirplaneMode", "VerbStartRecording", "VerbStopRecording", "VerbOpenLink", "VerbStore", "VerbStoreText", "VerbCopyText", "VerbErase",
 	"VerbEnrollBiometric", "VerbBiometricMatch", "VerbBiometricNoMatch", "VerbDeliverSignal", "VerbReadWithAI", "VerbAddMedia", "VerbTapNative",
 	"VerbTypeNative", "VerbTapWebView", "VerbTypeWebView", "VerbStoreWebView",
 }

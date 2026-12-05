@@ -206,6 +206,7 @@ const (
 	VerbSetAppearance   ActionVerb = "set_appearance" // set appearance light|dark|auto
 	VerbVerifyBrowser   ActionVerb = "verify_browser"
 	VerbSetAirplaneMode ActionVerb = "set_airplane_mode"
+	VerbSetFontScale    ActionVerb = "set_font_scale" // set font scale 1.3 (Android) | accessibility-large (iOS): FP-255
 	// FP-240: flip the current state instead of setting it, and record the screen between two steps of a test.
 	VerbToggleAppearance   ActionVerb = "toggle_appearance"    // toggle appearance: light becomes dark, dark becomes light
 	VerbToggleAirplaneMode ActionVerb = "toggle_airplane_mode" // toggle airplane mode: on becomes off, off becomes on

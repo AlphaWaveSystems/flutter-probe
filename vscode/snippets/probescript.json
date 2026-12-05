@@ -295,6 +295,14 @@
     ],
     "description": "Set the device's light or dark mode (auto is Android only)"
   },
+  "Set font scale": {
+    "prefix": "setfontscale",
+    "body": [
+      "set font scale ${1:1.3}",
+      "$0"
+    ],
+    "description": "Set the device's text size: an Android factor (0.5 to 3.0) or an iOS content size such as accessibility-large"
+  },
   "Set airplane mode": {
     "prefix": "setairplane",
     "body": [

@@ -82,8 +82,11 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `see-webview-step` | yes (1 example) | `SeeInWebView`, `DontSeeInWebView` | yes | yes | yes |
 | `set-airplane-step` | yes (1 example) | `SetAirplaneMode` | yes | yes | no |
 | `set-appearance-step` | yes (1 example) | `SetAppearance` | yes | yes | no |
+| `set-dark-mode-step` | yes (1 example) | none: set dark mode on\|off: the Maestro spelling of set appearance, the annotation SetAppearance writes the canonical form (FP-255) | no | yes | yes |
+| `set-font-scale-step` | yes (1 example) | none: set font scale: no step class yet (FP-255) | yes | yes | yes |
 | `set-language-step` | yes (1 example) | `SetLanguage` | yes | yes | yes |
 | `set-location-step` | yes (1 example) | `SetLocation` | yes | yes | yes |
+| `set-orientation-step` | yes (1 example) | none: set orientation: the Maestro spelling of rotate, the annotation Rotate writes the canonical form (FP-255) | no | yes | yes |
 | `shake-step` | yes (1 example) | `Shake` | no | yes | yes |
 | `start-measuring-step` | yes (1 example) | `StartMeasuring` | yes | yes | yes |
 | `start-recording-step` | yes (1 example) | none: start recording: no step class yet (FP-240) | yes | yes | yes |
@@ -134,5 +137,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-111 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+114 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.
