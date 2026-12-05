@@ -53,7 +53,7 @@ jobs:
           ver=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           if curl -sf "https://pub.dev/packages/$pkg/versions/$ver" > /dev/null 2>&1; then
             echo "$pkg $ver already published"
-            # Skipping is right only when nothing under lib/ changed since this version was set; otherwise the new code never ships.
+            # Skipping is right only when nothing in the package contents changed since this version was set; otherwise the new code never ships.
             "$GITHUB_WORKSPACE/scripts/check-pub-version-bump.sh" "$GITHUB_WORKSPACE" probe_annotation
             echo "skipping"
             exit 0
@@ -82,7 +82,7 @@ jobs:
           ver=$(grep '^version:' pubspec.yaml | awk '{print $2}')
           if curl -sf "https://pub.dev/packages/$pkg/versions/$ver" > /dev/null 2>&1; then
             echo "$pkg $ver already published"
-            # Skipping is right only when nothing under lib/ changed since this version was set; otherwise the new code never ships.
+            # Skipping is right only when nothing in the package contents changed since this version was set; otherwise the new code never ships.
             "$GITHUB_WORKSPACE/scripts/check-pub-version-bump.sh" "$GITHUB_WORKSPACE" probe_gen
             echo "skipping"
             exit 0

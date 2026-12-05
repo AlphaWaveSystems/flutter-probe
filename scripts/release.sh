@@ -36,7 +36,7 @@ if git rev-parse "v$VERSION" >/dev/null 2>&1; then
 fi
 
 # A stable release publishes flutter_probe_annotation and flutter_probe_gen too, but pub.dev refuses a version it already has and the publish
-# workflow skips it, so a package whose lib/ changed without a version bump would silently stay at the old code. Stop here instead.
+# workflow skips it, so a package whose contents changed without a version bump would silently stay at the old code. Stop here instead.
 if [[ "$VERSION" != *-next.* ]]; then
   if ! "$REPO_ROOT/scripts/check-pub-version-bump.sh" "$REPO_ROOT"; then
     echo "Error: bump the version of the package(s) above first (docs/ops/release-pipeline.md, the release PR checklist)."

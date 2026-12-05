@@ -28,9 +28,9 @@ dev_dependencies:
   test: ^1.26.0
 
 # Path-based reference to the local annotation package during development.
-# Removed automatically by `dart pub publish` (path: dependencies are not
-# allowed on pub.dev — the version constraint above is what's used after
-# publication).
+# The override stays in the published pubspec; pub ignores dependency_overrides of a package that is
+# used as a dependency, so consumers resolve the version constraint above
+# (https://dart.dev/tools/pub/dependencies#dependency-overrides).
 dependency_overrides:
   flutter_probe_annotation:
     path: ../probe_annotation

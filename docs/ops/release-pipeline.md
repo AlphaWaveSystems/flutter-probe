@@ -121,10 +121,13 @@ Version-bearing files (set all to the new `X.Y.Z`):
 
 Packages with their own version line (not the CLI version): `flutter_probe_annotation` (`probe_annotation/pubspec.yaml`) and
 `flutter_probe_gen` (`probe_gen/pubspec.yaml`). They are published by the same stable tag, but pub.dev refuses a version it already has and
-`publish-pub-dev.yml` skips it, so a package whose `lib/` changed since its version was last set stays at the old code forever (both sat at 0.9.9
+`publish-pub-dev.yml` skips it, so a package whose contents changed since its version was last set stays at the old contents forever (both sat at 0.9.9
 from 2026-05-13 until 0.10.0). Before the tag:
 
-- Run `scripts/check-pub-version-bump.sh`. It fails for a package with a change under `lib/` after the commit that last changed its `version:` line.
+- Run `scripts/check-pub-version-bump.sh`. It fails for a package whose contents changed after the commit that last changed its `version:` line. More than
+  `lib/` ships (`probe_gen/build.yaml` is the builder definition, and the pubspec's dependency ranges, environment and description are what a consumer
+  resolves), so every file of the package directory counts, and every line of `pubspec.yaml`, except `CHANGELOG.md`, `README.md`, `test/` and the `version:`
+  line itself. A new `example/` directory would count, since pub publishes it.
   `scripts/release.sh` runs it for a stable version and stops. The fix is a bump in the release PR: set the new version in the pubspec, add a
   section to the package CHANGELOG, and set the `flutter_probe_annotation: ^X.Y.Z` / `flutter_probe_gen: ^X.Y.Z` install snippets
   (`scripts/docs_annotations_test.go` checks them against the pubspecs).
@@ -132,10 +135,11 @@ from 2026-05-13 until 0.10.0). Before the tag:
   (the same reach as `^X.Y.Z` on a 0.x package, written as a range so `dart pub publish --dry-run` has no warning about a single allowed version). The
   generator then never resolves an annotation package that lacks the classes it writes. `scripts/pub_gen_annotation_range_test.go` checks the range
   against `probe_annotation/pubspec.yaml`, so a bump of the annotation package fails it until the range is moved with it. The `dependency_overrides`
-  path stays for development; `dart pub publish` ignores it.
-- `publish-pub-dev.yml` runs the same check at the moment it would skip an already published version, and fails instead of skipping when `lib/` changed.
+  path stays in the published pubspec; pub ignores the overrides of a package that is used as a dependency, so consumers resolve the range
+  (<https://dart.dev/tools/pub/dependencies#dependency-overrides>).
+- `publish-pub-dev.yml` runs the same check at the moment it would skip an already published version, and fails instead of skipping when the package contents changed.
 - Publish order is annotation first (the gen job `needs` it). A `dart pub publish --dry-run` for `probe_gen` can fail to resolve the new annotation
-  version until it is on pub.dev; that is expected before the first publish, and the pin is not loosened for it.
+  version until it is on pub.dev; that is expected before the first publish, and the range is not loosened for it.
 
 Greps that find what a bump misses (run them with the **previous** version `P`, and fix every hit that is not history or test data):
 

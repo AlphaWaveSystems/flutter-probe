@@ -10,7 +10,8 @@ import (
 )
 
 // scripts/check-pub-version-bump.sh stops a Dart package from being skipped by every release: pub.dev refuses a second upload of a
-// version, so a package whose lib/ changed without a version bump is "already published" at release time and its fixes never ship.
+// version, so a package whose contents changed without a version bump is "already published" at release time and its changes never ship. The
+// contents are everything in the package directory except the version line of the pubspec, CHANGELOG.md, README.md and test/.
 // The tests build a small git repository with two packages and run the script against it.
 
 type pubRepo struct {
@@ -140,7 +141,7 @@ func TestPubVersionBump(t *testing.T) {
 		}
 	})
 
-	t.Run("a change outside lib, or to another package, does not count", func(t *testing.T) {
+	t.Run("a change to documentation or tests, or to another package, does not count", func(t *testing.T) {
 		r := newPubRepo(t)
 		r.write("alpha/README.md", "docs\n")
 		r.write("alpha/test/a_test.dart", "// test\n")
@@ -182,6 +183,88 @@ func TestPubVersionBump(t *testing.T) {
 		out, code := runBump(t, clone, "alpha")
 		if code != 2 || !strings.Contains(out, "shallow") {
 			t.Fatalf("exit %d, want 2 with a word about the shallow clone:\n%s", code, out)
+		}
+	})
+
+	t.Run("a changed build.yaml, or any other shipped file at the top of the package, needs a bump", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/build.yaml", "builders: {}\n")
+		r.commit("add the builder definition")
+		out, code := runBump(t, r.dir, "alpha", "beta")
+		if code != 1 || !strings.Contains(out, "alpha/build.yaml") || strings.Contains(out, "FAIL beta") {
+			t.Fatalf("a new build.yaml: exit %d:\n%s", code, out)
+		}
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.write("alpha/build.yaml", "builders: {changed: true}\n")
+		r.commit("change the builder definition")
+		if out, code := runBump(t, r.dir, "alpha"); code != 1 || !strings.Contains(out, "alpha/build.yaml") {
+			t.Fatalf("a changed build.yaml: exit %d:\n%s", code, out)
+		}
+		r.write("alpha/analysis_options.yaml", "linter: {}\n")
+		r.commit("a new top-level file")
+		if out, code := runBump(t, r.dir, "alpha"); code != 1 || !strings.Contains(out, "alpha/analysis_options.yaml") {
+			t.Fatalf("a new top-level file: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a deleted shipped file needs a bump", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/LICENSE", "text\n")
+		r.commit("license")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.git("rm", "-q", "alpha/LICENSE")
+		r.commit("delete the license")
+		if out, code := runBump(t, r.dir, "alpha"); code != 1 || !strings.Contains(out, "alpha/LICENSE") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a changed dependency range, environment or description needs a bump", func(t *testing.T) {
+		for _, edit := range []struct{ name, from, to string }{
+			{"a dependency range", "dependencies:\n  dep: ^1.0.0\n", "dependencies:\n  dep: ^2.0.0\n"},
+			{"the environment", "environment:\n  sdk: \">=3.3.0 <4.0.0\"\n", "environment:\n  sdk: \">=3.5.0 <4.0.0\"\n"},
+			{"the description", "description: first\n", "description: second\n"},
+		} {
+			r := newPubRepo(t)
+			base := pubspec("alpha", "1.0.0", "first") + "environment:\n  sdk: \">=3.3.0 <4.0.0\"\ndependencies:\n  dep: ^1.0.0\n"
+			r.write("alpha/pubspec.yaml", strings.Replace(base, "1.0.0", "1.1.0", 1))
+			r.commit("bump alpha with dependencies")
+			if _, code := runBump(t, r.dir, "alpha"); code != 0 {
+				t.Fatalf("%s: before the edit, exit %d, want 0", edit.name, code)
+			}
+			r.write("alpha/pubspec.yaml", strings.Replace(strings.Replace(base, "1.0.0", "1.1.0", 1), edit.from, edit.to, 1))
+			r.commit("edit " + edit.name)
+			out, code := runBump(t, r.dir, "alpha")
+			if code != 1 || !strings.Contains(out, "alpha/pubspec.yaml") {
+				t.Fatalf("%s: exit %d, want 1 naming the pubspec:\n%s", edit.name, code, out)
+			}
+		}
+	})
+
+	t.Run("only the version line changed is a bump, and passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed\n")
+		r.commit("fix alpha")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.1", "first"))
+		r.commit("bump alpha")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("only CHANGELOG, README or a test changed passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.write("alpha/CHANGELOG.md", "# changed\n")
+		r.write("alpha/README.md", "# changed\n")
+		r.write("alpha/test/new_test.dart", "// new test\n")
+		r.write("alpha/test/fixtures/deep/x.golden", "x\n")
+		r.commit("docs and tests")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, out)
 		}
 	})
 
