@@ -161,14 +161,19 @@ func (r *Runner) finishAttempt(ctx context.Context, exec *Executor, prog *parser
 	if runErr != nil && client != nil {
 		shotCtx, shotCancel := context.WithTimeout(ctx, 10*time.Second)
 		shotName := fmt.Sprintf("failure_%s", sanitizeName(t.Name))
-		path, shotErr := client.Screenshot(shotCtx, shotName)
+		// FP-278: the failure frame is the device's whole screen on a local simulator or emulator, so a keyboard or a system dialog that caused the
+		// failure is in it; the surface capture is the fallback.
+		frame, shotErr := captureFrame(shotCtx, client, r.deviceCtx, shotName, shotWant{use: useEvidence})
 		shotCancel()
 		if shotErr != nil {
 			emit(func() { fmt.Fprintf(cleanupOut, "    \033[33m⚠\033[0m  failure screenshot: %v\n", shotErr) })
-		} else if path != "" {
+		} else if frame.Path != "" {
 			emit(func() {
-				exec.AddArtifact(path)
-				fmt.Fprintf(cleanupOut, "    \033[36m📸\033[0m  failure screenshot saved: %s\n", path)
+				exec.AddFrame(frame)
+				fmt.Fprintf(cleanupOut, "    \033[36m📸\033[0m  failure screenshot saved: %s\n", frame.Path)
+				if frame.Note != "" {
+					fmt.Fprintf(cleanupOut, "    \033[33m⚠\033[0m  failure screenshot: %s\n", frame.Note)
+				}
 			})
 		}
 	}

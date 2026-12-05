@@ -239,6 +239,10 @@ travel to
 over 10 seconds
 ```
 
+## Screenshots
+
+On an emulator `take screenshot` and the failure frame are the device's whole screen (`adb exec-out screencap`): the on-screen keyboard, the status bar and navigation bar, the notification shade and system dialogs are in the picture. On a physical phone the default stays the Flutter surface only (a keyboard that is up is not in it, and the output says so); `--screenshot-source device` takes the whole screen there too. A screen that is off, or an app that marks its window secure, gives Android a black picture; Probe falls back to the Flutter surface and says why. See [Visual regression](/advanced/visual-regression/#what-a-screenshot-shows).
+
 ## Video Recording
 
 Android uses the built-in `screenrecord` command. Videos are recorded as MP4 (H.264). The CLI auto-chains recordings to work around the 180-second limit.

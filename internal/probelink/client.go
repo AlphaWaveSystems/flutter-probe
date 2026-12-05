@@ -643,20 +643,13 @@ func (c *Client) Clear(ctx context.Context, sel SelectorParam) error {
 }
 
 func (c *Client) Screenshot(ctx context.Context, name string) (string, error) {
-	type params struct {
-		Name string `json:"name"`
-	}
-	raw, err := c.Call(ctx, MethodScreenshot, params{Name: name})
-	if err != nil {
-		return "", err
-	}
-	var result ScreenshotResult
-	if err := json.Unmarshal(raw, &result); err != nil {
-		return "", err
-	}
+	info, err := c.ScreenshotInfo(ctx, name)
+	return info.Path, err
+}
 
-	// The agent's path is never used as a host path as it is: see savedScreenshot.
-	return savedScreenshot(result)
+// ScreenshotInfo is Screenshot with what the agent said about the capture (FP-278).
+func (c *Client) ScreenshotInfo(ctx context.Context, name string) (ScreenshotInfo, error) {
+	return screenshotInfo(ctx, c, name)
 }
 
 func (c *Client) DumpWidgetTree(ctx context.Context) (string, error) {

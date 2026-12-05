@@ -344,6 +344,20 @@ ProbeNode? probeHitTest(Offset at) {
   );
 }
 
+/// FP-278: the height of the on-screen keyboard in logical pixels (the view's bottom inset), 0 when none is up. The screenshot reply carries it:
+/// the agent's capture is the Flutter surface only, so a keyboard that is up is not in the picture, and the CLI says so next to the frame.
+double probeKeyboardInset() {
+  try {
+    final views = RendererBinding.instance.renderViews;
+    final view = views.isNotEmpty ? views.first.flutterView : ui.PlatformDispatcher.instance.views.first;
+    final inset = view.viewInsets.bottom;
+    if (view.devicePixelRatio <= 0 || !(inset > 0)) return 0;
+    return inset / view.devicePixelRatio;
+  } catch (_) {
+    return 0;
+  }
+}
+
 /// Optionally downscales PNG [png] by [scale] (0.1..1.0) and describes the
 /// result. JPEG is not offered: dart:ui has no JPEG encoder and the agent has
 /// no image dependency, so the reply always says `format: png`.

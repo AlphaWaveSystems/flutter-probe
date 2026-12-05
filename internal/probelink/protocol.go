@@ -167,6 +167,10 @@ func (r *ScopeRefs) UnmarshalJSON(b []byte) error {
 type ScreenshotResult struct {
 	Path string `json:"path"`           // absolute path on device
 	Data string `json:"data,omitempty"` // base64-encoded PNG data (for cloud mode)
+	// KeyboardInset is the height, in logical pixels, of the on-screen keyboard the view reports (its bottom view inset) when the capture was
+	// made; 0 or absent when no keyboard is up, or from an agent that predates the field (FP-278). The agent's capture is the Flutter surface
+	// only, so a keyboard that is up is not in the picture.
+	KeyboardInset float64 `json:"keyboardInset,omitempty"`
 }
 
 // MockParam registers an HTTP mock.

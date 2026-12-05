@@ -73,3 +73,60 @@ func ScreenshotBytes(ctx context.Context, c ProbeClient, name string, readFile f
 	}
 	return readFile(path)
 }
+
+// ScreenshotInfo is a saved screenshot and what the agent reported about the moment it was taken.
+type ScreenshotInfo struct {
+	Path string // the file on the host
+	// KeyboardInset is the height of the on-screen keyboard in logical pixels, 0 when none is up or the agent does not say. The agent's capture
+	// is the Flutter surface only, so a keyboard that is up is not in the picture.
+	KeyboardInset float64
+}
+
+// ScreenshotInfoProvider is implemented by clients that can say what the agent reported with a screenshot.
+type ScreenshotInfoProvider interface {
+	ScreenshotInfo(ctx context.Context, name string) (ScreenshotInfo, error)
+}
+
+// ScreenshotWithInfo takes the agent's screenshot of c. A client that is not a ScreenshotInfoProvider answers with the path only.
+func ScreenshotWithInfo(ctx context.Context, c ProbeClient, name string) (ScreenshotInfo, error) {
+	if p, ok := c.(ScreenshotInfoProvider); ok {
+		return p.ScreenshotInfo(ctx, name)
+	}
+	path, err := c.Screenshot(ctx, name)
+	return ScreenshotInfo{Path: path}, err
+}
+
+// rpcCaller is what screenshotInfo needs of a client.
+type rpcCaller interface {
+	Call(ctx context.Context, method string, params any) (json.RawMessage, error)
+}
+
+func screenshotInfo(ctx context.Context, c rpcCaller, name string) (ScreenshotInfo, error) {
+	type params struct {
+		Name string `json:"name"`
+	}
+	raw, err := c.Call(ctx, MethodScreenshot, params{Name: name})
+	if err != nil {
+		return ScreenshotInfo{}, err
+	}
+	var result ScreenshotResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return ScreenshotInfo{}, err
+	}
+	// The agent's path is never used as a host path as it is: see savedScreenshot.
+	path, err := savedScreenshot(result)
+	if err != nil {
+		return ScreenshotInfo{}, err
+	}
+	inset := result.KeyboardInset
+	if inset < 0 || inset != inset { // a negative or NaN value from the agent is not a height
+		inset = 0
+	}
+	return ScreenshotInfo{Path: path, KeyboardInset: inset}, nil
+}
+
+// SaveScreenshotBytes saves a PNG the host captured itself (the device's screen) in the screenshot folder under name, in a new file, and returns its
+// absolute path. The name is made a file name the way an agent's path is (screenshotFileName), so it cannot choose another folder.
+func SaveScreenshotBytes(name string, png []byte) (string, error) {
+	return saveScreenshotFile(screenshotDir, name, png)
+}

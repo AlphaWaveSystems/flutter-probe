@@ -487,6 +487,41 @@ Run on a named emulator (an Android 15 AVD created for the run) and a named simu
 
 Run on a named emulator (`Compat-Pixel-API35`, Android 15) and a named simulator (`Compat-iPhone`, iOS 26): both toggles flipped the state twice and came back, the `auto` and iOS airplane refusals returned their messages, and a four-second recording kept a non-empty file on each. Not run on a physical device.
 
+## Screenshot capture: what a picture shows (FP-278, fixture screens `keyboard`)
+
+The agent's screenshot is the Flutter surface only. The on-screen keyboard, the status bar, the notification shade and system dialogs are native layers that it does not draw, so a frame of a run that failed under the keyboard showed a clean screen. `take screenshot`, the failure frame, the HTML and JSON reports and the MCP `take_screenshot` now take the device's whole screen on a local simulator or emulator (`--screenshot-source auto`); the surface capture is kept as an option (`app`), as the answer for a physical iPhone and a cloud run, and as the fallback when the device capture fails. Checked on `FP278-iPhone17` (iPhone 17, iOS 26.5 simulator) and `FP278-Pixel` (Pixel 6, API 35 emulator) with the `keyboard` screen and the email field focused, each against `xcrun simctl io <udid> screenshot` / `adb exec-out screencap` of the same moment:
+
+| Case | Surface only (before, `app`) | Device screen (`auto`, `device`) |
+|---|---|---|
+| Keyboard up, simulator | no keyboard, no status bar; the button and fields under the keyboard drawn in full (on a fresh simulator the first keyboard is the one-time "Slide to type" page, which is also missing) | the keyboard (or that page), the status bar and the notch area, identical to `simctl io`; 1206x2622 |
+| Keyboard up, emulator | no keyboard, no status or navigation bar | the keyboard, the status bar and the gesture bar, identical to `screencap`; 1080x2400 |
+| Notification shade open, emulator | the app behind it, as if nothing was open | the shade |
+| Landscape (`rotate landscape`), emulator | not captured | the whole screen in landscape, 2400x1080 (the fixture's own layout overlaps in landscape; the picture shows that) |
+| Failed test, keyboard up (simulator and emulator) | failure frame without the keyboard | failure frame with the keyboard; JSON `frames[0].source` is `device` |
+| MCP `take_screenshot` (emulator) | answer says `this picture is the app surface only` | answer says `this picture is the device screen` |
+| Surface picture while the keyboard is up | the output says the keyboard (about 336 logical pixels high on the emulator, 335 on the simulator) is not in the picture | |
+| Screen off (emulator asleep) | not run | the capture is black, so it falls back to the surface; the app is paused and did not answer, so the step failed after the 40 s timeout. The error now names the black capture (unit-tested, not re-run on the emulator) |
+
+| Baseline case | Result |
+|---|---|
+| Baseline from before this setting (no `.meta.json`), `auto` | compared with the surface, as before (no change for any existing baseline) |
+| Same baseline, `--screenshot-source device` | fails: `the baseline was recorded from the app surface, but this run asks for the device screen`, says to delete the baseline and its `.meta.json` |
+| First run under `device` | records the baseline and `<name>.png.meta.json` with `{"source":"device","width":1080,"height":2400}` |
+| Device baseline, `auto` | compared with the device screen (passes on the same screen); under `app` it fails with the same switch message |
+| Device baseline on a physical iPhone, in a cloud run, or when the device capture fails | fails and says the run could only capture the app surface |
+| `compare screenshot ... of <selector>` | always the surface (a crop in the surface's coordinates); a device baseline of that name fails |
+| Baseline and capture of different sizes | the failure says both sizes |
+
+**Findings.**
+- `compare screenshot` stays on the surface under `auto`: the device picture has a clock in the status bar and a different size, so switching it by default would have changed every baseline.
+- `take screenshot ... of <selector>` and the pictures sent to an AI provider stay on the surface (coordinates and `ai.redact`).
+- A native layer is now in the picture, so a visible field of a system dialog shows its text; the system-dialogs page says so.
+- An Android phone supports `--screenshot-source device` through `adb`, but it is not the default there and was not run on a physical device. A physical iPhone has no device-level capture here and falls back to the surface.
+- The recorder bundle (`probe record`, per-step frames) and Studio's live view still use the surface capture.
+- An older agent does not send `keyboardInset`; the device capture does not need it, and a surface picture from an older agent says nothing about the keyboard.
+
+Covered by `internal/runner/devshot_test.go`, `internal/visual/source_test.go`, `internal/probelink/screenshot_info_test.go`, `internal/mcp/screenshot_source_test.go`, `internal/report/frames_test.go` and `probe_agent/test/device_view_test.dart`.
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

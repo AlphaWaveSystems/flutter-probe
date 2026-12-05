@@ -20,6 +20,7 @@ const maxStringLen = 2000
 // (a UDID or serial) identifies hardware.
 var droppedKeys = map[string]bool{
 	"artifacts": true, "screenshots": true, "videos": true, "video_url": true, "logs": true, "device_id": true, "crash": true,
+	"frames": true, // FP-278: the screenshot frames name local files
 }
 
 // pathKeys hold file paths that must be relative.

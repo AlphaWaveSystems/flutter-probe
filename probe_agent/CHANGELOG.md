@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Added (FP-278): the `probe.screenshot` answer carries `keyboardInset`, the height of the on-screen keyboard in logical pixels (the view's bottom inset), when one is up. The capture itself is still the Flutter surface only; the CLI uses the field to say next to a surface-only frame that the keyboard is not in it, and takes the device's whole screen on a simulator or emulator. An older agent does not send it and the CLI then says nothing about the keyboard.
 - Changed (FP-279): `type` with no target (`type "x"`, the focused field) inserts the text at the caret of the focused field, replacing a selection, as the keyboard does, instead of replacing the whole text; `type "x"` into a named field still sets the whole text. The agent reports the new capability `type_at_caret`; an older agent replaces the text and the CLI warns.
 - Fixed (FP-279): a scroll step (`scroll`, `scroll ... until`) that is undone, or that runs while the view changes size (the on-screen keyboard sliding in), waits until the view has had the same size on three looks 50 ms apart (two seconds in all) and steps again, and `scroll ... until` waits once for a keyboard that is already moving; on an iOS simulator `scroll up until` right after typing used up its 25 steps before the keyboard stopped.
 - Fixed (FP-279): a state word on a selector (`tap "Save" enabled`, `disabled`) leaves out a widget that is not a control the agent reads and sits in none (a plain `Text`); `see ... is enabled` is unchanged.

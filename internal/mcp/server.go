@@ -498,6 +498,7 @@ Key flags for the flags parameter:
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
   --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
+  --screenshot-source auto|device|app  what screenshots show (the take screenshot step, the failure frame, the HTML report): auto (default) is the device's whole screen on a local simulator or emulator, so the keyboard and system dialogs are in the picture, and the Flutter surface elsewhere; device asks for the device's whole screen wherever a tool can take it; app is the Flutter surface only. A compare screenshot baseline keeps the kind it was recorded from (a baseline without a .meta.json is the surface); asking for the other kind fails and says to delete the baseline. The JSON result has a frames list that says where each picture came from
   --close-keyboard-before-action  close the on-screen keyboard first when the target of a tap, long press, double tap or type into lies under it (without it that step fails with "is under the on-screen keyboard"; a script can also say close keyboard before the step)
   --video                     record device screen during the run
   --stream                    emit one ndjson line per test as it completes (requires --format json)
@@ -597,12 +598,13 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "take_screenshot",
-		Description: "Capture the current screen of the running Flutter app and return the image.",
+		Description: "Capture the current screen of the running Flutter app and return the image. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned).",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"name":   {Type: "string", Description: "Screenshot name (default: mcp_capture)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"source": {Type: "string", Description: "auto (default: the device's whole screen on a simulator or emulator, the Flutter surface elsewhere) | device | app (the Flutter surface only)"},
 				"port":   {Type: "string", Description: portPropDescription},
 			},
 		},
@@ -900,7 +902,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["paths"], "", extra, "")
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
-		return s.takeScreenshot(req.ID, args["name"], args["device"], portOnlyFlags(args["port"]))
+		return s.takeScreenshot(req.ID, args["name"], args["device"], args["source"], portOnlyFlags(args["port"]))
 	case "studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
 		"studio_list_dir", "studio_read_file", "studio_disconnect":
@@ -1270,14 +1272,19 @@ func (s *Server) generateTest(id any, prompt, output string) *mcpResponse {
 	return textResp(id, string(out), err)
 }
 
-func (s *Server) takeScreenshot(id any, rawName, deviceID, portFlags string) *mcpResponse {
+func (s *Server) takeScreenshot(id any, rawName, deviceID, source, portFlags string) *mcpResponse {
 	name := mcpShotName(rawName)
+	flags, err := screenshotSourceFlag(source)
+	if err != nil {
+		return textResp(id, err.Error(), err)
+	}
+	flags = strings.TrimSpace(portFlags + " " + flags)
 	run := s.inlineRunner
 	if run == nil {
 		run = s.runInlineScript
 	}
 	started := time.Now()
-	cmdOut, _ := run(mcpShotScript(name), portFlags, deviceID)
+	cmdOut, _ := run(mcpShotScript(name), flags, deviceID)
 
 	f, latestPath, err := findMCPScreenshot(filepath.Join("reports", "screenshots"), name, started)
 	if err != nil {
@@ -1299,6 +1306,8 @@ func (s *Server) takeScreenshot(id any, rawName, deviceID, portFlags string) *mc
 	if note != "" {
 		caption += " (" + note + ")"
 	}
+	// FP-278: what the picture shows is part of the answer: a surface-only picture says what it leaves out (a keyboard that is up).
+	caption += screenshotSourceCaption(cmdOut)
 	return &mcpResponse{
 		JSONRPC: "2.0",
 		ID:      id,

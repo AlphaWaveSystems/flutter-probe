@@ -141,6 +141,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		Crash        string         `json:"crash,omitempty"` // why the app died, one line (--crash-evidence)
 		Files        []string       `json:"files,omitempty"` // text artifacts (crash text, device log), shown as links
 		Shots        []string       `json:"shots,omitempty"`
+		FrameNotes   []string       `json:"frame_notes,omitempty"` // where each frame came from: the device screen, or the app surface only and what that leaves out (FP-278)
 		Tags         []string       `json:"tags,omitempty"`
 		Perf         []perf.Metrics `json:"perf,omitempty"`
 		TimedOut     bool           `json:"timed_out,omitempty"`          // the test ran past its limit
@@ -198,6 +199,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 			} else {
 				rj.Shots = append(rj.Shots, shot(shown, embed))
 			}
+		}
+		for _, f := range r.Frames {
+			rj.FrameNotes = append(rj.FrameNotes, FrameLine(f))
 		}
 		if h.Detailed {
 			rj.StepsDropped = r.StepsDropped
@@ -371,6 +375,7 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 .tags{margin-left:8px}.tag{display:inline-block;font-size:11px;padding:1px 8px;margin-right:4px;border-radius:10px;background:#2a2f3a;color:#9db4d6}.tag.timeout{background:#3d2a10;color:#f0b35a}
 #run-props{margin:0 0 12px;font-size:12px;color:#888}.prop{display:inline-block;margin-right:14px}
 .shots img{max-height:160px;border-radius:6px;border:1px solid #333}
+.frame-note{font-size:12px;color:#999;margin-top:4px}
 .shots video{max-height:160px;border-radius:6px;border:1px solid #333}
 .steps{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
 .steps td{padding:4px 8px;border-top:1px solid #2a2a2a;vertical-align:top}
@@ -452,7 +457,8 @@ function render(results) {
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
     const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
-    const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
+    const frameNotesHtml = (r.frame_notes||[]).map(n => '<div class="frame-note">'+escHtml(n)+'</div>').join('');
+    const shotsHtml = shots ? '<div class="shots">'+shots+'</div>'+frameNotesHtml : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
     const perfHtml = (r.perf||[]).map(m => {
       const rows = [
@@ -561,3 +567,16 @@ render(RESULTS);
 </body>
 </html>
 `
+
+// FrameLine is one line for a frame in a report: the file name and where the picture came from. A picture of the app surface only says so, and why when a
+// note has it (a keyboard that is up is not in it). The folder is left out: the line is shown beside the picture.
+func FrameLine(f runner.Frame) string {
+	name := filepath.Base(f.Path)
+	if f.Source == runner.ShotSourceDevice {
+		return name + ": the device's whole screen (keyboard, status bar and system dialogs are in it)"
+	}
+	if f.Note != "" {
+		return name + ": the app surface only: " + f.Note
+	}
+	return name + ": the app surface only (the keyboard, the status bar and system dialogs are not in it)"
+}

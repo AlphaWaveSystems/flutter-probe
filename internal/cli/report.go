@@ -51,6 +51,7 @@ type jsonResultFile struct {
 		Row       int      `json:"row,omitempty"`
 		Tags      []string `json:"tags,omitempty"`
 		Artifacts []string `json:"artifacts,omitempty"`
+		Frames    []runner.Frame `json:"frames,omitempty"` // where each screenshot came from (FP-278)
 		Crash     *struct {
 			Kind    string `json:"kind"`
 			Gone    bool   `json:"gone"`
@@ -114,6 +115,7 @@ func runReport(cmd *cobra.Command, args []string) error {
 			Row:       r.Row,
 			Tags:      r.Tags,
 			Artifacts: r.Artifacts,
+			Frames:    r.Frames,
 		}
 		if r.Error != "" {
 			tr.Error = errors.New(r.Error)

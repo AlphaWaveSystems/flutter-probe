@@ -89,6 +89,8 @@ type Executor struct {
 	envLayers            EnvLayers          // where ${NAME} values come from besides the process environment
 	launchTimeout        time.Duration      // bounds restart/clear-data force-stop+relaunch+reconnect (default 120s, from agent.launch_timeout)
 
+	frames []Frame // the pictures the test took, with where each came from (FP-278)
+
 	recorder    StepRecorder
 	onStep      func(StepEvent) // optional per-step observer (Studio live highlight)
 	stepFile    string          // attribution for StepEvents
@@ -1070,13 +1072,14 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		if err != nil {
 			return err
 		}
-		path, err := e.client.Screenshot(ctx, name)
+		// FP-278: the device's whole screen on a local simulator or emulator; "of <selector>" crops in the surface's own coordinates, so it takes the surface.
+		frame, err := captureFrame(ctx, e.client, e.deviceCtx, name, shotWant{use: useEvidence, surfaceOnly: a.Sel != nil})
 		if err != nil {
 			return err
 		}
-		if path != "" {
-			e.artifacts = append(e.artifacts, path)
-		}
+		path := frame.Path
+		e.AddFrame(frame)
+		printFrameNote(frame)
 		// FP-263: "of <selector>" also saves the picture cropped to that widget (name_cropped.png), the way `compare screenshot ... of` does.
 		if a.Sel != nil && path != "" {
 			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", path, a.Sel)
@@ -1099,13 +1102,23 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 				return err
 			}
 		}
-		path, err := e.client.Screenshot(ctx, name)
+		// FP-278: a baseline is compared with a capture of the kind it was recorded from (see compareShotWant); a first run records one of the kind the setting asks for.
+		want, err := e.compareShotWant(a, opts)
+		if err != nil {
+			return err
+		}
+		frame, err := captureFrame(ctx, e.client, e.deviceCtx, name, want)
 		if err != nil {
 			return fmt.Errorf("compare screenshot: take screenshot failed: %w", err)
 		}
-		if path != "" {
-			e.artifacts = append(e.artifacts, path)
+		if want.pinned && frame.Source != want.source {
+			return fmt.Errorf("the baseline was recorded from the %s but this run could only capture the %s (%s); "+
+				"run where the %s can be captured, or delete the baseline to record it again", sourceName(want.source), sourceName(frame.Source), frame.Note, sourceName(want.source))
 		}
+		path := frame.Path
+		e.AddFrame(frame)
+		printFrameNote(frame)
+		opts.Source = frame.Source
 		// "of <selector>" scopes the comparison to a single widget: crop
 		// the freshly-taken screenshot to its on-screen bounds before
 		// handing it to Compare, so both the first-run baseline and every
@@ -1141,11 +1154,11 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			}
 			if !result.Passed {
 				if a.MatchPercent > 0 {
-					return fmt.Errorf("visual regression: %q matches %.2f%% of the pixels, needs at least %g%% (within %g percent), diff: %s",
-						a.Name, 100-result.DiffPercent, a.MatchPercent, a.MatchPercent, shownDiff(result.DiffPath))
+					return fmt.Errorf("visual regression: %q matches %.2f%% of the pixels, needs at least %g%% (within %g percent), diff: %s%s",
+						a.Name, 100-result.DiffPercent, a.MatchPercent, a.MatchPercent, shownDiff(result.DiffPath), sizeNote(result))
 				}
-				return fmt.Errorf("visual regression: %q differs by %.2f%% (threshold %.2f%%), diff: %s",
-					a.Name, result.DiffPercent, result.Threshold, shownDiff(result.DiffPath))
+				return fmt.Errorf("visual regression: %q differs by %.2f%% (threshold %.2f%%), diff: %s%s",
+					a.Name, result.DiffPercent, result.Threshold, shownDiff(result.DiffPath), sizeNote(result))
 			}
 		}
 		return nil

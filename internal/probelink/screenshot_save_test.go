@@ -154,16 +154,24 @@ func TestScreenshotWithoutAUsableNameIsScreenshotPNG(t *testing.T) {
 	}
 }
 
-// Both clients hand the agent's answer to savedScreenshot (the WebSocket client is checked in its source).
+// Both clients hand the agent's answer to savedScreenshot (checked in the source): since FP-278 through screenshotInfo, the one function that reads the
+// answer, which returns savedScreenshot(result).
 func TestBothClientsUseSavedScreenshot(t *testing.T) {
 	for _, f := range []string{"client.go", "http_client.go"} {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Count(string(src), "return savedScreenshot(result)") != 1 || strings.Contains(string(src), "return result.Path, nil") {
-			t.Errorf("%s must return savedScreenshot(result) and never the agent's path", f)
+		if strings.Count(string(src), "return screenshotInfo(ctx, c, name)") != 1 || strings.Contains(string(src), "return result.Path, nil") || strings.Contains(string(src), "MethodScreenshot, params") {
+			t.Errorf("%s must hand the agent's screenshot answer to screenshotInfo and never return the agent's path", f)
 		}
+	}
+	src, err := os.ReadFile("screenshot_bytes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(src), "savedScreenshot(result)") != 1 || strings.Contains(string(src), "return result.Path") || strings.Contains(string(src), "Path: result.Path") {
+		t.Errorf("screenshot_bytes.go must save the answer with savedScreenshot(result) and never return the agent's path")
 	}
 	t.Chdir(t.TempDir())
 	c := screenshotServer(t, `{"path":"/etc/passwd"}`, nil)

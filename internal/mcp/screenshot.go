@@ -221,3 +221,36 @@ func decodedBytes(cfg image.Config) int64 {
 	}
 	return int64(cfg.Width) * int64(cfg.Height) * per
 }
+
+// screenshotSourceFlag is the probe test flag for the take_screenshot source parameter: empty for the default, an error for a value that is not one of
+// auto, device, app (FP-278).
+func screenshotSourceFlag(source string) (string, error) {
+	switch v := strings.ToLower(strings.TrimSpace(source)); v {
+	case "":
+		return "", nil
+	case "auto", "device", "app":
+		return "--screenshot-source " + v, nil
+	default:
+		return "", fmt.Errorf("source %q is not one of auto, device or app", source)
+	}
+}
+
+// ansiRE matches the color codes in the output of probe test.
+var ansiRE = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// screenshotSourceCaption reads what the picture shows from the output of the screenshot run: the line a take screenshot step prints (a camera mark, the
+// file, the kind of picture and a note). It returns " - " and that text for the caption, or "" when the output has no such line (an older probe).
+func screenshotSourceCaption(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(ansiRE.ReplaceAllString(line, ""))
+		if !strings.HasPrefix(line, "\U0001F4F7") {
+			continue
+		}
+		text := strings.TrimSpace(strings.TrimPrefix(line, "\U0001F4F7"))
+		if i := strings.Index(text, ": "); i >= 0 {
+			text = "this picture is " + text[i+2:]
+		}
+		return " - " + text
+	}
+	return ""
+}

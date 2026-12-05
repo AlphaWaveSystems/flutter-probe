@@ -337,6 +337,10 @@ This pattern works on all iOS versions and requires no changes to `.probe` test 
 
 **Multiple simulators:** If more than one simulator is booted, the biometric notifyutil fires on `booted` (which selects an arbitrary device). Always boot only the target simulator, or pass `--device <UDID>` so the CLI targets the right one.
 
+## Screenshots
+
+On a simulator `take screenshot` and the failure frame are the simulator's whole screen (`xcrun simctl io <udid> screenshot`): the on-screen keyboard, the status bar, a permission sheet and a system alert are in the picture. A physical iPhone has no such tool here, so its screenshots are the Flutter surface only and say so (a keyboard that is up is not in them). `--screenshot-source app` takes the surface on a simulator too. See [Visual regression](/advanced/visual-regression/#what-a-screenshot-shows).
+
 ## Video Recording
 
 iOS simulator video is recorded via `xcrun simctl io <UDID> recordVideo`. Videos use the `h264` codec (not HEVC) for browser compatibility in HTML reports.

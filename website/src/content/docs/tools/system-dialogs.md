@@ -97,8 +97,12 @@ text. A missing or empty variable fails the step by *name*, never by value. Valu
 on loopback.
 
 :::note
-The failure screenshot is taken from the Flutter app, which never contains system-dialog fields. If you add your
-own screenshots around a sign-in step, remember that a visible (non-secure) field shows its text.
+On a local simulator or emulator the failure screenshot and `take screenshot` are the device's whole screen
+(`--screenshot-source auto`, see [Visual regression](/advanced/visual-regression/#what-a-screenshot-shows)), so a system
+dialog is in the picture, and a visible (non-secure) field in it shows its text. Before this a screenshot was the
+Flutter surface only and never held a system dialog. If a sign-in step types into a system field, take no screenshot
+while the text is visible, or run with `--screenshot-source app` (the Flutter surface only). Pictures sent to an AI
+provider (`with ai`, `--analyze`) are always the Flutter surface, redacted per `ai.redact`.
 :::
 
 ## StoreKit sandbox sign-in

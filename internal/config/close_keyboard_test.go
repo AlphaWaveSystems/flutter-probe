@@ -33,3 +33,26 @@ func TestCloseKeyboardBeforeActionIsReadFromTheFile(t *testing.T) {
 		})
 	}
 }
+
+// FP-278: defaults.screenshot_source is read from probe.yaml.
+func TestScreenshotSourceIsReadFromTheFile(t *testing.T) {
+	for _, c := range []struct{ name, yaml, want string }{
+		{"device", "defaults:\n  screenshot_source: device\n", "device"},
+		{"app", "defaults:\n  screenshot_source: app\n", "app"},
+		{"absent", "defaults:\n  timeout: 30s\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "probe.yaml")
+			if err := os.WriteFile(path, []byte(c.yaml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Defaults.ScreenshotSource != c.want {
+				t.Errorf("screenshot_source = %q; want %q", cfg.Defaults.ScreenshotSource, c.want)
+			}
+		})
+	}
+}
