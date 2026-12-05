@@ -20,13 +20,14 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
 | `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
 | `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
-| `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is `camera`, `location`, `microphone`, `storage`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` (Android), `photos` (iOS) or `all`; values are checked before anything runs |
+| `set_permissions` | Grant, deny or reset one runtime permission of an app on one named emulator or simulator (`device`, `app`, `permission`, `action`): `pm grant`/`pm revoke` on Android, `simctl privacy` on an iOS simulator. `permission` is a Maestro name (`camera`, `location`, `microphone`, `storage`, `medialibrary`, `contacts`, `phone`, `calendar`, `sms`, `bluetooth`, `notifications` on Android; `photos`, `motion`, `reminders`, `siri` on iOS), a full Android id such as `android.permission.CAMERA`, an iOS level (`location always`, `location inuse`, `location never`) or `all`; `action` is `grant`, `deny` or `reset` (also `unset`: back to not asked yet, so the OS asks again). A name the platform lacks, and `photos limited` (simctl cannot set it), are refused with the reason; values are checked before anything runs |
 
 `device_logs` and `set_permissions` take a named device and never `booted`. Example calls:
 
 ```json
 { "name": "device_logs", "arguments": { "device": "emulator-5554", "lines": 100, "level": "W", "filter": "flutter" } }
 { "name": "set_permissions", "arguments": { "device": "emulator-5554", "app": "com.example.app", "permission": "camera", "action": "grant" } }
+{ "name": "set_permissions", "arguments": { "device": "emulator-5554", "app": "com.example.app", "permission": "camera", "action": "unset" } }
 ```
 
 The log text is cut to the newest lines within about 48 KB, and home paths, tokens, keys and passwords are masked before it is returned. On an iOS simulator `simctl privacy` closes the app when a permission changes, so start it again afterwards; iOS cannot grant `notifications` this way (answer the alert with `system_dialog`), and physical iOS devices are not supported. Android has no unset state, so `reset` revokes.
@@ -183,7 +184,7 @@ test "second app and keychain"
   clear keychain
 ```
 
-`write_test` also writes the Home button, a stay in the background, a rotation and a shake (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning, and `shake` fails on a physical device of either platform):
+`write_test` also writes the Home button, the hardware keys `press lock`, `press power`, `press volume up` and `press volume down` (Android takes all four; an iOS simulator takes `press lock` and fails the other three; a physical iPhone fails all four), a stay in the background, a rotation and a shake (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning, and `shake` fails on a physical device of either platform):
 
 ```probe
 test "state survives the background"
@@ -192,6 +193,8 @@ test "state survives the background"
   bring the app to the foreground
   press home
   open the app
+  press volume up
+  press lock
   rotate portrait
   shake
 ```
@@ -362,7 +365,7 @@ The agent's text dump has no text values or bounds, so the compact tree has none
 
 ## `run_tests` flags
 
-The `run_tests` tool has named parameters for common options (`paths`, `include_tags`, `tag`, `exclude_tags`, `device`, `composite_devices`) and a `flags` string for everything else. Key flags an agent should know:
+The `run_tests` tool has named parameters for common options (`paths`, `include_tags`, `tag`, `exclude_tags`, `test_output_dir`, `device`, `composite_devices`) and a `flags` string for everything else. Key flags an agent should know:
 
 | Flag | What it does |
 |---|---|
@@ -376,6 +379,8 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--dry-run` | Validate syntax without a device connection |
 | `--parallel` | Distribute tests across all connected devices |
 | `--shard 1/3` | Run 1/3 of test files (for CI matrix builds) |
+| `--shard-split 2` | Split the suite over 2 running devices: each test file goes to one device (6 files = 3 + 3), like Maestro's `--shard-split`. A test reads its device's number with `${PROBE_SHARD_INDEX}` (1..N) and `${PROBE_SHARD_COUNT}` |
+| `--shard-all 2` | Run the whole suite on each of 2 running devices, like Maestro's `--shard-all`; each result carries a `shard` number. Name the devices with `--devices a,b` in `flags` (or `a,b` as the `device` argument), otherwise the first N connected ones are used; fewer running than N is an error. Not combinable with `--shard N/M` |
 | `-e NAME=VALUE` | Set `${NAME}` for the steps of the run, repeatable (`flags: "-e USER=ana -e API=http://localhost:8080"`; a value holds no spaces, because `flags` is split on spaces). It wins over the shell's environment and the `environment:` block of probe.yaml. A step may say `${NAME:-default}`. Works in `run_script` too. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in |
 | `--shard-root <dir>` | Directory the shard keys are taken from. Give the same one in every shard job (see the [CI/CD guide](/ci-cd/github-actions/)) |
 | `--host <ip> --token <t>` | WiFi mode for physical devices |
@@ -385,6 +390,7 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `-y`, `--yes` | Refused over MCP. `--yes` is the person's consent to a destructive step such as `clear app data`, so a `-y` in any argument (`flags`, `paths`, `tag`, `device`, `composite_devices`) is refused. Run such a test from a terminal with `probe test --yes`. A short flag group that contains a `y`, such as `-vy`, is refused too, since it can carry `-y`. |
 | `--video` | Record device screen during the run |
 | `--contracts-out DIR` | Write a Pact v3 contract per provider (a JSON file each) into `DIR` from the app's real, non-mocked HTTP exchanges in the tests that passed. Credentials are redacted; response values are synthetic examples checked by type, exact only where a test compared them with `json "path" equals`. Hand the files to the `pact-broker` CLI or a provider verifier |
+| `test_output_dir` (parameter) | The folder the run's artifacts go to (`--test-output-dir`): `test_output_dir: "build/probe-results"`. It overrides `reports_folder` of `probe.yaml`. Which files run, and their order, is `tests.include` / `tests.execution_order` in `probe.yaml` |
 | `--record` | Write a step-by-step recording of each test attempt under `reports_folder/recordings/`: steps, screenshots, widget trees, the app's Dart HTTP calls (credentials redacted) and an offline viewer. Local only; never uploaded. `--record-dir DIR` changes the folder |
 | `--stream` | Emit one ndjson line per test as it completes (requires `--format json`) |
 | `--analyze` | Optional, opt in: after each test that passes, the vision model of the `ai:` block reviews its final screen for spelling, layout and UI defects and an HTML report is written (`reports/analysis.html`, or `--analyze-report FILE`; read the file, it is not returned as text). `--analyze-steps` also reviews the screen after every step (at most 20 screens per test). Needs `ai:` in `probe.yaml` (`provider: local` keeps screenshots on the machine); `ai.redact` regions are blacked out before sending. Advisory: never changes results or the exit code |
@@ -1054,7 +1060,7 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 
 1. `migrate_maestro` (pass `strict: "true"` to make the call an error when any step was lost or approximated; the result always reports `todo_steps` and `warning_steps`, and names every option key ProbeScript has no form for in a warning) with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. A plain `launchApp` becomes `restart the app` (Maestro stops a running app first) and `retry` with `maxRetries: N` becomes `retry N+1 times` (Maestro counts the repeats after the first run). Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
 2. Fix the TODO lines, then `write_test` the result, or call `migrate_maestro` again with `source` and `output` to write the files
-3. For a whole Maestro workspace (a folder with `config.yaml`), pass the folder as `source`: only the flows the config selects convert, and the result carries the `probe_yaml` text and notes for the tag filters
+3. For a whole Maestro workspace (a folder with `config.yaml`), pass the folder as `source`: only the flows the config selects convert, and the result carries the `probe_yaml` text and notes. The `probe.yaml` holds `tests.include` (the `flows` globs, `.yaml` read as `.probe`), `tests.execution_order` and `tests.continue_on_failure` (from `executionOrder`), `defaults.include_tags` / `defaults.exclude_tags` and `reports_folder` (from `testOutputDir`); each `config.yaml` key with no `probe.yaml` equivalent (platform and cloud settings, an unknown key) is one note naming it
 4. For annotated Dart instead of `.probe` files (**experimental**), pass `format: "annotations"` (the same as `probe migrate maestro --format annotations`). Each flow becomes a `@ProbeSuite` class of annotation steps (`Tap(text: 'Sign In')`, `See('Home')`, ...) that you put under `lib/` of a package with `flutter_probe_annotation` and `flutter_probe_gen`; `dart run build_runner build` then writes the `.probe` files. A step the annotations have no form for yet (for example a tap at a screen point, or `scroll until`) stays in the Dart as a `// TODO(migrate)` comment, with a warning and a count under `annotation-gap` in the summary. With `yaml` or `dry_run: "true"` each file's `dart` field holds the Dart and `probe` the ProbeScript it was made from
 
 ### HTML report from CI results

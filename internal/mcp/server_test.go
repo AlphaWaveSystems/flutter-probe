@@ -522,7 +522,8 @@ func TestMigrateMaestro_LaunchAppOptionsFP239(t *testing.T) {
 		{"arguments", "appId: com.example.app\n---\n- launchApp:\n    arguments:\n      foo: bar\n", []string{`open the app with \"-foo\" \"bar\"`, `open the app with \"foo=bar\"`, "if platform is ios"}},
 		{"clearState and clearKeychain", "appId: com.example.app\n---\n- launchApp:\n    clearState: true\n    clearKeychain: true\n", []string{"clear app data", "clear keychain"}},
 		{"permissions", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      all: deny\n", []string{"revoke all permissions"}},
-		{"unset permission is flagged", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      camera: unset\n", []string{"# TODO: permission", "converted_with_todos"}},
+		{"unset permission converts", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      camera: unset\n      all: unset\n", []string{`unset permission \"camera\"`, "unset all permissions"}},
+		{"photos limited is flagged", "appId: com.example.app\n---\n- launchApp:\n    permissions:\n      photos: limited\n", []string{"# TODO: permission", "converted_with_todos"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := migrateText(t, map[string]any{"yaml": tc.yaml})
@@ -689,8 +690,8 @@ func TestMigrateMaestro_WorkspaceConfigSelectsFlowsAndWritesProbeYAML(t *testing
 	if !strings.Contains(text, "1 converted") || strings.Contains(text, "b.yaml") {
 		t.Errorf("only the flows glob should convert:\n%s", text)
 	}
-	if !strings.Contains(text, `"probe_yaml"`) || !strings.Contains(text, "--exclude-tags slow") {
-		t.Errorf("report lacks the probe.yaml and notes:\n%s", text)
+	if !strings.Contains(text, `"probe_yaml"`) || !strings.Contains(text, "exclude_tags:\\n    - slow") || !strings.Contains(text, "tests:\\n  include:\\n    - keep/*") {
+		t.Errorf("report lacks the probe.yaml with the tag filter and tests.include:\n%s", text)
 	}
 	if _, err := os.Stat(filepath.Join(out, "probe.yaml")); err != nil {
 		t.Errorf("probe.yaml not written: %v", err)

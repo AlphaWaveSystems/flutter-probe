@@ -153,9 +153,15 @@ func convertStep(step map[string]interface{}) (string, string) {
 				return "go back", ""
 			case "enter", "return":
 				return "press enter", ""
+			case "home", "lock", "power", "tab", "backspace":
+				return "press " + strings.ToLower(k), ""
+			case "volume up", "volume_up", "volume-up", "volumeup":
+				return "press volume up", ""
+			case "volume down", "volume_down", "volume-down", "volumedown":
+				return "press volume down", ""
 			default:
-				// no other key steps exist in ProbeScript
-				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (only `go back` and `press enter` exist)", k), ""
+				// no other key steps exist in ProbeScript (the Android TV remote keys among them)
+				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent", k), ""
 			}
 		case "hideKeyboard", "closeKeyboard":
 			return "close keyboard", ""

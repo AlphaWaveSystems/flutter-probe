@@ -102,11 +102,14 @@ Brings the app under test to the front without stopping it: the process, the age
 ## Home, background and rotate
 
 ```
-press home                       # the Home button: the app goes to the background
+press home                       # the Home button: the app goes to the background; the next `open the app` brings it back
+press lock                       # lock the device (also press power, press volume up, press volume down; see below)
 background the app for 3 seconds # Home, wait, then the app returns to the front (no restart, state is kept)
 rotate landscape                 # portrait | landscape | reverse-portrait | reverse-landscape | left | right
 shake                            # Android emulator or iOS simulator; fails on a physical device
 ```
+
+`press lock`, `press power`, `press volume up` and `press volume down` press a hardware button from the host (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). Android takes all four through `adb shell input keyevent`; an iOS simulator takes `press lock` through the Simulator app and fails the other three, a physical iPhone fails all four, and a run without a local device fails the step: it never passes without pressing. After `press home`, `open the app` launches the app again and brings it to the front without a restart; after `press lock` or `press power` the screen stays as it is until you press power again. These steps have been run on an Android 15 emulator only.
 
 `background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` turns it through the Simulator app's Rotate Left and Rotate Right shortcuts (simctl has no rotate command; see the iOS page for what it needs). A physical iOS device skips all three with a warning. Rotate has been run on an iOS simulator; the others have not been run on a device yet.
 
@@ -133,20 +136,47 @@ deny permission "camera"
 revoke all permissions
 ```
 
+### Unsetting permissions (the OS asks again)
+
+`unset permission` puts a permission back to "not asked yet", so the system prompt appears the next time the app asks (Maestro's `unset`). `unset all permissions` does it for every permission.
+
+```
+unset permission "camera"
+unset all permissions
+```
+
+On Android `unset` runs `pm revoke` and clears the user-set and user-fixed flags a denial in the system dialog leaves behind (`pm clear-permission-flags`), so `dumpsys package` shows the permission as not granted with no flags. On an iOS simulator it runs `simctl privacy reset`. iOS keeps a notification decision for good: `unset permission "notifications"` reinstalls the app, like `deny permission "notifications"` does when the app is not running. Physical iOS devices cannot change permissions from the host: the steps skip with a warning.
+
+### Names, Android ids and levels
+
+The name is a quoted string. Besides the short names in the table below it can be:
+
+- a full Android permission id, `allow permission "android.permission.READ_CONTACTS"` (or a custom id): it passes through to `pm grant` as it is, and a typo or an id the app never declared fails the step. It is an error on iOS.
+- a name with a level: `"location always"` (iOS: Always Allow, Android: fine, coarse and background location), `"location inuse"` (While Using the App), `"location never"` (a deny), `"photos limited"`. A level only goes with `allow`. `"photos limited"` is refused on a simulator, because `simctl privacy` can only grant full photo access; limited access is chosen in the system picker.
+- a name the platform lacks is refused with the reason instead of being skipped: `photos`, `motion`, `reminders`, `siri`, `homekit`, `speech` and `usertracking` are iOS permissions; `bluetooth`, `phone`, `sms` and `storage` are Android ones; `health` cannot be set from outside the app on either platform. For the App Tracking Transparency alert and other alerts without a simctl service use the system dialog steps ([System dialogs](/tools/system-dialogs/)).
+
 ### Available permissions
 
-| Permission | Android | iOS |
+The names are the ones on the Maestro permissions page (a test checks the table against that list).
+
+| Permission | Android | iOS simulator (`simctl privacy` service) |
 |------------|---------|-----|
 | `notifications` | `POST_NOTIFICATIONS` | — (answered via the system alert, see [System dialogs](/tools/system-dialogs/)) |
 | `camera` | `CAMERA` | `camera` |
-| `location` | `ACCESS_FINE_LOCATION` | `location` |
+| `location` | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | `location` (`location always` adds `location-always`) |
 | `microphone` | `RECORD_AUDIO` | `microphone` |
-| `storage` | `READ_EXTERNAL_STORAGE` | `photos` |
-| `contacts` | `READ_CONTACTS` | `contacts` |
-| `phone` | `CALL_PHONE` | — |
-| `calendar` | `READ_CALENDAR` | `calendar` |
-| `sms` | `READ_SMS` | — |
-| `bluetooth` | `BLUETOOTH_CONNECT` | — |
+| `storage` | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | — |
+| `medialibrary` | `READ_MEDIA_AUDIO`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | `media-library` |
+| `photos` | — | `photos` |
+| `contacts` | `READ_CONTACTS`, `WRITE_CONTACTS` | `contacts-limited` |
+| `phone` | `READ_PHONE_STATE`, `CALL_PHONE` | — |
+| `calendar` | `READ_CALENDAR`, `WRITE_CALENDAR` | `calendar` |
+| `sms` | `READ_SMS`, `SEND_SMS` | — |
+| `bluetooth` | `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` | — |
+| `motion` | — | `motion` |
+| `reminders` | — | `reminders` |
+| `siri` | — | `siri` |
+| `homekit`, `speech`, `usertracking`, `health` | — | — (no tool can set them; refused with the reason) |
 
 ### Auto-grant on clear
 

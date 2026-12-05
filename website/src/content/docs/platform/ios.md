@@ -167,6 +167,8 @@ iOS simulator permissions are managed via `xcrun simctl privacy`:
 ```
 allow permission "camera"          # simctl privacy grant <UDID> camera <bundleID>
 deny permission "location"         # simctl privacy revoke <UDID> location <bundleID>
+unset permission "camera"          # simctl privacy reset <UDID> camera <bundleID>: the OS asks again
+allow permission "location always" # grant location + location-always; "location inuse" is While Using the App
 grant all permissions
 revoke all permissions
 ```
@@ -221,6 +223,8 @@ uses it fails with a message that says so. A physical iOS device is refused; cha
 `see appearance dark` (or `light`) asserts the mode the device is in, on a simulator or a physical device.
 
 ## Home, background and rotate
+
+`press lock` locks a simulator through the Simulator app's Device > Lock (Command+L, driven through System Events on that device's window, with the same Accessibility permission and open Simulator window as `rotate` and `shake`). The Simulator has no power key and no volume keys and `simctl` has no command for them, so `press power`, `press volume up` and `press volume down` fail with a message that says so; a physical iPhone fails all four. The simulator lock has not been checked on a device yet. After `press home` the next `open the app` launches the app again (`simctl launch`), so it returns to the front with its state.
 
 On a simulator `press home` and `background the app` launch the home screen with `simctl launch <udid> com.apple.springboard`; the app returns with `simctl launch` and keeps its state. A physical device skips both with a warning. `rotate` turns a simulator, although `simctl` has no rotate command: probe reads the orientation the Simulator app holds for the device (`defaults read com.apple.iphonesimulator DevicePreferences`), presses Rotate Left (Command+Left) or Rotate Right (Command+Right) on that device's window through System Events as many times as it takes, and reads the orientation back, failing the step if the simulator did not get there. `landscape` is the device turned counter-clockwise (Rotate Left), `reverse-landscape` clockwise, `reverse-portrait` upside down. The app gets the orientation change and lays itself out again, if its supported orientations allow it. It needs the Simulator app open with a window for that simulator (`open -a Simulator --args -CurrentDeviceUDID <udid>`) and the macOS Accessibility permission for the program that runs probe (System Settings > Privacy & Security > Accessibility); without either the step fails and says which. It briefly raises that window and gives the focus back. A physical iPhone skips `rotate` with a warning. Checked on a simulator (iOS 26.5, Xcode 26.6). `shake` presses Device > Shake (Control+Command+Z) on the same window with the same permission; the Simulator reports nothing back for a shake, so the step is done when the key press went through. A physical iPhone cannot be shaken from the host, so `shake` fails there instead of passing (FP-248).
 

@@ -833,6 +833,14 @@ var grammarProductionExamples = []productionExample{
 			}
 		}},
 	{production: "press-home-step", src: testBody(`press home`), want: []string{"action:press_home"}},
+	{production: "press-device-key-step", src: testBody(`press lock`, `press power`, `press volume up`, `press volume down`), want: repeat("action:press_device_key", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			for i, want := range []string{"lock", "power", "volume up", "volume down"} {
+				if got := p.Tests[0].Body[i].(parser.ActionStep).Name; got != want {
+					t.Fatalf("step %d: key %q, want %q", i, got, want)
+				}
+			}
+		}},
 	{production: "background-app-step", src: testBody(`background the app`, `background app for 3 seconds`), want: repeat("action:background_app", 2)},
 	{production: "foreground-app-step", src: testBody(`bring the app to the foreground`, `bring app to the front`, `bring the app foreground`), want: repeat("action:foreground_app", 3)},
 	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
@@ -852,6 +860,8 @@ var grammarProductionExamples = []productionExample{
 		want: []string{"action:allow_permission", "action:deny_permission", "action:allow_permission", "action:deny_permission"}},
 	{production: "grant-revoke-step", src: testBody(`grant all permissions`, `revoke all permissions`, `grant permissions`),
 		want: []string{"action:grant_all_permissions", "action:revoke_all_permissions", "action:grant_all_permissions"}},
+	{production: "unset-permission-step", src: testBody(`unset permission "camera"`, `unset permission "location always"`, `unset all permissions`),
+		want: []string{"action:unset_permission", "action:unset_permission", "action:unset_all_permissions"}},
 	{production: "copy-step", src: testBody(`copy "text" to clipboard`, `copy "text"`), want: repeat("action:copy_clipboard", 2)},
 	{production: "paste-step", src: testBody(`paste from clipboard`, `paste`), want: repeat("action:paste_clipboard", 2)},
 	{production: "copy-text-step", src: testBody(`copy text of #orderId to clipboard`, `copy text of "Order id" to clipboard`, `copy #orderId to clipboard`, `copy text of #orderId`), want: repeat("action:copy_text", 4)},

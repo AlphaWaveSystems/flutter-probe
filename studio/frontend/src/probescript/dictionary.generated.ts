@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "d955c23d64775012b8197603832b34f9bcf45f6656c338e8e9a37285f2942300";
+export const SOURCE_SHA256 = "9b768ad034963a1d65f862c0cc9c01b991d865716c798df6b82adddacbc7c952";
 
 export const COMMANDS = [
   {
@@ -69,6 +69,12 @@ export const COMMANDS = [
     "command": "press enter",
     "syntax": "press enter",
     "description": "Press the keyboard action key (done / go / search / send) on the focused text field; warns if no field has focus",
+    "category": "Actions"
+  },
+  {
+    "command": "press lock, press power, press volume up, press volume down",
+    "syntax": "press volume up",
+    "description": "Press a hardware button of the device from the host, as `press home` does (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). An Android emulator or phone takes all four through `adb shell input keyevent` (lock is `KEYCODE_SLEEP`: the screen goes off and the device locks; power is the power key itself, which toggles the screen). An iOS simulator takes `press lock` through the Simulator app's Device > Lock and fails on the other three, because it has no power or volume key; a physical iPhone fails on all four. Without a local device (cloud mode) the step fails, never a silent pass",
     "category": "Actions"
   },
   {
@@ -426,12 +432,6 @@ export const COMMANDS = [
     "category": "App Lifecycle"
   },
   {
-    "command": "bring the app to the foreground",
-    "syntax": "bring the app to the foreground",
-    "description": "Bring the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`bring the app to the front` is the same). The launcher is started with no launch arguments. Not run on a physical iOS device yet",
-    "category": "App Lifecycle"
-  },
-  {
     "command": "clear keychain",
     "syntax": "clear keychain",
     "description": "iOS simulator only: reset the keychain of ALL apps on the simulator and keep the app data. Asks for confirmation like `clear app data`; skipped with a warning on Android and physical iOS",
@@ -465,6 +465,18 @@ export const COMMANDS = [
     "command": "revoke all permissions",
     "syntax": "revoke all permissions",
     "description": "Revoke all runtime permissions",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset permission",
+    "syntax": "unset permission \"camera\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`)",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset all permissions",
+    "syntax": "unset all permissions",
+    "description": "Reset every permission so the OS asks again",
     "category": "Permissions"
   },
   {

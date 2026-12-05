@@ -136,6 +136,7 @@ func (r *Reporter) StreamResult(res TestResult) {
 		Row:        res.Row,
 		DeviceID:   res.DeviceID,
 		DeviceName: res.DeviceName,
+		Shard:      res.Shard,
 		Perf:       res.Perf,
 		Crash:      crashJSON(res.Crash, r.outputDir),
 	}
@@ -270,6 +271,7 @@ type jsonResult struct {
 	Artifacts  []string `json:"artifacts,omitempty"`
 	DeviceID   string   `json:"device_id,omitempty"`
 	DeviceName string   `json:"device_name,omitempty"`
+	Shard      int      `json:"shard,omitempty"` // 1-based device of a --shard-all run that ran this test
 	Perf       []perf.Metrics `json:"perf,omitempty"` // `start measuring` windows of the test
 	Attempts   int      `json:"attempts,omitempty"` // only when a failed test was re-run (retry_failed_tests)
 	SelectorProposal *SelectorProposal `json:"selector_proposal,omitempty"` // advisory, only with --ai-heal
@@ -339,6 +341,7 @@ func (r *Reporter) buildJSONReport(results []TestResult) jsonReport {
 			Tags:       ReportTags(res.Tags),
 			DeviceID:   res.DeviceID,
 			DeviceName: res.DeviceName,
+			Shard:      res.Shard,
 			Perf:       res.Perf,
 			SelectorProposal: res.Proposal,
 			Crash:      crashJSON(res.Crash, r.outputDir),

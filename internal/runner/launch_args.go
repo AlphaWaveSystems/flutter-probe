@@ -75,6 +75,8 @@ func (dc *DeviceContext) startApp(ctx context.Context, extra []string) error {
 // startAppWith launches the app (no force-stop) with exactly args and returns the ones that were passed to the OS: all of them on iOS, and on
 // Android those that are valid extra keys.
 func (dc *DeviceContext) startAppWith(ctx context.Context, args []string) (passed []string, err error) {
+	dc.homePressed.Store(false) // a launch puts the app in front
+	args := dc.allLaunchArgs(extra)
 	switch dc.Platform {
 	case device.PlatformAndroid:
 		cmd := []string{"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)}

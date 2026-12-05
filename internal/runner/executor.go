@@ -605,6 +605,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "press home"
 		case parser.VerbForegroundApp:
 			return "bring the app to the foreground"
+		case parser.VerbPressDeviceKey:
+			return "press " + s.Name
 		case parser.VerbBackgroundApp:
 			return fmt.Sprintf("background the app for %g seconds", float64(s.DurationMs)/1000)
 		case parser.VerbRotate:
@@ -617,6 +619,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "grant all permissions"
 		case parser.VerbRevokeAllPerms:
 			return "revoke all permissions"
+		case parser.VerbUnsetPermission:
+			return fmt.Sprintf("unset permission %q", s.Name)
+		case parser.VerbUnsetAllPerms:
+			return "unset all permissions"
 		case parser.VerbLongPress:
 			if d := pointDescription(s); d != "" {
 				return d
@@ -840,6 +846,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 				return err
 			}
 		}
+		// FP-256: after `press home` the app is behind the home screen. Launching it again puts it back in front without a restart
+		// (the same call `background the app` ends with); the agent's own `open` could not, as it runs inside the backgrounded app.
+		if e.deviceCtx != nil && e.deviceCtx.TakeHomePressed() {
+			if err := e.deviceCtx.LaunchApp(ctx); err != nil {
+				return fmt.Errorf("open the app: %w", err)
+			}
+		}
 		screen := ""
 		if a.Sel != nil {
 			screen = a.Sel.Text
@@ -986,6 +999,12 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.BringToForeground(ctx)
+	case parser.VerbPressDeviceKey:
+		// Like rotate and shake (FP-248): without a device there is no button to press, and the step fails rather than pass.
+		if e.deviceCtx == nil {
+			return fmt.Errorf("press %s: not supported without a local device (cloud mode): the button is pressed from the host with adb or the Simulator app", a.Name)
+		}
+		return e.deviceCtx.PressDeviceKey(ctx, a.Name)
 
 	case parser.VerbBackgroundApp:
 		if e.deviceCtx == nil {
@@ -1144,6 +1163,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		if err := e.deviceCtx.RevokeAllPermissions(ctx); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetPermission:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetPermission(ctx, a.Name); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetAllPerms:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetAllPermissions(ctx); err != nil {
 			return err
 		}
 		return e.relaunchAfterIOSPermissionChange(ctx)
@@ -2276,11 +2313,12 @@ func parseEnvRef(m string) (name, def string, hasDef bool) {
 
 // EnvLayers is where ${NAME} values come from besides the process environment. The order, highest first, is
 // Flag (probe test -e NAME=VALUE), the process environment, File (the probe.yaml environment: block), then the built-ins
-// PROBE_DEVICE_ID and PROBE_SHARD_INDEX.
+// PROBE_DEVICE_ID, PROBE_SHARD_INDEX and PROBE_SHARD_COUNT.
 type EnvLayers struct {
 	Flag       map[string]string
 	File       map[string]string
-	ShardIndex int // 1-based shard of --shard N/M; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardIndex int // 1-based shard of --shard N/M or the device of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardCount int // M of --shard N/M or N of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_COUNT is then unset)
 }
 
 // SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
@@ -2305,6 +2343,10 @@ func (e *Executor) lookupEnv(name string) (string, bool) {
 	case "PROBE_SHARD_INDEX":
 		if e.envLayers.ShardIndex > 0 {
 			return strconv.Itoa(e.envLayers.ShardIndex), true
+		}
+	case "PROBE_SHARD_COUNT":
+		if e.envLayers.ShardCount > 0 {
+			return strconv.Itoa(e.envLayers.ShardCount), true
 		}
 	}
 	return "", false

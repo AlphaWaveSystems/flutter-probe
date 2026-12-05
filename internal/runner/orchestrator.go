@@ -28,6 +28,10 @@ type DeviceRun struct {
 	AppID      string // package name / bundle ID (can differ per platform)
 	Port       int    // host-side port for this device
 	Files      []string
+	// ShardIndex and ShardCount make the lane shard ShardIndex (1-based) of ShardCount of a --shard-split / --shard-all run: they are the
+	// ${PROBE_SHARD_INDEX} and ${PROBE_SHARD_COUNT} of the tests on this device. 0 = the lane is not a shard of a run (plain --parallel).
+	ShardIndex int
+	ShardCount int
 	Results    []TestResult
 	Error      error
 	Duration   time.Duration
@@ -81,10 +85,18 @@ func NewParallelOrchestrator(
 
 // Run executes tests in parallel across all devices.
 func (po *ParallelOrchestrator) Run(ctx context.Context) ([]TestResult, error) {
-	fmt.Printf("  Parallel mode: %d devices, %d files\n\n", len(po.devices), po.totalFiles())
+	if po.opts.ShardAll && len(po.devices) > 0 {
+		fmt.Printf("  Parallel mode (--shard-all): %d devices, the same %d files on each\n\n", len(po.devices), len(po.devices[0].Files))
+	} else {
+		fmt.Printf("  Parallel mode: %d devices, %d files\n\n", len(po.devices), po.totalFiles())
+	}
 
 	for i, dr := range po.devices {
-		fmt.Printf("  Device %d: %s (%d files, port %d)\n", i+1, po.deviceLabel(dr), len(dr.Files), dr.Port)
+		shard := ""
+		if dr.ShardIndex > 0 {
+			shard = ", shard " + ShardLaneLabel(dr.ShardIndex, dr.ShardCount)
+		}
+		fmt.Printf("  Device %d: %s (%d files, port %d%s)\n", i+1, po.deviceLabel(dr), len(dr.Files), dr.Port, shard)
 	}
 	fmt.Println()
 
@@ -100,6 +112,7 @@ func (po *ParallelOrchestrator) Run(ctx context.Context) ([]TestResult, error) {
 			maxRetries := 2
 			for attempt := 0; attempt <= maxRetries; attempt++ {
 				dr.Results, dr.Error = po.runOnDevice(ctx, dr)
+				po.tagShard(dr)
 				var ce *connectError
 				if dr.Error == nil || !errors.As(dr.Error, &ce) {
 					break
@@ -225,12 +238,26 @@ func (po *ParallelOrchestrator) runOnDevice(ctx context.Context, dr *DeviceRun) 
 	deviceOpts.Files = dr.Files
 	deviceOpts.DeviceID = dr.DeviceID
 	deviceOpts.DeviceName = dr.DeviceName
+	if dr.ShardIndex > 0 { // a lane of --shard-split/--shard-all: its own shard, not the run's
+		deviceOpts.ShardIndex, deviceOpts.ShardCount = dr.ShardIndex, dr.ShardCount
+	}
 
 	r := New(po.cfg, client, devCtx, deviceOpts)
 	vc := visual.NewComparatorWithConfig(".", po.cfg.Visual.Threshold, po.cfg.Visual.PixelDelta)
 	r.SetVisual(vc)
 
 	return r.Run(ctx)
+}
+
+// tagShard marks the results of a --shard-all lane with its shard, so the same test run on every device has a distinct identity in the
+// reports (a JUnit classname suffix, a "shard" field in the JSON). A --shard-split result is one per test already and stays unmarked.
+func (po *ParallelOrchestrator) tagShard(dr *DeviceRun) {
+	if !po.opts.ShardAll || dr.ShardIndex == 0 {
+		return
+	}
+	for i := range dr.Results {
+		dr.Results[i].Shard = dr.ShardIndex
+	}
 }
 
 // deviceContext is the device context of one device of a parallel run: NewLaneContext with the run's configuration and clear gate.

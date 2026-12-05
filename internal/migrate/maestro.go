@@ -631,6 +631,10 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		sb.WriteString("\n")
 	}
 
+	if strings.Contains(yamlSrc, "MAESTRO_SHARD_INDEX") {
+		warnings = append(warnings, "MAESTRO_SHARD_INDEX (counts from 0) became ${PROBE_SHARD_INDEX:-1}, which counts from 1 (1..N, as in --shard-split N / --shard-all N); the value is one higher than in Maestro but still distinct per device")
+	}
+
 	// ${VAR} placeholders are Maestro env interpolation; they stay literal text.
 	if names := envPlaceholders(body.String()); len(names) > 0 {
 		warnings = append(warnings, fmt.Sprintf("uses Maestro env variables (%s) — ProbeScript expands ${NAME} from the environment at run time, so export them before `probe test` (values never appear in step lines or errors)", strings.Join(names, ", ")))
@@ -712,7 +716,7 @@ func envPlaceholders(text string) []string {
 			s = s[i+j+1:]
 			continue
 		}
-		if !seen[n] {
+		if !seen[n] && !probeBuiltinEnv[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
@@ -728,6 +732,19 @@ var exprRE = regexp.MustCompile(`\$\{([^}]*)\}`)
 
 // literalExprRE matches a JavaScript literal inside ${...}: 'text', "text" or a number.
 var literalExprRE = regexp.MustCompile(`^\s*(?:'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
+
+// maestroBuiltinEnv maps the built-in parameters Maestro sets for a flow that runs on a shard to the built-ins `probe test` sets (FP-267).
+// A run that is not sharded has no ${PROBE_SHARD_INDEX}, so the shard number defaults to 1, which is what Maestro's MAESTRO_SHARD_ID is without
+// sharding. MAESTRO_SHARD_INDEX counts from 0 in Maestro and PROBE_SHARD_INDEX counts from 1, so it maps to the same value and ConvertYAML warns
+// (the shards stay distinct, which is what a file or screenshot name uses it for).
+var maestroBuiltinEnv = map[string]string{
+	"MAESTRO_SHARD_ID":    "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_SHARD_INDEX": "${PROBE_SHARD_INDEX:-1}",
+	"MAESTRO_DEVICE_UDID": "${PROBE_DEVICE_ID}",
+}
+
+// probeBuiltinEnv are the ${NAME}s a run provides itself, so they are not variables to export before the run.
+var probeBuiltinEnv = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true, "PROBE_SHARD_COUNT": true}
 
 // fixExpressions handles ${...} references that are not plain environment names. A literal
 // ('abc', 42) is folded to its value, and maestro.copiedText becomes <clipboard>. Anything else is JavaScript (output.x,
@@ -745,6 +762,9 @@ func fixExpressions(line string) (string, []string) {
 			inner := m[2 : len(m)-1]
 			inner = strings.ReplaceAll(inner, `\"`, `"`) // quoted in a generated string
 			if plainIdentRE.MatchString(inner) {
+				if to, ok := maestroBuiltinEnv[inner]; ok {
+					return to
+				}
 				return m
 			}
 			if strings.TrimSpace(inner) == "maestro.copiedText" {
@@ -1645,10 +1665,16 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return "press home", "" // FP-179
 			case "tab", "escape", "backspace", "space", "up", "down", "left", "right":
 				return "press " + k, ""
+			case "lock", "power", "volume up", "volume down":
+				// FP-256: a hardware key, pressed from the host. Android takes all four, an iOS simulator takes lock only.
+				if k == "lock" {
+					return "press lock", ""
+				}
+				return "press " + k, "press " + k + " runs on Android only; an iOS simulator has no " + k + " key and the step fails there"
 			default:
-				// ProbeScript has no other key steps; a made-up step would fail as an
+				// ProbeScript has no other key steps (the Android TV remote keys among them); a made-up step would fail as an
 				// unknown recipe call at runtime.
-				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
+				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, `press lock`, `press power`, `press volume up`, `press volume down`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
 					fmt.Sprintf("pressKey %s was not converted", key)
 			}
 
@@ -2025,10 +2051,19 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 	return "", ""
 }
 
-// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or
-// `launchApp`'s own `permissions` option) to ProbeScript permission lines. The
-// special name "all" maps to grant/revoke all permissions; any other name maps to
-// allow/deny permission "<name>". A value other than allow/deny becomes a TODO.
+// permissionsWithoutTooling are the Maestro permission names no platform lets FlutterProbe set from outside the app: `health` has no
+// service on Android or iOS, and simctl privacy has no speech, HomeKit or tracking service. They convert to a TODO and a warning
+// (FP-257); internal/device refuses them with the reason when a hand-written step names one.
+var permissionsWithoutTooling = map[string]bool{"health": true, "speech": true, "homekit": true, "usertracking": true}
+
+// permissionLevelValues are the values Maestro takes on top of allow, deny and unset, per permission (iOS only): location
+// always|inuse|never and photos limited.
+var permissionLevelValues = map[string][]string{"location": {"always", "inuse", "never"}, "photos": {"limited"}}
+
+// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or `launchApp`'s own `permissions` option) to
+// ProbeScript permission lines. The special name "all" maps to grant, revoke or unset all permissions; any other name maps to
+// allow, deny or unset permission "<name>" (a full Android id passes through). The iOS levels become a name with a level
+// (location: always -> "location always", never -> deny). A value or name with no ProbeScript equivalent becomes a TODO and a warning.
 func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	// Deterministic order: map iteration order is randomized in Go, which would
 	// make repeated conversions of the same input produce different (if
@@ -2040,18 +2075,28 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	sort.Strings(names)
 	var lines []string
 	var warns []string
+	todo := func(name string, raw interface{}, why string) {
+		lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — %s", name, raw, why))
+		warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent (%s)", name, raw, why))
+	}
 	for _, name := range names {
-		val := fmt.Sprintf("%v", perms[name])
+		raw := perms[name]
+		val := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", raw)))
 		if name == "all" {
 			switch val {
 			case "allow":
 				lines = append(lines, "grant all permissions")
 			case "deny":
 				lines = append(lines, "revoke all permissions")
+			case "unset":
+				lines = append(lines, "unset all permissions")
 			default:
-				lines = append(lines, fmt.Sprintf("# TODO: permission \"all\" set to %v — only allow/deny convert automatically", perms[name]))
-				warns = append(warns, fmt.Sprintf("permission \"all\" value %v has no direct equivalent", perms[name]))
+				todo(name, raw, "only allow, deny and unset convert")
 			}
+			continue
+		}
+		if permissionsWithoutTooling[name] {
+			todo(name, raw, "FlutterProbe cannot set this permission on Android or an iOS simulator")
 			continue
 		}
 		switch val {
@@ -2059,9 +2104,23 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 			lines = append(lines, fmt.Sprintf("allow permission %q", name))
 		case "deny":
 			lines = append(lines, fmt.Sprintf("deny permission %q", name))
+		case "unset":
+			lines = append(lines, fmt.Sprintf("unset permission %q", name))
 		default:
-			lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — only allow/deny convert automatically", name, perms[name]))
-			warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent", name, perms[name]))
+			levelOK := false
+			for _, l := range permissionLevelValues[name] {
+				levelOK = levelOK || l == val
+			}
+			switch {
+			case !levelOK:
+				todo(name, raw, "only allow, deny and unset convert")
+			case name == "location" && val == "never":
+				lines = append(lines, `deny permission "location"`)
+			case name == "photos" && val == "limited":
+				todo(name, raw, "simctl privacy cannot grant limited photo access, only full (allow)")
+			default:
+				lines = append(lines, fmt.Sprintf("allow permission %q", name+" "+val))
+			}
 		}
 	}
 	return lines, warns
@@ -2581,6 +2640,7 @@ func pressKeyName(key string) string {
 	k := strings.ToLower(strings.TrimSpace(key))
 	k = strings.TrimPrefix(k, "arrow ")
 	k = strings.TrimPrefix(k, "arrow_")
+	k = strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(k)), " ")
 	switch k {
 	case "return":
 		return "enter"

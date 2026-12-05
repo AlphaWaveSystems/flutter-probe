@@ -28,6 +28,46 @@ func (dc *DeviceContext) PressHome(ctx context.Context) error {
 	if err := devsettings.ApplyCommands(ctx, dc.SettingsRun, p, cmds); err != nil {
 		return fmt.Errorf("press home: %w", err)
 	}
+	dc.homePressed.Store(true)
+	return nil
+}
+
+// TakeHomePressed reports whether `press home` sent the app to the background since the app was last launched, and clears the
+// mark. `open the app` uses it to bring the app back to the front (FP-256): the agent inside the app cannot do that for itself
+// once the home screen is showing, and nothing else in the script would.
+func (dc *DeviceContext) TakeHomePressed() bool { return dc.homePressed.Swap(false) }
+
+// PressDeviceKey presses a hardware key of the device: lock, power, volume up or volume down (FP-256). Android, an emulator or
+// a phone, takes all four through adb. An iOS simulator takes lock through the Simulator app (Device > Lock); the Simulator has no
+// power or volume key. A physical iPhone has no host command for any of them. Every case that cannot press the key fails with a
+// message that says so; the step never passes without pressing something.
+func (dc *DeviceContext) PressDeviceKey(ctx context.Context, key string) error {
+	k, err := devsettings.NormalizeDeviceKey(key)
+	if err != nil {
+		return fmt.Errorf("press %s: %w", key, err)
+	}
+	if dc.Platform == device.PlatformIOS {
+		if dc.IsPhysical {
+			return fmt.Errorf("press %s: not supported on a physical iOS device (%s): the host has no command for its buttons", k, dc.serialShown())
+		}
+		fmt.Printf("    \033[36m⏻\033[0m  Pressing %s on %s\n", k, dc.serialShown())
+		if err := devsettings.LockIOS(ctx, dc.SettingsRun, dc.Serial, k); err != nil {
+			return fmt.Errorf("press %s: %w", k, err)
+		}
+		return nil
+	}
+	p, err := settingsPlatform(dc.Platform)
+	if err != nil {
+		return fmt.Errorf("press %s: %w", k, err)
+	}
+	cmds, err := devsettings.PlanDeviceKey(p, dc.Serial, k)
+	if err != nil {
+		return fmt.Errorf("press %s: %w", k, err)
+	}
+	fmt.Printf("    \033[36m⏻\033[0m  Pressing %s on %s\n", k, dc.serialShown())
+	if err := devsettings.ApplyCommands(ctx, dc.SettingsRun, p, cmds); err != nil {
+		return fmt.Errorf("press %s: %w", k, err)
+	}
 	return nil
 }
 

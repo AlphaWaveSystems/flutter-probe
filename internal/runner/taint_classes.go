@@ -44,6 +44,7 @@ var taintClasses = map[string]taintClass{
 	"VerbStartRecording":  classLiteral, // the name is a file name stem, used as written
 	"VerbAllowPermission": classLiteral,
 	"VerbDenyPermission":  classLiteral,
+	"VerbUnsetPermission": classLiteral,
 	"VerbDeliverSignal":   classLiteral,
 	"DartBlock":           classLiteral,
 	"TravelStep":          classLiteral,
@@ -96,9 +97,11 @@ var taintClasses = map[string]taintClass{
 	"VerbClearAppData":       classNoString,
 	"VerbGrantAllPerms":      classNoString,
 	"VerbRevokeAllPerms":     classNoString,
+	"VerbUnsetAllPerms":      classNoString,
 	"VerbKill":               classNoString,
 	"VerbClearKeychain":      classNoString,
 	"VerbPressHome":          classNoString,
+	"VerbPressDeviceKey":     classNoString,
 	"VerbErase":              classNoString,
 	"VerbToggleAppearance":   classNoString,
 	"VerbToggleAirplaneMode": classNoString,
@@ -131,7 +134,7 @@ var literalHandlers = map[string]struct{ fn string }{
 	"VerbOpen": {"runAction"}, "VerbClose": {"runAction"}, "VerbRotate": {"runAction"}, "VerbPressKey": {"runAction"},
 	"VerbLog": {"runAction"}, "VerbSetLocation": {"runAction"}, "VerbSetAppearance": {"runAction"}, "VerbSetAirplaneMode": {"runAction"},
 	"VerbStartRecording":  {"runAction"},
-	"VerbAllowPermission": {"runAction"}, "VerbDenyPermission": {"runAction"}, "VerbDeliverSignal": {"runAction"},
+	"VerbAllowPermission": {"runAction"}, "VerbDenyPermission": {"runAction"}, "VerbUnsetPermission": {"runAction"}, "VerbDeliverSignal": {"runAction"},
 }
 
 // sourceHandlers names the function of each source step.

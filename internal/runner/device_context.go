@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -63,6 +64,7 @@ func (dc *DeviceContext) ApplyClearGate(g ClearGate) {
 // that bypass the Dart agent (restart, clear data). These operations kill
 // the running app, so they handle reconnection transparently.
 type DeviceContext struct {
+	homePressed             atomic.Bool // FP-256: `press home` sent the app to the background; the next `open the app` brings it back (see TakeHomePressed)
 	Manager                 *device.Manager
 	Serial                  string // ADB serial or iOS UDID
 	Platform                device.Platform
@@ -495,35 +497,96 @@ func (dc *DeviceContext) validateIOSDataPath(dataPath string) error {
 	return nil
 }
 
-// AllowPermission grants a named permission to the app at the OS level.
+// AllowPermission grants a named permission to the app at the OS level: a short name (camera), a full Android id
+// (android.permission.CAMERA) or a level (location always, location inuse, location never, photos limited on iOS).
 func (dc *DeviceContext) AllowPermission(ctx context.Context, name string) error {
+	return dc.applyPermission(ctx, name, device.PermAllow)
+}
+
+// UnsetPermission puts a permission back to "not asked yet" so the OS prompts again (FP-257): `pm revoke` plus clearing the user-set
+// and user-fixed flags on Android, `simctl privacy reset` on an iOS simulator, a reinstall for iOS notifications.
+func (dc *DeviceContext) UnsetPermission(ctx context.Context, name string) error {
+	return dc.applyPermission(ctx, name, device.PermUnset)
+}
+
+// applyPermission is the one path allow, deny and unset take, so the name tables and the platform rules live in internal/device.
+func (dc *DeviceContext) applyPermission(ctx context.Context, name string, action device.PermAction) error {
 	switch dc.Platform {
 	case device.PlatformAndroid:
-		perms, err := device.ResolveAndroidPermissions(name)
+		perms, act, err := device.ResolveAndroid(name, action)
 		if err != nil {
 			return err
 		}
+		raw := device.IsAndroidPermissionID(strings.TrimSpace(name))
+		adb := dc.Manager.ADB()
 		for _, perm := range perms {
-			if err := dc.Manager.ADB().GrantPermission(ctx, dc.Serial, dc.AppID, perm); err != nil {
-				// Some permissions may not exist on older API levels — warn, don't fail
-				fmt.Printf("    \033[33m⚠\033[0m  grant %s: %v\n", perm, err)
+			var perr error
+			verb := "grant"
+			switch act {
+			case device.PermAllow:
+				perr = adb.GrantPermission(ctx, dc.Serial, dc.AppID, perm)
+			case device.PermDeny:
+				verb = "revoke"
+				perr = adb.RevokePermission(ctx, dc.Serial, dc.AppID, perm)
+			default:
+				verb = "reset"
+				perr = adb.ResetPermission(ctx, dc.Serial, dc.AppID, perm)
 			}
+			if perr == nil {
+				continue
+			}
+			if raw {
+				// A full id the user typed: a typo or an id the app never declared must fail the step, not warn.
+				return fmt.Errorf("%s %s: %w", verb, perm, perr)
+			}
+			// Some permissions do not exist on older API levels or are not declared by the app: warn, don't fail
+			fmt.Printf("    \033[33m⚠\033[0m  %s %s: %v\n", verb, perm, perr)
 		}
 	case device.PlatformIOS:
 		if dc.IsPhysical {
 			fmt.Printf("    \033[33m⚠\033[0m  permission management is not supported on physical iOS devices — skipping\n")
 			return nil
 		}
-		if name == "notifications" {
-			// simctl cannot grant this one: answer the system alert instead.
-			return dc.answerNotificationAlert(ctx, "Allow")
+		base, level := device.SplitPermissionName(name)
+		if base == "notifications" {
+			return dc.iosNotificationPermission(ctx, level, action)
 		}
-		svc, err := device.ResolveIOSService(name)
+		ops, err := device.ResolveIOSPermission(name, action)
 		if err != nil {
 			return err
 		}
-		if err := dc.Manager.SimCtl().GrantPrivacy(ctx, dc.Serial, dc.AppID, svc); err != nil {
-			return fmt.Errorf("grant %s: %w", name, err)
+		simctl := dc.Manager.SimCtl()
+		for _, op := range ops {
+			if err := simctl.Privacy(ctx, dc.Serial, op.Verb, op.Service, dc.AppID); err != nil {
+				return fmt.Errorf("%s %s: %w", op.Verb, name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// iosNotificationPermission handles the notifications permission on a simulator, which simctl cannot set: allow answers the system alert
+// with Allow, deny answers it with Don't Allow, and both deny (app not running) and unset reinstall the app, the only way back to "not asked yet".
+func (dc *DeviceContext) iosNotificationPermission(ctx context.Context, level string, action device.PermAction) error {
+	if level != "" {
+		return fmt.Errorf("notifications has no level %q", level)
+	}
+	switch action {
+	case device.PermAllow:
+		return dc.answerNotificationAlert(ctx, "Allow")
+	case device.PermDeny, device.PermUnset:
+		simctl := dc.Manager.SimCtl()
+		if action == device.PermDeny && (dc.AppID == "" || simctl.IsAppRunning(ctx, dc.Serial, dc.AppID)) {
+			return dc.answerNotificationAlert(ctx, "Don't Allow")
+		}
+		// The app is not running (or the step is an unset), so there is no alert to answer, and iOS keeps an earlier
+		// decision (a previous Allow, or --grant) for good: the only way back to "not asked yet" is a reinstall.
+		if err := dc.AskReinstallForNotifications(); err != nil {
+			return err
+		}
+		fmt.Printf("    \033[33m↻\033[0m  iOS cannot revoke notifications: reinstalling %s to reset the decision\n", dc.appShown())
+		if err := simctl.Reinstall(ctx, dc.Serial, dc.AppID); err != nil {
+			return fmt.Errorf("%s notifications: %w", action, err)
 		}
 	}
 	return nil
@@ -668,47 +731,7 @@ func settingsPlatform(p device.Platform) (devsettings.Platform, error) {
 
 // DenyPermission revokes a named permission from the app at the OS level.
 func (dc *DeviceContext) DenyPermission(ctx context.Context, name string) error {
-	switch dc.Platform {
-	case device.PlatformAndroid:
-		perms, err := device.ResolveAndroidPermissions(name)
-		if err != nil {
-			return err
-		}
-		for _, perm := range perms {
-			if err := dc.Manager.ADB().RevokePermission(ctx, dc.Serial, dc.AppID, perm); err != nil {
-				fmt.Printf("    \033[33m⚠\033[0m  revoke %s: %v\n", perm, err)
-			}
-		}
-	case device.PlatformIOS:
-		if dc.IsPhysical {
-			fmt.Printf("    \033[33m⚠\033[0m  permission management is not supported on physical iOS devices — skipping\n")
-			return nil
-		}
-		if name == "notifications" {
-			simctl := dc.Manager.SimCtl()
-			if dc.AppID != "" && !simctl.IsAppRunning(ctx, dc.Serial, dc.AppID) {
-				// The app is not running, so there is no alert to answer, and iOS keeps an earlier
-				// decision (a previous Allow, or --grant) for good: the only way back to "not asked yet" is a reinstall.
-				if err := dc.AskReinstallForNotifications(); err != nil {
-					return err
-				}
-				fmt.Printf("    \033[33m↻\033[0m  iOS cannot revoke notifications: reinstalling %s to reset the decision\n", dc.appShown())
-				if err := simctl.Reinstall(ctx, dc.Serial, dc.AppID); err != nil {
-					return fmt.Errorf("deny notifications: %w", err)
-				}
-				return nil
-			}
-			return dc.answerNotificationAlert(ctx, "Don't Allow")
-		}
-		svc, err := device.ResolveIOSService(name)
-		if err != nil {
-			return err
-		}
-		if err := dc.Manager.SimCtl().RevokePrivacy(ctx, dc.Serial, dc.AppID, svc); err != nil {
-			return fmt.Errorf("revoke %s: %w", name, err)
-		}
-	}
-	return nil
+	return dc.applyPermission(ctx, name, device.PermDeny)
 }
 
 // GrantAllPermissions grants all known runtime permissions to the app.
@@ -726,9 +749,29 @@ func (dc *DeviceContext) GrantAllPermissions(ctx context.Context) error {
 			fmt.Printf("    \033[33m⚠\033[0m  permission management is not supported on physical iOS devices — skipping\n")
 			return nil
 		}
-		for _, svc := range device.IOSPrivacyServices {
+		for _, svc := range device.IOSAllServices() {
 			_ = dc.Manager.SimCtl().GrantPrivacy(ctx, dc.Serial, dc.AppID, svc)
 		}
+	}
+	return nil
+}
+
+// UnsetAllPermissions puts every permission of the app back to "not asked yet" (FP-257), so the OS prompts again.
+func (dc *DeviceContext) UnsetAllPermissions(ctx context.Context) error {
+	switch dc.Platform {
+	case device.PlatformAndroid:
+		for _, perms := range device.AndroidPermissions {
+			for _, perm := range perms {
+				_ = dc.Manager.ADB().ResetPermission(ctx, dc.Serial, dc.AppID, perm)
+			}
+		}
+		_ = dc.Manager.ADB().ResetPermission(ctx, dc.Serial, dc.AppID, "android.permission.ACCESS_BACKGROUND_LOCATION")
+	case device.PlatformIOS:
+		if dc.IsPhysical {
+			fmt.Printf("    \033[33m⚠\033[0m  permission management is not supported on physical iOS devices — skipping\n")
+			return nil
+		}
+		_ = dc.Manager.SimCtl().ResetPrivacy(ctx, dc.Serial, dc.AppID)
 	}
 	return nil
 }

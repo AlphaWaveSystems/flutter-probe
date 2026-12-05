@@ -177,7 +177,7 @@ keyword lookup:
 compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long press" | "double tap"
                  | "before all tests" | "after all tests" | "before all" | "after all"
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
-                 | "clear app data" | "grant all permissions" | "revoke all permissions"
+                 | "clear app data" | "grant all permissions" | "revoke all permissions" | "unset all permissions" | "unset permission"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
                  | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
@@ -425,6 +425,8 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | foreground-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
+           | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
+           | permission-step | grant-revoke-step | unset-permission-step
            | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
@@ -476,6 +478,7 @@ The first matching row wins.
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
 | `allow`, `deny`, `allow permission`, `deny permission` | `permission-step` |
 | `grant`, `revoke`, `grant all permissions`, `revoke all permissions` | `grant-revoke-step` |
+| `unset permission`, `unset all permissions` | `unset-permission-step` |
 | `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
 | `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
 | `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
@@ -496,6 +499,7 @@ The first matching row wins.
 | `press home`: exactly these two words | `press-home-step` |
 | `background` followed by optional fillers and `app` | `background-app-step` (any other line starting with `background` is a recipe call, as before) |
 | `bring` followed by `app` and `foreground` or `front` (the words `the` and `to` are optional) | `foreground-app-step` (any other line starting with `bring` is a recipe call, as before) |
+| `press lock`, `press power`, `press volume up`, `press volume down`: exactly these words and then the end of the line | `press-device-key-step` (before `press-key-step`; a longer line such as `press lock screen` is a recipe call, as before) |
 | `press <key>`: `press` directly followed by one of the eight keys and then the end of the line | `press-key-step` (`press enter` is above); any other line that starts with `press` is a recipe call, as before |
 | anything else, including `pinch`, `sync` outside composite tests, unknown words | `recipe-call-step` |
 
@@ -874,6 +878,8 @@ press-enter-step = "press enter" ;                  (* the keyboard action key o
 shake-step      = "shake" ;
 pause-step      = "pause" ;
 log-step        = "log" , [ STRING ] ;
+press-device-key-step = "press" , device-key ;   (* a hardware key pressed from the host, ending the line: Android takes all four, an iOS simulator takes lock only, a physical iPhone none; the step fails where the key cannot be pressed *)
+device-key = "lock" | "power" | "volume up" | "volume down" ;
 press-home-step = "press home" ;                                    (* the Home button: the app goes to the background *)
 background-app-step = "background" , fillers , "app" , [ "for" , NUMBER , [ "seconds" | "second" ] ] ;   (* Home, wait (default 1 second, at most 600), the app returns to the front without a restart *)
 foreground-app-step = "bring" , fillers , "app" , [ "to" ] , fillers , ( "foreground" | "front" ) ;   (* FP-262: the app under test comes to the front without a restart; the agent connection and the app's state stay *)
@@ -884,6 +890,11 @@ permission-step   = ( "allow permission" | "deny permission" | "allow" | "deny" 
                     [ "permission" | "permissions" ] ;
 grant-revoke-step = ( "grant all permissions" | "revoke all permissions" | "grant" | "revoke" ) , fillers ,
                     [ "all" ] , fillers , [ "permission" | "permissions" ] ;
+unset-permission-step = ( "unset permission" , fillers , STRING , fillers , [ "permission" | "permissions" ] )
+                      | "unset all permissions" ;               (* back to "not asked yet": the OS prompts again (FP-257) *)
+                                                                (* STRING of permission-step and unset-permission-step: a name (camera, location, medialibrary ...),
+                                                                   a full Android id (android.permission.CAMERA) or a name with a level: "location always" | "location inuse"
+                                                                   | "location never" | "photos limited"; the platform rules are in the permissions section of the dictionary *)
 
 copy-step            = "copy" , fillers , [ STRING ] , rest-of-line ;    (* "to clipboard" is swallowed *)
 copy-text-step       = "copy" , fillers , ( "text" , "of" , fillers , selector | ID ) , fillers , [ "clipboard" ] ;   (* FP-250: the text a widget shows goes on the device clipboard and into <clipboard>, as Maestro's copyTextFrom; nothing else may follow the selector; needs an agent that reports `read_text` *)
@@ -959,6 +970,10 @@ test "permissions"
   allow "microphone"
   grant all permissions
   revoke all permissions
+  unset permission "camera"
+  unset all permissions
+  allow permission "location always"
+  allow permission "android.permission.CAMERA"
 ```
 
 ```probe
@@ -1496,7 +1511,7 @@ env-default   = { any character except "}" } ;                    (* may be empt
 `${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
 and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
 the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
-UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+UDID of the device the test runs on), `PROBE_SHARD_INDEX` (`N` of `--shard N/M`, or the device's number 1..N of `--shard-split N` / `--shard-all N`) and `PROBE_SHARD_COUNT` (`M`, or `N`; both unset when the run is not sharded). The same names are visible in
 every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
 
 ```probe

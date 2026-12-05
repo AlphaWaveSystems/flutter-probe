@@ -29,7 +29,6 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "biometric match",
   "biometric no match",
   "body",
-  "bring the app to the foreground",
   "button",
   "call",
   "called",
@@ -205,6 +204,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "type into system field",
   "type native",
   "type optional",
+  "unset all permissions",
+  "unset permission",
   "until",
   "use",
   "verify",
@@ -246,7 +247,6 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "before each", insert: "before each" },
   { label: "biometric match", insert: "biometric match" },
   { label: "biometric no match", insert: "biometric no match" },
-  { label: "bring the app to the foreground", insert: "bring the app to the foreground" },
   { label: "call DELETE", insert: "call DELETE \"${1:url}\"" },
   { label: "call GET", insert: "call GET \"${1:https://api.example.com/health}\"" },
   { label: "call POST", insert: "call POST \"${1:url}\" with body \"${2:{...\\}}\"" },
@@ -402,6 +402,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "type into system field", insert: "type \"${1:\\$PW_ENV}\" into system field \"${2:Password}\"" },
   { label: "type native", insert: "type native \"${1:text}\" into \"${2:query}\"" },
   { label: "type optional", insert: "type \"${1:text}\" into \"${2:Field}\" optional" },
+  { label: "unset all permissions", insert: "unset all permissions" },
+  { label: "unset permission", insert: "unset permission \"${1:camera}\"" },
   { label: "use", insert: "use \"${1:path/to/recipe.probe}\"" },
   { label: "verify external browser", insert: "verify external browser" },
   { label: "verify external browser opened", insert: "verify external browser opened" },
@@ -426,4 +428,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "d955c23d64775012b8197603832b34f9bcf45f6656c338e8e9a37285f2942300";
+export const SOURCE_SHA256 = "81fbc84ec4e4317d69dd379d3b599d9010f65368bde7d5fed58930df581aa0b6";

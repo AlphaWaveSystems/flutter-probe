@@ -13,7 +13,7 @@ type EnvRef struct {
 }
 
 // builtinEnvNames are the ${NAME}s a run always provides (see EnvLayers).
-var builtinEnvNames = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true}
+var builtinEnvNames = map[string]bool{"PROBE_DEVICE_ID": true, "PROBE_SHARD_INDEX": true, "PROBE_SHARD_COUNT": true}
 
 // UnsetEnvRefs parses content and returns the ${NAME} references in the strings of its steps (tests, hooks, recipes and composite tests) whose
 // variable is not set, so a caller can say that a run will use the text as written (the way expandEnv treats an unset variable). It reads the
