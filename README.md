@@ -643,6 +643,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |
 | `--include-tags <tags>` | — | Run only tests with one of these tags (comma-separated = OR, repeatable; case and a leading `@` ignored). `--tag` / `-t` is the same flag. `defaults.include_tags` in `probe.yaml` sets a default |
+| `--test-output-dir <dir>` | `reports` | Folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides `reports_folder`. `tests.include` globs, `tests.execution_order` and `tests.continue_on_failure` in probe.yaml choose and order the files |
 | `--exclude-tags <tags>` | — | Skip tests with any of these tags (comma-separated, repeatable), applied after the include tags. `defaults.exclude_tags` sets a default |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |

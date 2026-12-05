@@ -143,6 +143,10 @@ type RunOptions struct {
 	ReadFile func(path string) ([]byte, error)
 
 	Files        []string // .probe files to run
+	// OrderedFiles is how many of Files, from the start, are the files of tests.execution_order. With StopOrderOnFailure, the first of them
+	// that has a failed test skips the ordered files after it (tests.continue_on_failure: false); the other files still run.
+	OrderedFiles       int
+	StopOrderOnFailure bool
 	Tags         []string // filter by tag
 	ExcludeTags  []string // skip tests carrying any of these tags
 	TestNames    []string // run only the tests with these names (composite tests too); nil runs every test
@@ -284,7 +288,12 @@ func (r *Runner) Run(ctx context.Context) ([]TestResult, error) {
 	}()
 
 	var results []TestResult
+	cancelledBy := ""
 	for i, file := range r.opts.Files {
+		if cancelledBy != "" && i < r.opts.OrderedFiles {
+			results = append(results, skippedAfterFailure(file, cancelledBy))
+			continue
+		}
 		fileResults, err := r.runFile(ctx, file)
 		// The tests the file completed before the error ran, so they are kept with the file's own failure. The files after it
 		// did not run: they are reported as failed, so a run that stopped early cannot look like a run of every file.
@@ -293,6 +302,9 @@ func (r *Runner) Run(ctx context.Context) ([]TestResult, error) {
 			results = append(results, fileFailure(file, err))
 			results = append(results, notRunAll(r.opts.Files[i+1:], file, nil)...)
 			return results, fmt.Errorf("runner: %s: %w", file, err)
+		}
+		if r.opts.StopOrderOnFailure && cancelledBy == "" && i < r.opts.OrderedFiles && failedResults(fileResults) {
+			cancelledBy = file // the rest of the execution order is cancelled; the files outside it run as usual
 		}
 	}
 	return results, nil

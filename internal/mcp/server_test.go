@@ -690,8 +690,8 @@ func TestMigrateMaestro_WorkspaceConfigSelectsFlowsAndWritesProbeYAML(t *testing
 	if !strings.Contains(text, "1 converted") || strings.Contains(text, "b.yaml") {
 		t.Errorf("only the flows glob should convert:\n%s", text)
 	}
-	if !strings.Contains(text, `"probe_yaml"`) || !strings.Contains(text, "--exclude-tags slow") {
-		t.Errorf("report lacks the probe.yaml and notes:\n%s", text)
+	if !strings.Contains(text, `"probe_yaml"`) || !strings.Contains(text, "exclude_tags:\\n    - slow") || !strings.Contains(text, "tests:\\n  include:\\n    - keep/*") {
+		t.Errorf("report lacks the probe.yaml with the tag filter and tests.include:\n%s", text)
 	}
 	if _, err := os.Stat(filepath.Join(out, "probe.yaml")); err != nil {
 		t.Errorf("probe.yaml not written: %v", err)

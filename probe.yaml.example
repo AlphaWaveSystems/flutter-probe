@@ -77,7 +77,13 @@ device:
 #   model: llava                         # required — no default; must be a vision-capable model your server has loaded
 #   timeout: 90s                         # default: 60s. Large local reasoning models can take longer than that per call.
 
-reports_folder: reports
+reports_folder: reports   # run artifacts (screenshots, videos, recordings); `probe test --test-output-dir DIR` overrides it
+
+# Which files `probe test <dir>` runs and in which order (Maestro's workspace config.yaml: flows, executionOrder). All optional.
+# tests:
+#   include: ["**", "!wip/**"]        # globs relative to <dir>; default: every .probe file, recursively
+#   execution_order: [signup, verify] # run these first, in this order; the others follow in name order
+#   continue_on_failure: true         # false: skip the rest of execution_order after a failed test
 recipes_folder: tests/recipes
 
 # Custom tool paths (optional — defaults to PATH lookup)
