@@ -106,6 +106,9 @@ The left column is the Maestro command, the right one is what the converter writ
 | `tapOn: "Text"` | `tap on "Text"` | |
 | `tapOn: {id: x}` | `tap on #x` | see [ids](#ids) |
 | `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs an agent that reports the `point_input` capability |
+| `tapOn: {text: "Map", point: "80%,20%"}` | `tap on "Map" at 80%,20%` | a point inside an element is written in percent; a pixel point inside an element stays a TODO |
+| `tapOn: {..., repeat: 3, delay: 200}` | `tap on ... 3 times every 200 ms` | `repeat` is the number of taps, `delay` the wait between two in ms (Maestro and ProbeScript both wait 100 ms when it is left out); 1 to 50 taps, 1 to 10000 ms; a repeat on `longPressOn` / `doubleTapOn` is dropped with a warning |
+| `swipe: {start, end, duration}` | `swipe from 90%,50% to 10%,50% over 300 ms` | points of one unit; the duration is 1 to 10000 ms |
 | `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
 | `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
 | `eraseText` | `clear` | the whole field, not N characters; the converter warns |

@@ -237,7 +237,7 @@ Supports the full ProbeScript syntax:
   Conditional loops: repeat while "More" appears up to 5 times, or repeat until "Done" appears (an indented block; the bound is optional and defaults to 10, so a test cannot hang; until fails at the bound, while just ends)
   Platform branch: if platform is ios (or android) then an indented block, optionally followed by otherwise; it follows the connected device, and a run with no device fails the step
   Value checks:    assert "<amount>" equals "42" (also does not equal, contains, does not contain, is empty, is not empty) compares text the test holds, not the screen; fail "message" stops the test, failed
-  Points:          tap at 50%,50% (or tap at 120,300 in logical pixels); double tap at 10%,90%; long press at 5%,5%; long press "Item" at 90%,50% (a point inside an element, percent only); swipe from 50%,80% to 50%,20% over 500 ms (both points the same unit). Needs a probe_agent that reports point_input
+  Points:          tap at 50%,50% (or tap at 120,300 in logical pixels); double tap at 10%,90%; long press at 5%,5%; long press "Item" at 90%,50% (a point inside an element, percent only); swipe from 50%,80% to 50%,20% over 500 ms (both points the same unit). A tap repeats with N times [every M ms]: tap "Item" 3 times every 200 ms; tap "Map" at 80%,20% 2 times; tap at 50%,50% 4 times (2 to 50 taps, 100 ms between two when every is left out; only tap repeats). Needs a probe_agent that reports point_input
   Scrolling:       scroll down until "Text" appears (or until #key_id appears) keeps
                      scrolling until the target is on screen — use it for rows below
                      the fold instead of counting plain "scroll down" steps. Note
