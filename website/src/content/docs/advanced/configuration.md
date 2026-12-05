@@ -168,7 +168,7 @@ WebSocket connection settings:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `port` | int | `48686` | Host-side WebSocket port |
+| `port` | int | `48686` | Host-side WebSocket port. Left at 48686, a run may move off it when it is taken: an Android device is forwarded on the first free host port from 48686 (the app on the device keeps its own port), an iOS simulator is dialed on the port its agent writes. Any other value is never moved |
 | `device_port` | int | same as `port` | On-device port (allows different host/device ports for parallel testing) |
 | `dial_timeout` | duration | `30s` | WebSocket connection timeout |
 | `ping_interval` | duration | `5s` | WebSocket keepalive interval |

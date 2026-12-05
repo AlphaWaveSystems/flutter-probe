@@ -159,7 +159,7 @@ The package has **no native plugin dependency**; nothing native is linked into y
 
 ### Ports and tokens
 
-The agent listens on `127.0.0.1:48686` (falling back through the next 9 ports and printing `PROBE_PORT=<n>`), prints
+The agent listens on `127.0.0.1:48686` (falling back through the next 9 ports and printing `PROBE_PORT=<n>`; on an iOS simulator it also writes the port it got to `tmp/probe/port` next to its token, so the CLI dials the right simulator when several are running (FP-281)), prints
 `PROBE_TOKEN=<token>` every 3 seconds and writes it to a file the CLI reads. Simulators/emulators use WebSocket;
 physical devices use stateless HTTP POST. If another process holds the port, a failed connection names it
 (`agent port 48686 is held by pid 4242 (Runner)`).

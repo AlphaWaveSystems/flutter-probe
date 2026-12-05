@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -314,6 +315,50 @@ func (s *SimCtl) ReadToken(ctx context.Context, udid string, timeout time.Durati
 		case <-time.After(1 * time.Second):
 		}
 	}
+}
+
+// ReadAgentPort returns the port the agent in the simulator says it listens on (FP-281), or 0 when it says nothing. Every simulator shares the Mac's loopback, so
+// the agent of a second simulator moves to the next free port and writes it into a `port` file next to its token; the CLI then dials the port of ITS simulator
+// instead of the configured one, which belongs to another simulator. The file read is the one beside the token ReadToken would return (same candidate order), so
+// the port and the token come from the same app. An agent that writes no port file (an older one), a file that holds anything but a port number, or a simulator
+// that is not one returns 0 and the caller keeps the configured port.
+func (s *SimCtl) ReadAgentPort(ctx context.Context, udid string, bundleID ...string) int {
+	if !ValidSimulatorUDID(udid) {
+		return 0
+	}
+	app := ""
+	if len(bundleID) > 0 {
+		app = bundleID[0]
+	}
+	tokenPaths, _ := s.tokenFileCandidates(ctx, udid, app)
+	for _, tp := range tokenPaths {
+		data, err := os.ReadFile(tp)
+		if err != nil || len(strings.TrimSpace(string(data))) < 16 {
+			continue
+		}
+		return parseAgentPort(filepath.Join(filepath.Dir(tp), "port"))
+	}
+	return 0
+}
+
+// parseAgentPort reads a port file: one decimal number from 1 to 65535, nothing else. A larger file, a number with other text, zero or a negative number is no port.
+func parseAgentPort(path string) int {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	buf := make([]byte, 16)
+	n, _ := f.Read(buf)
+	text := strings.TrimSpace(string(buf[:n]))
+	if text == "" || len(text) > 5 {
+		return 0
+	}
+	p, err := strconv.Atoi(text)
+	if err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != text {
+		return 0
+	}
+	return p
 }
 
 // tokenFileCandidates returns the token files to read for a simulator, in order: the app's container, every data container (globbed, also

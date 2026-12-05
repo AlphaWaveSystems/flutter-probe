@@ -444,7 +444,7 @@ func TestTakeScreenshotUsesTheCleanedNameEverywhere(t *testing.T) {
 		writePNG(t, filepath.Join(dir, want+"_2.png"), 3000, 1500, false)
 		return "ok", nil
 	}}
-	resp := s.takeScreenshot(1, hostile, "")
+	resp := s.takeScreenshot(1, hostile, "", "")
 	prog, perr := parser.ParseFile(script)
 	if perr != nil || len(prog.Tests) != 1 || len(prog.Tests[0].Body) != 1 {
 		t.Fatalf("the script is not one test with one step (%v): %q", perr, script)
@@ -469,7 +469,7 @@ func TestTakeScreenshotUsesTheCleanedNameEverywhere(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(dir, "old_1.png"), past, past)
 	s2 := &Server{inlineRunner: func(sc, flags, dev string) (string, error) { return "capture failed", nil }}
-	resp = s2.takeScreenshot(2, "old", "")
+	resp = s2.takeScreenshot(2, "old", "", "")
 	if _, isErr := resp.Result.(map[string]any)["isError"]; !isErr {
 		t.Fatalf("a stale picture was returned for a failed capture: %+v", resp.Result)
 	}

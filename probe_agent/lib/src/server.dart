@@ -396,13 +396,21 @@ class ProbeServer {
   /// re-attempting the write, not just re-printing to the log.
   int tokenFileWriteAttempts = 0;
 
+  /// Writes the files the CLI reads from an iOS simulator's own temp folder: the port the agent really listens on (FP-281: every iOS simulator
+  /// shares the Mac's loopback, so the agent of a second simulator moves to the next free port, see [_bindWithFallback]) and the token. The
+  /// port is written first, so a fresh token never sits beside a stale port, and the CLI dials the port of ITS simulator. An older agent
+  /// writes no port file and the CLI keeps the configured port. Public for tests only.
+  Future<void> writeSimulatorFiles(String dir) async {
+    await Directory(dir).create(recursive: true);
+    await File('$dir/port').writeAsString('$actualPort');
+    await File('$dir/token').writeAsString(_token!);
+  }
+
   Future<void> _writeTokenFile() async {
     tokenFileWriteAttempts++;
     try {
       if (Platform.isIOS) {
-        final dir = '${Directory.systemTemp.path}/probe';
-        await Directory(dir).create(recursive: true);
-        await File('$dir/token').writeAsString(_token!);
+        await writeSimulatorFiles('${Directory.systemTemp.path}/probe');
       } else if (Platform.isAndroid) {
         // Write to app's cache directory (readable via adb shell run-as)
         final cacheDir = Directory('/data/data/${_resolvePackageName()}/cache/probe');
