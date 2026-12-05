@@ -53,6 +53,8 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 
 `get_widget_tree`, `take_screenshot`, `run_script`, and `run_tests` accept an optional `device` argument (serial or UDID) to pin a specific target.
 
+The same tools (and `start_tests`) accept an optional `port` argument, the agent port (`--agent-port`), as a number in text. Leave it out: when two devices are running, an iOS simulator is dialed on the port its own agent reports (the agent of a second simulator moves up from 48686) and an Android device is forwarded on the first free host port from 48686, so `get_widget_tree` with `device` alone reaches the right device. Pass `port` only to pin one, for example `{"device": "<udid>", "port": "48700"}` for an app built with `--dart-define=PROBE_PORT=48700`. A value that is not a whole number from 1 to 65535 is refused before anything runs, and `port` together with `--agent-port` or `--port` in `flags` is refused as ambiguous.
+
 ### Reporting & generation (7 tools)
 
 | Tool | Description |
@@ -454,7 +456,7 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `-e NAME=VALUE` | Set `${NAME}` for the steps of the run, repeatable (`flags: "-e USER=ana -e API=http://localhost:8080"`; a value holds no spaces, because `flags` is split on spaces). It wins over the shell's environment and the `environment:` block of probe.yaml. A step may say `${NAME:-default}`. Works in `run_script` too. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in |
 | `--shard-root <dir>` | Directory the shard keys are taken from. Give the same one in every shard job (see the [CI/CD guide](/ci-cd/github-actions/)) |
 | `--host <ip> --token <t>` | WiFi mode for physical devices |
-| `--agent-port 48700` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=48700` so simulators don't collide. A failed dial names the process holding the port. |
+| `--agent-port 48700` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=48700`. Usually not needed: with two devices running, an iOS simulator is dialed on the port its own agent reports and an Android device on the first free host port from 48686. The tools that talk to the agent (`get_widget_tree`, `take_screenshot`, `run_script`, `run_tests`, `start_tests`) take the same value as the `port` argument. A failed dial names the process holding the port. |
 | `--grant notifications,camera` | Pre-grant OS permissions before the first test (Android `pm grant`, iOS simulator `simctl privacy`; iOS notifications: a watcher taps Allow when the alert appears) |
 | `--close-keyboard-before-action` | Close the on-screen keyboard first when the target of a tap, long press, double tap or type-into lies under it (`flags: ["--close-keyboard-before-action"]`). Without it such a step fails with `is under the on-screen keyboard` and the hint to add `close keyboard` |
 | `--disable-animations` | Set a tiny `timeDilation` (0.001) so animations end within a frame |

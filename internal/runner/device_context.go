@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -851,6 +852,8 @@ func (dc *DeviceContext) Reconnect(ctx context.Context) (probelink.ProbeClient, 
 			tokenPath := dc.iosTokenPath()
 			if tokenPath != "" {
 				_ = os.Remove(tokenPath) // a host path; a missing file is fine
+				// The port file beside it goes too: the restarted agent may bind another port, and a stale one must not be dialed (FP-281).
+				_ = os.Remove(filepath.Join(filepath.Dir(tokenPath), "port"))
 			}
 			// The connection often drops because the app went to the background (a link
 			// that opens Safari, a system sheet): iOS suspends it and its socket. If its
@@ -882,6 +885,10 @@ func (dc *DeviceContext) Reconnect(ctx context.Context) (probelink.ProbeClient, 
 		}
 	case device.PlatformIOS:
 		token, err = dc.Manager.ReadTokenIOS(ctx, dc.Serial, tokenTimeout, dc.AppID)
+		if err == nil && !dc.IsPhysical {
+			// The restarted app may listen on another port than before (another simulator took its old one meanwhile): follow the port it wrote (FP-281).
+			dc.Port = dc.Manager.SimulatorAgentPort(ctx, dc.Serial, dc.AppID, dc.Port)
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reconnect: read token: %w%s", err, dc.tokenReadHint(ctx, err))
@@ -980,6 +987,14 @@ func (dc *DeviceContext) ReconnectWithToken(ctx context.Context, token string) (
 	for time.Now().Before(deadline) {
 		var client probelink.ProbeClient
 		var err error
+		if dc.Platform == device.PlatformIOS && !dc.IsPhysical {
+			// The restarted app may listen on another port than before (another simulator took its old one, or let go of a lower one): follow the port it
+			// writes, on every attempt, because the file is rewritten only once the new agent is up (FP-281). The pre-shared token is the guard: only the
+			// right agent knows it, so a stale port that now belongs to another agent is refused, not connected to.
+			if p := dc.Manager.SimulatorAgentPort(ctx, dc.Serial, dc.AppID, dc.Port); p != dc.Port {
+				dc.Port, dialOpts.Port = p, p
+			}
+		}
 		if dc.UseHTTP {
 			client, err = probelink.DialHTTP(ctx, dialOpts)
 		} else {
