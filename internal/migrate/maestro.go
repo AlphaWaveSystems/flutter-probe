@@ -2181,7 +2181,8 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("compare screenshot %q%s%s within %s percent", name, of, against, strconv.FormatFloat(threshold, 'f', -1, 64)), strings.Join(warns, "; ")
 
 		case "ifdef", "skipOn", "onlyOn":
-			return fmt.Sprintf("# %s: %v — conditional platform checks require manual migration", key, val),
+			// A TODO line, never the Go value of the YAML node (it printed as map[platform:iOS]).
+			return fmt.Sprintf("# TODO: %s is a platform condition on a whole flow, which ProbeScript has no step for — put `if platform is ios` inside the test, or use tags", key),
 				fmt.Sprintf("'%s' requires manual platform condition", key)
 
 		case "openLink":

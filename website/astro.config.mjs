@@ -122,6 +122,7 @@ export default defineConfig({
             { label: 'integration_test Alternative', slug: 'comparisons/integration-test-alternative' },
             { label: 'Patrol Alternative', slug: 'comparisons/patrol-alternative' },
             { label: 'Switching from Maestro', slug: 'comparisons/switching-from-maestro' },
+            { label: 'Maestro Compatibility', slug: 'comparisons/maestro-compatibility' },
             { label: 'Switching from Maestro Cloud', slug: 'comparisons/switching-from-maestro-cloud' },
             { label: 'Flutter UI Testing', slug: 'comparisons/flutter-ui-testing' },
             { label: 'Flutter Test Automation', slug: 'comparisons/flutter-test-automation' },
