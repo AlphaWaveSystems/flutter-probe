@@ -50,8 +50,9 @@ func TestApplyRunSettingsTable(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), c.errText) {
 					t.Fatalf("err = %v; want %q", err, c.errText)
 				}
-				if LooseMatching() == c.loose && c.loose || ScreenshotSource() != "device" {
-					t.Errorf("a refused call changed a setting")
+				// the settings are still what the test put them at: the opposite of the case's, and "device"
+				if LooseMatching() != !c.loose || WholeMatching() != !c.whole || CloseKeyboardBeforeAction() != !c.kb || ScreenshotSource() != "device" {
+					t.Errorf("a refused call changed a setting: loose %v whole %v kb %v source %q", LooseMatching(), WholeMatching(), CloseKeyboardBeforeAction(), ScreenshotSource())
 				}
 				return
 			}
