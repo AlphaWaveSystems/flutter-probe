@@ -47,7 +47,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `test_status` | Progress of a background run: state (`running`, `passed`, `failed`, `cancelled`), elapsed seconds and the last lines of output |
 | `test_result` | The full retained output and exit code of a finished background run |
 | `cancel_tests` | Stop a background run (its whole process group is terminated) |
-| `list_files` | List all `.probe` files in a directory |
+| `list_files` | List the `.probe` files under a directory (or one file), one path per line, sorted. The server walks the folder itself: hidden folders, `node_modules` and `build` below the path are not entered, a path outside the working directory is refused, and an answer is cut at 5000 files |
 | `lint` | Validate `.probe` file syntax without running (warns on a recipe declared with a name that a call cannot reach: one that starts with a ProbeScript keyword such as `log in as` or with a filler word such as `on`, or has capital letters; `contract: "true"` also checks each `when ... respond` mock against the OpenAPI files in `contracts.openapi` of `probe.yaml`, the same as `probe lint --contract`) |
 | `record` | Record user interactions and generate a `.probe` test file (runs for `timeout` duration, default 30s) |
 
@@ -340,7 +340,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `test_status` | Progress of a background run started with start_tests: state (running, passed, failed, cancelled), elapsed seconds, the last lines of output, and the exit code once it has finished. |
 | `test_result` | The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). |
 | `cancel_tests` | Stop a background run started with start_tests. |
-| `list_files` | List all .probe test files in a directory. |
+| `list_files` | List the .probe test files under a directory (or one file), one path per line, sorted. |
 | `migrate_maestro` | Convert Maestro YAML flows to ProbeScript .probe files. |
 | `lint` | Validate .probe files without running them. |
 | `take_screenshot` | Capture the current screen of the running Flutter app and return the image. |
