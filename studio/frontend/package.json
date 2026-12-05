@@ -14,6 +14,7 @@
     "gen:probescript": "node scripts/gen-probescript-dictionary.mjs",
     "check:probescript": "node scripts/gen-probescript-dictionary.mjs --check",
     "test:probescript": "node --test probescript-tests/",
+    "test:env-editor": "node --test env-editor-tests/",
     "test:run-scope": "node --test run-scope-tests/",
     "test:chat-label": "node --test chat-label-tests/",
     "test:explain": "node --test explain-tests/",
