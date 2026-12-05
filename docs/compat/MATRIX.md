@@ -18,6 +18,7 @@ Cells: *find* (select by text, id or type), *tap*, *type* (enter text), *scroll*
 | Dialogs and sheets | `AlertDialog`, `BottomSheet`, `SnackBar`, `CupertinoAlertDialog` | see below | see below | n/a | n/a | see below | `dialogs` screen | `probe-tests/widgets/dialogs.probe` |
 | Navigation | `AppBar`, `NavigationBar`, `TabBar`, `Drawer`, `Navigator` | see below (`AppBar`, `Navigator` only) | see below | n/a | see below (scroll) | see below | `navigation` screen | `probe-tests/widgets/navigation.probe` |
 | Layout and containers | `Container`, `Row`, `Column`, `Stack`, `Card`, `Opacity`, `Visibility`, `Offstage`, `IgnorePointer`, `AbsorbPointer` | see below (`Opacity`, `Visibility`, `Offstage`, `IgnorePointer`, `AbsorbPointer`, a covered `Stack` child; the others not assessed) | see below | n/a | not assessed | see below | `layout` screen | `probe-tests/widgets/layout.probe` |
+| On-screen keyboard (cover) | the soft keyboard over `ElevatedButton`, `GestureDetector`, `TextField` | n/a | see below (`tap`, `long press`, `double tap`) | see below (`type ... into`) | see below | n/a | `keyboard` and `keyboardscroll` screens | `probe-tests/widgets/keyboard.probe`, `keyboardscroll.probe` |
 | Gestures | `GestureDetector`, `Dismissible`, `Draggable`, `InkWell` | see below (`GestureDetector`, `InkWell`; `Dismissible`, `Draggable` not assessed) | see below | n/a | not assessed | see below | `gestures` screen | `probe-tests/widgets/gestures.probe` |
 | WebView content | an embedded web page (`webview_flutter`) | see below | see below | see below | not assessed | see below | `native-test-apps/flutter-webview` | `native-test-apps/flutter-webview/probe-tests/webview.probe` |
 | Backend responses (recorded `dart:io` exchanges; no widget) | `see response ... status`, `contains`, `json` (`equals`, `exists`, `is [not] number|string|boolean|array|object|null`), `matches contract` | n/a (matched by method and path pattern) | n/a | n/a | n/a | pass for `matches contract`: status, content type and JSON body against `contracts.openapi`; a body cut at 64 KiB, a failed request and an undeclared url report "not checked" and fail | `internal/runner/contract_steps_test.go`, `internal/runner/json_type_steps_test.go` (recorded exchanges, no screen) | not assessed |
@@ -379,6 +380,25 @@ An obscured (password) field is refused, never read. An agent that does not repo
 | `#card containing "Alpha"`, `"Row" containing #badge` | the visible widgets whose subtree (not the widget itself) holds a visible match for the operand | `containing` | same |
 
 An agent that does not report `scoped_selectors` is refused before anything is sent (`internal/probelink/scoped_selector_test.go`). Not run on a device yet: the cover is the widget-level fixture test.
+## Keyboard cover (FP-277, build flags `PROBE_FIXTURE_WIDGETS=keyboard` and `keyboardscroll`)
+
+The soft keyboard is a native overlay: Flutter's hit test does not see it, and the agent's synthetic pointer event reaches a widget under it, so before FP-277 a step on a control the keyboard covers passed while a person could not have touched it. Measured on Flutter 3.44.8 on `FP277-Pixel` (Android 15, API 35 emulator) and `FP277-iPhone17` (iPhone 17, iOS 26.5 simulator), each with a screenshot of the device before and after the step:
+
+| Case | Before the change | After (default) | After (`--close-keyboard-before-action`) |
+|---|---|---|---|
+| `keyboard` screen, `tap "Sign in"` under the keyboard | passed, no warning; the screen showed `Signed in: 1` (the synthetic tap reached the hidden button) | fails: `is under the on-screen keyboard at (x, y); the keyboard starts at y=...`; the screen is unchanged (`Signed in: 0`, keyboard still up) | keyboard closed, button pressed (`Signed in: 1`) |
+| `keyboardscroll` screen (scroll view that shrinks with the keyboard), `tap "Sign in"` | passed with a warning only; the screen did not change (`Signed in: 0`, a blank area where the button should be) | fails with the same message | keyboard closed, the button is back, pressed (`Signed in: 1`) |
+| `long press`, `double tap`, `type ... into` a control under the keyboard | passed (the control received the gesture or the text) | fail with the same message (suite and negative variants, both devices) | keyboard closed first, then done |
+
+**Findings.**
+- The check is the target's center against the top of the keyboard (the view height minus the bottom view inset): a center on the edge is covered, half a logical pixel above it is not. A control above the keyboard is reached with the keyboard up and the keyboard is left alone. A bare `type "..."` has no target and is unchanged. A keyboard that is still sliding in or out gets 400 ms to settle before the step is judged.
+- With no keyboard up (a hardware keyboard, an emulator whose keyboard has not appeared yet) nothing is covered and the step runs as before. On the Android emulator a focus request made right after a relaunch did not bring the keyboard up until the window had focus (about 3 seconds): the suites wait for it.
+- `tap` used to request focus for the first text field of the enclosing form, even when the target was a button elsewhere in it, which reopened the keyboard a step had just closed. It now focuses a field only when the field is the target or overlaps it.
+- On a fresh iOS simulator the first keyboard shows a one-time "Slide to type" page instead of the keys; it covers the same area and the steps behaved the same.
+- A selector sent by an older CLI carries no `close_keyboard` and gets the failing behavior; an older agent ignores the setting and keeps passing such steps (the CLI cannot tell).
+
+Not covered: a keyboard of another height per field type, the iPad floating or split keyboard, a physical device, a web view field (a native field is not reached by the agent).
+
 ## Text match modes (FP-258)
 
 How the text of a selector is compared with what a widget shows. The default is unchanged: a case-sensitive substring (folded with `--match-loose`).

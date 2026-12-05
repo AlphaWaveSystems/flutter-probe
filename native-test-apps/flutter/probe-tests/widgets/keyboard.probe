@@ -1,0 +1,41 @@
+# Needs the keyboard build: flutter build apk --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=keyboard (see the README).
+# FP-277. The screen does not resize for the keyboard, so with the email field focused the keyboard covers the sign-in button, the long-press and
+# double-tap targets and the notes field at the bottom. Each control counts what it received in the state lines. Flutter's hit test does not see the
+# keyboard (a native overlay), so before the fix every step below passed while a person could not have touched the control. Now such a step fails
+# and says so; these tests are the way a script gets out of it (`close keyboard`). The same script without the step, under the setting that
+# closes the keyboard itself, is keyboard_auto_close.probe.expect-flag; the steps that must fail are in negative/keyboard.probe.expect-fail.
+
+before each test
+  restart the app
+  wait until #wf_kb_notes_state appears
+  # the window takes focus a moment after a relaunch, and a focus request before that does not bring the keyboard up (seen on an Android emulator)
+  wait 3 seconds
+
+test "tap, after close keyboard, presses the button that was under it"
+  tap #wf_kb_email
+  wait 1 seconds
+  close keyboard
+  tap "Sign in"
+  see "Signed in: 1"
+
+test "long press and double tap reach their targets after close keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  close keyboard
+  long press "Hold me"
+  see "Held: 1"
+  double tap "Double me"
+  see "Doubled: 1"
+
+test "type into a field that was under the keyboard works after close keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  close keyboard
+  type "hello" into #wf_kb_notes
+  see "Notes: hello"
+
+test "a control above the keyboard is reached with the keyboard up and the keyboard stays"
+  tap #wf_kb_email
+  wait 1 seconds
+  type "me@example.com" into #wf_kb_email
+  see "Email: me@example.com"

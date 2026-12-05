@@ -27,6 +27,7 @@ defaults:
   match: exact                 # text matching: exact (default) or loose (fold case, accents, apostrophes, whitespace); --match-loose overrides
   crash_evidence: false        # Android and iOS simulator: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
   implicit_wait: 0s            # retry tap/type/see on "not found" for up to this long (Maestro-style); 0 = off. --implicit-wait overrides
+  close_keyboard_before_action: false  # close the on-screen keyboard first when a tap, long press, double tap or type-into target lies under it; off, such a step fails (`is under the on-screen keyboard`) and says to add `close keyboard`. --close-keyboard-before-action overrides
   include_tags: []             # run only tests carrying any of these tags (OR; case and a leading @ ignored), e.g. [smoke, critical]. --include-tags / --tag replace the list
   exclude_tags: []             # skip tests carrying any of these tags, applied after include_tags, e.g. [wip, flaky]. --exclude-tags replaces the list
 

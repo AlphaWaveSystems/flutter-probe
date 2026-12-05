@@ -125,17 +125,18 @@ type OpenParams struct {
 
 // SelectorParam describes a widget locator.
 type SelectorParam struct {
-	Kind      string `json:"kind"` // text | id | type | ordinal | positional | relational | containing
-	Text      string `json:"text,omitempty"`
-	Ordinal   int    `json:"ordinal,omitempty"`
-	Container string `json:"container,omitempty"`
-	Relation  string `json:"relation,omitempty"`     // below | above | left_of | right_of
-	Anchor    string `json:"anchor,omitempty"`       // anchor element text for relational selectors; the text a "containing" selector's widget must hold
-	TextIsID  bool   `json:"text_is_id,omitempty"`   // text is an id, not visible text (positional, relational and containing selectors)
-	RefIsID   bool   `json:"ref_is_id,omitempty"`    // container or anchor is an id, not visible text
-	Loose     bool   `json:"loose,omitempty"`        // fold case, accents, apostrophes and whitespace when matching text
-	Match     string `json:"match,omitempty"`        // how Text is compared: "" a substring (default), "exact" the whole text, "regex" a regular expression that matches the whole text (FP-258)
-	State     string `json:"state_filter,omitempty"` // a state the matched widget must be in: enabled | disabled | checked | focused | selected | filled | empty; the others are left out (FP-259)
+	Kind          string `json:"kind"` // text | id | type | ordinal | positional | relational | containing
+	Text          string `json:"text,omitempty"`
+	Ordinal       int    `json:"ordinal,omitempty"`
+	Container     string `json:"container,omitempty"`
+	Relation      string `json:"relation,omitempty"`       // below | above | left_of | right_of
+	Anchor        string `json:"anchor,omitempty"`         // anchor element text for relational selectors; the text a "containing" selector's widget must hold
+	TextIsID      bool   `json:"text_is_id,omitempty"`     // text is an id, not visible text (positional, relational and containing selectors)
+	RefIsID       bool   `json:"ref_is_id,omitempty"`      // container or anchor is an id, not visible text
+	Loose         bool   `json:"loose,omitempty"`          // fold case, accents, apostrophes and whitespace when matching text
+	Match         string `json:"match,omitempty"`          // how Text is compared: "" a substring (default), "exact" the whole text, "regex" a regular expression that matches the whole text (FP-258)
+	CloseKeyboard bool   `json:"close_keyboard,omitempty"` // tap, long press, double tap and type into only: close the on-screen keyboard first when the target is under it, instead of failing the step (FP-277)
+	State         string `json:"state_filter,omitempty"`   // a state the matched widget must be in: enabled | disabled | checked | focused | selected | filled | empty; the others are left out (FP-259)
 }
 
 // ScreenshotResult is returned by the take_screenshot command.

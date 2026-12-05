@@ -26,6 +26,8 @@ const widgetFamilies = <String>[
   'points',
   'textmatch',
   'selectorstate',
+  'keyboard',
+  'keyboardscroll',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -44,6 +46,8 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'points' => const PointsFamilyScreen(),
   'textmatch' => const TextMatchFamilyScreen(),
   'selectorstate' => const SelectorStateFamilyScreen(),
+  'keyboard' => const KeyboardFamilyScreen(),
+  'keyboardscroll' => const KeyboardScrollFamilyScreen(),
   _ => null,
 };
 
@@ -1936,6 +1940,172 @@ class _SelectorStateFamilyScreenState extends State<SelectorStateFamilyScreen> {
         _state('wf_state_tapped', 'Tapped: $_tapped'),
         _state('wf_state_agree', 'Agree: ${_agreeA ? 'on' : 'off'}/${_agreeB ? 'on' : 'off'}'),
       ],
+    ),
+  );
+}
+
+/// Controls under the on-screen keyboard (FP-277). The screen does not resize for the keyboard (`resizeToAvoidBottomInset: false`), so
+/// when the email field at the top has focus the keyboard covers the controls at the bottom of the screen: a sign-in button that counts
+/// its taps, a long-press target, a double-tap target and a notes field. Every one still hit-tests in Flutter (the keyboard is a native
+/// overlay), which is what the agent used to take for a reachable control. State texts: `Signed in: N`, `Held: N`, `Doubled: N`,
+/// `Notes: <text>`, `Email: <text>`.
+class KeyboardFamilyScreen extends StatefulWidget {
+  const KeyboardFamilyScreen({super.key});
+
+  @override
+  State<KeyboardFamilyScreen> createState() => _KeyboardFamilyScreenState();
+}
+
+class _KeyboardFamilyScreenState extends State<KeyboardFamilyScreen> {
+  int _signedIn = 0;
+  int _held = 0;
+  int _doubled = 0;
+  String _notes = '';
+  String _email = '';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    resizeToAvoidBottomInset: false,
+    appBar: AppBar(title: const Text('Keyboard cover')),
+    body: Stack(
+      children: [
+        Positioned(
+          left: 16,
+          right: 16,
+          top: 16,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _s(
+                'wf_kb_email',
+                (k) => TextField(
+                  key: k,
+                  decoration: const InputDecoration(hintText: 'Email'),
+                  onChanged: (v) => setState(() => _email = v),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _state('wf_kb_email_state', 'Email: $_email'),
+              _state('wf_kb_signin_state', 'Signed in: $_signedIn'),
+              _state('wf_kb_held_state', 'Held: $_held'),
+              _state('wf_kb_doubled_state', 'Doubled: $_doubled'),
+              _state('wf_kb_notes_state', 'Notes: $_notes'),
+            ],
+          ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 20,
+          child: _s(
+            'wf_kb_signin',
+            (k) => ElevatedButton(
+              key: k,
+              onPressed: () => setState(() => _signedIn++),
+              child: const Text('Sign in'),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 84,
+          child: _s(
+            'wf_kb_hold',
+            (k) => GestureDetector(
+              key: k,
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () => setState(() => _held++),
+              child: const SizedBox(
+                height: 48,
+                child: Center(child: Text('Hold me')),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 148,
+          child: _s(
+            'wf_kb_double',
+            (k) => GestureDetector(
+              key: k,
+              behavior: HitTestBehavior.opaque,
+              onDoubleTap: () => setState(() => _doubled++),
+              child: const SizedBox(
+                height: 48,
+                child: Center(child: Text('Double me')),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 212,
+          child: _s(
+            'wf_kb_notes',
+            (k) => TextField(
+              key: k,
+              decoration: const InputDecoration(hintText: 'Notes'),
+              onChanged: (v) => setState(() => _notes = v),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A sign-in button below the visible edge once the keyboard is up (FP-277, the second case). The screen resizes for the keyboard and the
+/// form is a scroll view with a tall gap after the email field, so with the keyboard open the button is past the bottom of the visible
+/// area, inside the scroll view and reachable only by scrolling. State texts: `Signed in: N`, `Email: <text>`.
+class KeyboardScrollFamilyScreen extends StatefulWidget {
+  const KeyboardScrollFamilyScreen({super.key});
+
+  @override
+  State<KeyboardScrollFamilyScreen> createState() =>
+      _KeyboardScrollFamilyScreenState();
+}
+
+class _KeyboardScrollFamilyScreenState
+    extends State<KeyboardScrollFamilyScreen> {
+  int _signedIn = 0;
+  String _email = '';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Keyboard scroll')),
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _s(
+            'wf_kbs_email',
+            (k) => TextField(
+              key: k,
+              decoration: const InputDecoration(hintText: 'Email'),
+              onChanged: (v) => setState(() => _email = v),
+            ),
+          ),
+          _state('wf_kbs_email_state', 'Email: $_email'),
+          _state('wf_kbs_signin_state', 'Signed in: $_signedIn'),
+          const SizedBox(height: 460),
+          _s(
+            'wf_kbs_signin',
+            (k) => SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: k,
+                onPressed: () => setState(() => _signedIn++),
+                child: const Text('Sign in'),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

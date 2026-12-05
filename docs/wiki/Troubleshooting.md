@@ -170,3 +170,10 @@ probe test tests/ --format json -o results.json
 **Cause**: Video encoding happens after the session is stopped. Fetching artifacts immediately returns no video.
 
 **Fix**: FlutterProbe waits 3 seconds after stopping cloud sessions before fetching artifacts. If video is still missing, increase the wait or retry artifact collection.
+
+### A tap fails with "is under the on-screen keyboard"
+
+**Cause**: the soft keyboard is open and the target of the `tap`, `long press`, `double tap` or `type ... into` lies in the area it covers (a login form's sign-in button, or a button a resizing form pushed below the visible edge). Flutter's hit test does not see the keyboard, so older agents let such a step pass while a person could not have touched the target and the screen did not change.
+
+**Fix**: add `close keyboard` before the step, or run with `--close-keyboard-before-action` (`defaults.close_keyboard_before_action: true` in `probe.yaml`, `flags` over MCP) to close it first.
+

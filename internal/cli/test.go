@@ -129,6 +129,7 @@ func init() {
 	f.StringArray("property", nil, "key=value written to the report of the run: a suite property in --format junit, \"properties\" in --format json (repeatable; key of letters, digits, _ . -; at most 32 properties, value up to 1 KB; values are masked like other printed text)")
 	f.StringP("output", "o", "", "write report to file instead of stdout")
 	f.Bool("stream", false, "with --format json, emit one ndjson event per test as it completes (in addition to the final report)")
+	f.Bool("close-keyboard-before-action", false, "close the on-screen keyboard first when a tap, long press, double tap or type-into target lies under it (also defaults.close_keyboard_before_action in probe.yaml); off, such a step fails and says the target is under the keyboard")
 	f.Bool("match-whole", false, "match text selectors against the whole text of a widget instead of part of it, like Maestro (also defaults.match: whole in probe.yaml); a step can say `exact \"...\"` or `regex \"...\"` itself")
 	f.Bool("match-loose", false, "match text selectors loosely: fold case, accents, typographic apostrophes/dashes and whitespace (also defaults.match: loose in probe.yaml)")
 	f.Duration("implicit-wait", 0, "retry tap/type/see steps whose target is not on screen yet for up to this long before failing (Maestro-style implicit waiting); 0 uses probe.yaml defaults.implicit_wait, default off")
@@ -483,6 +484,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	if ml, _ := cmd.Flags().GetBool("match-loose"); ml || strings.EqualFold(cfg.Defaults.Match, "loose") {
 		runner.SetLooseMatching(true)
+	}
+	if ck, _ := cmd.Flags().GetBool("close-keyboard-before-action"); ck || cfg.Defaults.CloseKeyboard {
+		runner.SetCloseKeyboardBeforeAction(true)
 	}
 	if mw, _ := cmd.Flags().GetBool("match-whole"); mw || strings.EqualFold(cfg.Defaults.Match, "whole") {
 		runner.SetWholeMatching(true)
@@ -1435,8 +1439,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		Grant:              grantPerms,
 		VideoEnabled:       videoEnabled,
 		VideoDir:           videoDir,
-		Analyze:       analyze && !dryRun,
-		AnalyzeSteps:  analyzeSteps && !dryRun,
+		Analyze:            analyze && !dryRun,
+		AnalyzeSteps:       analyzeSteps && !dryRun,
 	}
 	opts.Env, opts.ShardIndex = runEnv, shardIndex
 

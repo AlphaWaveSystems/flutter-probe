@@ -1,0 +1,40 @@
+# The positive suite of FP-277 under the setting that closes the keyboard first. Not run in a directory run (it does not end in .probe):
+#
+#   cp probe-tests/widgets/keyboard_auto_close.probe.expect-flag /tmp/keyboard-auto.probe
+#   probe test /tmp/keyboard-auto.probe --config probe-tests/probe.yaml --device <serial> --close-keyboard-before-action
+#
+# (the keyboard build, as for keyboard.probe). Expected: 4 passed. Without the flag every test but the last fails with `is under the on-screen keyboard`.
+
+before each test
+  restart the app
+  wait until #wf_kb_notes_state appears
+  # the window takes focus a moment after a relaunch, and a focus request before that does not bring the keyboard up (seen on an Android emulator)
+  wait 3 seconds
+
+test "tap closes the keyboard itself"
+  tap #wf_kb_email
+  wait 1 seconds
+  tap "Sign in"
+  see "Signed in: 1"
+
+test "long press and double tap close the keyboard themselves"
+  tap #wf_kb_email
+  wait 1 seconds
+  long press "Hold me"
+  see "Held: 1"
+  tap #wf_kb_email
+  wait 1 seconds
+  double tap "Double me"
+  see "Doubled: 1"
+
+test "type into closes the keyboard itself"
+  tap #wf_kb_email
+  wait 1 seconds
+  type "hello" into #wf_kb_notes
+  see "Notes: hello"
+
+test "a control above the keyboard is typed into with the keyboard up"
+  tap #wf_kb_email
+  wait 1 seconds
+  type "me@example.com" into #wf_kb_email
+  see "Email: me@example.com"

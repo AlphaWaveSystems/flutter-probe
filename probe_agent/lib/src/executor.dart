@@ -607,11 +607,15 @@ class ProbeExecutor {
     // swallowed. Let any in-flight route transition finish first (bounded —
     // never blocks a tap for more than a couple of seconds).
     await _waitForRouteTransitions();
-    final element = _preferReachable(await _resolveActionTarget(sel), sel);
+    var element = _preferReachable(await _resolveActionTarget(sel), sel);
     // FP-19: same idea for a scroll that has not finished (e.g. right after
     // `scroll down until ... appears`).
     await _waitForScrollIdle(element);
     await _waitUntilHittableAfterScroll(element);
+    // FP-277: a target under the on-screen keyboard fails the step (or the keyboard is closed first).
+    if (await _keepClearOfKeyboard(element, 'tap', sel)) {
+      element = _preferReachable(await _resolveActionTarget(sel), sel);
+    }
     final box = element.renderObject as RenderBox;
     final center = box.localToGlobal(box.size.center(Offset.zero));
 
@@ -626,7 +630,7 @@ class ProbeExecutor {
     // focus on the field's real FocusNode explicitly, the way a real tap
     // would, regardless of which path below actually resolves the tap.
     final editable = _findEditableTarget(element);
-    editable?.focusNode.requestFocus();
+    if (editable != null && _editableOverlaps(editable, box)) editable.focusNode.requestFocus();
 
     // Check if the matched element is a Semantics wrapper — if so, the
     // synthetic gesture may not reach the GestureDetector child. In that
@@ -687,6 +691,89 @@ class ProbeExecutor {
           '${_keyboardHint()}'
           '${_visibleHint()}';
     }
+  }
+
+  /// FP-277: whether [editable] is the field [box] is part of or sits on (a hint or label inside a TextField), not a field somewhere else
+  /// in the same form. [_findEditableTarget] climbs the ancestors and takes the first text field below any of them, so a tap on a
+  /// `Sign in` button used to put the focus back on the email field and open the keyboard the step had just been asked to get out
+  /// of the way of. A field whose position cannot be read keeps the old behavior (focus it).
+  bool _editableOverlaps(_EditableTarget editable, RenderBox box) {
+    try {
+      final render = editable.state?.context.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize || !box.attached || !box.hasSize) return true;
+      final a = render.localToGlobal(Offset.zero) & render.size;
+      final b = box.localToGlobal(Offset.zero) & box.size;
+      return a.overlaps(b);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// FP-277: where the on-screen keyboard starts, in logical pixels from the top of the view; null when no keyboard is up. The keyboard is a
+  /// native overlay: Flutter's hit test does not see it, so a synthetic pointer event still reaches a widget a person could not touch.
+  double? _keyboardTop() {
+    try {
+      final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+      if (view == null || view.devicePixelRatio <= 0 || view.viewInsets.bottom <= 0) return null;
+      return (view.physicalSize.height - view.viewInsets.bottom) / view.devicePixelRatio;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Offset? _centerOf(Element element) {
+    try {
+      final box = element.renderObject;
+      if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+      return box.localToGlobal(box.size.center(Offset.zero));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _underKeyboard(Element element) {
+    final top = _keyboardTop();
+    final center = _centerOf(element);
+    return top != null && center != null && center.dy >= top;
+  }
+
+  /// FP-277: an action on a target whose center lies in the area of the on-screen keyboard (the sign-in button a login form
+  /// leaves under it) must not pass as done: a person cannot touch it, and the screen may not change. The step fails and says so,
+  /// or, when the run asks for it (`--close-keyboard-before-action`, `defaults.close_keyboard_before_action`; the CLI sends
+  /// `close_keyboard` in the selector), the keyboard is closed first. Returns true when it closed the keyboard, so the caller looks the
+  /// target up again (the layout moved back). A keyboard that is still sliding in or out gets a moment to settle first.
+  Future<bool> _keepClearOfKeyboard(Element element, String verb, Map<String, dynamic> sel) async {
+    if (!_underKeyboard(element)) return false;
+    for (var i = 0; i < 8; i++) {
+      await Future.delayed(const Duration(milliseconds: 50));
+      if (!_underKeyboard(element)) return false;
+    }
+    final center = _centerOf(element);
+    final top = _keyboardTop();
+    final where = center == null || top == null
+        ? ''
+        : ' at (${center.dx.round()}, ${center.dy.round()}); the keyboard starts at y=${top.round()}';
+    if (sel['close_keyboard'] != true) {
+      throw ProbeError(
+        ProbeError.assertFailed,
+        '$verb target ${_selDesc(sel)} is under the on-screen keyboard$where, so a person could not reach it and the step would not '
+        'change the screen: add `close keyboard` before this step, or run with --close-keyboard-before-action '
+        '(defaults.close_keyboard_before_action in probe.yaml) to close it first${_visibleHint()}',
+      );
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    for (var i = 0; i < 40 && _keyboardTop() != null; i++) {
+      await Future.delayed(const Duration(milliseconds: 50));
+    }
+    await _sync.waitForSettled(timeout: const Duration(seconds: 1));
+    final refreshed = _finder.findElements(sel);
+    if (refreshed.isNotEmpty && _underKeyboard(refreshed.first)) {
+      throw ProbeError(
+        ProbeError.assertFailed,
+        '$verb target ${_selDesc(sel)} is still under the on-screen keyboard after it was asked to close$where${_visibleHint()}',
+      );
+    }
+    return true;
   }
 
   /// A soft keyboard that is open can hide a button (a login form's submit
@@ -875,7 +962,8 @@ class ProbeExecutor {
   }
 
   Future<void> _doubleTap(Map<String, dynamic> sel) async {
-    final element = await _resolveActionTarget(sel);
+    var element = await _resolveActionTarget(sel);
+    if (await _keepClearOfKeyboard(element, 'double tap', sel)) element = await _resolveActionTarget(sel);
     final box = element.renderObject as RenderBox;
     final cover = await _coverageBefore(box);
     final g1 = await _createGesture(cover.point);
@@ -887,7 +975,8 @@ class ProbeExecutor {
   }
 
   Future<void> _longPress(Map<String, dynamic> sel) async {
-    final element = await _resolveActionTarget(sel);
+    var element = await _resolveActionTarget(sel);
+    if (await _keepClearOfKeyboard(element, 'long press', sel)) element = await _resolveActionTarget(sel);
     final box = element.renderObject as RenderBox;
     final cover = await _coverageBefore(box);
     final gesture = await _createGesture(cover.point);
@@ -950,7 +1039,8 @@ class ProbeExecutor {
       return;
     }
     // Find the nearest EditableText in the widget tree near the selector
-    final element = await _resolveActionTarget(sel);
+    var element = await _resolveActionTarget(sel);
+    if (await _keepClearOfKeyboard(element, 'type into', sel)) element = await _resolveActionTarget(sel);
     final editable = _findEditableTarget(element);
     if (editable != null) {
       // PT-04: focus the field the way a real tap would before typing into
