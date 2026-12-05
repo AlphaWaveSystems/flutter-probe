@@ -76,7 +76,6 @@ func (dc *DeviceContext) startApp(ctx context.Context, extra []string) error {
 // Android those that are valid extra keys.
 func (dc *DeviceContext) startAppWith(ctx context.Context, args []string) (passed []string, err error) {
 	dc.homePressed.Store(false) // a launch puts the app in front
-	args := dc.allLaunchArgs(extra)
 	switch dc.Platform {
 	case device.PlatformAndroid:
 		cmd := []string{"am", "start", "-n", dc.Manager.ADB().ResolveLauncherActivity(ctx, dc.Serial, dc.AppID)}

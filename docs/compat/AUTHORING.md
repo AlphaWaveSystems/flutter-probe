@@ -43,7 +43,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `enroll-biometric-step` | yes (1 example) | `EnrollBiometric` | no | yes | yes |
 | `erase-step` | yes (1 example) | none: erase N characters: no step class yet (FP-250) | yes | yes | yes |
 | `fail-step` | yes (1 example) | `Fail` | yes | yes | no |
-| `foreground-app-step` | yes (1 example) | `ForegroundApp` | yes | yes | yes |
+| `foreground-app-step` | yes (1 example) | `ForegroundApp` | yes | yes | no |
 | `go-back-step` | yes (1 example) | `GoBack` | no | yes | yes |
 | `grant-revoke-step` | yes (1 example) | `GrantAllPermissions`, `RevokeAllPermissions` | no | yes | yes |
 | `http-call-step` | yes (1 example) | `CallHttp` | yes | yes | yes |
@@ -133,6 +133,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-108 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
-109 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+110 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.
