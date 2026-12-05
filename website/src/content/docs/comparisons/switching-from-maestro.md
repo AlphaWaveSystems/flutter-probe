@@ -108,7 +108,8 @@ The left column is the Maestro command, the right one is what the converter writ
 | `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs an agent that reports the `point_input` capability |
 | `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
 | `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
-| `eraseText` | `clear` | the whole field, not N characters; the converter warns |
+| `eraseText`, `eraseText: N` | `erase characters`, `erase N characters` | the focused field is backspaced N times (default 50; Maestro's cap of 100 applies, a larger count is cut to 100 with a warning); the tap before it focuses the field. `clear` still empties the whole field |
+| `copyTextFrom: {id: x}`, `copyTextFrom: {text: "..."}` | `copy text of #x to clipboard`, `copy text of "..." to clipboard` | the text goes on the clipboard and into `<clipboard>`; `${maestro.copiedText}` converts to `<clipboard>`. A selector with more keys (`below`, `index`, a regex) stays a TODO |
 | `assertVisible` | `see "..."` | `enabled`, `checked`, `focused` and `selected` filters become `see ... is enabled`, `is checked`, `is focused`, `is selected` (and `is disabled`, `don't see ... is checked`) |
 | `assertNotVisible` | `don't see "..."` | |
 | `extendedWaitUntil` | `wait until "..." appears within N seconds` | `notVisible` becomes `disappears`; `A\|B` of plain texts becomes `wait until any of "A", "B" appears`; `optional: true` is not kept |
@@ -211,7 +212,7 @@ otherwise
 Left as a `# TODO` line (and counted in the summary) rather than converted:
 
 - **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`.
-- **`copyTextFrom`**: read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
+- **`copyTextFrom` with a selector that has more than an id or a text** (`below`, `index`, a regex): read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
 - **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
 - **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
 - **Regular-expression selectors** (above) and **ids with a regular expression**.

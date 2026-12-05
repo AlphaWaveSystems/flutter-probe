@@ -32,6 +32,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `composite-def` | yes (1 example) | `OnDevice` | yes | yes | yes |
 | `containing-suffix` | defined; no parser example of its own | none: the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only | yes | no | yes |
 | `copy-step` | yes (1 example) | `CopyToClipboard` | yes | yes | yes |
+| `copy-text-step` | yes (1 example) | none: copy text of a widget to the clipboard: no step class yet (FP-250) | yes | yes | yes |
 | `dart-step` | yes (1 example) | `RunDart` | yes | yes | yes |
 | `deliver-signal-step` | yes (1 example) | `DeliverSignal` | yes | yes | yes |
 | `dont-see-step` | yes (1 example) | `DontSee`, `DontSeeAnyOf` | yes | yes | yes |
@@ -40,6 +41,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `dump-tree-step` | yes (1 example) | `DumpWidgetTree` | no | yes | yes |
 | `element-point` | yes (1 example) | none: the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet | yes | no | no |
 | `enroll-biometric-step` | yes (1 example) | `EnrollBiometric` | no | yes | yes |
+| `erase-step` | yes (1 example) | none: erase N characters: no step class yet (FP-250) | yes | yes | yes |
 | `fail-step` | yes (1 example) | `Fail` | yes | yes | no |
 | `go-back-step` | yes (1 example) | `GoBack` | no | yes | yes |
 | `grant-revoke-step` | yes (1 example) | `GrantAllPermissions`, `RevokeAllPermissions` | no | yes | yes |
@@ -128,5 +130,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-105 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+107 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

@@ -141,6 +141,8 @@ Commands for clipboard interaction.
 |---|---|---|
 | `copy to clipboard` | `copy "text" to clipboard` | Copy text to the device clipboard |
 | `paste from clipboard` | `paste from clipboard` | Read clipboard contents (stored in `<clipboard>` variable) |
+| `copy text of` | `copy text of #orderId to clipboard` or `copy text of "Order id" to clipboard` (also `copy #orderId to clipboard`) | Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message |
+| `erase N characters` | `erase 5 characters` or `erase characters` | Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key` |
 
 ## Device
 

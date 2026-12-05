@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "1f300f3501bf064d9cfee10af51f4a57fe1c410d93350fe26f1da2880a4e140f";
+export const SOURCE_SHA256 = "2751f1703d8047b65826aa4178cd660f1c89451d534fa46ed8c5849845b2f19d";
 
 export const COMMANDS = [
   {
@@ -501,6 +501,18 @@ export const COMMANDS = [
     "command": "paste from clipboard",
     "syntax": "paste from clipboard",
     "description": "Read clipboard contents (stored in `<clipboard>` variable)",
+    "category": "Clipboard"
+  },
+  {
+    "command": "copy text of",
+    "syntax": "copy text of #orderId to clipboard or copy text of \"Order id\" to clipboard (also copy #orderId to clipboard)",
+    "description": "Put the text a widget of the app shows on the device clipboard and into `<clipboard>`, like Maestro's `copyTextFrom` and `maestro.copiedText`. Needs a `probe_agent` that reports `read_text`; an older agent is refused with an update message",
+    "category": "Clipboard"
+  },
+  {
+    "command": "erase N characters",
+    "syntax": "erase 5 characters or erase characters",
+    "description": "Backspace the focused text field N times (1 to 100; `erase characters` is 50, like Maestro's `eraseText`). A field shorter than N is emptied. Needs a `probe_agent` that reports `press_key`",
     "category": "Clipboard"
   },
   {
