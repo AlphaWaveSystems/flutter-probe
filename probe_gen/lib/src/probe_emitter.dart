@@ -320,10 +320,17 @@ class ProbeEmitter {
     switch (type) {
       // App lifecycle
       case 'Open':
-        _buf.writeln('${indent}open the app');
+        final openId = _str(step, 'appId');
+        final openArgs = _strList(step, 'args');
+        if (openId != null && openId.isEmpty) throw _bad('appId is empty');
+        final openWith = openArgs.isEmpty
+            ? ''
+            : ' with ${openArgs.map((a) => '"${_escape(a)}"').join(' ')}';
+        _buf.writeln('${indent}open the app${_appIdSuffix(openId)}$openWith');
         break;
       case 'OpenLink':
-        _buf.writeln('${indent}open link "${_escape(_str(step, 'url') ?? '')}"');
+        _buf.writeln('${indent}open link "${_escape(_str(step, 'url') ?? '')}"'
+            '${_bool(step, 'inApp') ? ' in the app' : ''}');
         break;
       case 'Close':
         _buf.writeln('${indent}close the app');
@@ -332,10 +339,10 @@ class ProbeEmitter {
         _buf.writeln('${indent}restart the app');
         break;
       case 'Kill':
-        _buf.writeln('${indent}kill the app');
+        _buf.writeln('${indent}kill the app${_appIdSuffix(_str(step, 'appId'))}');
         break;
       case 'ClearAppData':
-        _buf.writeln('${indent}clear app data');
+        _buf.writeln('${indent}clear app data${_appIdSuffix(_str(step, 'appId'))}');
         break;
 
       // Tap-family
@@ -350,6 +357,59 @@ class ProbeEmitter {
         break;
       case 'Press':
         _buf.writeln('${indent}press ${_pressKey(_str(step, 'key') ?? 'home')}');
+        break;
+      case 'PressDeviceKey':
+        const deviceKeys = {
+          'lock': 'lock',
+          'power': 'power',
+          'volumeUp': 'volume up',
+          'volumeDown': 'volume down',
+        };
+        final deviceKey = deviceKeys[_enumName(step.getField('key'))];
+        if (deviceKey == null) throw _bad('unknown device key');
+        _buf.writeln('${indent}press $deviceKey');
+        break;
+      case 'TapAt':
+        _buf.writeln('${indent}tap at ${_point(step.getField('point')!)}${_tapRepeat(step)}');
+        break;
+      case 'DoubleTapAt':
+        _buf.writeln('${indent}double tap at ${_point(step.getField('point')!)}');
+        break;
+      case 'LongPressAt':
+        _buf.writeln('${indent}long press at ${_point(step.getField('point')!)}');
+        break;
+      case 'SwipeBetween':
+        final from = step.getField('from')!;
+        final to = step.getField('to')!;
+        if (_bool(from, 'isPercent') != _bool(to, 'isPercent')) {
+          throw _bad('both points of a swipe need the same unit (percent or '
+              'pixels)');
+        }
+        final overMs = step.getField('overMs');
+        var over = '';
+        if (overMs != null && !overMs.isNull) {
+          final ms = overMs.toIntValue() ?? 0;
+          if (ms < 1 || ms > 10000) {
+            throw _bad('overMs is $ms; the time is 1 to 10000');
+          }
+          over = ' over $ms ms';
+        }
+        _buf.writeln('${indent}swipe from ${_point(from)} to ${_point(to)}$over');
+        break;
+      case 'Erase':
+        final eraseCount = step.getField('count');
+        if (eraseCount == null || eraseCount.isNull) {
+          _buf.writeln('${indent}erase characters');
+        } else {
+          final n = eraseCount.toIntValue() ?? 0;
+          if (n < 1 || n > 100) {
+            throw _bad('count is $n; erase takes 1 to 100 characters');
+          }
+          _buf.writeln('${indent}erase $n ${n == 1 ? 'character' : 'characters'}');
+        }
+        break;
+      case 'CopyText':
+        _buf.writeln('${indent}copy text of ${_renderSelector(step.getField('selector')!)}');
         break;
       case 'GoBack':
         _buf.writeln('${indent}go back');
@@ -367,7 +427,7 @@ class ProbeEmitter {
         _buf.writeln('${indent}type "${_escape(text)}"$intoStr$visStr');
         break;
       case 'Clear':
-        _buf.writeln('${indent}clear ${_renderTargetFromTap(step)}');
+        _buf.writeln('${indent}clear ${_renderTargetFromTap(step)}${_stateWord(step)}');
         break;
 
       // Scroll/swipe/drag
@@ -393,6 +453,52 @@ class ProbeEmitter {
               'word (use portrait or landscape)');
         }
         _buf.writeln('${indent}rotate $orientation');
+        break;
+      case 'SetOrientation':
+        final orientation = _str(step, 'orientation') ?? '';
+        if (!_orientations.contains(orientation)) {
+          throw _bad('the orientation "${_display(orientation)}" is not one '
+              'of ${_orientations.join(', ')}');
+        }
+        _buf.writeln('${indent}set orientation "$orientation"');
+        break;
+      case 'SetDarkMode':
+        _buf.writeln('${indent}set dark mode ${_bool(step, 'on') ? 'on' : 'off'}');
+        break;
+      case 'SetFontScale':
+        final factor = step.getField('factor');
+        final category = _str(step, 'category');
+        if ((factor == null || factor.isNull) == (category == null)) {
+          throw _bad('give exactly one of a factor or a category');
+        }
+        if (category != null) {
+          if (category.isEmpty) throw _bad('the category is empty');
+          _buf.writeln('${indent}set font scale "${_escape(category)}"');
+        } else {
+          final f = _number(_double(step, 'factor'), 'factor', min: 0.5, max: 3.0);
+          _buf.writeln('${indent}set font scale $f');
+        }
+        break;
+      case 'ToggleAppearance':
+        _buf.writeln('${indent}toggle appearance');
+        break;
+      case 'ToggleAirplaneMode':
+        _buf.writeln('${indent}toggle airplane mode');
+        break;
+      case 'StartRecording':
+        final recName = _str(step, 'name');
+        if (recName != null && recName.isEmpty) throw _bad('the name is empty');
+        _buf.writeln('${indent}start recording'
+            '${recName == null ? '' : ' "${_escape(recName)}"'}');
+        break;
+      case 'StopRecording':
+        _buf.writeln('${indent}stop recording');
+        break;
+      case 'UnsetPermission':
+        _buf.writeln('${indent}unset permission "${_escape(_nonEmpty(step, 'name'))}"');
+        break;
+      case 'UnsetAllPermissions':
+        _buf.writeln('${indent}unset all permissions');
         break;
       case 'Toggle':
         _buf.writeln('${indent}toggle "${_escape(_str(step, 'name') ?? '')}"');
@@ -453,10 +559,26 @@ class ProbeEmitter {
 
       // Diagnostics
       case 'TakeScreenshot':
-        _buf.writeln('${indent}take screenshot "${_escape(_str(step, 'name') ?? '')}"');
+        _buf.writeln('${indent}take screenshot "${_escape(_str(step, 'name') ?? '')}"'
+            '${_ofSelector(step)}');
         break;
       case 'CompareScreenshot':
-        _buf.writeln('${indent}compare screenshot "${_escape(_str(step, 'name') ?? '')}"');
+        final against = _str(step, 'against');
+        if (against != null && against.isEmpty) throw _bad('against is empty');
+        final within = step.getField('withinPercent');
+        var withinText = '';
+        if (within != null && !within.isNull) {
+          final pct = _double(step, 'withinPercent');
+          if (pct <= 0) {
+            throw _bad('withinPercent is $pct; it must be above 0 (up to 100)');
+          }
+          withinText = ' within '
+              '${_whole(_number(pct, 'withinPercent', max: 100))} percent';
+        }
+        _buf.writeln('${indent}compare screenshot "${_escape(_str(step, 'name') ?? '')}"'
+            '${_ofSelector(step)}'
+            '${against == null ? '' : ' against "${_escape(against)}"'}'
+            '$withinText');
         break;
       case 'DumpWidgetTree':
         _buf.writeln('${indent}dump widget tree');
@@ -504,6 +626,9 @@ class ProbeEmitter {
       case 'WaitForAnimations':
         _buf.writeln('${indent}wait for animations to end');
         break;
+      case 'WaitIdle':
+        _buf.writeln('${indent}wait until idle');
+        break;
       case 'WaitUntil':
         final target = _str(step, 'target') ?? '';
         final appears = _bool(step, 'appears');
@@ -512,8 +637,13 @@ class ProbeEmitter {
         // branch (parser.go:846) matches; text factories emit quoted form
         // for the WaitAppears/WaitDisappears branch.
         final rendered = byId ? '#${_checkId(target)}' : '"${_escape(target)}"';
+        final waitMatching = _str(step, 'matching');
+        if (waitMatching != null && waitMatching.isEmpty) {
+          throw _bad('matching is empty');
+        }
         _buf.writeln('${indent}wait until $rendered '
-            '${appears ? 'appears' : 'disappears'}');
+            '${appears ? 'appears' : 'disappears'}'
+            '${waitMatching == null ? '' : ' matching "${_escape(waitMatching)}"'}');
         break;
 
       // Control flow
@@ -524,10 +654,24 @@ class ProbeEmitter {
         // A condition that starts with # is a widget id, as everywhere else
         // in ProbeScript: written as `if #id appears` (the form the runner
         // reads as an id), and checked like any other id.
-        final condition = cond.startsWith('#')
-            ? '#${_checkId(cond.substring(1))}'
-            : '"${_escape(cond)}"';
-        _buf.writeln('${indent}if $condition appears');
+        final ifKind = _enumName(step.getField('kind')) ?? 'appears';
+        if (ifKind == 'response') {
+          final response = step.getField('response');
+          if (response == null || response.isNull) throw _unresolved('response');
+          _buf.writeln('${indent}if response ${_responseCondition(response)}');
+        } else if (ifKind == 'platform') {
+          if (cond != 'android' && cond != 'ios') {
+            throw _bad('the platform "${_display(cond)}" is not android or ios');
+          }
+          _buf.writeln('${indent}if platform $cond');
+        } else if (ifKind == 'value') {
+          _buf.writeln('${indent}if "${_escape(cond)}" ${_valueCheck(step)}');
+        } else {
+          final condition = cond.startsWith('#')
+              ? '#${_checkId(cond.substring(1))}'
+              : '"${_escape(cond)}"';
+          _buf.writeln('${indent}if $condition appears');
+        }
         for (final s in thenBody) {
           _emitStep(s, depth + 1);
         }
@@ -539,13 +683,36 @@ class ProbeEmitter {
         }
         break;
       case 'Repeat':
+        final repeatKind = _enumName(step.getField('kind')) ?? 'counted';
         final times = _int(step, 'times');
-        if (times < 1) {
-          throw _bad('times is $times; a repeat needs a count of 1 or more '
-              '("repeat -1 times" is not ProbeScript)');
-        }
         final body = _stepList(step, 'body');
-        _buf.writeln('${indent}repeat $times times');
+        if (repeatKind == 'counted') {
+          if (times < 1) {
+            throw _bad('times is $times; a repeat needs a count of 1 or more '
+                '("repeat -1 times" is not ProbeScript)');
+          }
+          _buf.writeln('${indent}repeat $times times');
+        } else {
+          final target = _str(step, 'target') ?? '';
+          final loop = repeatKind.startsWith('while') ? 'while' : 'until';
+          final String condition;
+          if (repeatKind.endsWith('Value')) {
+            condition = '"${_escape(target)}" ${_valueCheck(step)}';
+          } else if (target.startsWith('#')) {
+            condition = '#${_checkId(target.substring(1))} appears';
+          } else {
+            if (target.isEmpty) throw _bad('the target is empty');
+            condition = '"${_escape(target)}" appears';
+          }
+          final cap = step.getField('maxTimes');
+          var capText = '';
+          if (cap != null && !cap.isNull) {
+            final n = cap.toIntValue() ?? 0;
+            if (n < 1) throw _bad('maxTimes is $n; a cap needs 1 or more');
+            capText = ' up to $n times';
+          }
+          _buf.writeln('${indent}repeat $loop $condition$capText');
+        }
         for (final s in body) {
           _emitStep(s, depth + 1);
         }
@@ -573,27 +740,60 @@ class ProbeEmitter {
           throw _bad('the status $status is not an HTTP status (100 to 599)');
         }
         final body = _str(step, 'body') ?? '';
+        final failNetwork = _bool(step, 'failNetwork');
+        final afterField = step.getField('afterSeconds');
+        var after = '';
+        if (afterField != null && !afterField.isNull) {
+          final n = afterField.toIntValue() ?? 0;
+          if (n < 1) throw _bad('afterSeconds is $n; a delay needs 1 or more');
+          after = ' after $n ${n == 1 ? 'second' : 'seconds'}';
+        }
         // Path must be quoted so the lexer doesn't split on `/` and lose
         // segments after the first IDENT. Parser test fixture at
         // internal/parser/parser_test.go shows quoted form is canonical.
         _buf.writeln(
             '${indent}when the app calls $method "${_escape(path)}"');
-        if (body.isNotEmpty) {
+        final respondIndent = '  ' * (depth + 1);
+        if (failNetwork) {
+          _buf.writeln('${respondIndent}respond with network failure$after');
+        } else if (body.isNotEmpty) {
           _buf.writeln(
-              '${'  ' * (depth + 1)}respond with $status and body "${_escape(body)}"');
+              '${respondIndent}respond with $status and body "${_escape(body)}"$after');
         } else {
-          _buf.writeln('${'  ' * (depth + 1)}respond with $status');
+          _buf.writeln('${respondIndent}respond with $status$after');
         }
         break;
       case 'CallHttp':
         final method = _httpMethod(step, 'method');
         final url = _str(step, 'url') ?? '';
         final body = _str(step, 'body');
-        if (body == null || body.isEmpty) {
-          _buf.writeln('${indent}call $method "${_escape(url)}"');
-        } else {
-          _buf.writeln(
-              '${indent}call $method "${_escape(url)}" with body "${_escape(body)}"');
+        final parts = <String>[
+          if (body != null && body.isNotEmpty) 'body "${_escape(body)}"',
+          for (final h in _strList(step, 'headers')) 'header "${_escape(_header(h))}"',
+        ];
+        final tail = [
+          for (var i = 0; i < parts.length; i++)
+            '${i == 0 ? 'with' : 'and'} ${parts[i]}',
+        ].join(' ');
+        _buf.writeln('${indent}call $method "${_escape(url)}"'
+            '${tail.isEmpty ? '' : ' $tail'}');
+        break;
+      case 'Travel':
+        final stops = _objList(step, 'waypoints');
+        if (stops.isEmpty) throw _bad('a route needs at least one waypoint');
+        _buf.writeln('${indent}travel to');
+        for (final w in stops) {
+          final lat = _number(_double(w, 'lat'), 'lat', min: -90, max: 90);
+          final lng = _number(_double(w, 'lng'), 'lng', min: -180, max: 180);
+          _buf.writeln('${'  ' * (depth + 1)}$lat, $lng');
+        }
+        final overField = step.getField('overSeconds');
+        if (overField != null && !overField.isNull) {
+          final secs = _number(_double(step, 'overSeconds'), 'overSeconds');
+          if (_double(step, 'overSeconds') <= 0) {
+            throw _bad('overSeconds is $secs; it must be above 0');
+          }
+          _buf.writeln('${indent}over ${_whole(secs)} seconds');
         }
         break;
 
@@ -602,7 +802,32 @@ class ProbeEmitter {
         final name = _str(step, 'name') ?? '';
         _checkRecipeName(name);
         final args = _strList(step, 'args');
-        final argStr = args.map((a) => '"${_escape(a)}"').join(' ');
+        final namedArgs = <String>[];
+        final namedMap = step.getField('named')?.toMapValue() ?? const {};
+        for (final e in namedMap.entries) {
+          final key = e.key?.toStringValue() ?? '';
+          if (!_argName.hasMatch(key)) {
+            throw _bad('the argument name "${_display(key)}" is not a name '
+                '(ASCII letters, digits and _, starting with a letter or _)');
+          }
+          final v = e.value;
+          final str = v?.toStringValue();
+          final intV = v?.toIntValue();
+          final dblV = v?.toDoubleValue();
+          if (str != null) {
+            namedArgs.add('$key="${_escape(str)}"');
+          } else if (intV != null) {
+            namedArgs.add('$key=$intV');
+          } else if (dblV != null) {
+            namedArgs.add('$key=${_number(dblV, key)}');
+          } else {
+            throw _bad('the argument "$key" must be a string or a number');
+          }
+        }
+        final argStr = [
+          ...args.map((a) => '"${_escape(a)}"'),
+          ...namedArgs,
+        ].join(' ');
         _buf.writeln('$indent$name${argStr.isEmpty ? '' : ' $argStr'}');
         break;
 
@@ -820,7 +1045,105 @@ class ProbeEmitter {
     final target = _renderTargetFromTap(step);
     final ifVis =
         supportsIfVisible && _bool(step, 'ifVisible') ? ' if visible' : '';
-    _buf.writeln('$indent$verb $target$ifVis');
+    final at = step.getField('at');
+    var atText = '';
+    if (at != null && !at.isNull) {
+      if (!_bool(at, 'isPercent')) {
+        throw _bad('a point inside a widget takes percent only '
+            '(ScreenPoint.percent), because pixels mean nothing inside an '
+            'element that changes size');
+      }
+      atText = ' at ${_point(at)}';
+    }
+    final repeat = verb == 'tap' ? _tapRepeat(step) : '';
+    _buf.writeln('$indent$verb $target${_stateWord(step)}$atText$repeat$ifVis');
+  }
+
+  /// ` 3 times every 200 ms` for a repeated tap, or ''.
+  String _tapRepeat(DartObject step) {
+    final times = step.getField('times');
+    final every = step.getField('everyMs');
+    if (times == null || times.isNull) {
+      if (every != null && !every.isNull) {
+        throw _bad('everyMs needs times (the number of taps)');
+      }
+      return '';
+    }
+    final n = times.toIntValue() ?? 0;
+    if (n < 2 || n > 50) {
+      throw _bad('times is $n; a repeated tap needs 2 to 50');
+    }
+    var out = ' $n times';
+    if (every != null && !every.isNull) {
+      final ms = every.toIntValue() ?? 0;
+      if (ms < 1 || ms > 10000) {
+        throw _bad('everyMs is $ms; the wait between taps is 1 to 10000');
+      }
+      out += ' every $ms ms';
+    }
+    return out;
+  }
+
+  /// ` enabled`, ` checked` ... after a selector, or '' without a state.
+  String _stateWord(DartObject step) {
+    final state = _seeStateName(step.getField('state'));
+    return state == null ? '' : ' $state';
+  }
+
+  /// ` "com.example.app"` or '' for the app under test.
+  String _appIdSuffix(String? appId) {
+    if (appId == null) return '';
+    if (appId.isEmpty) throw _bad('appId is empty');
+    return ' "${_escape(appId)}"';
+  }
+
+  /// ` of <selector>` for the screenshot steps, or ''.
+  String _ofSelector(DartObject step) {
+    final of = step.getField('of');
+    if (of == null || of.isNull) return '';
+    return ' of ${_renderSelector(of)}';
+  }
+
+  /// `50%, 25%` or `120, 300`.
+  String _point(DartObject p) {
+    final percent = _bool(p, 'isPercent');
+    final x = _double(p, 'x');
+    final y = _double(p, 'y');
+    final range = percent ? 100 : null;
+    final xs = _whole(_number(x, 'x', min: 0, max: range));
+    final ys = _whole(_number(y, 'y', min: 0, max: range));
+    return percent ? '$xs%, $ys%' : '$xs, $ys';
+  }
+
+  /// The comparison of an [If] or [Repeat] on a held text: `equals "3"`.
+  String _valueCheck(DartObject step) {
+    final op = _enumName(step.getField('op'));
+    final expected = '"${_escape(_str(step, 'expected') ?? '')}"';
+    switch (op) {
+      case 'equals':
+        return 'equals $expected';
+      case 'contains':
+        return 'contains $expected';
+      case 'notEquals':
+        return 'does not equal $expected';
+      case 'notContains':
+        return 'does not contain $expected';
+      case 'isEmpty':
+        return 'is empty';
+      case 'isNotEmpty':
+        return 'is not empty';
+      default:
+        throw _bad('unknown comparison "${op ?? ''}"');
+    }
+  }
+
+  /// A header line `Name: value`.
+  String _header(String h) {
+    final i = h.indexOf(':');
+    if (i < 1 || h.substring(0, i).trim().isEmpty) {
+      throw _bad('the header "${_display(h)}" is not "Name: value"');
+    }
+    return h;
   }
 
   String _renderTargetFromTap(DartObject step) {
@@ -837,7 +1160,34 @@ class ProbeEmitter {
     final indent = '  ' * depth;
     final dirStr = _direction(step.getField('direction'));
     final on = step.getField('on');
-    final tail = (on == null || on.isNull) ? '' : ' ${_renderSelector(on)}';
+    final hasOn = on != null && !on.isNull;
+    var tail = hasOn ? ' ${_renderSelector(on)}' : '';
+    if (verb == 'swipe') {
+      final start = step.getField('startPercent');
+      final distance = step.getField('distancePercent');
+      if (start != null && !start.isNull) {
+        final n = start.toIntValue() ?? 0;
+        if (!hasOn) throw _bad('startPercent needs an on: target');
+        if (n < 1 || n > 100) throw _bad('startPercent is $n; it is 1 to 100');
+        tail += ' from $n percent';
+      }
+      if (distance != null && !distance.isNull) {
+        final n = distance.toIntValue() ?? 0;
+        if (n < 1 || n > 100) {
+          throw _bad('distancePercent is $n; it is 1 to 100');
+        }
+        tail += ' over $n percent';
+      }
+    } else {
+      final until = step.getField('until');
+      if (until != null && !until.isNull) {
+        final type = _typeNameOf(until);
+        if (type != 'TextSel' && type != 'IdSel' && type != 'Field' && type != 'ScopedSel') {
+          throw _bad('until takes a text or an id selector, not $type');
+        }
+        tail += ' until ${_renderSelector(until)} appears';
+      }
+    }
     _buf.writeln('$indent$verb $dirStr$tail');
   }
 
@@ -949,7 +1299,30 @@ class ProbeEmitter {
     final type = _typeNameOf(sel);
     switch (type) {
       case 'TextSel':
-        return '"${_escape(_str(sel, 'value') ?? '')}"';
+        final mode = _enumName(sel.getField('mode'));
+        final word = mode == 'exact' ? 'exact ' : mode == 'regex' ? 'regex ' : '';
+        return '$word"${_escape(_str(sel, 'value') ?? '')}"';
+      case 'ScopedSel':
+        const relations = {
+          'inside': 'in',
+          'below': 'below',
+          'above': 'above',
+          'leftOf': 'left of',
+          'rightOf': 'right of',
+          'containing': 'containing',
+        };
+        final relation = relations[_enumName(sel.getField('relation'))];
+        if (relation == null) throw _bad('unknown relation in a ScopedSel');
+        final scopedTarget = sel.getField('target')!;
+        final scopedAnchor = sel.getField('anchor')!;
+        for (final part in [scopedTarget, scopedAnchor]) {
+          final t = _typeNameOf(part);
+          if (t != 'TextSel' && t != 'IdSel' && t != 'Field') {
+            throw _bad('a ScopedSel takes a text or an id, not $t');
+          }
+        }
+        return '${_renderSelector(scopedTarget)} $relation '
+            '${_renderSelector(scopedAnchor)}';
       case 'IdSel':
         return '#${_checkId(_str(sel, 'key') ?? '')}';
       case 'L10nSel':
@@ -1021,7 +1394,7 @@ class ProbeEmitter {
   /// the modifiers themselves (a block spans lines; a recipe has no budget).
   static const _withinNever = {
     'RecipeStep', 'If', 'Repeat', 'Retry', 'RunDart', 'Mock', 'OnDevice',
-    'Sync', 'Optional', 'Within',
+    'Sync', 'Optional', 'Within', 'Travel',
   };
 
   /// Renders the wrapped step into a scratch buffer and appends the modifier
@@ -1146,28 +1519,11 @@ class ProbeEmitter {
   void _emitAssertValue(DartObject step, int depth) {
     final indent = '  ' * depth;
     final value = '"${_escape(_str(step, 'value') ?? '')}"';
-    final op = _enumName(step.getField('op'));
-    final expected = '"${_escape(_str(step, 'expected') ?? '')}"';
-    switch (op) {
-      case 'equals':
-        _buf.writeln('${indent}assert $value equals $expected');
-      case 'contains':
-        _buf.writeln('${indent}assert $value contains $expected');
-      case 'notEquals':
-        _buf.writeln('${indent}assert $value does not equal $expected');
-      case 'notContains':
-        _buf.writeln('${indent}assert $value does not contain $expected');
-      case 'isEmpty':
-        _buf.writeln('${indent}assert $value is empty');
-      case 'isNotEmpty':
-        _buf.writeln('${indent}assert $value is not empty');
-      default:
-        throw _bad('unknown comparison "${op ?? ''}"');
-    }
+    _buf.writeln('${indent}assert $value ${_valueCheck(step)}');
   }
 
-  void _emitSeeResponse(DartObject step, int depth) {
-    final indent = '  ' * depth;
+  /// `<ref> <check>` of a SeeResponse: the part after `see response` or `if response`.
+  String _responseCondition(DartObject step) {
     final ref = _responseRef(step);
     final check = _enumName(step.getField('check'));
     final String tail;
@@ -1196,7 +1552,11 @@ class ProbeEmitter {
       default:
         throw _bad('unknown check "${check ?? ''}"');
     }
-    _buf.writeln('${indent}see response $ref $tail');
+    return '$ref $tail';
+  }
+
+  void _emitSeeResponse(DartObject step, int depth) {
+    _buf.writeln('${'  ' * depth}see response ${_responseCondition(step)}');
   }
 
   void _emitSeeMetric(DartObject step, int depth) {
@@ -1444,6 +1804,11 @@ final _recipeName = RegExp(
     unicode: true);
 final _deviceTarget =
     RegExp(r'^[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*$', unicode: true);
+final _argName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+const _orientations = [
+  'portrait', 'landscape', 'reverse-portrait', 'reverse-landscape', 'left', //
+  'right',
+];
 const _pressKeys = [
   'tab', 'escape', 'backspace', 'space', 'up', 'down', 'left', 'right', //
   'home', 'enter',

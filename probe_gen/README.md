@@ -94,7 +94,7 @@ of ProbeScript per test, recipe, or hook list.
 
 `probe migrate maestro --format annotations` (experimental) writes Maestro flows as annotated Dart
 that this builder turns into `.probe` files: put the output under `lib/` and run
-`dart run build_runner build`. A step the annotations have no form for yet stays as a
+`dart run build_runner build`. A step the migrator has no mapping for (for example `close keyboard`) stays as a
 `// TODO(migrate)` comment. See the [annotations guide](https://flutterprobe.dev/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
 ## Source map
 

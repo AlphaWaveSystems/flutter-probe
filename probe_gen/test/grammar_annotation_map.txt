@@ -2,10 +2,44 @@
 # <production name in website/src/content/docs/probescript/grammar.md> | <StepClass>[, <StepClass>...]
 # The classes are in probe_annotation/lib/src/steps.dart. Every "-step" production of the grammar must be a line here
 # or in grammar_exclusions.txt (a form with no class, or one covered only in part), never in both.
+# FP-242: every production is mapped now; the exclusions file is empty and stays the place for a form a later grammar change adds.
 # scripts/grammar_annotation_coverage_test.go checks the three files against each other. A line here means the production
 # is written by the class in its common form; a part of it that has no field yet is in grammar_exclusions.txt as its
 # own entry.
 sync-step | Sync
+press-device-key-step | PressDeviceKey
+point-step | TapAt, DoubleTapAt, LongPressAt
+element-point | Tap, DoubleTap, LongPress
+swipe-point-step | SwipeBetween
+swipe-start | Swipe
+swipe-distance | Swipe
+scroll-step | Scroll
+wait-until-step | WaitUntil
+state-filter | Tap, DoubleTap, LongPress, Clear
+match-mode | TextSel
+containing-suffix | ScopedSel
+set-dark-mode-step | SetDarkMode
+set-orientation-step | SetOrientation
+set-font-scale-step | SetFontScale
+toggle-appearance-step | ToggleAppearance
+toggle-airplane-step | ToggleAirplaneMode
+start-recording-step | StartRecording
+stop-recording-step | StopRecording
+unset-permission-step | UnsetPermission, UnsetAllPermissions
+wait-idle-step | WaitIdle
+copy-text-step | CopyText
+erase-step | Erase
+open-app-step | Open
+kill-step | Kill
+clear-data-step | ClearAppData
+open-link-step | OpenLink
+compare-screenshot-step | CompareScreenshot
+screenshot-crop | TakeScreenshot
+if-step | If
+repeat-step | Repeat
+mock-step | Mock
+travel-step | Travel
+waypoint-line | Travel
 timed-step | Within
 wait-optional-step | Optional
 tap-step | Tap

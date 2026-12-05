@@ -12,15 +12,25 @@ sealed class Step {
 
 // ---- App lifecycle ----
 
-/// Emits: `open the app`.
+/// Emits: `open the app`, or `open the app "com.example.other"` for another
+/// app and `open the app "com.example.other" with "arg1" "arg2"` with launch
+/// arguments (FP-242). With no [appId] the app under test opens (and [args]
+/// are its launch arguments: `open the app with "--reset"`).
 class Open extends Step {
-  const Open();
+  /// The id of another app to open (an Android package or an iOS bundle id).
+  final String? appId;
+
+  /// Launch arguments, written after `with`, one string each.
+  final List<String> args;
+  const Open({this.appId, this.args = const []});
 }
 
-/// Emits: `open link "url"`.
+/// Emits: `open link "url"`, or `open link "url" in the app` when [inApp] is
+/// true (FP-242): the URL is routed to the app under test.
 class OpenLink extends Step {
   final String url;
-  const OpenLink(this.url);
+  final bool inApp;
+  const OpenLink(this.url, {this.inApp = false});
 }
 
 /// Emits: `close the app`.
@@ -33,45 +43,125 @@ class Restart extends Step {
   const Restart();
 }
 
-/// Emits: `kill the app`. Force-stops without relaunching.
+/// Emits: `kill the app`. Force-stops without relaunching. With [appId] the
+/// step names another app: `kill the app "com.example.other"` (FP-242).
 class Kill extends Step {
-  const Kill();
+  final String? appId;
+  const Kill({this.appId});
 }
 
 /// Emits: `clear app data`. Destructive: wipes app storage and relaunches.
+/// With [appId] it clears another app's data: `clear app data "com.example.other"`
+/// (FP-242).
 class ClearAppData extends Step {
-  const ClearAppData();
+  final String? appId;
+  const ClearAppData({this.appId});
 }
 
 // ---- Tap-family actions ----
 
 /// Emits: `tap "Text"` or `tap #id` (with optional `if visible` suffix).
+///
+/// [state] adds a state word after the selector, `tap "Save" enabled`: the
+/// widget must also be in that state (FP-242). [at] taps a place inside the
+/// widget, `tap "Map" at 25%, 75%`; it takes [ScreenPoint.percent] only.
+/// [times] (2 to 50) repeats the tap, `tap "Item" 3 times every 200 ms`, with
+/// [everyMs] (1 to 10000, 100 when left out) between two taps.
 class Tap extends Step {
   final String? text;
   final String? id;
   final Selector? selector;
   final bool ifVisible;
-  const Tap({this.text, this.id, this.selector, this.ifVisible = false})
+  final SeeState state;
+  final ScreenPoint? at;
+  final int? times;
+  final int? everyMs;
+  const Tap(
+      {this.text,
+      this.id,
+      this.selector,
+      this.ifVisible = false,
+      this.state = SeeState.none,
+      this.at,
+      this.times,
+      this.everyMs})
       : assert(text != null || id != null || selector != null,
             'Tap requires text:, id:, or selector:');
 }
 
-/// Emits: `double tap "X"`.
+/// Emits: `double tap "X"`. [state] and [at] as in [Tap] (FP-242).
 class DoubleTap extends Step {
   final String? text;
   final String? id;
   final Selector? selector;
-  const DoubleTap({this.text, this.id, this.selector})
+  final SeeState state;
+  final ScreenPoint? at;
+  const DoubleTap(
+      {this.text,
+      this.id,
+      this.selector,
+      this.state = SeeState.none,
+      this.at})
       : assert(text != null || id != null || selector != null);
 }
 
-/// Emits: `long press "X"`.
+/// Emits: `long press "X"`. [state] and [at] as in [Tap] (FP-242).
 class LongPress extends Step {
   final String? text;
   final String? id;
   final Selector? selector;
-  const LongPress({this.text, this.id, this.selector})
+  final SeeState state;
+  final ScreenPoint? at;
+  const LongPress(
+      {this.text,
+      this.id,
+      this.selector,
+      this.state = SeeState.none,
+      this.at})
       : assert(text != null || id != null || selector != null);
+}
+
+/// A place on the screen (FP-242): a share of the screen, `ScreenPoint.percent(50, 25)`
+/// written `50%, 25%` (each from 0 to 100), or logical pixels from the top-left,
+/// `ScreenPoint.pixels(120, 300)` written `120, 300`.
+class ScreenPoint {
+  final num x;
+  final num y;
+  final bool isPercent;
+  const ScreenPoint.percent(this.x, this.y) : isPercent = true;
+  const ScreenPoint.pixels(this.x, this.y) : isPercent = false;
+}
+
+/// Emits: `tap at 50%, 50%` or `tap at 120, 300`. With [times] (2 to 50) it
+/// repeats the tap, `tap at 50%, 50% 5 times every 200 ms`; [everyMs] is the
+/// wait between two taps (1 to 10000, 100 when left out). FP-242.
+class TapAt extends Step {
+  final ScreenPoint point;
+  final int? times;
+  final int? everyMs;
+  const TapAt(this.point, {this.times, this.everyMs});
+}
+
+/// Emits: `double tap at 50%, 50%` (FP-242).
+class DoubleTapAt extends Step {
+  final ScreenPoint point;
+  const DoubleTapAt(this.point);
+}
+
+/// Emits: `long press at 50%, 50%` (FP-242).
+class LongPressAt extends Step {
+  final ScreenPoint point;
+  const LongPressAt(this.point);
+}
+
+/// The hardware keys [PressDeviceKey] presses.
+enum DeviceKey { lock, power, volumeUp, volumeDown }
+
+/// Emits: `press lock`, `press power`, `press volume up` or
+/// `press volume down` (FP-242): the hardware keys of the device.
+class PressDeviceKey extends Step {
+  final DeviceKey key;
+  const PressDeviceKey(this.key);
 }
 
 /// Emits: `press <key>`, and `press enter` for the keyboard action key.
@@ -108,8 +198,25 @@ class Clear extends Step {
   final String? text;
   final String? id;
   final Selector? selector;
-  const Clear({this.text, this.id, this.selector})
+  final SeeState state;
+  const Clear({this.text, this.id, this.selector, this.state = SeeState.none})
       : assert(text != null || id != null || selector != null);
+}
+
+/// Emits: `erase 5 characters`, or `erase characters` with no [count]
+/// (FP-242): backspaces the focused field [count] times (1 to 100; 50 when
+/// left out).
+class Erase extends Step {
+  final int? count;
+  const Erase([this.count]);
+}
+
+/// Emits: `copy text of "X"` (FP-242): the text a widget shows goes on the
+/// device clipboard and into `<clipboard>`. Differs from [CopyToClipboard],
+/// which copies a fixed text.
+class CopyText extends Step {
+  final Selector selector;
+  const CopyText(this.selector);
 }
 
 // ---- Scroll / swipe / drag ----
@@ -118,25 +225,60 @@ class Clear extends Step {
 enum Direction { up, down, left, right }
 
 /// Emits: `swipe up` / `swipe down "X"`.
+///
+/// [startPercent] adds `from N percent` (where the swipe starts, counted from
+/// the edge it starts at, 1 to 100; only with [on]) and [distancePercent]
+/// adds `over N percent` (how far it travels, 1 to 100, 50 when left out):
+/// `Swipe.up(on: TextSel('Feed'), startPercent: 80, distancePercent: 30)`
+/// writes `swipe up "Feed" from 80 percent over 30 percent` (FP-242).
 class Swipe extends Step {
   final Direction direction;
   final Selector? on;
-  const Swipe(this.direction, {this.on});
-  const Swipe.up({Selector? on}) : this(Direction.up, on: on);
-  const Swipe.down({Selector? on}) : this(Direction.down, on: on);
-  const Swipe.left({Selector? on}) : this(Direction.left, on: on);
-  const Swipe.right({Selector? on}) : this(Direction.right, on: on);
+  final int? startPercent;
+  final int? distancePercent;
+  const Swipe(this.direction, {this.on, this.startPercent, this.distancePercent});
+  const Swipe.up({Selector? on, int? startPercent, int? distancePercent})
+      : this(Direction.up,
+            on: on, startPercent: startPercent, distancePercent: distancePercent);
+  const Swipe.down({Selector? on, int? startPercent, int? distancePercent})
+      : this(Direction.down,
+            on: on, startPercent: startPercent, distancePercent: distancePercent);
+  const Swipe.left({Selector? on, int? startPercent, int? distancePercent})
+      : this(Direction.left,
+            on: on, startPercent: startPercent, distancePercent: distancePercent);
+  const Swipe.right({Selector? on, int? startPercent, int? distancePercent})
+      : this(Direction.right,
+            on: on, startPercent: startPercent, distancePercent: distancePercent);
+}
+
+/// Emits: `swipe from 50%, 80% to 50%, 20%` (FP-242): a swipe between two
+/// places of the screen. Both points use the same unit. [overMs] is the time
+/// the swipe takes (1 to 10000), written `over 300 ms`.
+class SwipeBetween extends Step {
+  final ScreenPoint from;
+  final ScreenPoint to;
+  final int? overMs;
+  const SwipeBetween(this.from, this.to, {this.overMs});
 }
 
 /// Emits: `scroll up` / `scroll down "Container"`.
+///
+/// [until] keeps scrolling until that widget shows: `Scroll.down(until:
+/// TextSel('Terms'))` writes `scroll down until "Terms" appears` (FP-242).
+/// It takes a text or an id selector.
 class Scroll extends Step {
   final Direction direction;
   final Selector? on;
-  const Scroll(this.direction, {this.on});
-  const Scroll.up({Selector? on}) : this(Direction.up, on: on);
-  const Scroll.down({Selector? on}) : this(Direction.down, on: on);
-  const Scroll.left({Selector? on}) : this(Direction.left, on: on);
-  const Scroll.right({Selector? on}) : this(Direction.right, on: on);
+  final Selector? until;
+  const Scroll(this.direction, {this.on, this.until});
+  const Scroll.up({Selector? on, Selector? until})
+      : this(Direction.up, on: on, until: until);
+  const Scroll.down({Selector? on, Selector? until})
+      : this(Direction.down, on: on, until: until);
+  const Scroll.left({Selector? on, Selector? until})
+      : this(Direction.left, on: on, until: until);
+  const Scroll.right({Selector? on, Selector? until})
+      : this(Direction.right, on: on, until: until);
 }
 
 /// Emits: `drag "from" to "to"`.
@@ -165,6 +307,57 @@ class Rotate extends Step {
   const Rotate.landscape() : this('landscape');
 }
 
+/// Emits: `set orientation portrait` (FP-242), the Maestro spelling of
+/// [Rotate]: the same change with the value required.
+class SetOrientation extends Step {
+  final String orientation;
+  const SetOrientation(this.orientation);
+  const SetOrientation.portrait() : this('portrait');
+  const SetOrientation.landscape() : this('landscape');
+}
+
+/// Emits: `set dark mode on` / `set dark mode off` (FP-242), the Maestro
+/// spelling of `set appearance dark` and `set appearance light`.
+class SetDarkMode extends Step {
+  final bool on;
+  const SetDarkMode(this.on);
+}
+
+/// Emits: `set font scale 1.3` for an Android factor (0.5 to 3.0) or
+/// `set font scale "accessibility-large"` for an iOS simulator content size
+/// category (FP-242). Which one fits the device is checked when the step runs.
+class SetFontScale extends Step {
+  final double? factor;
+  final String? category;
+  const SetFontScale.factor(double this.factor) : category = null;
+  const SetFontScale.category(String this.category) : factor = null;
+}
+
+/// Emits: `toggle appearance` (FP-242): light becomes dark and dark becomes
+/// light.
+class ToggleAppearance extends Step {
+  const ToggleAppearance();
+}
+
+/// Emits: `toggle airplane mode` (FP-242): on becomes off and off becomes on
+/// (an Android emulator only).
+class ToggleAirplaneMode extends Step {
+  const ToggleAirplaneMode();
+}
+
+/// Emits: `start recording` or `start recording "name"` (FP-242): records the
+/// screen into the video folder; [name] is the file name without its extension
+/// (the test name when left out).
+class StartRecording extends Step {
+  final String? name;
+  const StartRecording([this.name]);
+}
+
+/// Emits: `stop recording` (FP-242): ends the recording [StartRecording] began.
+class StopRecording extends Step {
+  const StopRecording();
+}
+
 /// Emits: `toggle "X"`.
 class Toggle extends Step {
   final String name;
@@ -188,6 +381,18 @@ class AllowPermission extends Step {
 class DenyPermission extends Step {
   final String name;
   const DenyPermission(this.name);
+}
+
+/// Emits: `unset permission "name"` (FP-242): back to "not asked yet", so the
+/// OS prompts again.
+class UnsetPermission extends Step {
+  final String name;
+  const UnsetPermission(this.name);
+}
+
+/// Emits: `unset all permissions` (FP-242).
+class UnsetAllPermissions extends Step {
+  const UnsetAllPermissions();
 }
 
 /// Emits: `grant all permissions`.
@@ -288,16 +493,27 @@ class DeliverSignal extends Step {
 
 // ---- Diagnostics ----
 
-/// Emits: `take screenshot "name"`.
+/// Emits: `take screenshot "name"`. With [of] it also saves the picture
+/// cropped to that widget, `take screenshot "name" of "Logo"` (FP-242).
 class TakeScreenshot extends Step {
   final String name;
-  const TakeScreenshot(this.name);
+  final Selector? of;
+  const TakeScreenshot(this.name, {this.of});
 }
 
 /// Emits: `compare screenshot "name"` — visual regression compare.
+///
+/// [of] compares one widget, [against] names the baseline file and
+/// [withinPercent] is the share of the picture that must be unchanged (above
+/// 0, up to 100; `95` allows 5 percent to differ):
+/// `compare screenshot "home" of "Logo" against "base/logo.png" within 2 percent`
+/// (FP-242).
 class CompareScreenshot extends Step {
   final String name;
-  const CompareScreenshot(this.name);
+  final Selector? of;
+  final String? against;
+  final double? withinPercent;
+  const CompareScreenshot(this.name, {this.of, this.against, this.withinPercent});
 }
 
 /// Emits: `dump widget tree`.
@@ -456,6 +672,12 @@ class WaitForAnimations extends Wait {
   const WaitForAnimations();
 }
 
+/// Emits: `wait until idle` (FP-242): waits until the app has no frame,
+/// animation or pending work left to do.
+class WaitIdle extends Wait {
+  const WaitIdle();
+}
+
 /// Wait until a target widget appears or disappears.
 ///
 ///   WaitUntil.appears('Dashboard')      → wait until "Dashboard" appears
@@ -466,14 +688,21 @@ class WaitForAnimations extends Wait {
 /// The id-based factories emit unquoted `#key` selectors and exercise the
 /// Go parser's WaitSelector branch — more reliable than text matching
 /// for ValueKey-tagged widgets.
+///
+/// `matching` (on the two `appears` forms) adds a regular expression the text
+/// must match: `WaitUntil.appears('Order', matching: '[0-9]+')` writes
+/// `wait until "Order" appears matching "[0-9]+"` (FP-242).
 class WaitUntil extends Wait {
   final String target;
   final bool appears;
   final bool byId;
-  const WaitUntil._(this.target, this.appears, this.byId);
-  const WaitUntil.appears(String target) : this._(target, true, false);
+  final String? matching;
+  const WaitUntil._(this.target, this.appears, this.byId, [this.matching]);
+  const WaitUntil.appears(String target, {String? matching})
+      : this._(target, true, false, matching);
   const WaitUntil.disappears(String target) : this._(target, false, false);
-  const WaitUntil.idAppears(String key) : this._(key, true, true);
+  const WaitUntil.idAppears(String key, {String? matching})
+      : this._(key, true, true, matching);
   const WaitUntil.idDisappears(String key) : this._(key, false, true);
 }
 
@@ -481,18 +710,109 @@ class WaitUntil extends Wait {
 
 /// Emits an `if "condition" appears` block with a body and optional otherwise branch.
 /// A condition that starts with `#` is a widget id and emits `if #id appears`.
+///
+/// Two more conditions (FP-242):
+///
+///   If.platform('ios', then: [...])           → if platform ios
+///   If.value('<n>', AssertOp.equals, expected: '3', then: [...])
+///                                             → if "<n>" equals "3"
+///   If.response(SeeResponse.jsonEquals('/api/me', 'data.plan', 'pro'), then: [...])
+///                                             → if response "/api/me" json "data.plan" equals "pro"
+///
+/// `If.value` compares text the script holds (never the screen), as
+/// [AssertValue] does. `If.response` takes the [SeeResponse] that states the
+/// check, and runs the branch when it holds instead of failing the test.
 class If extends Step {
   final String condition;
   final List<Step> then;
   final List<Step> otherwise;
-  const If(this.condition, {this.then = const [], this.otherwise = const []});
+  final IfKind kind;
+  final AssertOp? op;
+  final String expected;
+  final SeeResponse? response;
+  const If(this.condition, {this.then = const [], this.otherwise = const []})
+      : kind = IfKind.appears,
+        op = null,
+        expected = '',
+        response = null;
+  const If.platform(String platform,
+      {this.then = const [], this.otherwise = const []})
+      : condition = platform,
+        kind = IfKind.platform,
+        op = null,
+        expected = '',
+        response = null;
+  const If.value(String value, AssertOp this.op,
+      {this.expected = '', this.then = const [], this.otherwise = const []})
+      : condition = value,
+        kind = IfKind.value,
+        response = null;
+  const If.response(SeeResponse this.response,
+      {this.then = const [], this.otherwise = const []})
+      : condition = '',
+        kind = IfKind.response,
+        op = null,
+        expected = '';
 }
 
+/// Which condition an [If] tests.
+enum IfKind { appears, platform, value, response }
+
 /// Emits a `repeat N times` block.
+///
+/// Two loops that run on a condition (FP-242), each with an optional cap
+/// ([maxTimes], written `up to N times`):
+///
+///   Repeat.whileAppears('Load more', body: [...]) → repeat while "Load more" appears
+///   Repeat.untilAppears('Done', maxTimes: 20, body: [...])
+///                                                 → repeat until "Done" appears up to 20 times
+///   Repeat.whileValue('<n>', AssertOp.notEquals, expected: '0', body: [...])
+///   Repeat.untilValue(...)                        → the same on a held text
+///
+/// A target that starts with `#` is a widget id.
 class Repeat extends Step {
   final int times;
   final List<Step> body;
-  const Repeat(this.times, {this.body = const []});
+  final RepeatKind kind;
+  final String? target;
+  final AssertOp? op;
+  final String expected;
+  final int? maxTimes;
+  const Repeat(this.times, {this.body = const []})
+      : kind = RepeatKind.counted,
+        target = null,
+        op = null,
+        expected = '',
+        maxTimes = null;
+  const Repeat.whileAppears(String this.target,
+      {this.maxTimes, this.body = const []})
+      : times = 0,
+        kind = RepeatKind.whileAppears,
+        op = null,
+        expected = '';
+  const Repeat.untilAppears(String this.target,
+      {this.maxTimes, this.body = const []})
+      : times = 0,
+        kind = RepeatKind.untilAppears,
+        op = null,
+        expected = '';
+  const Repeat.whileValue(String this.target, AssertOp this.op,
+      {this.expected = '', this.maxTimes, this.body = const []})
+      : times = 0,
+        kind = RepeatKind.whileValue;
+  const Repeat.untilValue(String this.target, AssertOp this.op,
+      {this.expected = '', this.maxTimes, this.body = const []})
+      : times = 0,
+        kind = RepeatKind.untilValue;
+}
+
+/// Which loop a [Repeat] is.
+enum RepeatKind {
+  counted,
+  whileAppears,
+  untilAppears,
+  whileValue,
+  untilValue
 }
 
 // ---- Dart escape hatch ----
@@ -505,38 +825,81 @@ class RunDart extends Step {
 
 // ---- HTTP ----
 
-enum HttpMethod { get, post, put, delete }
+enum HttpMethod { get, post, put, delete, patch, head, options }
 
 /// Emits a `when the app calls METHOD /path` mock block.
+///
+/// [afterSeconds] delays the answer (`respond with 200 after 3 seconds`) and
+/// `Mock.networkFailure` drops the connection instead of answering
+/// (`respond with network failure`). The methods patch, head and options are
+/// written too (FP-242).
 class Mock extends Step {
   final HttpMethod method;
   final String path;
   final int status;
   final String body;
+  final int? afterSeconds;
+  final bool failNetwork;
   const Mock({
     required this.method,
     required this.path,
     this.status = 200,
     this.body = '',
-  });
+    this.afterSeconds,
+  }) : failNetwork = false;
+  const Mock.networkFailure({
+    required this.method,
+    required this.path,
+    this.afterSeconds,
+  })  : status = 200,
+        body = '',
+        failNetwork = true;
 }
 
-/// Emits: `call METHOD "url" with body "..."`.
+/// Emits: `call METHOD "url" with body "..."`. [headers] are written as
+/// `with header "Name: value"`, one each (FP-242).
 class CallHttp extends Step {
   final HttpMethod method;
   final String url;
   final String? body;
-  const CallHttp({required this.method, required this.url, this.body});
+  final List<String> headers;
+  const CallHttp(
+      {required this.method,
+      required this.url,
+      this.body,
+      this.headers = const []});
+}
+
+/// One stop of a [Travel] route (FP-242).
+class Waypoint {
+  final double lat;
+  final double lng;
+  const Waypoint(this.lat, this.lng);
+}
+
+/// Emits a GPS route (FP-242): `travel to`, one `lat, lng` line per waypoint
+/// and, with [overSeconds], an `over N seconds` line after the block.
+/// Simulator and emulator only.
+class Travel extends Step {
+  final List<Waypoint> waypoints;
+  final double? overSeconds;
+  const Travel(this.waypoints, {this.overSeconds});
 }
 
 // ---- Recipe invocation ----
 
 /// Invokes a recipe declared via `@ProbeRecipe`. Emits the recipe name and
 /// quoted arguments, e.g. `sign in "alice@example.com" "hunter2"`.
+///
+/// [named] adds named arguments after the positional ones, written
+/// `name=value` with no space around the `=`: a string value is quoted, a
+/// number is not (`RecipeStep('add item', named: {'qty': 2, 'size': 'L'})`
+/// writes `add item qty=2 size="L"`). Names are ASCII letters, digits and `_`.
 class RecipeStep extends Step {
   final String name;
   final List<String> args;
-  const RecipeStep(this.name, {this.args = const []});
+  final Map<String, Object> named;
+  const RecipeStep(this.name, {this.args = const [], this.named = const {}});
 }
 
 // ---- Composite test steps (only valid inside ProbeCompositeTest.body) ----

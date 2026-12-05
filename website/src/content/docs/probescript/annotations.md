@@ -5,7 +5,7 @@ description: Declare ProbeScript tests as Dart annotations on your Flutter widge
 
 Annotations let you keep test definitions next to the widget code they exercise. Two Dart packages handle the loop:
 
-- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 99 step classes and 11 selector classes.
+- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 117 step classes and 12 selector classes.
 - **[`flutter_probe_gen`](https://pub.dev/packages/flutter_probe_gen)** — `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
 Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs, unless the id is a shared `const` that the widget also uses (see [Bind ids to your widget keys](#bind-ids-to-your-widget-keys)). The generator also fails the build for a step it cannot resolve.
@@ -137,7 +137,7 @@ The emitted `.probe` block uses the standard `composite test` / `devices` / `syn
 
 ## Step DSL — full coverage
 
-There are 99 step classes, each a `const` Dart class. Common ones:
+There are 117 step classes, each a `const` Dart class. Common ones:
 
 | Class | Emits |
 |---|---|
@@ -187,18 +187,36 @@ There are 99 step classes, each a `const` Dart class. Common ones:
 | `StoreText(TextSel('Price'), as: 'price')` | `store text of "Price" as price` |
 | `WaitForResponse('/api/me', method: 'get', status: 200)` | `wait for response GET "/api/me" status 200` |
 | `SeeResponse.status('/api/me', 200)` (also `.belowMs`, `.contains`, `.jsonEquals`, `.jsonExists`, `.jsonIsType`, `.matchesContract`) | `see response "/api/me" status 200` and the other `response-check` forms |
+| `PressDeviceKey(DeviceKey.lock)` (also `power`, `volumeUp`, `volumeDown`) | `press lock` / `press power` / `press volume up` / `press volume down` |
+| `TapAt(ScreenPoint.percent(50, 25))` / `TapAt(ScreenPoint.pixels(120, 300), times: 5, everyMs: 200)` / `DoubleTapAt(...)` / `LongPressAt(...)` | `tap at 50%, 25%` / `tap at 120, 300 5 times every 200 ms` / `double tap at ...` / `long press at ...` |
+| `SwipeBetween(ScreenPoint.percent(50, 80), ScreenPoint.percent(50, 20), overMs: 300)` | `swipe from 50%, 80% to 50%, 20% over 300 ms` |
+| `Tap(text: 'Map', at: ScreenPoint.percent(25, 75))` / `Tap(text: 'Item', times: 3, everyMs: 200)` | `tap "Map" at 25%, 75%` / `tap "Item" 3 times every 200 ms` |
+| `Tap(text: 'Save', state: SeeState.enabled)` (also `DoubleTap`, `LongPress`, `Clear`) | `tap "Save" enabled` |
+| `Swipe.up(on: TextSel('Feed'), startPercent: 80, distancePercent: 30)` | `swipe up "Feed" from 80 percent over 30 percent` |
+| `Scroll.down(until: TextSel('Terms'))` | `scroll down until "Terms" appears` |
+| `Erase(5)` / `Erase()` / `CopyText(TextSel('Order'))` | `erase 5 characters` / `erase characters` / `copy text of "Order"` |
+| `SetDarkMode(true)` / `SetOrientation.landscape()` / `SetFontScale.factor(1.3)` / `SetFontScale.category('accessibility-large')` | `set dark mode on` / `set orientation "landscape"` / `set font scale 1.3` / `set font scale "accessibility-large"` |
+| `ToggleAppearance()` / `ToggleAirplaneMode()` / `StartRecording('flow')` / `StopRecording()` | `toggle appearance` / `toggle airplane mode` / `start recording "flow"` / `stop recording` |
+| `UnsetPermission('camera')` / `UnsetAllPermissions()` | `unset permission "camera"` / `unset all permissions` |
+| `WaitIdle()` / `WaitUntil.appears('Order', matching: '[0-9]+')` | `wait until idle` / `wait until "Order" appears matching "[0-9]+"` |
+| `Open(appId: 'com.example.other', args: ['--reset'])` / `Kill(appId: ...)` / `ClearAppData(appId: ...)` / `OpenLink(url, inApp: true)` | `open the app "com.example.other" with "--reset"` / `kill the app "..."` / `clear app data "..."` / `open link "url" in the app` |
+| `TakeScreenshot('logo', of: TextSel('Logo'))` / `CompareScreenshot('logo', of: IdSel('logo'), against: 'base/logo.png', withinPercent: 95)` | `take screenshot "logo" of "Logo"` / `compare screenshot "logo" of #logo against "base/logo.png" within 95 percent` |
+| `If.platform('ios', then: [...])` / `If.value('<n>', AssertOp.equals, expected: '3', then: [...])` / `If.response(SeeResponse.status('/api/me', 200), then: [...])` | `if platform ios` / `if "<n>" equals "3"` / `if response "/api/me" status 200` |
+| `Repeat.whileAppears('Load more', maxTimes: 5, body: [...])` / `Repeat.untilAppears('#done', ...)` / `Repeat.whileValue(...)` / `Repeat.untilValue(...)` | `repeat while "Load more" appears up to 5 times` / `repeat until #done appears` / the same on a held text |
+| `Mock(method: HttpMethod.patch, path: '/x', afterSeconds: 3)` / `Mock.networkFailure(method: HttpMethod.get, path: '/x')` | `when the app calls PATCH "/x"` with `respond with 200 after 3 seconds` / `respond with network failure` |
+| `CallHttp(method: HttpMethod.post, url: '...', headers: ['X-Id: 7'])` / `RecipeStep('add item', named: {'qty': 2})` | `call POST "..." with header "X-Id: 7"` / `add item qty=2` |
+| `Travel([Waypoint(37.77, -122.41), Waypoint(37.78, -122.40)], overSeconds: 10)` | `travel to` with one `lat, lng` line per waypoint, then `over 10 seconds` |
 | `StoreResponse('/api/me', 'data.plan', as: 'plan')` / `SeeRequests.exactly(1, '/api/me')` / `SeeRequests.none('/api/x')` / `ClearRecordedRequests()` | `store response ...` / `see exactly 1 request ...` / `see no requests ...` / `clear recorded requests` |
 | `StartMeasuring(name: 'checkout')` / `StopMeasuring()` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `start measuring "checkout"` / `stop measuring` / `see memory below 300 MB` |
 | `SetLanguage('de')` / `SetAppearance(Appearance.dark)` / `SetAirplaneMode(on: true)` / `SeeAppearance(Appearance.dark)` | `set language "de"` / `set appearance dark` / `set airplane mode on` / `see appearance dark` |
 | `ClearKeychain()` / `BackgroundApp(seconds: 3)` / `ForegroundApp()` / `AddMedia('fixtures/photo.jpg')` | `clear keychain` / `background the app for 3 seconds` / `bring the app to the foreground` / `add media "fixtures/photo.jpg"` |
 | `ProbeSuite(uses: ['recipes/auth.probe'])` | `use "recipes/auth.probe"` at the top of the file |
 
-The steps above marked as added after 0.9.9 are unreleased. A few ProbeScript forms still have no annotation (point taps, `swipe from ... to`,
-`scroll ... until`, `if response` / `if platform`, `repeat while` / `until`, `travel`, mock `network failure` / `after`, `containing` selectors,
-other-app ids on `open` / `kill` / `clear app data`, `compare screenshot ... of`); they are listed one per line, with the reason, in
-`probe_gen/test/grammar_exclusions.txt`. Use `RunDart` or a hand-written `.probe` file for those. A test keeps that list honest: every statement
-production of the [grammar](/probescript/grammar/) is mapped to its step class in `probe_gen/test/grammar_annotation_map.txt` or listed in the
-exclusions file, so a new ProbeScript form cannot ship without an annotation or a recorded reason.
+The steps above marked as added after 0.9.9 are unreleased. Every production of the [grammar](/probescript/grammar/) has an annotation form
+now (FP-242). The one thing the annotations cannot write is what the grammar does not make a step: use `RunDart` or a hand-written `.probe` file
+for anything a future grammar change adds before its class exists. A test keeps this honest: every statement production of the grammar is mapped
+to its step class in `probe_gen/test/grammar_annotation_map.txt` or listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` (empty
+today), so a new ProbeScript form cannot ship without an annotation or a recorded reason.
 
 ### Selectors
 
@@ -218,6 +236,10 @@ Tap(selector: LeftOf('a', anchor: 'b'))
 Tap(selector: RightOf('a', anchor: 'b'))
 Tap(selector: InContainer('Email', container: 'LoginForm'))
 Tap(selector: L10nSel('saveButton'))  // l10n "saveButton": text from the app's ARB files
+Tap(selector: TextSel.exact('Save'))                                  // exact "Save": the whole text, not a substring
+Tap(selector: TextSel.regex('Item [0-9]+'))                           // regex "Item [0-9]+"
+Tap(selector: ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('Alpha')))  // #card containing "Alpha"
+Tap(selector: ScopedSel(TextSel('Buy'), ScopeRelation.inside, IdSel('card_a')))      // "Buy" in #card_a
 ```
 
 ## Bind ids to your widget keys
@@ -467,7 +489,7 @@ Put the output under `lib/` of a package that depends on `flutter_probe_annotati
         Tap(text: 'Sign In'),
         Type('alice@example.com', into: Field(id: 'email_field')),
         See('Order summary'),
-        // TODO(migrate): tap at 50%,50%
+        // TODO(migrate): close keyboard
         GoBack(),
       ],
     ),
@@ -477,7 +499,7 @@ class CheckoutFlow {}
 ```
 
 - **What it is made from.** The migration converts the flow to ProbeScript exactly as it does for `.probe` output, lints that ProbeScript, and then writes it as annotation steps. The summary, the report (`--report`) and the exit code are the same; the lint line numbers refer to that ProbeScript.
-- **Steps with no annotation form.** Some ProbeScript has no annotation class or field yet (the productions listed in `probe_gen/test/grammar_exclusions.txt`: a tap at a screen point, `scroll ... until`, `swipe ... over N percent`, `repeat while`, `if platform`, `wait until idle`, ...). Such a step is never dropped: it stays in the Dart as a `// TODO(migrate):` comment that quotes the step, and the migration prints a warning that names the missing form. The summary counts these under `annotation-gap`, next to the usual TODO categories. `close keyboard` is also left as a TODO comment. The generated `.probe` lacks those steps until you write them or the DSL gains the form.
+- **Steps the migrator does not map.** Every ProbeScript form has an annotation class or field now, so a flow converts without losing a step to a missing form (tap at a point, `scroll ... until`, `repeat while`, `if platform`, `travel`, mocks with `after` or `network failure`, ... all convert). A step the migrator has no mapping for, such as `close keyboard`, an exact or regex match on an ordinal selector, or a mock delay that is not a whole number of seconds, is never dropped: it stays in the Dart as a `// TODO(migrate):` comment that quotes the step, and the migration prints a warning that names why. The summary counts these under `annotation-gap`, next to the usual TODO categories. The generated `.probe` lacks those steps until you write them.
 - **Checked offline.** The tests of the migration run `dart analyze` over the generated Dart against `flutter_probe_annotation`, and a fixture of a migrated flow goes through the `flutter_probe_gen` builder test, so the output compiles and generates lintable `.probe`.
 - **Nothing else changes.** Without `--format` the command writes `.probe` files as before. The `migrate_maestro` MCP tool takes the same `format` argument.
 

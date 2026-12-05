@@ -704,9 +704,10 @@ func TestMigrateMaestro_WorkspaceConfigSelectsFlowsAndWritesProbeYAML(t *testing
 
 // FP-234: migrate_maestro takes format "annotations" (experimental), the same as probe migrate maestro --format annotations.
 func TestMigrateMaestro_FormatAnnotations(t *testing.T) {
-	flow := "- launchApp\n- tapOn: \"Go\"\n- tapOn:\n    point: \"50%,50%\"\n"
+	// The point tap has a form since FP-242 and is written as TapAt; hideKeyboard is the step the migrator still has no mapping for.
+	flow := "- launchApp\n- tapOn: \"Go\"\n- tapOn:\n    point: \"50%,50%\"\n- hideKeyboard\n"
 	text := migrateText(t, map[string]any{"yaml": flow, "format": "annotations"})
-	for _, want := range []string{`"format": "annotations"`, `"dart":`, "@ProbeSuite(", "Tap(text: 'Go')", "TODO(migrate): tap at 50%,50%", "Format: annotations (experimental)", `"verdict": "converted_with_todos"`, "annotation-gap"} {
+	for _, want := range []string{`"format": "annotations"`, `"dart":`, "@ProbeSuite(", "Tap(text: 'Go')", "TapAt(ScreenPoint.percent(50.0, 50.0))", "TODO(migrate): close keyboard", "Format: annotations (experimental)", `"verdict": "converted_with_todos"`, "annotation-gap"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}

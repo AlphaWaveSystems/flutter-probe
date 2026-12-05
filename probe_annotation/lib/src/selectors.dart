@@ -10,10 +10,20 @@ sealed class Selector {
 /// Selects a widget by its visible text content.
 ///
 /// Emits ProbeScript: `"value"`.
+///
+/// [mode] says how the text is compared: a substring by default,
+/// `TextSel.exact('Save')` writes `exact "Save"` (the whole text) and
+/// `TextSel.regex('Item [0-9]+')` writes `regex "Item [0-9]+"` (FP-242).
 class TextSel extends Selector {
   final String value;
-  const TextSel(this.value);
+  final TextMode mode;
+  const TextSel(this.value, {this.mode = TextMode.contains});
+  const TextSel.exact(String value) : this(value, mode: TextMode.exact);
+  const TextSel.regex(String value) : this(value, mode: TextMode.regex);
 }
+
+/// How a [TextSel] compares the text of a widget.
+enum TextMode { contains, exact, regex }
 
 /// Selects a widget by its `ValueKey` or `Semantics.identifier`.
 ///
@@ -97,4 +107,24 @@ class InContainer extends Selector {
 class L10nSel extends Selector {
   final String key;
   const L10nSel(this.key);
+}
+
+/// How a [ScopedSel] relates its target to its anchor.
+enum ScopeRelation { inside, below, above, leftOf, rightOf, containing }
+
+/// A target and the anchor that scopes it, where both may be a text or an
+/// id (FP-242). The older [InContainer], [Below], [Above], [LeftOf] and
+/// [RightOf] take texts only.
+///
+///   ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('Alpha'))
+///       → #card containing "Alpha"
+///   ScopedSel(TextSel('Buy'), ScopeRelation.inside, IdSel('card_a'))
+///       → "Buy" in #card_a
+///
+/// [target] and [anchor] take a [TextSel], an [IdSel] or a [Field].
+class ScopedSel extends Selector {
+  final Selector target;
+  final ScopeRelation relation;
+  final Selector anchor;
+  const ScopedSel(this.target, this.relation, this.anchor);
 }

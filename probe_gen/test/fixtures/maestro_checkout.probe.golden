@@ -17,6 +17,8 @@ test "Checkout with a saved card"
   repeat 2 times
     scroll down
     tap "Next"
+  tap at 50%, 50%
+  scroll down until "Footer" appears
   set location 37.7749, -122.4194
   take screenshot "summary"
   go back
