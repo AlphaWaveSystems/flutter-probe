@@ -691,7 +691,7 @@ func (p *Parser) clearTakesBareWord() bool {
 	defer func() { p.pos = saved }()
 	p.advance() // clear
 	p.skipFillers()
-	return p.peek().Type == TOKEN_IDENT
+	return p.peek().Type == TOKEN_IDENT && !p.atMatchMode()
 }
 
 // ---- Action parsers ----
@@ -810,7 +810,7 @@ func (p *Parser) parseActionType() (Step, error) {
 	}
 	var sel *Selector
 	// "into the 'Field' field"
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -848,7 +848,7 @@ func (p *Parser) parseActionSwipe() (Step, error) {
 	}
 	p.skipFillers()
 	var sel *Selector
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -913,7 +913,7 @@ func (p *Parser) parseActionScroll() (Step, error) {
 	dir := p.parseDirection()
 	p.skipFillers()
 	var sel *Selector
-	if p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID {
+	if p.atTargetStart() {
 		s := p.parseSelector()
 		sel = &s
 	}
@@ -925,7 +925,7 @@ func (p *Parser) parseActionScroll() (Step, error) {
 	if p.peek().Type == TOKEN_UNTIL {
 		p.advance()
 		p.skipFillers()
-		if p.peek().Type != TOKEN_STRING && p.peek().Type != TOKEN_ID {
+		if !p.atTargetStart() {
 			return nil, fmt.Errorf("line %d: \"scroll ... until\" needs a target: scroll down until \"Text\" appears, or until #id appears", line)
 		}
 		u := p.parseSelector()
@@ -2172,6 +2172,7 @@ func (p *Parser) parseSelector() Selector {
 		p.advance()
 		p.skipFillers()
 		text := ""
+		match := p.parseMatchMode()
 		if p.peek().Type == TOKEN_STRING {
 			text = p.advance().Literal
 		} else if p.peek().Type == TOKEN_ID {
@@ -2194,8 +2195,12 @@ func (p *Parser) parseSelector() Selector {
 			}
 		}
 		_ = container
-		return Selector{Kind: SelectorOrdinal, Text: text, Ordinal: ord}
+		return Selector{Kind: SelectorOrdinal, Text: text, Ordinal: ord, Match: match}
 	}
+
+	// FP-258: `exact "Item 1"` / `regex "Item \\d+"` before a quoted text says how it is compared.
+	match := p.parseMatchMode()
+	tok = p.peek()
 
 	// #id selector, alone or scoped (FP-173): #id in "List", #id below "Title", #id containing "Name"
 	if tok.Type == TOKEN_ID {
@@ -2216,17 +2221,18 @@ func (p *Parser) parseSelector() Selector {
 			p.skipFillers()
 			if p.peek().Type == TOKEN_STRING {
 				container := p.advance().Literal
-				return Selector{Kind: SelectorPositional, Text: text, Container: container}
+				return Selector{Kind: SelectorPositional, Text: text, Container: container, Match: match}
 			}
 			if p.peek().Type == TOKEN_ID {
 				container := strings.TrimPrefix(p.advance().Literal, "#")
-				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true}
+				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true, Match: match}
 			}
 		}
 		if sel, ok := p.parseScopedSuffix(text, false, true); ok {
+			sel.Match = match
 			return sel
 		}
-		return Selector{Kind: SelectorText, Text: text}
+		return Selector{Kind: SelectorText, Text: text, Match: match}
 	}
 
 	// Bare ident (widget type or keyword)
@@ -2237,6 +2243,43 @@ func (p *Parser) parseSelector() Selector {
 
 	// Fallback
 	return Selector{Kind: SelectorText, Text: ""}
+}
+
+// atMatchMode reports whether the next tokens are a match mode word (`exact` or `regex`) followed by a quoted text. Consumes nothing.
+func (p *Parser) atMatchMode() bool {
+	t := p.peek()
+	if t.Type != TOKEN_IDENT || p.peekAt(1).Type != TOKEN_STRING {
+		return false
+	}
+	switch strings.ToLower(t.Literal) {
+	case MatchExact, MatchRegex:
+		return true
+	}
+	return false
+}
+
+// atTargetStart reports whether the next token starts the target of a type, swipe or scroll step: a quoted text, an #id, or a match mode word and a quoted text.
+func (p *Parser) atTargetStart() bool {
+	return p.peek().Type == TOKEN_STRING || p.peek().Type == TOKEN_ID || p.atMatchMode()
+}
+
+// parseMatchMode reads the word before a quoted text that says how it is compared (FP-258): `exact` (the whole text) or `regex` (a regular expression that
+// must match the whole text). It consumes the word only when a quoted text follows it, so a widget type or a recipe word that happens to be spelled
+// `regex` or `exact` reads as it always did. It returns "" and consumes nothing otherwise.
+func (p *Parser) parseMatchMode() string {
+	if !p.atMatchMode() {
+		return ""
+	}
+	t := p.peek()
+	switch strings.ToLower(t.Literal) {
+	case MatchExact:
+		p.advance()
+		return MatchExact
+	case MatchRegex:
+		p.advance()
+		return MatchRegex
+	}
+	return ""
 }
 
 // parseScopedSuffix reads what may follow a selector's first operand (FP-173): `in <ref>`, `below|above|left of|right of <ref>` or `containing <ref>`, where <ref> is a

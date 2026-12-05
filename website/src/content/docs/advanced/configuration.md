@@ -22,7 +22,7 @@ defaults:
   video: false
   retry_failed_tests: 1
   grant_permissions_on_clear: true
-  match: exact                 # text matching: exact (default) or loose (fold case, accents, apostrophes, whitespace); --match-loose overrides
+  match: exact                 # text matching: exact (default, a case-sensitive substring), loose (fold case, accents, apostrophes, whitespace) or whole (the selector text must equal the widget's whole text, like Maestro); --match-loose / --match-whole override
   crash_evidence: false        # Android: when a step loses its connection and the app died, print why (exit reason, crash text; masked) for the failed test; also for a test that ran past test_timeout. --crash-evidence turns it on for one run
   implicit_wait: 0s            # retry tap/type/see on "not found" for up to this long (Maestro-style); 0 = off. --implicit-wait overrides
   include_tags: []             # run only tests carrying any of these tags (OR; case and a leading @ ignored), e.g. [smoke, critical]. --include-tags / --tag replace the list

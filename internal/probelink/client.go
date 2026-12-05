@@ -418,6 +418,9 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 	if err := checkScopedSelectors(h, req.Params); err != nil {
 		return nil, err
 	}
+	if err := checkTextMatch(h, req.Params); err != nil {
+		return nil, err
+	}
 
 	ch := make(chan Response, 1)
 	c.mu.Lock()

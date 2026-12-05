@@ -147,6 +147,25 @@ Selectors that scope one widget to another convert: `below`, `above`, `leftOf` a
 
 The ProbeScript steps you will use that have no Maestro command to convert from are `store text of #total as amount`, `assert ... equals`, `fail "message"` and `see "Home" is selected`; the [syntax guide](/probescript/syntax/) lists them all.
 
+## Text selectors
+
+Maestro treats every `text` as a regular expression that has to match the **whole** text of the element, so `tapOn: "Item 1"` taps "Item 1" but not "Item 10". A ProbeScript text selector is a **substring**: `tap "Item 1"` also finds "Item 10". Two forms close the gap, and the converter writes the second one for you:
+
+- `tap exact "Item 1"` matches a widget whose whole text is `Item 1`.
+- `tap regex "Item \\d+"` matches a widget whose whole text matches the regular expression, like Maestro (a backslash is written twice in a ProbeScript string). `Order #\\d+`, `Item.*` and `Yes|No` all work.
+
+They work on every selector step (`tap`, `long press`, `double tap`, `clear`, `type ... into`, `scroll`, `swipe`, `see`, `don't see`, `see exactly N`) and with `2nd`, `in`, `below` and the other scoped forms (the container or the anchor stays a substring). Run with `probe test --match-whole` (or `defaults.match: whole`) to make every text selector without a mode of its own whole-text, as it is in Maestro. They need a `probe_agent` that reports `text_match`; an older agent is refused before the step is sent. `--match-loose` makes both modes ignore case.
+
+| Maestro | Converted to | Why |
+|---|---|---|
+| `tapOn: "Item.*"` | `tap on regex "Item.*"` | starts with: a substring would also find "My Item" |
+| `tapOn: "Order #\\d+"` | `tap on regex "Order #\\d+"` | a pattern |
+| `assertVisible: "Item \\d+"` | `see regex "Item \\d+"` | a pattern |
+| `tapOn: ".*Continue.*"` | `tap on "Continue"` | contains: the same as a substring |
+| `tapOn: "Login"` | `tap on "Login"` | Maestro compares the whole text; add `--match-whole` (or write `exact "Login"`) if a longer text such as "Login failed" is on the same screen |
+
+Maestro's docs do not say whether text matching ignores case; ProbeScript is case-sensitive unless you run with `--match-loose`. A regular expression in a wait (`extendedWaitUntil`) stays a TODO: write the wait on a literal text, then `see regex "..."`.
+
 ## Ids
 
 A Maestro `id:` becomes `#id`. The agent matches `#id` against a widget's **exact string key** (`ValueKey('email_field')`) or a `Semantics(identifier: 'email_field')`. On Android, Maestro's `package:id/` prefix is removed first. Nothing else is used: the match is the whole string, not a part of it, and not a regular expression.
@@ -217,13 +236,13 @@ Left as a `# TODO` line (and counted in the summary) rather than converted:
 - **`copyTextFrom`**: read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
 - **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
 - **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
-- **Regular-expression selectors** (above) and **ids with a regular expression**.
+- **A regular expression in a wait** (`extendedWaitUntil` with `visible: "Got.*it"`) and **ids with a regular expression**. A regular expression in `tapOn`, `longPressOn`-style taps and `assertVisible` / `assertNotVisible` text converts to the `regex` form (see "Text selectors").
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
 - **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.
 - **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so pass it with `probe test -e NAME=value`, export it, or put it in the `environment:` block of probe.yaml (in that order of precedence). A Maestro fallback written as JavaScript maps to `${NAME:-default}`, which you write by hand. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets.
 - **Maestro Cloud**: it runs Maestro flows only; it is not a FlutterProbe provider. See [cloud device farms](/tools/cloud-farms/) and [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
-A file with an unresolved helper, or one that fails lint, is reported as failed and sets the exit code; a file with only TODO lines is reported as "converted with N TODOs" and the TODOs are yours to finish. Nothing is dropped without a warning, with one exception to watch for: a regular expression that is really a literal (`"Item .*"`) is reduced to its literal text (`"Item "`) without a TODO.
+A file with an unresolved helper, or one that fails lint, is reported as failed and sets the exit code; a file with only TODO lines is reported as "converted with N TODOs" and the TODOs are yours to finish. Nothing is dropped without a warning, with one exception to watch for: a regular expression that is really a substring (`".*Continue.*"`) is reduced to its literal text (`"Continue"`) without a TODO, and so is a plain text (`"Login"`), which Maestro compares as a whole and ProbeScript as a substring.
 
 ## CI equivalents
 

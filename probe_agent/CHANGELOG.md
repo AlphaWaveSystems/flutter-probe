@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Selectors take a `match` mode for their own text: `exact` (the widget's whole text, folded when `loose`) and `regex` (a regular expression that must match the whole text, like Maestro's text selector; case-insensitive when `loose`). The default stays a substring. A container or an anchor of a scoped selector is still a substring. A pattern that is not a valid regular expression fails the step with the reason. The handshake reports the `text_match` capability.
 - Changed: the `rotate`, `shake` and `toggle` device actions return an error (`rotate is not supported on <platform> by the agent: ...`) instead of answering ok and doing nothing. The CLI performs rotate and shake from the host and sends toggle as a tap, so a normal run never reaches the agent with them.
 
 ## 0.33.0 - 2026-12-04

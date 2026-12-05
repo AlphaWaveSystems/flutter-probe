@@ -17,6 +17,7 @@ mock-step | the "network failure" and "after N seconds" parts of respond, and th
 travel-step | GPS route with waypoints and "over N seconds": no step class yet
 waypoint-line | part of travel-step: no step class yet
 containing-suffix | the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only
+match-mode | the exact and regex text modes of a selector: the selector classes compare a substring only
 open-app-step | "open the app" for another app id and launch arguments: Open takes no arguments
 kill-step | killing another app by id: Kill takes no argument
 clear-data-step | clearing another app's data by id: ClearAppData takes no argument

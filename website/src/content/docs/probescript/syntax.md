@@ -40,6 +40,8 @@ ProbeScript supports multiple strategies for identifying widgets:
 | Text match | `"text"` | `tap "Submit"` |
 | Widget key | `#keyName` | `tap #loginButton` |
 | Widget type | `<TypeName>` | `tap <ElevatedButton>` |
+| Whole text | `exact "text"` | `tap exact "Item 1"` (not "Item 10") |
+| Regular expression | `regex "pattern"` (matches the whole text) | `tap regex "Item \\d+"` |
 | Ordinal | `1st "Item"`, `2nd "Item"` | `tap 2nd "Add"` |
 | Positional | `"text" in "Container"` | `tap "Edit" in "Settings"` |
 | Scoped by id | `"text" in #id`, `#id in #id` | `tap "Buy" in #card_b` |
@@ -123,6 +125,19 @@ the target only exists once enough has been scrolled — and then brings the tar
 It stops early when the list can't move further, and fails with the visible texts if the target never
 shows up. It is the equivalent of Maestro's `scrollUntilVisible`. Use `on "List"` to pick which
 scrollable when a screen has several.
+
+## Exact and regular-expression text
+
+A quoted text is a **substring** by default, so `tap "Item 1"` also finds "Item 10". Put `exact` or `regex` before the text to say how it is compared (the same on `tap`, `see`, `type ... into`, `scroll`, `swipe` and the other selector steps):
+
+```
+tap exact "Item 1"              # the whole text is Item 1
+tap regex "Item \\d+"           # the whole text matches the expression, like Maestro's text selector
+see exactly 3 regex "Order #\\d+"
+tap 2nd regex "Item \\d+"
+```
+
+A backslash is written twice inside a ProbeScript string. `.` also matches a line break, and the expression has to match all of the text (`Item.*` finds "Item 1" and not "My Item"). The container or anchor of `in`, `below` and the other scoped forms stays a substring. A pattern that is not a valid expression fails the step with the reason. `probe test --match-whole` makes every text selector without a mode of its own whole-text. These forms need a `probe_agent` that reports `text_match`.
 
 ## Matching text in several languages
 

@@ -24,6 +24,7 @@ const widgetFamilies = <String>[
   'gestures',
   'pickers',
   'points',
+  'textmatch',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -40,6 +41,7 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'gestures' => const GesturesFamilyScreen(),
   'pickers' => const PickersFamilyScreen(),
   'points' => const PointsFamilyScreen(),
+  'textmatch' => const TextMatchFamilyScreen(),
   _ => null,
 };
 
@@ -1815,4 +1817,34 @@ class _PointsFamilyScreenState extends State<PointsFamilyScreen> {
       ),
     );
   }
+}
+
+/// Texts that are part of one another, for the text match modes (FP-258): a plain `tap "Item 1"` also finds "Item 10", `exact` and `regex` do
+/// not. Every row shows what was tapped as `Tapped: <text>`.
+class TextMatchFamilyScreen extends StatefulWidget {
+  const TextMatchFamilyScreen({super.key});
+
+  @override
+  State<TextMatchFamilyScreen> createState() => _TextMatchFamilyScreenState();
+}
+
+class _TextMatchFamilyScreenState extends State<TextMatchFamilyScreen> {
+  static const rows = ['Item 1', 'Item 2', 'Item 10', 'My Item 3', 'Order #42', 'Order #4a'];
+  String _tapped = 'none';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Text match')),
+    body: ListView(
+      children: [
+        for (final row in rows)
+          InkWell(
+            key: ValueKey('wf_match_${row.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_').toLowerCase()}'),
+            onTap: () => setState(() => _tapped = row),
+            child: Padding(padding: const EdgeInsets.all(16), child: Text(row)),
+          ),
+        _state('wf_match_tapped', 'Tapped: $_tapped'),
+      ],
+    ),
+  );
 }

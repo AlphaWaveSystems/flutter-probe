@@ -419,4 +419,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "742a57620370d7dc03e4375d1bf660c93e3f4cdc7a2f222b2016850ea988a4b4";
+export const SOURCE_SHA256 = "266a44451ac393dc8bcc3c997b0bf48c9f35ec026fd8fdbb91b3b1993d8450cb";
