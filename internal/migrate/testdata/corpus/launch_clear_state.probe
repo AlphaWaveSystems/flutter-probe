@@ -2,4 +2,3 @@
 
 test "launch_clear_state"
   clear app data
-  open the app

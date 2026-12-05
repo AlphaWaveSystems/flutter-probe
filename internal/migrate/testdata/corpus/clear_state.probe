@@ -2,4 +2,4 @@
 
 test "clear_state"
   clear app data
-  open the app
+  restart the app

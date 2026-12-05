@@ -1,5 +1,5 @@
 # Converted from Maestro — app: com.example.shop
 
 test "extended_wait"
-  open the app
+  restart the app
   wait until "Done" appears within 10 seconds

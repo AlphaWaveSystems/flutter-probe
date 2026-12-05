@@ -1,6 +1,6 @@
 # Converted from Maestro — app: com.example.shop
 
 test "conditional_run"
-  open the app
+  restart the app
   if "Allow" appears
     tap on "Allow"
