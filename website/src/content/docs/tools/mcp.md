@@ -153,6 +153,16 @@ test "pick the right item"
 
 `probe test --match-whole` (or `defaults.match: whole`) makes every text selector without a mode of its own whole-text. `migrate_maestro` converts a Maestro text selector that is a regular expression (`tapOn: "Item.*"`, `assertVisible: "Order #\\d+"`) to the `regex` form instead of a TODO.
 
+Screenshot steps take a crop, a baseline path and a match percentage (`write_test` keeps them; `migrate_maestro` writes them for `takeScreenshot` and `assertScreenshot`):
+
+```probe
+  take screenshot "price" of "Price Label"
+  compare screenshot "hero" against "baselines/hero.png" within 95 percent
+  compare screenshot "price" of "Price Label" within 99 percent
+```
+
+`against` is a `.png` path inside the project folder (an absolute path or one that leaves the folder is refused); `within N percent` is the share of the picture that must be unchanged, so `within 95 percent` allows 5 percent of the pixels to differ. Without it the `visual.threshold` of `probe.yaml` applies. `migrate_maestro` maps `assertScreenshot: {path, cropOn, thresholdPercentage}` to `of`, `against` and `within N percent` (Maestro's default of 95 percent is written out), and `takeScreenshot: {cropOn}` to `of`.
+
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 
 ```probe

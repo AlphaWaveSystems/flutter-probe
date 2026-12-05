@@ -22,7 +22,8 @@ match-mode | the exact and regex text modes of a selector: the selector classes 
 open-app-step | "open the app" for another app id and launch arguments: Open takes no arguments
 kill-step | killing another app by id: Kill takes no argument
 clear-data-step | clearing another app's data by id: ClearAppData takes no argument
-compare-screenshot-step | the "of <selector>" scope: CompareScreenshot takes a name only
+compare-screenshot-step | the "of <selector>" scope, the "against" baseline path and "within N percent": CompareScreenshot takes a name only (FP-263)
+screenshot-crop | the "of <selector>" crop of take screenshot: TakeScreenshot takes a name only (FP-263)
 open-link-step | the "in the app" suffix: OpenLink has no field for it
 wait-idle-step | "wait until idle" (and "wait idle"): no step class yet
 copy-text-step | copy text of a widget to the clipboard: no step class yet (FP-250)

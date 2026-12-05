@@ -430,6 +430,10 @@ test "screenshots and diagnostics"
   compare screenshot "baseline"
   compare screenshot "price_tag" of "Price Label"
   compare screenshot called "hero"
+  take screenshot "price_crop" of "Price Label"
+  compare screenshot "hero" against "baselines/hero.png"
+  compare screenshot "hero" within 95 percent
+  compare screenshot "price_tag" of "Price Label" against "baselines/price.png" within 99 percent
   dump tree
   dump the widget tree
   save logs

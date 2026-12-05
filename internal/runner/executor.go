@@ -580,12 +580,22 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		case parser.VerbPressKey:
 			return "press " + s.Name
 		case parser.VerbTakeShot:
+			if s.Sel != nil {
+				return fmt.Sprintf("screenshot %q of %q", s.Name, s.Sel.Text)
+			}
 			return fmt.Sprintf("screenshot %q", s.Name)
 		case parser.VerbCompareShot:
+			label := fmt.Sprintf("compare screenshot %q", s.Name)
 			if s.Sel != nil {
-				return fmt.Sprintf("compare screenshot %q of %q", s.Name, s.Sel.Text)
+				label += fmt.Sprintf(" of %q", s.Sel.Text)
 			}
-			return fmt.Sprintf("compare screenshot %q", s.Name)
+			if s.BaselinePath != "" {
+				label += fmt.Sprintf(" against %q", s.BaselinePath)
+			}
+			if s.MatchPercent > 0 {
+				label += fmt.Sprintf(" within %g percent", s.MatchPercent)
+			}
+			return label
 		case parser.VerbDumpTree:
 			return "dump tree"
 		case parser.VerbLog:
@@ -1041,15 +1051,33 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return err
 		}
 		path, err := e.client.Screenshot(ctx, name)
-		if err == nil && path != "" {
+		if err != nil {
+			return err
+		}
+		if path != "" {
 			e.artifacts = append(e.artifacts, path)
 		}
-		return err
+		// FP-263: "of <selector>" also saves the picture cropped to that widget (name_cropped.png), the way `compare screenshot ... of` does.
+		if a.Sel != nil && path != "" {
+			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", path, a.Sel)
+			if err != nil {
+				return err
+			}
+			e.artifacts = append(e.artifacts, croppedPath)
+		}
+		return nil
 
 	case parser.VerbCompareShot:
 		name, err := e.shotName("compare screenshot", a.Name, false)
 		if err != nil {
 			return err
+		}
+		opts := visual.Options{MatchPercent: a.MatchPercent}
+		if a.BaselinePath != "" {
+			// The path names a file the first run may write, so it is a sink like the screenshot name: a value read from a page cannot choose it.
+			if opts.BaselinePath, err = e.forSink("compare screenshot", a.BaselinePath); err != nil {
+				return err
+			}
 		}
 		path, err := e.client.Screenshot(ctx, name)
 		if err != nil {
@@ -1064,22 +1092,19 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		// later actual image are the widget's region, not the full screen.
 		comparePath := path
 		if a.Sel != nil && path != "" {
-			bounds, boundsErr := e.client.SelectorBounds(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
-			if boundsErr != nil {
-				return fmt.Errorf("compare screenshot %q: resolve %q bounds: %w", a.Name, a.Sel.Text, boundsErr)
-			}
-			croppedPath, cropErr := visual.CropToBounds(path, image.Rect(
-				int(bounds.X), int(bounds.Y),
-				int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
-			))
-			if cropErr != nil {
-				return fmt.Errorf("compare screenshot %q: crop to %q: %w", a.Name, a.Sel.Text, cropErr)
+			croppedPath, err := e.cropShotToSelector(ctx, fmt.Sprintf("compare screenshot %q", a.Name), path, a.Sel)
+			if err != nil {
+				return err
 			}
 			comparePath = croppedPath
 			e.artifacts = append(e.artifacts, croppedPath)
 		}
+		if e.visual == nil && (a.MatchPercent > 0 || a.BaselinePath != "") {
+			// Without a comparator the step compares nothing; a script that asked for a threshold or a baseline file must not pass by doing nothing.
+			return fmt.Errorf("compare screenshot %q: visual comparison is not set up in this run, so `against` and `within` cannot be checked", a.Name)
+		}
 		if e.visual != nil && comparePath != "" {
-			result, cmpErr := e.visual.Compare(a.Name, comparePath)
+			result, cmpErr := e.visual.CompareWith(a.Name, comparePath, opts)
 			if cmpErr != nil {
 				return fmt.Errorf("compare screenshot %q: %w", a.Name, cmpErr)
 			}
@@ -1089,6 +1114,10 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 				e.artifacts = append(e.artifacts, result.DiffPath)
 			}
 			if !result.Passed {
+				if a.MatchPercent > 0 {
+					return fmt.Errorf("visual regression: %q matches %.2f%% of the pixels, needs at least %g%% (within %g percent), diff: %s",
+						a.Name, 100-result.DiffPercent, a.MatchPercent, a.MatchPercent, shownDiff(result.DiffPath))
+				}
 				return fmt.Errorf("visual regression: %q differs by %.2f%% (threshold %.2f%%), diff: %s",
 					a.Name, result.DiffPercent, result.Threshold, shownDiff(result.DiffPath))
 			}
@@ -2556,6 +2585,23 @@ func matchMode(s parser.Selector) string {
 		return parser.MatchExact
 	}
 	return ""
+}
+
+// cropShotToSelector crops the screenshot at path to the on-screen bounds of sel and returns the path of the cropped file (FP-263).
+// step names the step in the error text.
+func (e *Executor) cropShotToSelector(ctx context.Context, step, path string, sel *parser.Selector) (string, error) {
+	bounds, err := e.client.SelectorBounds(ctx, toSelectorParam(e.resolveSelector(*sel)))
+	if err != nil {
+		return "", fmt.Errorf("%s: resolve %q bounds: %w", step, sel.Text, err)
+	}
+	cropped, err := visual.CropToBounds(path, image.Rect(
+		int(bounds.X), int(bounds.Y),
+		int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
+	))
+	if err != nil {
+		return "", fmt.Errorf("%s: crop to %q: %w", step, sel.Text, err)
+	}
+	return cropped, nil
 }
 
 // shownDiff is the diff image path for an error message, or a plain "none" when no file was written.

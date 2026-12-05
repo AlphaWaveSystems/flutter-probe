@@ -134,6 +134,9 @@ Commands for capturing and comparing screenshots.
 | `take screenshot` | `take screenshot "name"` | Save a PNG screenshot |
 | `compare screenshot` | `compare screenshot "baseline"` | Compare against a visual regression baseline |
 | `compare screenshot ... of` | `compare screenshot "price_tag" of "Price Label"` | Scope the comparison to a single widget's on-screen bounds instead of the full screen |
+| `compare screenshot ... against` | `compare screenshot "home" against "baselines/home.png"` | Compare against the reference image at this path (a `.png` inside the project folder; written on the first run) instead of the baseline named by the step |
+| `compare screenshot ... within` | `compare screenshot "home" within 95 percent` | Pass when at least this share of the picture is unchanged (above 0 up to 100); without it the `visual.threshold` of `probe.yaml` applies |
+| `take screenshot ... of` | `take screenshot "price" of "Price Label"` | Also save the screenshot cropped to a single widget's on-screen bounds (`<name>_cropped.png`) |
 | `dump tree` | `dump tree` | Dump the widget tree for debugging |
 | `save device logs` | `save device logs` | Save device logs to the report folder |
 

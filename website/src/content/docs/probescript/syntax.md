@@ -360,6 +360,9 @@ See [Testing against backend data](/advanced/backend-data/).
 take screenshot "checkout_page"    # save PNG to screenshots folder
 take screenshot "checkout_<timestamp>"  # a name that carries the time of the step
 compare screenshot "baseline"      # compare against visual regression baseline
+take screenshot "price" of "Price Label"            # also save the picture cropped to that widget
+compare screenshot "home" against "refs/home.png"   # compare against the image at this path
+compare screenshot "home" within 95 percent         # pass when 95 percent of the picture is unchanged
 dump tree                          # dump widget tree for debugging
 save logs                          # save app logs
 press enter                        # keyboard action key on the focused field (Maestro pressKey: Enter)

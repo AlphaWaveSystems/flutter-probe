@@ -106,20 +106,20 @@ func TestConvertYAML_MaestroDocExamplesFP244(t *testing.T) {
 		{
 			name: "takeScreenshot cropOn and label",
 			yaml: head + "- takeScreenshot:\n    path: LoginScreen\n    cropOn:\n      id: LoginFormContainer\n    label: Take a screenshot of the login form\n",
-			want: []string{`take screenshot "LoginScreen"`}, warn: []string{"cropOn was not preserved"},
+			want: []string{`take screenshot "LoginScreen" of #LoginFormContainer`}, warn: []string{"takeScreenshot label was not preserved"},
 		},
 
 		// assertScreenshot (RC/assertscreenshot): path is the reference image, thresholdPercentage is the match percentage
-		{name: "assertScreenshot shorthand", yaml: head + "- assertScreenshot: splash.png\n", want: []string{`compare screenshot "splash"`}, noWarn: true},
+		{name: "assertScreenshot shorthand", yaml: head + "- assertScreenshot: splash.png\n", want: []string{`compare screenshot "splash" against "splash.png" within 95 percent`}, noWarn: true},
 		{
 			name: "assertScreenshot path, cropOn and threshold",
 			yaml: head + "- assertScreenshot:\n    path: screen.png\n    cropOn:\n      id: banner\n    thresholdPercentage: 98\n",
-			want: []string{`compare screenshot "screen"`}, warn: []string{"thresholdPercentage was not preserved", "cropOn was not preserved"},
+			want: []string{`compare screenshot "screen" of #banner against "screen.png" within 98 percent`}, noWarn: true,
 		},
 		{
 			name: "assertScreenshot threshold from a variable",
 			yaml: "appId: com.example.app\nenv:\n  THRESHOLD_PERCENTAGE: 80\n---\n- assertScreenshot:\n    path: ./screenshot.png\n    thresholdPercentage: ${THRESHOLD_PERCENTAGE}\n",
-			want: []string{`compare screenshot "./screenshot"`}, warn: []string{"thresholdPercentage was not preserved"},
+			want: []string{`compare screenshot "screenshot" against "screenshot.png" within 95 percent`}, warn: []string{"thresholdPercentage ${THRESHOLD_PERCENTAGE} is not a number"},
 		},
 
 		// setAirplaneMode (RC/setairplanemode): the value is enabled or disabled

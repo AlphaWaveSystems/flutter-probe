@@ -1223,8 +1223,15 @@ func (p *Parser) parseActionTakeShot() (Step, error) {
 	} else if p.peek().Type == TOKEN_STRING {
 		name = p.expectString("screenshot name")
 	}
+	// FP-263: an optional "of <selector>" crops the picture to that widget (Maestro's takeScreenshot cropOn).
+	var scope *Selector
+	if p.peek().Type == TOKEN_OF {
+		p.advance() // of
+		s := p.parseSelector()
+		scope = &s
+	}
 	p.consumeNewline()
-	return ActionStep{Verb: VerbTakeShot, Name: name, Line: line}, nil
+	return ActionStep{Verb: VerbTakeShot, Name: name, Sel: scope, Line: line}, nil
 }
 
 func (p *Parser) parseActionCompareShot() (Step, error) {
@@ -1257,8 +1264,42 @@ func (p *Parser) parseActionCompareShot() (Step, error) {
 		s := p.parseSelector()
 		scope = &s
 	}
+	// FP-263: an optional `against "path/to/baseline.png"` names the reference image (Maestro's assertScreenshot path),
+	// and an optional `within N percent` is how much of the picture must be unchanged (Maestro's thresholdPercentage).
+	// Both end the step, in this order.
+	baseline := ""
+	if p.peek().Type != TOKEN_STRING && p.peekLiteral("against") {
+		p.advance() // against
+		if p.peek().Type != TOKEN_STRING {
+			return nil, fmt.Errorf("line %d: compare screenshot against needs the baseline image path in quotes, for example: compare screenshot \"home\" against \"baselines/home.png\"", line)
+		}
+		baseline = p.expectString("baseline path")
+		if baseline == "" {
+			return nil, fmt.Errorf("line %d: compare screenshot against needs a baseline path, not an empty text", line)
+		}
+	}
+	match := 0.0
+	if p.peek().Type != TOKEN_STRING && p.peekLiteral("within") {
+		p.advance() // within
+		if t := p.peek().Type; t != TOKEN_INT && t != TOKEN_FLOAT {
+			return nil, fmt.Errorf("line %d: compare screenshot within needs a percentage above 0 up to 100, for example: compare screenshot \"home\" within 95 percent", line)
+		}
+		lit := p.advance().Literal
+		n, err := strconv.ParseFloat(lit, 64)
+		if err != nil || n <= 0 || n > 100 {
+			return nil, fmt.Errorf("line %d: compare screenshot within %s percent is out of range: use a percentage above 0 up to 100 (the share of the picture that must be unchanged)", line, lit)
+		}
+		if !p.peekLiteral("percent") && !p.peekLiteral("%") {
+			return nil, fmt.Errorf("line %d: compare screenshot within %s needs the word percent after the number", line, lit)
+		}
+		p.advance() // percent
+		match = n
+	}
+	if t := p.peek().Type; t != TOKEN_NEWLINE && t != TOKEN_DEDENT && t != TOKEN_EOF {
+		return nil, fmt.Errorf("line %d: compare screenshot: %q is not part of the step; the order is: compare screenshot \"name\" [of <selector>] [against \"baseline.png\"] [within N percent]", line, p.peek().Literal)
+	}
 	p.consumeNewline()
-	return ActionStep{Verb: VerbCompareShot, Name: name, Sel: scope, Line: line}, nil
+	return ActionStep{Verb: VerbCompareShot, Name: name, Sel: scope, BaselinePath: baseline, MatchPercent: match, Line: line}, nil
 }
 
 // parseActionDumpTree accepts both documented forms — "dump tree" and

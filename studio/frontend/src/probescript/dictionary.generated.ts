@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "2c6955846eb1cb586667c1694ad0a053b8971900ec4b50a8ca805709d730bb9c";
+export const SOURCE_SHA256 = "9f0888d014644eba279397860172fc20ef8f1d251e3441e6b166a9f6a0ef491d";
 
 export const COMMANDS = [
   {
@@ -501,6 +501,24 @@ export const COMMANDS = [
     "command": "compare screenshot ... of",
     "syntax": "compare screenshot \"price_tag\" of \"Price Label\"",
     "description": "Scope the comparison to a single widget's on-screen bounds instead of the full screen",
+    "category": "Screenshots & Visual"
+  },
+  {
+    "command": "compare screenshot ... against",
+    "syntax": "compare screenshot \"home\" against \"baselines/home.png\"",
+    "description": "Compare against the reference image at this path (a `.png` inside the project folder; written on the first run) instead of the baseline named by the step",
+    "category": "Screenshots & Visual"
+  },
+  {
+    "command": "compare screenshot ... within",
+    "syntax": "compare screenshot \"home\" within 95 percent",
+    "description": "Pass when at least this share of the picture is unchanged (above 0 up to 100); without it the `visual.threshold` of `probe.yaml` applies",
+    "category": "Screenshots & Visual"
+  },
+  {
+    "command": "take screenshot ... of",
+    "syntax": "take screenshot \"price\" of \"Price Label\"",
+    "description": "Also save the screenshot cropped to a single widget's on-screen bounds (`<name>_cropped.png`)",
     "category": "Screenshots & Visual"
   },
   {

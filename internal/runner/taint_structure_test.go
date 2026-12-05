@@ -124,9 +124,9 @@ func callsIn(n ast.Node) map[string]int {
 // plainResolvers are the names a sink or literal-only handler must not reach, by any reference: a call, a method value (`f := e.resolve`), or a bare name.
 var plainResolvers = []string{"resolve", "resolveT", "resolveVars", "resolveSelector", "expandEnv", "expandVars", "expandT", "finishResolve"}
 
-// allowedInSink lists the plain resolvers a sink handler may also call, with the reason: `compare screenshot ... of <selector>` resolves the selector it
-// crops to, which is matched on the screen (the name of the screenshot, the sink part, goes through shotName and forSink).
-var allowedInSink = map[string]string{"VerbCompareShot": "resolveSelector"}
+// allowedInSink lists the plain resolvers a sink handler may also call, with the reason: `compare screenshot ... of <selector>` and `take screenshot ... of <selector>`
+// (FP-263) resolve the selector they crop to, which is matched on the screen (the name of the screenshot and the baseline path, the sink parts, go through shotName and forSink).
+var allowedInSink = map[string]string{"VerbCompareShot": "resolveSelector", "VerbTakeShot": "resolveSelector"}
 
 // declsByName lists every function and method declared in the package files, by name (a name can belong to several types: all of them are followed).
 func declsByName(files map[string]*ast.File) map[string][]*ast.FuncDecl {

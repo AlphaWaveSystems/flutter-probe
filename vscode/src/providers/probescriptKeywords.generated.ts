@@ -263,7 +263,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "close keyboard", insert: "close keyboard" },
   { label: "close the app", insert: "close the app" },
   { label: "compare screenshot", insert: "compare screenshot \"${1:baseline}\"" },
+  { label: "compare screenshot ... against", insert: "compare screenshot \"${1:home}\" against \"${2:baselines/home.png}\"" },
   { label: "compare screenshot ... of", insert: "compare screenshot \"${1:price_tag}\" of \"${2:Price Label}\"" },
+  { label: "compare screenshot ... within", insert: "compare screenshot \"${1:home}\" within ${2:95} percent" },
   { label: "composite test", insert: "composite test \"${1:name}\"" },
   { label: "contains", insert: "contains \"${1:x}\"" },
   { label: "copy", insert: "copy \"${1:text}\" to clipboard" },
@@ -386,6 +388,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "swipe", insert: "swipe up/down/left/right [on \"${1:X}\" [from N percent]] [over N percent]" },
   { label: "sync", insert: "sync \"${1:label}\"" },
   { label: "take screenshot", insert: "take screenshot \"${1:name}\"" },
+  { label: "take screenshot ... of", insert: "take screenshot \"${1:price}\" of \"${2:Price Label}\"" },
   { label: "tap", insert: "tap \"${1:Label}\"" },
   { label: "tap ... in webview", insert: "tap \"${1:Contact support}\" in webview" },
   { label: "tap css:", insert: "tap css:\"${1:#submit}\" in webview \"${2:checkout}\"" },
@@ -432,4 +435,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "2c6955846eb1cb586667c1694ad0a053b8971900ec4b50a8ca805709d730bb9c";
+export const SOURCE_SHA256 = "9f0888d014644eba279397860172fc20ef8f1d251e3441e6b166a9f6a0ef491d";

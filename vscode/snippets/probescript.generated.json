@@ -54,10 +54,20 @@
     "body": "compare screenshot \"${1:baseline}\"",
     "description": "Compare against a visual regression baseline"
   },
+  "compare screenshot ... against": {
+    "prefix": "compare screenshot \"home\" against \"baselines/home.png\"",
+    "body": "compare screenshot \"${1:home}\" against \"${2:baselines/home.png}\"",
+    "description": "Compare against the reference image at this path (a .png inside the project folder; written on the first run) instead of the baseline named by the step"
+  },
   "compare screenshot ... of": {
     "prefix": "compare screenshot \"price_tag\" of \"Price Label\"",
     "body": "compare screenshot \"${1:price_tag}\" of \"${2:Price Label}\"",
     "description": "Scope the comparison to a single widget's on-screen bounds instead of the full screen"
+  },
+  "compare screenshot ... within": {
+    "prefix": "compare screenshot \"home\" within 95 percent",
+    "body": "compare screenshot \"${1:home}\" within ${2:95} percent",
+    "description": "Pass when at least this share of the picture is unchanged (above 0 up to 100); without it the visual.threshold of probe.yaml applies"
   },
   "composite test": {
     "prefix": "composite test \"name\"",
@@ -323,6 +333,11 @@
     "prefix": "sync \"label\"",
     "body": "sync \"${1:label}\"",
     "description": "Cross-device barrier — every device's steps block here until all arrive"
+  },
+  "take screenshot ... of": {
+    "prefix": "take screenshot \"price\" of \"Price Label\"",
+    "body": "take screenshot \"${1:price}\" of \"${2:Price Label}\"",
+    "description": "Also save the screenshot cropped to a single widget's on-screen bounds (<name>_cropped.png)"
   },
   "tap if visible": {
     "prefix": "tap \"OK\" if visible",

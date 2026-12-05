@@ -81,6 +81,9 @@ func TestProbeToAnnotations_GapsBecomeTodos(t *testing.T) {
 		{"kill another app", "kill the app \"com.other.app\"", "// TODO(migrate): kill the app \"com.other.app\"", "kill-step"},
 		{"open link in the app", "open link \"https://example.com\" in the app", "// TODO(migrate): open link", "open-link-step"},
 		{"scoped screenshot", "compare screenshot \"cart\" of \"Cart\"", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
+		{"screenshot against a baseline path", "compare screenshot \"cart\" against \"refs/cart.png\"", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
+		{"screenshot within a percentage", "compare screenshot \"cart\" within 95 percent", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
+		{"screenshot of a widget", "take screenshot \"cart\" of \"Cart\"", "// TODO(migrate): take screenshot", "screenshot-crop"},
 		{"close keyboard", "close keyboard", "// TODO(migrate): close keyboard", ""},
 	}
 	exclusions := mustRead(t, exclusionsRel)

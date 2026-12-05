@@ -33,11 +33,55 @@ type Comparator struct {
 	DiffDir     string  // directory for diff images
 	Threshold   float64 // max allowed diff % (e.g. 0.5 = 0.5%)
 	PixelDelta  int     // per-pixel color distance threshold (0–255); 0 uses default of 8
+	ProjectDir  string  // the folder an explicit baseline path is relative to (FP-263); empty means the working directory
+}
+
+// Options are the per-step settings of one comparison (FP-263). The zero value is the plain `compare screenshot "name"`.
+type Options struct {
+	// BaselinePath is the reference image of `against "path.png"`, relative to the project folder. Empty means the baseline named by the step in BaselineDir.
+	BaselinePath string
+	// MatchPercent is `within N percent`: the share of pixels that must be unchanged, above 0 up to 100. Zero keeps the Threshold of the Comparator.
+	MatchPercent float64
+}
+
+// MaxDiff is the share of pixels (0-100) allowed to differ for these options: 100 minus MatchPercent, or the Comparator's Threshold when MatchPercent is 0.
+func (c *Comparator) MaxDiff(o Options) float64 {
+	if o.MatchPercent > 0 {
+		return 100 - o.MatchPercent
+	}
+	return c.Threshold
+}
+
+// ResolveBaseline turns the path of `against "path"` into a file path inside the project folder. A path that is absolute, or climbs out of the
+// folder with "..", is refused: the first run writes a baseline there. A path without an extension gets ".png" (Maestro's path: "home" is home.png).
+func (c *Comparator) ResolveBaseline(p string) (string, error) {
+	if p == "" {
+		return "", fmt.Errorf("visual: the baseline path is empty")
+	}
+	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || filepath.VolumeName(p) != "" {
+		return "", fmt.Errorf("visual: the baseline path %q is absolute; use a path relative to the project folder", p)
+	}
+	clean := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(p, `\`, "/")))
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || clean == "." {
+		return "", fmt.Errorf("visual: the baseline path %q leaves the project folder", p)
+	}
+	if filepath.Ext(clean) == "" {
+		clean += ".png"
+	}
+	if strings.ToLower(filepath.Ext(clean)) != ".png" {
+		return "", fmt.Errorf("visual: the baseline path %q must be a .png file", p)
+	}
+	base := c.ProjectDir
+	if base == "" {
+		base = "."
+	}
+	return filepath.Join(base, clean), nil
 }
 
 // NewComparator creates a Comparator with sensible defaults.
 func NewComparator(projectDir string) *Comparator {
 	return &Comparator{
+		ProjectDir:  projectDir,
 		BaselineDir: filepath.Join(projectDir, "visual-baselines"),
 		ActualDir:   filepath.Join(projectDir, "reports", "visual-actual"),
 		DiffDir:     filepath.Join(projectDir, "reports", "visual-diff"),
@@ -60,6 +104,11 @@ func NewComparatorWithConfig(projectDir string, threshold float64, pixelDelta in
 // Compare compares [actualPath] against the baseline named [name].
 // If no baseline exists, it is created (first-run acceptance).
 func (c *Comparator) Compare(name string, actualPath string) (*DiffResult, error) {
+	return c.CompareWith(name, actualPath, Options{})
+}
+
+// CompareWith is Compare with the per-step settings of FP-263: an explicit baseline file and a match percentage.
+func (c *Comparator) CompareWith(name string, actualPath string, opts Options) (*DiffResult, error) {
 	if err := os.MkdirAll(c.BaselineDir, 0755); err != nil {
 		return nil, err
 	}
@@ -67,7 +116,18 @@ func (c *Comparator) Compare(name string, actualPath string) (*DiffResult, error
 		return nil, err
 	}
 
+	maxDiff := c.MaxDiff(opts)
 	baselinePath := filepath.Join(c.BaselineDir, name+".png")
+	if opts.BaselinePath != "" {
+		explicit, err := c.ResolveBaseline(opts.BaselinePath)
+		if err != nil {
+			return nil, err
+		}
+		baselinePath = explicit
+		if err := os.MkdirAll(filepath.Dir(baselinePath), 0755); err != nil {
+			return nil, err
+		}
+	}
 	diffPath := filepath.Join(c.DiffDir, name+"_diff_"+timestamp()+".png")
 
 	// First run: save as baseline
@@ -80,7 +140,7 @@ func (c *Comparator) Compare(name string, actualPath string) (*DiffResult, error
 			ActualPath:   actualPath,
 			DiffPercent:  0,
 			Passed:       true,
-			Threshold:    c.Threshold,
+			Threshold:    maxDiff,
 		}, nil
 	}
 
@@ -121,8 +181,8 @@ func (c *Comparator) Compare(name string, actualPath string) (*DiffResult, error
 		DiffPercent:  diffPct,
 		DiffPixels:   diffPixels,
 		TotalPixels:  totalPixels,
-		Passed:       diffPct <= c.Threshold,
-		Threshold:    c.Threshold,
+		Passed:       diffPct <= maxDiff,
+		Threshold:    maxDiff,
 	}
 	return result, nil
 }
