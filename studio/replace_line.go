@@ -226,7 +226,8 @@ type stepInfo struct {
 	line      int
 	container bool
 	profile   string // see fixProfile
-	allowed   bool   // a selector fix may be, and may replace, a step of this profile
+	step      parser.Step
+	allowed   bool // a selector fix may be, and may replace, a step of this profile
 }
 
 var stepIface = reflect.TypeOf((*parser.Step)(nil)).Elem()
@@ -248,7 +249,7 @@ func stepsOf(src string) (out []stepInfo, err error) {
 			kids := childSteps(s)
 			kind := fmt.Sprintf("%T", s)
 			profile, allowed := fixProfile(s)
-			out = append(out, stepInfo{kind: kind, line: s.GetLine(), container: len(kids) > 0, profile: profile, allowed: allowed})
+			out = append(out, stepInfo{kind: kind, line: s.GetLine(), container: len(kids) > 0, profile: profile, allowed: allowed, step: s})
 			walk(kids)
 		}
 	}
@@ -341,7 +342,10 @@ func sameSteps(before, after []stepInfo, line int) string {
 		}
 	}
 	if now.profile != old.profile { // a step that is not allowed has no profile
-		return "the suggestion changes what the step does (its verb or a flag such as optional), not only what it looks for"
+		if what := changedPart(old.step, now.step); what != "" {
+			return "the suggestion changes " + what + ", not only what the step looks for"
+		}
+		return "the suggestion changes what the step does, not only what the step looks for"
 	}
 	return ""
 }
@@ -361,30 +365,69 @@ var fixWaits = map[parser.WaitKind]bool{parser.WaitAppears: true, parser.WaitDis
 // restart, store, native and webview actions, add media ...), `see ... with ai`, a system dialog step, a block, a recipe call, a call, a
 // mock, a dart block, and everything the parser may add.
 func fixProfile(s parser.Step) (string, bool) {
+	parts, ok := fixParts(s)
+	if !ok {
+		return "", false
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		fmt.Fprintf(&b, "%s=%q;", p.name, p.value)
+	}
+	return b.String(), true
+}
+
+// profilePart is one thing a replacement keeps: the words that name it in a refusal, and its value.
+type profilePart struct{ name, value string }
+
+// fixParts is the profile as a list, so that a refusal can name the part that changed.
+func fixParts(s parser.Step) ([]profilePart, bool) {
+	t := func(b bool) string { return fmt.Sprint(b) }
 	switch st := s.(type) {
 	case parser.ActionStep:
 		if !fixVerbs[st.Verb] || st.WebView != nil || st.DeepLink || st.To != nil || st.Until != nil || st.Direction != "" || st.DirectionWord != "" || st.Percent != 0 || st.Name != "" ||
 			st.AppID != "" || len(st.Args) != 0 || st.BaselinePath != "" || st.MatchPercent != 0 || st.Count != 0 {
-			return "", false
+			return nil, false
 		}
 		// The target's shape (a step with a target, or without) is part of the profile, and so is the text a `type` types: only the
 		// selector may change, never what is typed, and `type "bob" into "Email"` is neither `type "bob"` nor `type "pw" into "Email"`.
 		// How the step acts (a point, a repeat, a swipe's start and time) is what it does, not what it looks for: it stays as it is.
-		return fmt.Sprintf("action:%s:optional=%t:ifvisible=%t:target=%t:typed=%q:at=%s:endat=%s:dur=%d:repeat=%d:every=%d:start=%d:sel=%s",
-			st.Verb, st.Optional, st.IfVisible, st.Sel != nil, st.Text, pointKey(st.At), pointKey(st.EndAt), st.DurationMs, st.Repeat, st.EveryMs, st.StartPercent, selectorShape(st.Sel)), true
+		parts := []profilePart{
+			{"its verb", string(st.Verb)}, {"whether it is `optional`", t(st.Optional)}, {"whether it is `if visible`", t(st.IfVisible)}, {"whether it has a target", t(st.Sel != nil)},
+			{"the text it types", st.Text}, {"its point (`at`)", pointKey(st.At)}, {"its end point", pointKey(st.EndAt)}, {"its duration", fmt.Sprint(st.DurationMs)},
+			{"how many times it repeats", fmt.Sprint(st.Repeat)}, {"the pause between repeats", fmt.Sprint(st.EveryMs)}, {"where a swipe starts", fmt.Sprint(st.StartPercent)},
+		}
+		return append(parts, selectorParts(st.Sel)...), true
 	case parser.AssertStep:
 		if st.WithAI || st.Native || st.WebView != nil || st.Appearance != "" {
-			return "", false
+			return nil, false
 		}
-		return fmt.Sprintf("assert:negated=%t:count=%t:check=%d:checkval=%q:pattern=%t:optional=%t:any=%t:sel=%s",
-			st.Negated, st.Count != 0, st.Check, st.CheckVal, st.Pattern != "", st.Optional, len(st.Any) > 0, selectorShape(&st.Sel)), true
+		parts := []profilePart{
+			{"whether it is `don't see`", t(st.Negated)}, {"whether it counts (`exactly N`)", t(st.Count != 0)}, {"what it checks (`is enabled`, `contains`, ...)", fmt.Sprint(st.Check)},
+			{"the value it checks for", st.CheckVal}, {"whether it matches a pattern", t(st.Pattern != "")}, {"whether it is `optional`", t(st.Optional)}, {"whether it is `any of`", t(len(st.Any) > 0)},
+		}
+		return append(parts, selectorParts(&st.Sel)...), true
 	case parser.WaitStep:
 		if !fixWaits[st.Kind] || st.WebView != nil || st.Duration != 0 {
-			return "", false
+			return nil, false
 		}
-		return fmt.Sprintf("wait:%d:pattern=%t:any=%t:optional=%t", st.Kind, st.Pattern != "", len(st.Any) > 0, st.Optional), true
+		return []profilePart{
+			{"what it waits for (appears or disappears)", fmt.Sprint(st.Kind)}, {"whether it matches a pattern", t(st.Pattern != "")}, {"whether it is `any of`", t(len(st.Any) > 0)},
+			{"whether it is `optional`", t(st.Optional)},
+		}, true
 	}
-	return "", false
+	return nil, false
+}
+
+// changedPart names the first part of the profile that differs between two steps ("" when none does).
+func changedPart(a, b parser.Step) string {
+	pa, _ := fixParts(a)
+	pb, _ := fixParts(b)
+	for i := range pa {
+		if i >= len(pb) || pa[i] != pb[i] {
+			return pa[i].name
+		}
+	}
+	return ""
 }
 
 // pointKey writes a point, or "-" for none.
@@ -395,13 +438,28 @@ func pointKey(p *parser.Point) string {
 	return fmt.Sprintf("%g,%g,%t", p.X, p.Y, p.Percent)
 }
 
-// selectorShape is what a selector keeps when a fix changes what it looks for: how the quoted text is compared (`exact`, a pattern), the
-// state the widget must be in (`enabled`), whether the target is scoped (an ordinal, `in`, below/above, `containing`), which relation and how many
-// scopes. The text, the id, the type name and the names of the scopes are what a fix is there to change, so they are not in it. A plain text, id
-// or type selector is one shape: `"Add"` and `#add` may replace each other.
-func selectorShape(s *parser.Selector) string {
+// refKinds writes, for each scope reference of a list, whether it names a widget by id ("i") or by text ("t"): the kind is kept, the value is free.
+func refKinds(r parser.ScopeRefs) string {
+	var b strings.Builder
+	for _, ref := range r.List() {
+		if ref.ID {
+			b.WriteByte('i')
+		} else {
+			b.WriteByte('t')
+		}
+	}
+	return b.String()
+}
+
+// selectorParts is what a selector keeps when a fix changes what it looks for: how the quoted text is compared (`exact`, a pattern), the state the
+// widget must be in (`enabled`), whether and how the target is scoped (an ordinal, `in`, below/above, `containing`), how many outer scopes and extra
+// operands it has and, for each scope reference (the container, the anchor, every outer scope and extra operand), whether it names a widget by id or by
+// text. The VALUE of a reference (`in "Cart"` against `in "Basket"`, `in #cart` against `in #cart_add`) is what a fix is there to change; its kind is not.
+// The main selector is different on purpose: a plain text, id or type selector is one shape, so `"Add"`, `#add` and the type `Button` may replace each
+// other (switching to the id is the usual selector fix), and so may `"Add" in "Cart"` and `#add in "Cart"`.
+func selectorParts(s *parser.Selector) []profilePart {
 	if s == nil {
-		return "-"
+		return []profilePart{{"how the target is scoped (`in`, `below`, `containing`, an ordinal)", "-"}}
 	}
 	class := "plain"
 	switch s.Kind {
@@ -409,7 +467,18 @@ func selectorShape(s *parser.Selector) string {
 	default:
 		class = fmt.Sprint(int(s.Kind))
 	}
-	return fmt.Sprintf("%s/%s/match=%q/state=%q/anc=%d/also=%d", class, s.Relation, s.Match, s.State, len(s.Ancestors.List()), len(s.Also.List()))
+	ref := "-"
+	if s.Kind == parser.SelectorPositional || s.Kind == parser.SelectorRelational || s.Kind == parser.SelectorContaining {
+		ref = fmt.Sprint(s.RefID)
+	}
+	return []profilePart{
+		{"how the target is scoped (`in`, `below`, `containing`, an ordinal)", class + "/" + s.Relation},
+		{"how the text is matched (`exact`, `regex`)", s.Match},
+		{"the state the widget must be in (`enabled`, ...)", s.State},
+		{"whether the scope names a widget by id or by text", ref},
+		{"the outer scopes (`in ... in ...`) or whether each is an id or a text", refKinds(s.Ancestors)},
+		{"the extra things it must hold (`and`) or whether each is an id or a text", refKinds(s.Also)},
+	}
 }
 
 // interpolations are the forms the runner fills in when a step runs: ${ENV} and <variable> or <generator(...)>.

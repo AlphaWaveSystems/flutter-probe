@@ -61,8 +61,8 @@ var fieldClass = map[string]string{
 	"WaitStep.Kind": "profile", "WaitStep.Pattern": "profile", "WaitStep.Any": "profile", "WaitStep.Optional": "profile",
 	"WaitStep.Duration": "denied", "WaitStep.WebView": "denied", "WaitStep.Target": "free", "WaitStep.Line": "free",
 	// Selector: the text, the id and the names of the scopes are what a fix changes; the rest is shape
-	"Selector.Kind": "profile", "Selector.Relation": "profile", "Selector.Match": "profile", "Selector.State": "profile", "Selector.Ancestors": "profile", "Selector.Also": "profile",
-	"Selector.Text": "free", "Selector.Ordinal": "free", "Selector.Container": "free", "Selector.Anchor": "free", "Selector.TargetID": "free", "Selector.RefID": "free",
+	"Selector.Kind": "profile", "Selector.Relation": "profile", "Selector.Match": "profile", "Selector.State": "profile", "Selector.RefID": "profile", "Selector.Ancestors": "profile", "Selector.Also": "profile",
+	"Selector.Text": "free", "Selector.Ordinal": "free", "Selector.Container": "free", "Selector.Anchor": "free", "Selector.TargetID": "free",
 }
 
 func fieldsOf(v any) []string {
@@ -72,6 +72,58 @@ func fieldsOf(v any) []string {
 		out = append(out, rt.Name()+"."+rt.Field(i).Name)
 	}
 	return out
+}
+
+// The kind of a scope reference (a quoted text, or an #id) is kept and its value is free, for the container, the anchor, the outer scopes and the extra
+// operands; the main selector may change kind (`"Add"` to `#add` is the usual fix). A refusal names the part that changed.
+func TestReplaceLineKeepsTheKindOfAScopeReference(t *testing.T) {
+	body := strings.Join([]string{`test "t"`, `  open the app`, `  STEP`, ``}, "\n")
+	for _, c := range []struct{ orig, sug, why string }{
+		// refused: the kind of the reference changes, in both directions
+		{`tap "Add" in "Cart"`, `tap "Add" in #cart_add`, "by id or by text"},
+		{`tap "Add" in #cart`, `tap "Add" in "Cart"`, "by id or by text"},
+		{`tap "Add" in "Cart" in "Page"`, `tap "Add" in "Cart" in #page`, "outer scopes"},
+		{`tap "Add" in "Cart" in #page`, `tap "Add" in "Cart" in "Page"`, "outer scopes"},
+		{`tap "Add" below "Total"`, `tap "Add" below #total`, "by id or by text"},
+		{`tap "Add" below #total`, `tap "Add" below "Total"`, "by id or by text"},
+		{`tap #card containing "A"`, `tap #card containing #a`, "by id or by text"},
+		{`tap #card containing "A" and "B"`, `tap #card containing "A" and #b`, "extra things"},
+		{`tap #card containing "A" and #b`, `tap #card containing "A" and "B"`, "extra things"},
+		// refused: the part that changed is named
+		{`tap "Add" 3 times every 200 ms`, `tap "Add now" 3 times every 100 ms`, "the pause between repeats"},
+		{`tap "Add" 3 times`, `tap "Add now" 4 times`, "how many times it repeats"},
+		{`tap exact "Add"`, `tap "Add now"`, "how the text is matched"},
+		{`tap "Add" enabled`, `tap "Add now"`, "the state the widget must be in"},
+		{`tap "Add" in "Cart"`, `tap "Add now"`, "how the target is scoped"},
+		{`tap at 50%,50%`, `tap at 40%,50%`, "its point"},
+		{`tap "Add"`, `tap "Add" optional`, "optional"},
+		{`see "Welcome" enabled`, `see "Welcome back"`, "what it checks"},
+		{`wait until "Done" appears optional`, `wait until "Done now" appears`, "optional"},
+	} {
+		src := strings.Replace(body, "STEP", c.orig, 1)
+		got := replaceAt(src, 3, "  "+c.orig, c.sug)
+		if got.OK || !strings.Contains(got.Reason, c.why) || strings.Contains(got.Reason, "verb or a flag such as optional") {
+			t.Errorf("%q -> %q: want a refusal that names %q, got %+v", c.orig, c.sug, c.why, got)
+		}
+	}
+	// accepted: the value changes and the kind stays, and the main selector changes kind
+	for _, c := range []struct{ orig, sug string }{
+		{`tap "Add" in "Cart"`, `tap "Add" in "Basket"`},
+		{`tap "Add" in #cart`, `tap "Add" in #cart_add`},
+		{`tap "Add" in "Cart" in #page`, `tap "Add" in "Cart" in #home`},
+		{`tap "Add" below #total`, `tap "Add" below #sum`},
+		{`tap #card containing "A" and #b`, `tap #card containing "A2" and #c`},
+		{`tap "Add"`, `tap #add`},
+		{`tap "Add" in "Cart"`, `tap #add in "Cart"`},
+	} {
+		src := strings.Replace(body, "STEP", c.orig, 1)
+		if _, err := stepsOf(src); err != nil {
+			t.Fatalf("%q does not parse: %v", c.orig, err)
+		}
+		if got := replaceAt(src, 3, "  "+c.orig, c.sug); !got.OK {
+			t.Errorf("%q -> %q was refused: %+v", c.orig, c.sug, got)
+		}
+	}
 }
 
 func TestEveryStepAndSelectorFieldIsClassified(t *testing.T) {
@@ -151,31 +203,66 @@ func TestTheFieldClassificationMatchesTheProfile(t *testing.T) {
 	for name, b := range bases {
 		check(name, b, nil)
 	}
-	// Selector fields, through an action
+	// Selector fields, through an action, from a scoped selector (`"Add" in "Cart"`): the kind of a reference is kept, its value is free.
+	scoped := pp.Selector{Kind: pp.SelectorPositional, Text: "Add", Container: "Cart"}
 	s0 := func(mod func(*pp.Selector)) string {
-		c := *sel
+		c := scoped
 		mod(&c)
 		p, _ := fixProfile(pp.ActionStep{Verb: pp.VerbTap, Sel: &c})
 		return p
 	}
 	base := s0(func(*pp.Selector) {})
 	for key, mod := range map[string]func(*pp.Selector){
-		"Selector.Kind":      func(s *pp.Selector) { s.Kind = pp.SelectorPositional },
-		"Selector.Relation":  func(s *pp.Selector) { s.Kind = pp.SelectorRelational; s.Relation = "below" },
+		"Selector.Kind":      func(s *pp.Selector) { s.Kind = pp.SelectorRelational },
+		"Selector.Relation":  func(s *pp.Selector) { s.Relation = "below" },
 		"Selector.Match":     func(s *pp.Selector) { s.Match = "exact" },
 		"Selector.State":     func(s *pp.Selector) { s.State = "enabled" },
+		"Selector.RefID":     func(s *pp.Selector) { s.RefID = true }, // `in "Cart"` becomes `in #cart`
 		"Selector.Ancestors": func(s *pp.Selector) { s.Ancestors = pp.NewScopeRefs([]pp.ScopeRef{{Text: "a"}}) },
 		"Selector.Also":      func(s *pp.Selector) { s.Also = pp.NewScopeRefs([]pp.ScopeRef{{Text: "a"}}) },
 		"Selector.Text":      func(s *pp.Selector) { s.Text = "Other" },
 		"Selector.Ordinal":   func(s *pp.Selector) { s.Ordinal = 2 },
-		"Selector.Container": func(s *pp.Selector) { s.Container = "Cart" },
-		"Selector.Anchor":    func(s *pp.Selector) { s.Anchor = "Cart" },
-		"Selector.TargetID":  func(s *pp.Selector) { s.TargetID = true },
-		"Selector.RefID":     func(s *pp.Selector) { s.RefID = true },
+		"Selector.Container": func(s *pp.Selector) { s.Container = "Basket" },
+		"Selector.Anchor":    func(s *pp.Selector) { s.Anchor = "Basket" },
+		"Selector.TargetID":  func(s *pp.Selector) { s.TargetID = true }, // the main selector may become an id
 	} {
 		changed := s0(mod) != base
 		if (fieldClass[key] == "profile") != changed {
 			t.Errorf("%s is classified %q but changing it changes the profile: %v", key, fieldClass[key], changed)
+		}
+	}
+	// the kind of an outer scope or an extra operand is kept, and its value is free
+	refs := func(ids ...bool) pp.ScopeRefs {
+		var r []pp.ScopeRef
+		for _, id := range ids {
+			r = append(r, pp.ScopeRef{Text: "x", ID: id})
+		}
+		return pp.NewScopeRefs(r)
+	}
+	for _, f := range []string{"Ancestors", "Also"} {
+		set := func(ids ...bool) string {
+			return s0(func(s *pp.Selector) {
+				if f == "Ancestors" {
+					s.Ancestors = refs(ids...)
+				} else {
+					s.Also = refs(ids...)
+				}
+			})
+		}
+		if set(false) == set(true) {
+			t.Errorf("%s: a text and an id are the same shape", f)
+		}
+		if set(false, true) == set(true, false) {
+			t.Errorf("%s: the order of the kinds is not kept", f)
+		}
+		if set(true) != s0(func(s *pp.Selector) {
+			if f == "Ancestors" {
+				s.Ancestors = pp.NewScopeRefs([]pp.ScopeRef{{Text: "other", ID: true}})
+			} else {
+				s.Also = pp.NewScopeRefs([]pp.ScopeRef{{Text: "other", ID: true}})
+			}
+		}) {
+			t.Errorf("%s: the value of a reference changed the profile", f)
 		}
 	}
 }
