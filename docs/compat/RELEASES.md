@@ -10,6 +10,16 @@ How the facts below were gathered, so they can be checked: **release date, Dart 
 minimum-requirements section**; **Dart changes** were read in the Dart SDK's own changelog at the release tag (`https://github.com/dart-lang/sdk/blob/3.14.0/CHANGELOG.md`, and `.../blob/3.13.7/CHANGELOG.md` for 3.13); **tool requirements** were read in the Flutter tool's source at each release's tag commit (`packages/flutter_tools`), not in prose; the **catalog
 diff** is `docs/compat/catalog.json` between the two releases. Anything not in one of those is not claimed.
 
+## Flutter 3.50.2 (stable) with Dart 3.14.2
+
+- **Released:** 2026-12-04 (the release manifest, `https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json`, read on 2026-12-05; it names 3.50.2 as the current stable release). Framework revision `7ba05ddf9b7af365a5d690bd7c42718d74a17a75`, checked: `git ls-remote --tags https://github.com/flutter/flutter 3.50.2` gives exactly that commit.
+- **Dart:** 3.14.2 (the manifest). The Dart changes of 3.14.0 are in the 3.50.0 entry below; the changelog of 3.14.1 and 3.14.2 has not been read.
+- **Catalog:** not assessed. `catalog.json` is still made from 3.50.0; no 3.50.2 SDK is installed on the machine that made this entry (3.44.8), so the catalog was not regenerated.
+- **Release notes and breaking-change pages:** not assessed. The 3.50.1 and 3.50.2 pages have not been read.
+- **Tool requirements:** not assessed. The 3.50.0 values in the entry below stay the reference.
+- **Fixture suite on 3.50.2:** not run. **Assessed:** no.
+- **Why this entry exists:** the 0.34.0 release preparation noticed a newer stable release than the newest entry of this log (the standing rule: whoever touches the repo and notices one records it before finishing). The entry records the release; the assessment above is still open, and so is the one of 3.50.1.
+
 ## Flutter 3.50.1 (stable) with Dart 3.14.0
 
 - **Released:** 2026-11-20 (the release manifest, `https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json`; the x64 and arm64 stable entries both carry that date). Framework revision `ae9b586f34a8443573f82ef57c3bf914a908cbf7`, checked: `git ls-remote --tags https://github.com/flutter/flutter refs/tags/3.50.1` gives exactly that commit.
