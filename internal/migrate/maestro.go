@@ -1363,6 +1363,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return c.convertKillOrStop("killApp", val)
 
 		case "tapOn":
+			if line, warn, handled := tapPointOrRepeat("tapOn", "tap", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "tap at " + pt, ""
@@ -1373,6 +1376,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("tap on %s", selectorVal(val)), ""
 
 		case "longPressOn":
+			if line, warn, handled := tapPointOrRepeat("longPressOn", "long press", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "long press at " + pt, ""
@@ -1383,6 +1389,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("long press on %s", selectorVal(val)), ""
 
 		case "doubleTapOn":
+			if line, warn, handled := tapPointOrRepeat("doubleTapOn", "double tap", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "double tap at " + pt, ""

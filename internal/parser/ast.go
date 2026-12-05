@@ -264,11 +264,15 @@ type ActionStep struct {
 	DeepLink bool     // for VerbOpenLink: "in/into the app" — route via OS intent handling, not url_launcher
 	// FP-169: a point. With no Sel it is a place on the screen (tap/double tap/long press at P; swipe from At to EndAt); with a Sel it is a
 	// percent point inside that element. DurationMs is the swipe time of a point swipe (0 = the agent's default).
-	At         *Point         `json:",omitempty"`
-	EndAt      *Point         `json:",omitempty"`
-	DurationMs int            `json:",omitempty"`
-	WebView    *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
-	Line       int
+	At         *Point `json:",omitempty"`
+	EndAt      *Point `json:",omitempty"`
+	DurationMs int    `json:",omitempty"`
+	// FP-249: for tap: `tap "Item" 3 times every 200 ms`. Repeat is how many taps in all (0 or 1 = a single tap); EveryMs is the wait between two
+	// of them (0 = DefaultTapEveryMs, Maestro's default).
+	Repeat  int            `json:",omitempty"`
+	EveryMs int            `json:",omitempty"`
+	WebView *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
+	Line    int
 }
 
 func (a ActionStep) nodeType() string { return "action" }

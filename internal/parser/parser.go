@@ -777,10 +777,14 @@ func (p *Parser) parseActionTap() (Step, error) {
 	if err != nil {
 		return nil, err
 	}
+	times, every, err := p.parseRepeat(line, "tap")
+	if err != nil {
+		return nil, err
+	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
-	return ActionStep{Verb: VerbTap, Sel: &sel, At: at, IfVisible: ifVis, Optional: opt, Line: line}, nil
+	return ActionStep{Verb: VerbTap, Sel: &sel, At: at, Repeat: times, EveryMs: every, IfVisible: ifVis, Optional: opt, Line: line}, nil
 }
 
 func (p *Parser) parseActionType() (Step, error) {
@@ -947,6 +951,9 @@ func (p *Parser) parseActionLongPress() (Step, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := p.refuseRepeat(line, "long press"); err != nil {
+		return nil, err
+	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
@@ -963,6 +970,9 @@ func (p *Parser) parseActionDoubleTap() (Step, error) {
 	sel := p.parseSelector()
 	at, err := p.parseElementPoint(line, "double tap")
 	if err != nil {
+		return nil, err
+	}
+	if err := p.refuseRepeat(line, "double tap"); err != nil {
 		return nil, err
 	}
 	ifVis := p.checkIfVisible()

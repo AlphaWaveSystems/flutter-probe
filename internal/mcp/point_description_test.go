@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alphawavesystems/flutter-probe/internal/parser"
 )
 
 // write_test's description is what an agent reads to write ProbeScript: it must show the point forms (FP-169) and the capability they need.
@@ -13,7 +15,7 @@ func TestWriteTestDescriptionShowsPointForms(t *testing.T) {
 		if tool.Name != "write_test" {
 			continue
 		}
-		for _, want := range []string{"tap at 50%,50%", "double tap at", "long press at", `long press "Item" at 90%,50%`, "swipe from 50%,80% to 50%,20%", "point_input"} {
+		for _, want := range []string{"tap at 50%,50%", "double tap at", "long press at", `long press "Item" at 90%,50%`, "swipe from 50%,80% to 50%,20%", "point_input", `tap "Item" 3 times every 200 ms`, `tap at 50%,50% 4 times`} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("write_test description does not contain %q: an agent would not learn the point form", want)
 			}
@@ -282,5 +284,31 @@ func TestMigrateMaestro_ConditionsFP251(t *testing.T) {
 	}
 	if strings.Contains(text, "repeat 1 times") {
 		t.Errorf("a script loop became repeat 1 times:\n%s", text)
+	}
+// FP-249: write_test accepts a repeated tap and the file it wrote parses with the strict parser; a repeat on a step that does not repeat, or out of
+// range, is refused before anything is written.
+func TestWriteTestRepeatedTap(t *testing.T) {
+	dir := isolate(t)
+	good := filepath.Join(dir, "tests", "repeat.probe")
+	src := "test \"t\"\n  tap \"Item\" 3 times every 200 ms\n  tap at 50%,50% 2 times\n  tap \"Map\" at 80%,20% 2 times\n"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": good, "content": src}); isErr {
+		t.Fatalf("write_test refused a repeated tap: %s", text)
+	}
+	b, err := os.ReadFile(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := parser.ParseFile(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := prog.Tests[0].Body[0].(parser.ActionStep); a.Repeat != 3 || a.EveryMs != 200 {
+		t.Errorf("the written step parses as repeat %d every %d ms", a.Repeat, a.EveryMs)
+	}
+	for _, bad := range []string{"double tap \"Item\" 3 times", "tap \"Item\" 99 times", "tap \"Item\" 3 times every 0 ms"} {
+		path := filepath.Join(dir, "tests", "bad.probe")
+		if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": "test \"t\"\n  " + bad + "\n"}); !isErr {
+			t.Errorf("write_test accepted %q: %s", bad, text)
+		}
 	}
 }
