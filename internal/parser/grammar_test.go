@@ -851,6 +851,8 @@ var grammarProductionExamples = []productionExample{
 		want: []string{"action:allow_permission", "action:deny_permission", "action:allow_permission", "action:deny_permission"}},
 	{production: "grant-revoke-step", src: testBody(`grant all permissions`, `revoke all permissions`, `grant permissions`),
 		want: []string{"action:grant_all_permissions", "action:revoke_all_permissions", "action:grant_all_permissions"}},
+	{production: "unset-permission-step", src: testBody(`unset permission "camera"`, `unset permission "location always"`, `unset all permissions`),
+		want: []string{"action:unset_permission", "action:unset_permission", "action:unset_all_permissions"}},
 	{production: "copy-step", src: testBody(`copy "text" to clipboard`, `copy "text"`), want: repeat("action:copy_clipboard", 2)},
 	{production: "paste-step", src: testBody(`paste from clipboard`, `paste`), want: repeat("action:paste_clipboard", 2)},
 	{production: "copy-text-step", src: testBody(`copy text of #orderId to clipboard`, `copy text of "Order id" to clipboard`, `copy #orderId to clipboard`, `copy text of #orderId`), want: repeat("action:copy_text", 4)},

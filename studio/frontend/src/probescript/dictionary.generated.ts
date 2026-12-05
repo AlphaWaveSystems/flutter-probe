@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "0f01ea8566d8c25cb166652006af5cd484476276f33be969b9bc428d02584758";
+export const SOURCE_SHA256 = "19eb3cc5e76d9b079ad387312d9a31e9f10000b265616d67f4131a198761eb19";
 
 export const COMMANDS = [
   {
@@ -459,6 +459,18 @@ export const COMMANDS = [
     "command": "revoke all permissions",
     "syntax": "revoke all permissions",
     "description": "Revoke all runtime permissions",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset permission",
+    "syntax": "unset permission \"camera\"",
+    "description": "Back to \"not asked yet\": the OS asks again (Android: `pm revoke` and clear the user-set and user-fixed flags; iOS simulator: `simctl privacy reset`)",
+    "category": "Permissions"
+  },
+  {
+    "command": "unset all permissions",
+    "syntax": "unset all permissions",
+    "description": "Reset every permission so the OS asks again",
     "category": "Permissions"
   },
   {

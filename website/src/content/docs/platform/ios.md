@@ -167,6 +167,8 @@ iOS simulator permissions are managed via `xcrun simctl privacy`:
 ```
 allow permission "camera"          # simctl privacy grant <UDID> camera <bundleID>
 deny permission "location"         # simctl privacy revoke <UDID> location <bundleID>
+unset permission "camera"          # simctl privacy reset <UDID> camera <bundleID>: the OS asks again
+allow permission "location always" # grant location + location-always; "location inuse" is While Using the App
 grant all permissions
 revoke all permissions
 ```

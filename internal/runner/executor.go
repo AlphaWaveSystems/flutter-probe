@@ -615,6 +615,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "grant all permissions"
 		case parser.VerbRevokeAllPerms:
 			return "revoke all permissions"
+		case parser.VerbUnsetPermission:
+			return fmt.Sprintf("unset permission %q", s.Name)
+		case parser.VerbUnsetAllPerms:
+			return "unset all permissions"
 		case parser.VerbLongPress:
 			if d := pointDescription(s); d != "" {
 				return d
@@ -1135,6 +1139,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		if err := e.deviceCtx.RevokeAllPermissions(ctx); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetPermission:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetPermission(ctx, a.Name); err != nil {
+			return err
+		}
+		return e.relaunchAfterIOSPermissionChange(ctx)
+
+	case parser.VerbUnsetAllPerms:
+		if e.deviceCtx == nil {
+			return nil
+		}
+		if err := e.deviceCtx.UnsetAllPermissions(ctx); err != nil {
 			return err
 		}
 		return e.relaunchAfterIOSPermissionChange(ctx)

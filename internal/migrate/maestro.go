@@ -2045,10 +2045,19 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 	return "", ""
 }
 
-// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or
-// `launchApp`'s own `permissions` option) to ProbeScript permission lines. The
-// special name "all" maps to grant/revoke all permissions; any other name maps to
-// allow/deny permission "<name>". A value other than allow/deny becomes a TODO.
+// permissionsWithoutTooling are the Maestro permission names no platform lets FlutterProbe set from outside the app: `health` has no
+// service on Android or iOS, and simctl privacy has no speech, HomeKit or tracking service. They convert to a TODO and a warning
+// (FP-257); internal/device refuses them with the reason when a hand-written step names one.
+var permissionsWithoutTooling = map[string]bool{"health": true, "speech": true, "homekit": true, "usertracking": true}
+
+// permissionLevelValues are the values Maestro takes on top of allow, deny and unset, per permission (iOS only): location
+// always|inuse|never and photos limited.
+var permissionLevelValues = map[string][]string{"location": {"always", "inuse", "never"}, "photos": {"limited"}}
+
+// convertPermissions converts a Maestro `permissions` map (from `setPermissions` or `launchApp`'s own `permissions` option) to
+// ProbeScript permission lines. The special name "all" maps to grant, revoke or unset all permissions; any other name maps to
+// allow, deny or unset permission "<name>" (a full Android id passes through). The iOS levels become a name with a level
+// (location: always -> "location always", never -> deny). A value or name with no ProbeScript equivalent becomes a TODO and a warning.
 func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	// Deterministic order: map iteration order is randomized in Go, which would
 	// make repeated conversions of the same input produce different (if
@@ -2060,18 +2069,28 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 	sort.Strings(names)
 	var lines []string
 	var warns []string
+	todo := func(name string, raw interface{}, why string) {
+		lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — %s", name, raw, why))
+		warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent (%s)", name, raw, why))
+	}
 	for _, name := range names {
-		val := fmt.Sprintf("%v", perms[name])
+		raw := perms[name]
+		val := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", raw)))
 		if name == "all" {
 			switch val {
 			case "allow":
 				lines = append(lines, "grant all permissions")
 			case "deny":
 				lines = append(lines, "revoke all permissions")
+			case "unset":
+				lines = append(lines, "unset all permissions")
 			default:
-				lines = append(lines, fmt.Sprintf("# TODO: permission \"all\" set to %v — only allow/deny convert automatically", perms[name]))
-				warns = append(warns, fmt.Sprintf("permission \"all\" value %v has no direct equivalent", perms[name]))
+				todo(name, raw, "only allow, deny and unset convert")
 			}
+			continue
+		}
+		if permissionsWithoutTooling[name] {
+			todo(name, raw, "FlutterProbe cannot set this permission on Android or an iOS simulator")
 			continue
 		}
 		switch val {
@@ -2079,9 +2098,23 @@ func convertPermissions(perms map[string]interface{}) ([]string, []string) {
 			lines = append(lines, fmt.Sprintf("allow permission %q", name))
 		case "deny":
 			lines = append(lines, fmt.Sprintf("deny permission %q", name))
+		case "unset":
+			lines = append(lines, fmt.Sprintf("unset permission %q", name))
 		default:
-			lines = append(lines, fmt.Sprintf("# TODO: permission %q set to %v — only allow/deny convert automatically", name, perms[name]))
-			warns = append(warns, fmt.Sprintf("permission %q value %v has no direct equivalent", name, perms[name]))
+			levelOK := false
+			for _, l := range permissionLevelValues[name] {
+				levelOK = levelOK || l == val
+			}
+			switch {
+			case !levelOK:
+				todo(name, raw, "only allow, deny and unset convert")
+			case name == "location" && val == "never":
+				lines = append(lines, `deny permission "location"`)
+			case name == "photos" && val == "limited":
+				todo(name, raw, "simctl privacy cannot grant limited photo access, only full (allow)")
+			default:
+				lines = append(lines, fmt.Sprintf("allow permission %q", name+" "+val))
+			}
 		}
 	}
 	return lines, warns

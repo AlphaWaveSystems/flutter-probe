@@ -568,6 +568,8 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseGrantRevokeAll(VerbGrantAllPerms)
 	case TOKEN_REVOKE:
 		return p.parseGrantRevokeAll(VerbRevokeAllPerms)
+	case TOKEN_UNSET:
+		return p.parseUnsetPermission()
 	case TOKEN_KILL:
 		return p.parseActionKill()
 	case TOKEN_COPY:
@@ -1261,6 +1263,18 @@ func (p *Parser) parsePermissionAction(verb ActionVerb) (Step, error) {
 	}
 	p.consumeNewline()
 	return ActionStep{Verb: verb, Name: name, Line: line}, nil
+}
+
+// parseUnsetPermission handles: unset permission "camera" / unset all permissions (FP-257). The lexer reads both as one compound
+// token, so the literal tells them apart.
+func (p *Parser) parseUnsetPermission() (Step, error) {
+	tok := p.peek()
+	if strings.HasPrefix(tok.Literal, "unset all") {
+		p.advance()
+		p.consumeNewline()
+		return ActionStep{Verb: VerbUnsetAllPerms, Line: tok.Line}, nil
+	}
+	return p.parsePermissionAction(VerbUnsetPermission)
 }
 
 // parseGrantRevokeAll handles: grant all permissions / revoke all permissions

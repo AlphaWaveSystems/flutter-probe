@@ -53,7 +53,7 @@ func TestConvertYAML_LaunchAppOptionsFP239(t *testing.T) {
 		{name: "permissions allow and deny", yaml: head + "- launchApp:\n    permissions:\n      camera: allow\n      location: deny\n", want: []string{`allow permission "camera"`, `deny permission "location"`, "restart the app"}, noWarn: true},
 		{name: "permissions all deny", yaml: head + "- launchApp:\n    permissions:\n      all: deny\n", want: []string{"revoke all permissions", "restart the app"}, noWarn: true},
 		{name: "permissions all allow", yaml: head + "- launchApp:\n    permissions:\n      all: allow\n", want: []string{"grant all permissions", "restart the app"}, noWarn: true},
-		{name: "permission unset has no ProbeScript step", yaml: head + "- launchApp:\n    permissions:\n      notifications: unset\n", want: []string{"TODO", "restart the app"}, wantTodo: []string{"notifications"}, warn: []string{"notifications"}},
+		{name: "permission unset", yaml: head + "- launchApp:\n    permissions:\n      notifications: unset\n", want: []string{`unset permission "notifications"`, "restart the app"}, noWarn: true},
 		{name: "permissions not a map", yaml: head + "- launchApp:\n    permissions: all\n", want: []string{"TODO", "restart the app"}, wantTodo: []string{"permissions"}, warn: []string{"launchApp permissions"}},
 		{
 			name:   "arguments: a string, written per platform",

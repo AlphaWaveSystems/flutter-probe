@@ -133,7 +133,7 @@ The left column is the Maestro command, the right one is what the converter writ
 | `assertScreenshot` | `compare screenshot "name"` | the name is `path` without `.png`; `thresholdPercentage` moves to `visual.threshold` in `probe.yaml` and `cropOn` is not kept, each with a warning |
 | `openLink` | `open link "..."` | `autoVerify` and `browser` are not kept, with a warning |
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
-| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines, `grant all permissions`, `revoke all permissions` | `all` is the grant or revoke all step; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
+| `setPermissions`, `launchApp` `permissions` | allow / deny / unset permission lines, `grant all permissions`, `revoke all permissions`, `unset all permissions` | `all` is the grant, revoke or unset all step; `unset` is `unset permission "<name>"`; iOS `location: always` and `inuse` become `"location always"` and `"location inuse"`, `never` a deny; `photos: limited`, `health`, `speech`, `homekit` and `usertracking` have no tool (simctl cannot set them) and become a TODO with a warning; a full Android id passes through; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
 | `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO |
 | `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
 | `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
@@ -192,7 +192,7 @@ Every option in Maestro's `launchApp` reference converts to a ProbeScript step, 
 | `clearState: true` | `clear app data` | `clear app data` starts the app again and reconnects, so no further launch step follows unless `permissions`, `clearKeychain` or `arguments` need one. `clearState: false` adds nothing |
 | `clearKeychain: true` | `clear keychain` | resets the keychain of an iOS simulator only |
 | `stopApp: false` | `open the app` | `open the app` never force-stops a running app, so it brings it forward. With `clearState: true` or with `arguments` the app is restarted anyway, and a warning says so. `stopApp: true` is Maestro's default and converts like a bare `launchApp`: `restart the app` |
-| `permissions` | `allow permission "<name>"`, `deny permission "<name>"`, `grant all permissions`, `revoke all permissions` | `unset` has no ProbeScript step: TODO and warning |
+| `permissions` | `allow permission "<name>"`, `deny permission "<name>"`, `grant all permissions`, `revoke all permissions` | `unset` becomes `unset permission "<name>"` (the OS asks again); `all` and the levels convert as for `setPermissions`; a value with no tool is a TODO and a warning |
 | `arguments` | `open the app with "..."` | see below |
 
 `arguments` are read differently on the two platforms (Maestro's docs: an iOS app reads `-key value` process arguments through `UserDefaults` and a bare flag with `ProcessInfo.processInfo.arguments`, an Android app reads intent extras), so when the two forms differ the converter writes the step once per platform:

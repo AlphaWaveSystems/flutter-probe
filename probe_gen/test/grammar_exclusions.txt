@@ -25,3 +25,4 @@ open-link-step | the "in the app" suffix: OpenLink has no field for it
 wait-idle-step | "wait until idle" (and "wait idle"): no step class yet
 copy-text-step | copy text of a widget to the clipboard: no step class yet (FP-250)
 erase-step | erase N characters: no step class yet (FP-250)
+unset-permission-step | unset permission and unset all permissions: no step class yet (FP-257)
