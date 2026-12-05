@@ -371,6 +371,9 @@ func TestTextModesThroughTheMCP(t *testing.T) {
 	}
 	if strings.Contains(text, "# TODO") {
 		t.Errorf("migrate_maestro left a TODO for a regex selector:\n%s", text)
+	}
+}
+
 // write_test's description shows how to copy a widget's text to the clipboard and erase characters (FP-250), and the tool takes both end to end.
 func TestWriteTestShowsAndAcceptsCopyTextAndErase(t *testing.T) {
 	for _, tool := range tools {
