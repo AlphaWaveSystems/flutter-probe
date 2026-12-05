@@ -189,6 +189,26 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   </section>
   <div class="divider"></div>
 
+  <!-- New in this release: shown only while the released version is 0.34.x, so it cannot go stale -->
+  {version.startsWith('0.34.') && (
+  <Fragment>
+  <section class="sec" id="new" aria-labelledby="new-h">
+    <div class="sec-h"><h2 id="new-h">New in 0.34</h2><p>Close to Maestro's step set, and steps that fail when a person could not have done them. <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/tag/v0.34.0">Release notes</a></p></div>
+    <div class="features">
+      <div class="feat"><h3>Maestro flows convert, and say what they lost</h3><p><code>probe migrate maestro</code> converts flows and a whole <code>config.yaml</code>, never drops an option without a word, and <code>--strict</code> fails on any loss. The <a href="/comparisons/maestro-compatibility/">compatibility table</a> lists each Maestro form and what it becomes; a test checks the table against the converter.</p></div>
+      <div class="feat"><h3>More precise selectors</h3><p><code>exact "Item 1"</code> and <code>regex "..."</code> texts, state words (<code>tap "Save" enabled</code>), containers inside containers, and a repeated tap (<code>tap "Add" 3 times</code>).</p></div>
+      <div class="feat"><h3>Screenshots show the device</h3><p>On a simulator or emulator a screenshot and a failure frame are the whole device screen: the keyboard, the status bar and system dialogs are in the picture. Screenshot steps crop to a widget and match within a percentage.</p></div>
+      <div class="feat"><h3>A covered button fails the tap</h3><p>A tap on a widget under the on-screen keyboard used to pass. It now fails and says so, or closes the keyboard first with <code>--close-keyboard-before-action</code>.</p></div>
+      <div class="feat"><h3>Two devices, no port to set</h3><p>A second emulator or simulator gets its own agent port, and <code>--shard-split N</code> spreads a suite over N running devices. Simulators need agent 0.34.0 for this.</p></div>
+      <div class="feat"><h3>The device as steps</h3><p><code>press lock</code> and the volume keys, <code>set font scale 1.3</code>, <code>set dark mode on</code>, <code>bring the app to the foreground</code>, and <code>unset permission "camera"</code> so the OS asks again. Each step says which devices take it.</p></div>
+      <div class="feat"><h3>Recipes and HTTP calls</h3><p>A recipe takes arguments by name and keeps them to the call. <code>call</code> sends headers, <code>PATCH</code> and multipart, and stores values from the JSON answer.</p></div>
+      <div class="feat"><h3>Read before you upgrade</h3><p>Some steps that used to pass now fail, and a bare <code>type</code> inserts at the caret. The <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/v0.34.0/CHANGELOG.md#0340---2026-12-05">Changed (behaviour)</a> list has each one with what to do.</p></div>
+    </div>
+  </section>
+  <div class="divider"></div>
+  </Fragment>
+  )}
+
   <!-- Studio -->
   <section class="sec" id="studio" aria-labelledby="studio-h">
     <div class="sec-h"><h2 id="studio-h">FlutterProbe Studio: the desktop app</h2><p>Beta preview. The same parser, runner and agent as the CLI, with a window around them.</p></div>
@@ -219,14 +239,14 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
     <div class="features">
       <div class="feat"><h3>Natural language</h3><p>ProbeScript reads like English. No locators, no async/await. QA, product, and engineering can all read the tests.</p></div>
       <div class="feat"><h3>Direct widget-tree access</h3><p>The Dart agent in your app reads the live widget tree. No XPath, no accessibility bridge, and widget keys work as selectors.</p></div>
-      <div class="feat"><h3>Cross-platform</h3><p>Same tests on Android emulators, iOS simulators, and physical devices. WiFi mode for physical iOS devices. Permissions, lifecycle, and platform quirks handled automatically.</p></div>
+      <div class="feat"><h3>Cross-platform</h3><p>Same tests on Android emulators, iOS simulators, and physical devices. WiFi mode for physical iOS devices. Permissions, lifecycle, and platform quirks handled automatically. Hardware keys, dark mode, font scale and rotation are steps too.</p></div>
       <div class="feat"><h3>Test recording</h3><p>Record taps, swipes, and text input on a real device. FlutterProbe writes the .probe file as you interact. <code>probe test --record</code> also keeps a step-by-step recording of each test: screenshots, widget trees and the app's Dart HTTP calls, viewable offline.</p></div>
-      <div class="feat"><h3>Visual regression</h3><p>Screenshot baselines with configurable pixel thresholds — full screen or cropped to a single widget. Catch unintended UI changes before they ship.</p></div>
+      <div class="feat"><h3>Visual regression</h3><p>Screenshot baselines with a pixel threshold or a match percentage — full screen or cropped to a single widget. On a simulator or emulator the picture is the whole device screen. Catch unintended UI changes before they ship.</p></div>
       <div class="feat"><h3>HTTP mocking</h3><p>Mock API responses directly in test files. No external packages, no separate mock server.</p></div>
       <div class="feat"><h3>AI assertions, local-first</h3><p>see "checkout looks correct" with ai — against your own OpenAI/Anthropic key or a fully local model. Screenshot redaction built in; nothing routes through our servers.</p></div>
       <div class="feat"><h3>Native UI automation</h3><p>Drive pickers and share sheets outside the Flutter tree with tap native and see native. Android via uiautomator — no extra dependencies.</p></div>
       <div class="feat"><h3>Studio desktop app</h3><p>A visual front-end for the same engine: editor with live lint, the device's screen, the widget tree and a results timeline. Pair a phone over WiFi with a code. <a href="/tools/studio/">Beta preview.</a></p></div>
-      <div class="feat"><h3>CI/CD ready</h3><p>JUnit XML, JSON, HTML reports. A Dockerfile for self-hosted CI is in the repository. GitHub Actions workflow included. Test sharding with --shard N.</p></div>
+      <div class="feat"><h3>CI/CD ready</h3><p>JUnit XML, JSON, HTML reports. A Dockerfile for self-hosted CI is in the repository. GitHub Actions workflow included. Test sharding with --shard N, or one suite spread over N devices with --shard-split N.</p></div>
     </div>
   </section>
   <div class="divider"></div>
@@ -251,7 +271,7 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   <div class="divider"></div>
 
   <section class="sec" aria-labelledby="mig-h">
-    <div class="sec-h"><h2 id="mig-h">Migrate from anything</h2><p>probe-convert handles 7 source formats.</p></div>
+    <div class="sec-h"><h2 id="mig-h">Migrate from anything</h2><p>probe-convert handles 7 source formats. For Maestro, <code>probe migrate maestro</code> also converts the workspace config, and the <a href="/comparisons/maestro-compatibility/">compatibility table</a> shows what each form becomes.</p></div>
     <div class="migrate"><span>Maestro</span><span>Gherkin</span><span>Robot Framework</span><span>Detox</span><span>Appium Python</span><span>Appium Java</span><span>Appium JS</span></div>
   </section>
   <div class="divider"></div>

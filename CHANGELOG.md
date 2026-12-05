@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the new screenshot, sharding, device and Maestro-config abilities. Docs only.
+
 ## [0.34.0] - 2026-12-05
 
 0.34.0 brings FlutterProbe close to Maestro's feature set, publishes a Maestro compatibility table that a test checks against the converter, and makes steps that passed when a person could not have done them fail. Read **Changed (behaviour)** before you upgrade: several steps that used to pass now fail, one step (`type` with no target) edits text differently, and screenshots on a simulator or emulator show more of the screen. The entries below, under Added and Fixed, carry the details of each ticket.
