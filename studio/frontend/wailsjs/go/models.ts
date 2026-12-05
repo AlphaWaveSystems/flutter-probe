@@ -198,6 +198,7 @@ export namespace main {
 	    platform: string;
 	    toolsNote?: string;
 	    appBuild?: string;
+	    versionWarning?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConnectionStatus(source);
@@ -211,6 +212,7 @@ export namespace main {
 	        this.platform = source["platform"];
 	        this.toolsNote = source["toolsNote"];
 	        this.appBuild = source["appBuild"];
+	        this.versionWarning = source["versionWarning"];
 	    }
 	}
 	export class DeviceInfo {
