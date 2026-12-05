@@ -33,6 +33,9 @@ Report: `reports/studio-e2e-web/html/index.html` (+ `report.json`, traces and sc
 | 03 | no | Device picker, Connect disabled until a booted device is picked |
 | 04 | no | Settings overlay reads and saves probe.yaml |
 | sk-01 to sk-03 | no | Settings run knobs (`settings-knobs.spec.ts`): test time limit, retries and wait for a target are saved to `defaults:` and shown again; a wrong value is refused with the reason and probe.yaml is untouched; clearing a knob removes its key |
+| ee-01 to ee-03 | no | Settings environment editor (`env-editor.spec.ts`): `NAME=VALUE` lines are saved under `environment:` and shown again; a wrong name is refused with its line number and probe.yaml is untouched; taking lines out removes their keys, and the last one the block |
+| ss-02 | no | Without a connection the editor offers no screen items, makes no `GetScreenSelectors` call, and still offers keywords (`screen-suggestions.spec.ts`) |
+| ss-01 | yes | After `tap #` and `see "` the editor suggests the keys and texts of the fixture's screen, and accepting a text writes a complete `see` step (`device.spec.ts`) |
 | 05 | no | AI chat pane toggle and API key overlay |
 | 06 | no | WiFi discovery overlay |
 | 07 | no | Help overlay |
@@ -54,7 +57,7 @@ Report: `reports/studio-e2e-web/html/index.html` (+ `report.json`, traces and sc
 | 25 | no | A device picked while the list is refreshing stays selected |
 | 26 | no | The device settings panel opens and says to connect a simulator or emulator first |
 | 27 | no | `ApplyDeviceSetting` without a connection is refused |
-| 36 | yes, and `STUDIO_E2E_DEVICE_VIEW=1` | The shared device view: a canvas with the hub's frames (no screenshot loop image), Alt+click selects `#counter_button`, a click taps the List tab |
+| 36 | yes, and `STUDIO_E2E_DEVICE_VIEW=1` | The shared device view: a canvas with the hub's frames (no screenshot loop image), Alt+click selects `#counter_button` and **+ tap** and **+ see** write steps for it, a click taps the List tab |
 | 30-33 | **a physical phone** (opt-in) | Test connection, Connect with screen and widget tree, a probe file runs, a wrong token is refused; never in CI. See [PHYSICAL.md](PHYSICAL.md) |
 | ai-01 to ai-10 | no | AI chat preview and form (`ai-preview.spec.ts`, fake providers on 127.0.0.1): the first message names its destination and nothing is sent until **Send**; a repeat to the same destination has no preview; the preview returns after the destination, the provider or the saved key changes; a second Enter sends once; an untouched AI form saves; a refused one shows its reason while the rest of Settings saves; a model change keeps a plain key |
 | nw-01 to nw-09 | no | The Network tab (`network.spec.ts`, a seeded request log, no device): the rows oldest first with the query values hidden; the filters work on what is shown (a parameter name is found, its value is not); a detail hides header values and credentials and personal text in the bodies; hostile bodies stay text, and binary, large and many-header exchanges are summarised; nothing is stored in the browser and no request goes anywhere but Studio; the tabs switch back; a detail for another epoch is refused ; markup in the URL, a header value, the error text and the method stays text; seeded rows say so and the empty text does not ask for a device |

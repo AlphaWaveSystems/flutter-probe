@@ -4,7 +4,10 @@ import { chatLabelRefresher, labelText, type ChatLabelParts } from "./chat-label
 import { PROBESCRIPT_LANGUAGE_ID, registerProbeScript } from "./probescript";
 import { initDeviceStream, onElementSelected, startStream, stopStream } from "./device-stream";
 import { initDeviceSettings } from "./device-settings";
-import { planTapInsert } from "./device-view/insertStep";
+import { planStepInsert, type InsertVerb } from "./device-view/insertStep";
+import { screenSuggestions, selectorSlot } from "./probescript/screen-completions";
+import { screenItemsSource } from "./probescript/screen-source";
+import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
@@ -49,6 +52,7 @@ import {
   ConnectWiFiSaved,
   DeleteAPIKey,
   Disconnect,
+  GetScreenSelectors,
   GetStudioPrefs,
   SetClearDataWithoutAsking,
   CanExportRunResults,
@@ -785,6 +789,7 @@ async function openSettingsOverlay() {
     iosProblem.textContent = s.iosDeviceIdProblem ?? ""; // text, never markup: it quotes the value from probe.yaml
     iosProblem.hidden = !s.iosDeviceIdProblem;
     ($("settings-android") as HTMLInputElement).value = s.androidDeviceId ?? "";
+    ($("settings-environment") as HTMLTextAreaElement).value = envToText(s.environment);
     ($("settings-ai-run-results") as HTMLInputElement).checked = s.aiContextRunResults === true;
     ($("settings-ai-widget-tree") as HTMLInputElement).checked = s.aiContextWidgetTree === true;
     fillAIForm(await LoadAISettings(workspaceRoot));
@@ -1642,8 +1647,14 @@ $("btn-settings-save").addEventListener("click", async () => {
     toast("Retries must be a whole number.", "error");
     return;
   }
+  const env = parseEnvText(($("settings-environment") as HTMLTextAreaElement).value);
+  if (!env.ok) {
+    toast(env.error, "error");
+    return;
+  }
   const settings = main.WorkspaceSettings.createFrom({
     base: loadedSettings,
+    environment: env.env,
     agentPort: port,
     clearDataBeforeEachTest: ($("settings-clear-each-test") as HTMLInputElement).checked,
     testTimeout: ($("settings-test-timeout") as HTMLInputElement).value.trim(),
@@ -2034,6 +2045,7 @@ function setStatus(
   $("status-text").title = tip;
   if (state !== "connected") showAppBuild(undefined); // a build line belongs to a connection
   connected = state === "connected";
+  screenSource.forget(); // the screen the suggestions were read from may be another one now
   refreshRerun();
   updateRunButton();
   updateRecordButton();
@@ -2675,24 +2687,57 @@ EventsOn("recorder:line", (line: string) => {
   editor.revealLine(m.getLineCount());
 });
 
-// "+ tap": add a `tap` step for the element last selected in the device pane (Alt+click) at the editor cursor.
+// "+ tap" and "+ see": add a `tap` or a `see` step for the element last selected in the device pane (Alt+click) at the editor cursor.
 let selectedSelector: string | null = null;
-const insertTapBtn = $("btn-insert-tap") as HTMLButtonElement;
+const insertButtons: Array<[HTMLButtonElement, InsertVerb]> = [
+  [$("btn-insert-tap") as HTMLButtonElement, "tap"],
+  [$("btn-insert-see") as HTMLButtonElement, "see"],
+];
 onElementSelected((selector) => {
   selectedSelector = selector;
-  insertTapBtn.disabled = selector === null;
+  for (const [btn] of insertButtons) btn.disabled = selector === null;
 });
-insertTapBtn.addEventListener("click", () => {
-  if (selectedSelector === null) return;
-  const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
-  const plan = planTapInsert(model.getLineContent(pos.lineNumber), selectedSelector);
-  if (!plan) {
-    toast("That element cannot be written as a tap step.", "error", 3000);
-    return;
-  }
-  const col = plan.column + 1;
-  editor.executeEdits("device-view", [{ range: new monaco.Range(pos.lineNumber, col, pos.lineNumber, col), text: plan.text }]);
-  editor.focus();
+for (const [btn, verb] of insertButtons) {
+  btn.addEventListener("click", () => {
+    if (selectedSelector === null) return;
+    const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
+    const plan = planStepInsert(verb, model.getLineContent(pos.lineNumber), selectedSelector);
+    if (!plan) {
+      toast(`That element cannot be written as a ${verb} step.`, "error", 3000);
+      return;
+    }
+    const col = plan.column + 1;
+    editor.executeEdits("device-view", [{ range: new monaco.Range(pos.lineNumber, col, pos.lineNumber, col), text: plan.text }]);
+    editor.focus();
+  });
+}
+
+// Screen-aware suggestions (FP-270): after `tap`, `see` and the other steps that take a selector, the editor offers the texts and keys that are on
+// the connected app's screen. The screen is read when a list opens (not by a timer) and kept for a moment; nothing is offered without a device.
+const screenSource = screenItemsSource(async () => {
+  if (!connected) throw new Error("not connected");
+  return await GetScreenSelectors();
+});
+monaco.languages.registerCompletionItemProvider(PROBESCRIPT_LANGUAGE_ID, {
+  triggerCharacters: ['"', "#", " "],
+  async provideCompletionItems(m, position) {
+    if (!connected) return { suggestions: [] };
+    const slot = selectorSlot(m.getLineContent(position.lineNumber), position.column);
+    if (!slot) return { suggestions: [] };
+    const items = await screenSource.get();
+    if (!items) return { suggestions: [] };
+    const range = new monaco.Range(position.lineNumber, slot.startColumn, position.lineNumber, slot.endColumn);
+    return {
+      suggestions: screenSuggestions(items, slot).map((s, i) => ({
+        label: { label: s.label, description: s.kind === "key" ? "on screen · key" : "on screen · text" },
+        kind: s.kind === "key" ? monaco.languages.CompletionItemKind.Reference : monaco.languages.CompletionItemKind.Text,
+        insertText: s.insertText,
+        filterText: s.filterText,
+        sortText: `0${String(i).padStart(4, "0")}`, // the screen's items come before the keywords
+        range,
+      })),
+    };
+  },
 });
 
 let recordingHead = "";

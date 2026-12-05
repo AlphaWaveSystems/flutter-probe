@@ -134,6 +134,10 @@ export function GetStudioPrefs() {
   return window['go']['main']['App']['GetStudioPrefs']();
 }
 
+export function GetScreenSelectors() {
+  return window['go']['main']['App']['GetScreenSelectors']();
+}
+
 export function GetWidgetTree() {
   return window['go']['main']['App']['GetWidgetTree']();
 }
