@@ -29,7 +29,7 @@ func (a *App) runResultFor(res runner.TestResult, conn *connection) RunResult {
 		rr.EarlierFailures = earlierFailures(res, ws)
 	}
 	if conn != nil && conn.cfg != nil {
-		rr.CrashHint = wantsCrashHint(res, conn.platform, conn.cfg.Defaults.CrashEvidence)
+		rr.CrashHint = wantsCrashHint(res, crashEvidenceDevice(conn.platform, conn.deviceCtx), conn.cfg.Defaults.CrashEvidence)
 	}
 	return rr
 }
@@ -57,8 +57,21 @@ func earlierFailures(res runner.TestResult, ws string) []AttemptNote {
 	return out
 }
 
-// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives,
-// on Android (the only platform crash evidence exists for), with crash evidence off, and no evidence came with the result.
-func wantsCrashHint(res runner.TestResult, platform device.Platform, evidenceOn bool) bool {
-	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && platform == device.PlatformAndroid && runner.IsConnectionLost(res.Error)
+// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives, on a
+// device the engine can collect crash evidence from (see crashEvidenceDevice), with crash evidence off, and no evidence came with the result.
+func wantsCrashHint(res runner.TestResult, evidenceDevice, evidenceOn bool) bool {
+	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && evidenceDevice && runner.IsConnectionLost(res.Error)
+}
+
+// crashEvidenceDevice says whether the engine collects crash evidence from this device when the run asks for it: an Android device, or an iOS simulator. For
+// iOS it is the engine's own rule (collectSimCrashOnce in internal/runner/crash_sim.go): the device is not physical and its id is a simulator's UDID. A physical
+// iOS device, a platform Studio does not know (a WiFi connection tells nothing) and no device context have no crash evidence, so no hint.
+func crashEvidenceDevice(platform device.Platform, dc *runner.DeviceContext) bool {
+	switch platform {
+	case device.PlatformAndroid:
+		return true
+	case device.PlatformIOS:
+		return dc != nil && !dc.IsPhysical && device.ValidSimUDID(dc.Serial)
+	}
+	return false
 }

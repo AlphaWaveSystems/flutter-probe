@@ -63,11 +63,11 @@ test.describe("Result notes", () => {
     await expect(notes(page).first()).toContainText("defaults.test_timeout");
   });
 
-  test("rn-03 a lost connection on Android with evidence off says how to turn evidence on; with a crash line there is no hint", async ({ page }) => {
+  test("rn-03 a lost connection on Android or an iOS simulator with evidence off says how to turn evidence on; with a crash line there is no hint", async ({ page }) => {
     await runWith(page, result({ name: "no evidence", crashHint: true }), result({ name: "with evidence", crashHint: true, crash: "the app died during this test: x" }));
     await expect(page.locator("#results-list li.note-hint")).toHaveCount(1);
     await expect(page.locator("#results-list li.note-hint")).toContainText("defaults.crash_evidence: true");
-    await expect(page.locator("#results-list li.note-hint")).toContainText("Android");
+    await expect(page.locator("#results-list li.note-hint")).toContainText("Android and iOS simulator");
     await expect(page.locator("#results-list li.note-crash")).toHaveCount(1);
   });
 
