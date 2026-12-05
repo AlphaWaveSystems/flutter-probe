@@ -36,6 +36,7 @@ import { clearStepExplainCard, initResults, offerStepExplain, runIsGoing, stepEx
 import { isTextEntry } from "./typing-target";
 import { runScopeArgs, type RunMode } from "./run-scope";
 import { toast } from "./toast";
+import { versionWarningToast } from "./version-warning";
 import { bannerFor, jumpTarget, openLabel, regenerateToast, type GeneratedInfo } from "./generated-file";
 
 import {
@@ -121,7 +122,7 @@ type Diagnostic = {
 
 type ConnectionStatus = {
   appBuild?: string; // what the app reports about its build ("App built with Flutter 3.44.8 (stable), Dart 3.12.2"); absent when it reports nothing
-  versionWarning?: string; // the agent in the app and Studio are different versions (untested): shown when connected, never blocks
+  versionWarning?: string; // the agent in the app and Studio are different versions (untested): shown by the connection:changed handler, the one place every connect ends in
   toolsNote?: string; // the connection uses a program that probe.yaml names ("Using adb from probe.yaml: adb")
   connected: boolean;
   deviceId: string;
@@ -1955,7 +1956,6 @@ async function manualWiFi(connect: boolean) {
       setStatus("connecting", `Connecting to ${host}…`);
       const wifiStatus = (await ConnectWiFi(host, port, token)) as ConnectionStatus;
       showAppBuild(wifiStatus.appBuild);
-      if (wifiStatus.versionWarning) toast(wifiStatus.versionWarning, "warning", 15000);
       try {
         localStorage.setItem(WIFI_LAST_KEY, JSON.stringify({ host, port }));
       } catch {
@@ -2259,7 +2259,6 @@ $("btn-connect").addEventListener("click", async () => {
     startStream();
     toast(`Connected to ${status.deviceName}`, "success");
     if (status.toolsNote) toast(status.toolsNote, "info", 8000); // the connection uses a program that probe.yaml names: said, not silent
-    if (status.versionWarning) toast(status.versionWarning, "warning", 15000); // Studio and the agent differ: said once, with the reason
   } catch (err) {
     const detail = enrichError(err);
     if (attempt !== connectAttempt) return; // superseded: a newer Connect is under way or has finished, and its result is the one shown
@@ -2273,6 +2272,10 @@ EventsOn("connection:changed", (status: ConnectionStatus) => {
   resetNetworkPanel(); // another app, or none: the request log on screen is not its own
   setPickerEntryFromStatus(status);
   showAppBuild(status.connected ? status.appBuild : undefined);
+  // One place for every way of connecting (a device, a WiFi address, a discovered device with a typed or a saved token, a paired one): Studio emits this
+  // event once when a connection is made, never on a status poll or a run.
+  const versionNote = versionWarningToast(status);
+  if (versionNote) toast(versionNote.message, "warning", versionNote.durationMs);
   if (status.connected) {
     setStatus("connected", `${status.deviceName}  ·  ${platformLabel(status.platform)}`);
   } else {
