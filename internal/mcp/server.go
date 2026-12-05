@@ -431,7 +431,8 @@ Key flags for the flags parameter:
   --timeout 60s               per-step timeout (default 30s)
   --launch-timeout 3m         timeout for restart the app/clear app data specifically (default 120s) -
                                raise this if those steps time out on an app with an expensive cold-launch path
-  --format json|junit         structured output (default: terminal)
+  --format json|junit|html|html-detailed  output document (default: terminal). html is ONE self-contained page (a failed test's screenshots are inside it); html-detailed adds every test's step list and all screenshots; write either with -o FILE and read the file (the page is large, so it is not returned as text). json carries a per-step list ("steps": status, duration_ms, error, artifacts) for each test
+  --test-suite-name NAME      with --format junit: ONE <testsuite> of this name for the whole run (default: one suite per test file)
   --dry-run                   validate syntax without connecting to a device
   --parallel                  distribute tests across all connected devices
   --shard 1/3                 run 1/3 of test files (for CI matrix builds)
@@ -653,13 +654,14 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "generate_report",
-		Description: "Generate a standalone HTML test report from a JSON results file. Pass --open in flags to open it in the browser immediately.",
+		Description: "Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. Pass format \"html-detailed\" to add every test's step list (status, time, error, the screenshot a step took) and all screenshots. Pass --open in flags to open it in the browser immediately.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"input":  {Type: "string", Description: "JSON report path (default: most recently modified *.json in reports/)"},
 				"output": {Type: "string", Description: "HTML output path (default: reports/report.html)"},
 				"flags":  {Type: "string", Description: "Extra probe report flags (e.g. --open)"},
+				"format": {Type: "string", Description: "\"html\" (default) or \"html-detailed\" (adds the step list of every test and all screenshots)"},
 			},
 		},
 	},
@@ -889,7 +891,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "validate_project":
 		return s.validateProject(req.ID, args["config"])
 	case "generate_report":
-		return s.generateReport(req.ID, args["input"], args["output"], args["flags"])
+		return s.generateReport(req.ID, args["input"], args["output"], args["flags"], args["format"])
 	case "triage_failure":
 		return s.triageFailure(req.ID, args["input"], args["output"])
 	case "system_dialog":
@@ -1287,7 +1289,13 @@ func (s *Server) initProject(id any) *mcpResponse {
 	return textResp(id, string(out), err)
 }
 
-func (s *Server) generateReport(id any, input, output, flags string) *mcpResponse {
+func (s *Server) generateReport(id any, input, output, flags, format string) *mcpResponse {
+	switch format {
+	case "", "html", "html-detailed":
+	default:
+		err := fmt.Errorf("format must be \"html\" (default) or \"html-detailed\", got %q", format)
+		return textResp(id, err.Error(), err)
+	}
 	if input == "" {
 		// Same mod-time logic as getReport.
 		matches, _ := filepath.Glob(filepath.Join("reports", "*.json"))
@@ -1312,6 +1320,9 @@ func (s *Server) generateReport(id any, input, output, flags string) *mcpRespons
 		output = filepath.Join("reports", "report.html")
 	}
 	cmdArgs := []string{"report", "--input", input, "-o", output}
+	if format != "" {
+		cmdArgs = append(cmdArgs, "--format", format)
+	}
 	if flags != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(flags)...)
 	}

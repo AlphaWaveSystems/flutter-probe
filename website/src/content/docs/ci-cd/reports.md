@@ -3,7 +3,7 @@ title: Reports
 description: Generate JSON, JUnit XML, and interactive HTML reports from test results.
 ---
 
-FlutterProbe supports three output formats for test results.
+FlutterProbe writes test results as terminal text, JUnit XML, JSON, or one self-contained HTML page (`--format html`, and `html-detailed` with every step).
 
 ## Terminal (Default)
 
@@ -27,6 +27,14 @@ If the CLI cannot reach a local agent at startup (for example the port is closed
 
 The JUnit file you write with `-o` is your own output and is not scrubbed. Only the payload that `--upload-report` sends to the hosted service is scrubbed.
 
+### One suite for the run (`--test-suite-name`)
+
+By default the JUnit file has one `<testsuite>` per test file, named after the file. `--test-suite-name "Nightly smoke"` puts every test of the run into ONE `<testsuite>` of that name and names the `<testsuites>` root the same, the way Maestro's flag does. Each `<testcase>` still carries its file in `classname` and `file`, so no information is lost. The name is masked like other report text, written on one line, and cut at 128 characters; without the flag the report is unchanged. `--junit-label` is a different thing: it adds a `run_label` property.
+
+```bash
+probe test tests/ --format junit --test-suite-name "Nightly smoke" -o reports/results.xml
+```
+
 ## JSON
 
 Structured output with full test details, timings, and artifact references:
@@ -34,6 +42,63 @@ Structured output with full test details, timings, and artifact references:
 ```bash
 probe test tests/ --format json -o reports/results.json --video
 ```
+
+### JSON schema
+
+`schema_version` is `1`. It is raised only for a change that a reader of the previous version would misread (a key removed, renamed or changed in meaning). A new optional key does not raise it, so a reader must ignore keys it does not know. Optional keys are left out when they have no value.
+
+Top level:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `schema_version` | number | Version of this document, see above |
+| `generated_at` | string | RFC 3339 time the report was written (UTC) |
+| `metadata` | object | Device, app and tool facts of the run, see below. Absent for a run with no device (a dry run) |
+| `properties` | object | The `--property key=value` entries, values masked |
+| `total_tests`, `passed`, `failed`, `skipped` | number | Counts. A test that passed on a retry counts as passed |
+| `results` | array | One object per test, in run order (a data-driven test has one per row) |
+
+Each entry of `results`:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | Test name; a data-driven row ends with ` [row N]` |
+| `file` | string | The `.probe` file |
+| `passed`, `skipped` | bool | Outcome. A test that is neither passed nor skipped failed |
+| `duration_ms` | number | Time of the (last) attempt |
+| `error` | string | Failure message; only on a failed test |
+| `row` | number | 0-based data row; `-1` for a test that is not data-driven (the key is left out when `0`) |
+| `tags` | array of string | The test's tags, cleaned |
+| `artifacts` | array of string | Screenshots, diff images and videos of the test, relative to the report file when it is written with `-o` and the file is inside its folder |
+| `device_id`, `device_name` | string | The device that ran the test |
+| `perf` | array | `start measuring` windows, see [Performance](/advanced/performance/) |
+| `attempts` | number | How many times the test ran; only when `retry_failed_tests` re-ran it |
+| `selector_proposal` | object | Advisory fix for a selector step, only with `--ai-heal` |
+| `crash` | object | Only on a failed test whose app died, with `--crash-evidence`; see below |
+| `timed_out` | bool | The test ran past `defaults.test_timeout` |
+| `time_limit_seconds` | number | The limit it ran under; only when a limit is set |
+| `source_file`, `source_line` | string, number | The Dart file and line a generated test comes from |
+| `steps` | array | The per-step list of the last attempt, see below. Absent for a test that ran no steps (skipped, dry run) |
+| `steps_dropped` | number | Steps past 2000 that are not listed in `steps` (a loop can run many); only when there are such steps |
+
+Each entry of `steps`, in the order the steps started. A step inside a recipe, an `if`, a `repeat` and so on follows its parent with a larger `depth`:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `index` | number | 1-based position in the list |
+| `line` | number | 1-based line of the step in the test file; left out when it has none |
+| `depth` | number | 0 for a step of the test body; left out when 0 |
+| `description` | string | The step as it prints in the terminal (`tap "Sign in"`), masked and cut at 500 characters |
+| `status` | string | `passed`, `failed`, `skipped` (an `optional` step that failed and was skipped) or `interrupted` (the attempt timed out or was cancelled while the step ran) |
+| `duration_ms` | number | Time the step took; 0 for an interrupted step |
+| `error` | string | Why the step failed, masked and cut at 500 characters; on `failed` and `skipped` steps |
+| `artifacts` | array of string | Files made while the step ran (a `take screenshot` step's image), written like the test's `artifacts`; a step that contains others (a recipe call, an `if`) also lists its inner steps' files. Only files the run kept are listed |
+
+The `metadata` object: `device_name`, `device_id`, `platform` (`ios` or `android`), `os_version`, `provider` (`local` or a cloud provider), `app_id`, `app_version`, `probe_version`, `agent_version`, `config_file`, `locale` (when `--locale` was used) and `device_class` (`emulator`, `simulator`, `physical`, `cloud` or `unknown`).
+
+The `crash` object: `kind`, `gone` (the app is not running), `pid`, `process`, `exit_time` (the device's own clock, no zone), `summary`, `exit_description`, `truncated` (the evidence was cut) and `files` (evidence files, relative to the report when inside its folder).
+
+The step list is also what `--format html-detailed` shows, and what Studio and the MCP `get_report` tool read; older readers that ignore unknown keys keep working.
 
 ### Report Metadata
 
@@ -57,11 +122,21 @@ Metadata is collected automatically: iOS version from the simulator runtime, And
 
 ## HTML Report
 
-Generate an interactive HTML dashboard from JSON results:
+`probe test --format html` writes the page straight from the run; `--format html-detailed` adds the step list of every test. The page is ONE file with its script and style inside: a failed test's screenshots are embedded in it as images, so the file can be mailed, attached to a ticket or uploaded as a CI artifact alone. `html-detailed` embeds the images of every test and shows, under each test, a table of its steps (status, time, error, and the screenshot a step took). An image over 2 MB, or past 24 MB of images in the page, is linked by its path instead; a video is always linked. Like `--format json`, the page goes to stdout unless you pass `-o`, and the status lines go to stderr then.
+
+```bash
+probe test tests/ --format html -o reports/report.html
+probe test tests/ --format html-detailed -o reports/report-detailed.html
+```
+
+Every text on the page (names, errors, step descriptions) is masked like the other reports and shown as text, never as markup.
+
+Generate the same page, or an interactive dashboard, from a JSON results file you already have:
 
 ```bash
 probe report --input reports/results.json -o reports/report.html
 probe report --input reports/results.json -o reports/report.html --open
+probe report --input reports/results.json --format html-detailed -o reports/report-detailed.html
 ```
 
 The HTML report displays:
