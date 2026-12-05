@@ -922,10 +922,11 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 		noTODO   bool
 		warn     bool
 	}{
+		{"tapOn with id and enabled/below: the state is written after the scoped selector (FP-259)", "---\n- tapOn: {id: x, enabled: false, below: \"Email\"}\n", []string{`tap on #x below "Email" disabled`}, true, false},
+		{"tapOn checked false has no state word and is dropped", "---\n- tapOn: {id: x, checked: false}\n", []string{"selector key(s) checked not converted"}, false, true},
 		{"tapOn with index and a scoping key: index dropped", "---\n- tapOn: {text: \"Save\", index: 1, below: \"Title\"}\n", []string{"# TODO: selector key(s) index not converted", `tap on "Save" below "Title"`}, false, true},
-		{"tapOn with index and a state: both dropped", "---\n- tapOn: {text: \"Save\", index: 1, enabled: true}\n", []string{"selector key(s) enabled, index not converted", `tap on "Save"`}, false, true},
+		{"tapOn with index and a state: only the index is dropped", "---\n- tapOn: {text: \"Save\", index: 1, enabled: true}\n", []string{"selector key(s) index not converted", `tap on "Save" enabled`}, false, true},
 		{"tapOn with a negative index: dropped", "---\n- tapOn: {text: \"Save\", index: -1}\n", []string{"# TODO: selector key(s) index not converted"}, false, true},
-		{"tapOn with id and enabled/below: only enabled dropped", "---\n- tapOn: {id: x, enabled: false, below: \"Email\"}\n", []string{"selector key(s) enabled not converted"}, false, true},
 		{"tapOn with id and a second scoping key keeps both dropped", "---\n- tapOn: {id: x, below: \"Email\", above: \"Foot\"}\n", []string{"selector key(s) above, below not converted"}, false, true},
 		{"plain string selector", "---\n- tapOn: \"Plain\"\n", nil, true, false},
 		{"text only assertion", "---\n- assertVisible: {text: \"X\"}\n", nil, true, false},

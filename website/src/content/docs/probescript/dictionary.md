@@ -387,6 +387,7 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Key | `#sign_in_button` | Widget with `Key('sign_in_button')` or `Semantics(identifier: 'sign_in_button')` |
 | Whole text | `exact "Item 1"` | A widget whose whole text is `Item 1`; a plain `"Item 1"` also finds "Item 10" |
 | Regular expression | `regex "Item \\d+"` | A widget whose whole text matches the regular expression, like Maestro's text selector; a backslash is written twice in a ProbeScript string |
+| State filter | `tap "Save" enabled`, `tap #agree checked`, `tap "Home" selected` | Only the widget that is in the state (`enabled`, `disabled`, `checked`, `focused`, `selected`, `filled`, `empty`); a duplicated label is told apart by state. On `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into` |
 | Ordinal | `2nd "Item"` | The 2nd widget matching "Item" (also composes with a key: `1st #card_id`) |
 | Positional | `"Price" in "Product Card"` | "Price" text within a "Product Card" container |
 | Positional by id | `"Buy" in #card_a`, `#buy_b in #card_b` | A text or an `#id` within a container that is a text or an `#id` |
@@ -395,6 +396,8 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
 
 `exact` and `regex` go before a quoted text, on every selector step; the container or anchor of a scoped selector stays a substring. They need a `probe_agent` that reports `text_match`; `probe test --match-whole` makes every plain text selector whole-text.
+
+A state word goes after the selector of an action and keeps only the widgets in that state (`tap 2nd "Item" enabled` counts only the enabled ones). A text AND an id is `"Save" in #save`. The state needs a `probe_agent` that reports `selector_state`; `see` keeps `is <state>`, which asserts.
 
 A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
 

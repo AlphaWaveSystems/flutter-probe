@@ -172,6 +172,22 @@ They work on every selector step (`tap`, `long press`, `double tap`, `clear`, `t
 
 Maestro's docs do not say whether text matching ignores case; ProbeScript is case-sensitive unless you run with `--match-loose`. A regular expression in a wait (`extendedWaitUntil`) stays a TODO: write the wait on a literal text, then `see regex "..."`.
 
+## State and combined selectors
+
+A Maestro selector can name a text or an id and a state at once (`tapOn: {text: Save, enabled: true}`). ProbeScript writes the state after the selector, and the converter does it for you:
+
+| Maestro | Converted to |
+|---|---|
+| `tapOn: {text: Save, enabled: true}` | `tap on "Save" enabled` |
+| `tapOn: {text: Save, enabled: false}` | `tap on "Save" disabled` |
+| `tapOn: {id: agree, checked: true}` | `tap on #agree checked` |
+| `tapOn: {text: Home, selected: true}` | `tap on "Home" selected` |
+| `tapOn: {id: email, focused: true}` | `tap on #email focused` |
+| `tapOn: {text: Save, id: save}` | `tap on "Save" in #save` (the text at or inside the widget with that key) |
+| `tapOn: {text: Card, containsChild: Hello}` | `tap on "Card" containing "Hello"` |
+
+The same works for `longPressOn` and `doubleTapOn`; on `assertVisible` the state stays the assertion `see "Save" is enabled`. A state filter keeps only the widgets in that state, so it tells a disabled "Save" from an enabled one before the tap; a widget whose state cannot be read is not in it. `checked: false`, `focused: false` and `selected: false` have no word and a second state key cannot be written: the converter reports them as dropped. The state needs a `probe_agent` that reports `selector_state`.
+
 ## Ids
 
 A Maestro `id:` becomes `#id`. The agent matches `#id` against a widget's **exact string key** (`ValueKey('email_field')`) or a `Semantics(identifier: 'email_field')`. On Android, Maestro's `package:id/` prefix is removed first. Nothing else is used: the match is the whole string, not a part of it, and not a regular expression.

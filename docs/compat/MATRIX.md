@@ -393,6 +393,22 @@ How the text of a selector is compared with what a widget shows. The default is 
 
 The value of an obscured (password) field is never matched, in any mode. `--match-loose` makes `exact` compare folded text and `regex` ignore case (the pattern itself is not folded). `wait until ... appears` and `if ... appears` take a text and `matching`, not the modes. An agent that does not report `text_match` is refused before anything is sent (`internal/probelink/text_match_test.go`). Fixture screen: `textmatch` of `native-test-apps/flutter` (`--dart-define=PROBE_FIXTURE_WIDGETS=textmatch`), rows "Item 1", "Item 2", "Item 10", "My Item 3", "Order #42" and "Order #4a"; `native-test-apps/flutter/probe-tests/widgets/textmatch.probe` passed 9 of 9 on an Android 15 (API 35) emulator, where a plain `see exactly 2 "Item 1"` finds both "Item 1" and "Item 10", `exact` and `regex` tell them apart, and `tap exact "Item 10"` taps the right row. Not run on iOS; the widget-level test (`probe_agent/test/text_match_test.dart`) does not depend on the platform.
 
+## State filters on selectors (FP-259)
+
+A state word after the selector of an action keeps only the widgets that are in that state, so a duplicated label is told apart by state. The state is read by the check `see ... is <state>` uses, so the two cannot disagree about a widget.
+
+| Selector | Finds | State read from | Agent | Cover |
+|---|---|---|---|---|
+| `tap "Save" enabled` / `disabled` | the widget whose control is enabled (or disabled): a button's `onPressed`, a field's `enabled`, the controls the widget holds or sits in | the same rules as `is enabled` | `text` with `state_filter` | `probe_agent/test/selector_state_test.dart` |
+| `tap #agree checked` | a `Checkbox`, `Switch`, `Radio`, their list tiles, `FilterChip`, `ChoiceChip` that is on | the same rules as `is checked` | `id` with `state_filter` | same |
+| `tap "Home" selected` | a tab, navigation destination, choice, filter or input chip, list tile that is the selected one | the same rules as `is selected` | `text` with `state_filter` | same |
+| `type "x" into #f focused`, `clear #f filled`, `... empty` | the field that has focus, holds a character, or holds none | the same rules as `is focused`, `is filled`, `is empty` | `id` with `state_filter` | same |
+| `tap 2nd "Item" enabled` | the second of the widgets that are enabled | the filter runs before the ordinal counts | `ordinal` with `state_filter` | same |
+| `tap "Buy" in #card checked`, `below`, `containing` | the widget the selector names, filtered by state | the filter runs on the widget found | `positional`, `relational`, `containing` with `state_filter` | same (`in` and a state; `internal/parser/state_filter_test.go` for every form) |
+| `tap "Save" in #save` | a text AND an id: the text at or inside the widget with that key (Maestro `text` with `id`) | | `positional` | `internal/migrate/maestro_state_selector_test.go` |
+
+A widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in any state, and a step that finds no widget in the state fails with how many widgets the selector names without it. On `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`; `see` and `don't see` keep `is <state>`, which asserts, and `swipe`, `scroll` and `drag` take no state. `with child "x"` is `containing` (FP-173). An agent that does not report `selector_state` is refused before anything is sent (`internal/probelink/selector_state_test.go`). Fixture screen `selectorstate` (`native-test-apps/flutter/probe-tests/widgets/selectorstate.probe`): checked in the widget tests only, not run on a device yet.
+
 ## Selected state and appearance (FP-175)
 
 | Step | Reads | Agent | Cover |

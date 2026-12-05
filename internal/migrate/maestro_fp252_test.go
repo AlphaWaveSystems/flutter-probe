@@ -50,16 +50,16 @@ func TestConvertYAML_FP252(t *testing.T) {
 			want: []string{"# TODO: selector key(s) index not converted", "tap on \"Item\" below \"Title\""}, wantWarn: "index dropped", wantTodos: 1,
 		},
 		{
-			name: "index with a state has no single form", yaml: "- tapOn: {text: Item, index: 1, enabled: true}\n",
-			want: []string{"selector key(s) enabled, index not converted"}, wantWarn: "enabled, index dropped", wantTodos: 1,
+			name: "index with a state keeps the state word and drops the index", yaml: "- tapOn: {text: Item, index: 1, enabled: true}\n",
+			want: []string{"# TODO: selector key(s) index not converted", "tap on \"Item\" enabled"}, wantWarn: "index dropped", wantTodos: 1,
 		},
 		{
 			name: "a negative index is not an ordinal", yaml: "- tapOn: {text: Item, index: -1}\n",
 			want: []string{"# TODO: selector key(s) index not converted"}, wantWarn: "index dropped", wantTodos: 1,
 		},
 		{
-			name: "a tap that needs a state has no form", yaml: "- tapOn: {text: Go, enabled: true}\n",
-			want: []string{"# TODO: selector key(s) enabled not converted"}, wantWarn: "enabled dropped", wantTodos: 1,
+			name: "a tap with a state is the state word (FP-259)", yaml: "- tapOn: {text: Go, enabled: true}\n",
+			want: []string{"tap on \"Go\" enabled"}, absent: []string{"# TODO"},
 		},
 
 		// relational selectors, childOf and states (already converted before this ticket: kept as regressions)

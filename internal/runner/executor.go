@@ -2595,6 +2595,7 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
 		Match:     matchMode(s),
+		State:     s.State,
 	}
 }
 

@@ -141,6 +141,22 @@ tap 2nd regex "Item \\d+"
 
 A backslash is written twice inside a ProbeScript string. `.` also matches a line break, and the expression has to match all of the text (`Item.*` finds "Item 1" and not "My Item"). The container or anchor of `in`, `below` and the other scoped forms stays a substring. A pattern that is not a valid expression fails the step with the reason. `probe test --match-whole` makes every text selector without a mode of its own whole-text. These forms need a `probe_agent` that reports `text_match`.
 
+## Telling duplicates apart by state
+
+Two widgets with the same label, a disabled "Save" next to an enabled one, can be told apart by their state. A state word after the selector of an action keeps only the widgets in that state:
+
+```
+tap "Save" enabled              # the enabled one of two Save buttons
+tap #agree checked
+tap "Home" selected
+tap 2nd "Item" enabled          # the second of the enabled ones
+clear #name filled
+type "x" into "Email" focused
+tap "Save" in #save             # a text AND an id: the text at or inside the widget with that key
+```
+
+The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`. The state is read as `see ... is <state>` reads it, so a widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in it. If no widget is in the state, the step fails and says how many widgets the selector names without it. `see` keeps `is <state>`, which asserts instead of filtering. The state needs a `probe_agent` that reports `selector_state`.
+
 ## Matching text in several languages
 
 Prefer `#key` selectors (locale-independent). When you select by visible text, matching is a case-sensitive substring by

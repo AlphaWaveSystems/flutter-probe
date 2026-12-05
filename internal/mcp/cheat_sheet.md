@@ -160,6 +160,14 @@ test "selector forms"
   tap exact "Item 1"
   tap regex "Item \\d+"
   tap 2nd regex "Order #\\d+"
+  tap "Save" enabled
+  tap #agree checked
+  tap "Home" selected
+  tap 2nd "Item" enabled
+  tap "Buy" in #card_a enabled
+  type "x" into "Email" focused
+  clear #name filled
+  tap "Save" in #save
   tap "Buy" in #card_a
   tap #buy_b in #card_b
   tap "Buy" below #header
