@@ -57,8 +57,8 @@ type jsonResultFile struct {
 			PID     int    `json:"pid"`
 			Summary string `json:"summary"`
 		} `json:"crash,omitempty"` // only for a failed test whose app died (--crash-evidence)
-		Steps     []runner.ReportStep `json:"steps,omitempty"`
-		StepsDropped int `json:"steps_dropped,omitempty"`
+		Steps        []runner.ReportStep `json:"steps,omitempty"`
+		StepsDropped int                 `json:"steps_dropped,omitempty"`
 	} `json:"results"`
 }
 
@@ -124,6 +124,7 @@ func runReport(cmd *cobra.Command, args []string) error {
 				cr.Evidence.Exit = &device.ExitRecord{PID: c.PID}
 			}
 			tr.Crash = cr
+		}
 		tr.StepsDropped = r.StepsDropped
 		for _, st := range r.Steps {
 			tr.Steps = append(tr.Steps, runner.StepRecord{

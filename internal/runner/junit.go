@@ -404,6 +404,8 @@ func addCrashLine(c *junitCase, crash *CrashReport) {
 	case c.Error != nil:
 		c.Error.Text += "\n  " + line
 	}
+}
+
 // cleanSuiteName is the --test-suite-name as the report writes it: masked, one line, trimmed, cut to MaxSuiteNameRunes.
 func cleanSuiteName(s string) string {
 	return cutRunesPlain(strings.TrimSpace(reportText(s)), MaxSuiteNameRunes)
