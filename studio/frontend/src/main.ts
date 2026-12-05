@@ -95,6 +95,7 @@ import {
   Status,
   StopRecording,
   StopWiFiDiscovery,
+  StudioVersion,
   TestAIConnection,
   TestWiFi,
   WiFiTokenSaved,
@@ -120,6 +121,7 @@ type Diagnostic = {
 
 type ConnectionStatus = {
   appBuild?: string; // what the app reports about its build ("App built with Flutter 3.44.8 (stable), Dart 3.12.2"); absent when it reports nothing
+  versionWarning?: string; // the agent in the app and Studio are different versions (untested): shown when connected, never blocks
   toolsNote?: string; // the connection uses a program that probe.yaml names ("Using adb from probe.yaml: adb")
   connected: boolean;
   deviceId: string;
@@ -1953,6 +1955,7 @@ async function manualWiFi(connect: boolean) {
       setStatus("connecting", `Connecting to ${host}…`);
       const wifiStatus = (await ConnectWiFi(host, port, token)) as ConnectionStatus;
       showAppBuild(wifiStatus.appBuild);
+      if (wifiStatus.versionWarning) toast(wifiStatus.versionWarning, "warning", 15000);
       try {
         localStorage.setItem(WIFI_LAST_KEY, JSON.stringify({ host, port }));
       } catch {
@@ -2256,6 +2259,7 @@ $("btn-connect").addEventListener("click", async () => {
     startStream();
     toast(`Connected to ${status.deviceName}`, "success");
     if (status.toolsNote) toast(status.toolsNote, "info", 8000); // the connection uses a program that probe.yaml names: said, not silent
+    if (status.versionWarning) toast(status.versionWarning, "warning", 15000); // Studio and the agent differ: said once, with the reason
   } catch (err) {
     const detail = enrichError(err);
     if (attempt !== connectAttempt) return; // superseded: a newer Connect is under way or has finished, and its result is the one shown
@@ -2781,6 +2785,13 @@ initDeviceSettings();
 
 // PROBE_STUDIO_WORKSPACE (env) wins over the remembered workspace so
 // automation can open a known folder without the native picker.
+StudioVersion()
+  .then((v) => {
+    $("studio-version").textContent = v ? (/^\d/.test(v) ? `v${v}` : v) : "dev";
+  })
+  .catch(() => {
+    /* the label stays "dev": a version that cannot be read is not shown as a number */
+  });
 (async () => {
   let ws = "";
   try {

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Studio: the version is shown in the top bar and in About, and connecting to an agent of another version shows a warning, with the check `probe test` runs (the agent in the app and Studio are released together; a minor or patch difference warns and connects, a different major version is refused). Studio used to send no version, so it never warned. A development build, or an agent that reports no version, shows none. (FP-302)
+
 ### Changed
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.

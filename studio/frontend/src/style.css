@@ -378,6 +378,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .toast.error { border-left: 3px solid var(--fail); }
 .toast.success { border-left: 3px solid var(--pass); }
 .toast.info { border-left: 3px solid var(--info); }
+.toast.warning { border-left: 3px solid var(--warn); }
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
