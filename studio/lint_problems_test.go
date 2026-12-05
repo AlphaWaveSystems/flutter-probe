@@ -544,12 +544,47 @@ func TestLintProblemsWarnsAboutUnsetEnvironmentVariables(t *testing.T) {
 	if len(env) != 1 || env[0].Line != 3 || !env[0].Warning {
 		t.Fatalf("environment problems = %+v, want one warning on line 3", env)
 	}
-	m := env[0].Message
-	if !strings.Contains(m, "${USER_EMAIL} is not set in Studio's environment") || !strings.Contains(m, "start Studio from a terminal where USER_EMAIL is set") {
-		t.Errorf("message = %q", m)
+	// The whole text is pinned (FP-303): it names the Environment box, where the box is, that its values are plain text in probe.yaml, and the
+	// terminal for a secret. Changing a word of it is a decision, not a side effect.
+	const want = "${USER_EMAIL} is not set in the Environment box or in Studio's environment, so this step uses the text as written. Add USER_EMAIL to the Environment box of Workspace settings (it is saved as plain text in probe.yaml), or for a secret start Studio from a terminal where USER_EMAIL is set: Studio does not read your shell otherwise (`probe test` reads it from the shell it runs in)."
+	if m := env[0].Message; m != want {
+		t.Errorf("message = %q\nwant      %q", m, want)
 	}
 	if asked["IN_A_COMMENT"] != 0 {
 		t.Error("a variable in a comment was looked up")
+	}
+}
+
+// A name that the Environment box holds (the environment: block of probe.yaml) is set: a run reads it as ${NAME}, so the lint must not say it is not
+// set and send the person to the box they have already filled (FP-303). A name in neither place is still warned, in the same file.
+func TestLintProblemsKnowsTheNamesOfTheEnvironmentBox(t *testing.T) {
+	old := envIsSet
+	envIsSet = func(name string) bool { return name == "FROM_THE_PROCESS" }
+	defer func() { envIsSet = old }()
+	a, file := lintWorkspace(t)
+	ws := filepath.Dir(filepath.Dir(file))
+	yaml := "project:\n  app: com.example.app\nenvironment:\n  FROM_THE_BOX: one\n  EMPTY_IN_THE_BOX: \"\"\n"
+	if err := os.WriteFile(filepath.Join(ws, "probe.yaml"), []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	text := "test \"t\"\n  type \"${FROM_THE_BOX}\" into the \"a\" field\n  type \"${EMPTY_IN_THE_BOX}\" into the \"b\" field\n  type \"${FROM_THE_PROCESS}\" into the \"c\" field\n  type \"${IN_NEITHER}\" into the \"d\" field\n"
+	res, err := a.LintProblems(file, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env []LintProblem
+	for _, p := range res.Problems {
+		if p.Source == "environment" {
+			env = append(env, p)
+		}
+	}
+	if len(env) != 1 || env[0].Line != 5 || !strings.Contains(env[0].Message, "${IN_NEITHER} is not set") {
+		t.Fatalf("environment problems = %+v, want one warning, for IN_NEITHER on line 5", env)
+	}
+	for _, p := range env {
+		if strings.Contains(p.Message, "one") && strings.Contains(p.Message, "FROM_THE_BOX") {
+			t.Errorf("a box name or value is in a message: %q", p.Message)
+		}
 	}
 }
 
@@ -589,10 +624,10 @@ func TestUnsetEnvProblemsAreCappedAndSilentOnATextThatDoesNotParse(t *testing.T)
 	for i := 0; i < 40; i++ {
 		b.WriteString("  tap \"${V" + string(rune('A'+i%26)) + string(rune('a'+i/26)) + "}\"\n")
 	}
-	if got := unsetEnvProblems(b.String()); len(got) != maxEnvProblems {
+	if got := unsetEnvProblems(b.String(), nil); len(got) != maxEnvProblems {
 		t.Errorf("%d warnings, want the cap of %d", len(got), maxEnvProblems)
 	}
-	if got := unsetEnvProblems("test \"t\"\n  tap \"unterminated ${X}\n"); got != nil {
+	if got := unsetEnvProblems("test \"t\"\n  tap \"unterminated ${X}\n", nil); got != nil {
 		t.Errorf("a text that does not parse gave %+v", got)
 	}
 }
