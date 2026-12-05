@@ -81,6 +81,8 @@ type structuredResult struct {
 	SourceFile string   `json:"source_file"`
 	SourceLine int      `json:"source_line"`
 	Artifacts  []string `json:"artifacts"`
+	// Frames says where each screenshot in Artifacts came from ("device": the whole screen; "app": the Flutter surface only, with a note), passed on as it is.
+	Frames []map[string]any `json:"frames"`
 	// Crash is the report's crash object of a failed test whose app died (--crash-evidence), passed on as it is.
 	Crash map[string]any `json:"crash"`
 }
@@ -165,6 +167,9 @@ func structuredRun(out string, exitCode int, runErr error) map[string]any {
 		}
 		if len(r.Artifacts) > 0 {
 			e["artifacts"] = r.Artifacts
+		}
+		if len(r.Frames) > 0 {
+			e["frames"] = r.Frames
 		}
 		if len(r.Crash) > 0 {
 			e["crash"] = r.Crash

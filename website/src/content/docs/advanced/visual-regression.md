@@ -26,6 +26,52 @@ test "checkout page looks correct"
 
 Screenshots are saved as PNG files in the `reports/screenshots/` directory.
 
+## What a screenshot shows
+
+The agent can only draw the Flutter surface: the on-screen keyboard, the status bar, a permission sheet or a system
+dialog is a native layer on top of the app and is not in that picture. A test that failed because the keyboard covered
+a button therefore used to leave a failure frame with the button in plain view. On a local simulator or emulator,
+`take screenshot` and the failure frame of a failed test (and so the HTML report, the JSON report and the MCP
+`take_screenshot` result) are now the **device's whole screen** (`xcrun simctl io <udid> screenshot`,
+`adb exec-out screencap`), taken after the app has settled.
+
+| `--screenshot-source` (`defaults.screenshot_source`) | `take screenshot`, failure frame | `compare screenshot` |
+|---|---|---|
+| `auto` (default) | simulator, emulator: the device's whole screen; physical device, cloud: the Flutter surface | the Flutter surface, unless the baseline was recorded from the device screen |
+| `device` | the device's whole screen wherever a tool can take it (also an Android phone); a physical iPhone and a cloud run fall back to the surface and say so | the device's whole screen |
+| `app` | the Flutter surface only (what every earlier version did) | the Flutter surface |
+
+The Flutter surface is also the fallback when the device capture fails: a tool error, a timeout, or a picture that is
+all black (a screen that is off or locked, or an app that marks its window secure, which Android captures as black). The
+step still gets a picture and the output says why it is the surface. A surface-only picture taken while the keyboard is up
+says that the keyboard is not in it (the agent reports the keyboard height; an older agent says nothing). `take screenshot ... of <selector>`
+and the pictures sent to an AI provider (`with ai`, `--analyze`) are always the Flutter surface: a crop and a redaction work in the
+surface's own coordinates, and `ai.redact` cannot mask a native layer.
+
+Every `take screenshot` prints a line with the file and what it shows, the JSON report lists
+`frames: [{path, source: "device" | "app", note}]` beside `artifacts`, and the HTML report prints the same under each picture.
+
+A device picture has the status bar (a clock), the home indicator and, on a notched phone, the notch area, and its size is the
+device's pixel size, not the Flutter view's. That is why `compare screenshot` does not switch by itself.
+
+### Baselines and the capture source
+
+A baseline is compared with a capture of the kind it was recorded from, so nothing mismatches silently:
+
+- A baseline with no `<name>.png.meta.json` beside it (every baseline recorded before this setting existed, and any baseline you
+  commit yourself) is the **app surface**. It keeps being compared with the surface, under `auto` and under `app`.
+- A baseline recorded under `--screenshot-source device` has `{"source":"device","width":...,"height":...}` in that file. It is
+  compared with the device screen, under `auto` as well.
+- Asking for the other kind (`--screenshot-source device` against a surface baseline, `app` against a device baseline) fails the
+  step and says so, instead of reporting a large pixel difference. So does running where the recorded kind cannot be captured (a
+  device baseline on a physical iPhone or in a cloud run) or when the device capture fails.
+- To switch a baseline, delete the `.png` (and its `.meta.json`) and run the step again with the source you want: the first run records it.
+- `compare screenshot ... of <selector>` is a crop of the surface, so its baseline is a surface baseline.
+- A failed comparison of two pictures of different sizes says so (the baseline is WxH and the capture is W2xH2). It is the sign of a baseline
+  taken another way or on another device.
+- Device pictures carry the clock of the status bar: a comparison across a minute change differs by a few pixels, well inside the default
+  threshold, but a strict `within 100 percent` on a device baseline will fail. Set the simulator's status bar (`xcrun simctl status_bar`) or use the surface for pixel-exact checks.
+
 ## Comparing Screenshots
 
 `compare screenshot` is the verb that actually runs the regression check. The first run

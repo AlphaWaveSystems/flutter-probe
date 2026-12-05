@@ -247,6 +247,18 @@ void main() {
     expect(dump, isNot(contains('quorvex-secret-123')));
   });
 
+  testWidgets('probeKeyboardInset is the keyboard height in logical pixels, 0 without a keyboard (FP-278)', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    expect(probeKeyboardInset(), 0);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+    expect(probeKeyboardInset(), 300, reason: '900 physical pixels at a pixel ratio of 3');
+    tester.view.resetViewInsets();
+    await tester.pump();
+    expect(probeKeyboardInset(), 0);
+  });
+
   testWidgets('probeScaledPng reads the size and downscales; metrics are logical', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     final m = probeViewMetrics();

@@ -129,6 +129,7 @@ func init() {
 	f.StringArray("property", nil, "key=value written to the report of the run: a suite property in --format junit, \"properties\" in --format json (repeatable; key of letters, digits, _ . -; at most 32 properties, value up to 1 KB; values are masked like other printed text)")
 	f.StringP("output", "o", "", "write report to file instead of stdout")
 	f.Bool("stream", false, "with --format json, emit one ndjson event per test as it completes (in addition to the final report)")
+	f.String("screenshot-source", "", "what screenshots show: auto (default; the device's whole screen on a local simulator or emulator, the Flutter surface elsewhere), device, or app (the Flutter surface only); also defaults.screenshot_source")
 	f.Bool("close-keyboard-before-action", false, "close the on-screen keyboard first when a tap, long press, double tap or type-into target lies under it (also defaults.close_keyboard_before_action in probe.yaml); off, such a step fails and says the target is under the keyboard")
 	f.Bool("match-whole", false, "match text selectors against the whole text of a widget instead of part of it, like Maestro (also defaults.match: whole in probe.yaml); a step can say `exact \"...\"` or `regex \"...\"` itself")
 	f.Bool("match-loose", false, "match text selectors loosely: fold case, accents, typographic apostrophes/dashes and whitespace (also defaults.match: loose in probe.yaml)")
@@ -487,6 +488,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	if ck, _ := cmd.Flags().GetBool("close-keyboard-before-action"); ck || cfg.Defaults.CloseKeyboard {
 		runner.SetCloseKeyboardBeforeAction(true)
+	}
+	if err := applyScreenshotSource(cmd, cfg); err != nil {
+		return err
 	}
 	if mw, _ := cmd.Flags().GetBool("match-whole"); mw || strings.EqualFold(cfg.Defaults.Match, "whole") {
 		runner.SetWholeMatching(true)
@@ -1937,4 +1941,17 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 		return "", platform, fmt.Errorf("invalid --device %q for an iOS device: use the UDID of a simulator or of a device, as `probe device list` shows it", serial)
 	}
 	return serial, platform, nil
+}
+
+// applyScreenshotSource sets what screenshots show (FP-278): --screenshot-source wins over defaults.screenshot_source, and a value that is not auto,
+// device or app is an error before any device is touched.
+func applyScreenshotSource(cmd *cobra.Command, cfg *config.Config) error {
+	src, _ := cmd.Flags().GetString("screenshot-source")
+	if src == "" {
+		src = cfg.Defaults.ScreenshotSource
+	}
+	if err := runner.SetScreenshotSource(src); err != nil {
+		return fmt.Errorf("screenshot source (--screenshot-source or defaults.screenshot_source): %w", err)
+	}
+	return nil
 }

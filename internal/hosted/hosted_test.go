@@ -461,3 +461,16 @@ func TestUploadNeverSendsTheCrashObject(t *testing.T) {
 		t.Errorf("the rest of the result was lost: %s", gotBody)
 	}
 }
+
+// FP-278: the frames of a report name local screenshot files, so they are never sent.
+func TestScrubDropsFrames(t *testing.T) {
+	report := `{"results":[{"name":"t","passed":false,"frames":[{"path":"reports/screenshots/f.png","source":"device","note":"x"}]}]}`
+	sc := &Scrubber{Cwd: "/w", Home: "/h"}
+	out, _, err := sc.Scrub([]byte(report))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "frames") || strings.Contains(string(out), "f.png") {
+		t.Errorf("frames were sent: %s", out)
+	}
+}

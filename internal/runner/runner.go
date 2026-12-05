@@ -38,6 +38,9 @@ type TestResult struct {
 	Row         int      // data-driven row index, -1 = not data-driven
 	Tags        []string // the test's tags, as the file writes them (the reports clean them: ReportTags)
 	Artifacts   []string
+	// Frames says where each screenshot in Artifacts came from: the device's whole screen, or the app's Flutter surface only, with a note when the
+	// surface is missing something the device showed (FP-278). The reports show it next to the frame.
+	Frames      []Frame
 	VideoURL    string           // cloud provider video URL (session-level)
 	DeviceID    string           // device serial/UDID that ran this test
 	DeviceName  string           // human-readable device name
@@ -755,6 +758,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		Row:            row,
 		Tags:           t.Tags,
 		Artifacts:      artifacts,
+		Frames:         exec.Frames(),
 		TimedOut:       te != nil,
 		TimeLimit:      limit,
 		DeviceID:       r.opts.DeviceID,

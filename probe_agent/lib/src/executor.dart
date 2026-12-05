@@ -328,6 +328,8 @@ class ProbeExecutor {
           'logicalWidth': metrics.logicalWidth,
           'logicalHeight': metrics.logicalHeight,
           'dpr': metrics.dpr,
+          // FP-278: the capture is the Flutter surface only; a keyboard that is up is not in it. Present only when one is up.
+          if (probeKeyboardInset() > 0) 'keyboardInset': probeKeyboardInset(),
         };
 
       case ProbeMethods.dumpTree:

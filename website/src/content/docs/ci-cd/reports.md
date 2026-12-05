@@ -70,6 +70,7 @@ Each entry of `results`:
 | `row` | number | 0-based data row; `-1` for a test that is not data-driven (the key is left out when `0`) |
 | `tags` | array of string | The test's tags, cleaned |
 | `artifacts` | array of string | Screenshots, diff images and videos of the test, relative to the report file when it is written with `-o` and the file is inside its folder |
+| `frames` | array | Where each screenshot in `artifacts` came from: `path` (written like `artifacts`), `source` (`device`: the device's whole screen, `app`: the Flutter surface only) and `note` (what a surface-only picture does not show, such as the keyboard, or why the surface was taken instead of the device screen). Absent for a run with no screenshot and for a report written by an older version; see [Visual regression](/advanced/visual-regression/#what-a-screenshot-shows) |
 | `device_id`, `device_name` | string | The device that ran the test |
 | `shard` | number | Only in a `--shard-all N` run: the 1-based device (shard) that ran this entry, so the same test on N devices is N entries with N different numbers. The JUnit file carries the same number as a `shard` property and a `-shardN` classname suffix |
 | `perf` | array | `start measuring` windows, see [Performance](/advanced/performance/) |
@@ -144,7 +145,7 @@ The HTML report displays:
 - Pass/fail summary with timings
 - Device and environment metadata
 - Per-test details with step-by-step results
-- Embedded screenshots and video playback
+- Embedded screenshots and video playback, with a line under each picture that says whether it is the device's whole screen or the app surface only
 - Failure details with error messages
 
 ## Artifact Structure

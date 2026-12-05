@@ -171,6 +171,12 @@ probe test tests/ --format json -o results.json
 
 **Fix**: FlutterProbe waits 3 seconds after stopping cloud sessions before fetching artifacts. If video is still missing, increase the wait or retry artifact collection.
 
+### A screenshot or failure frame has no keyboard, status bar or system dialog
+
+**Cause**: the picture is the Flutter surface only (a physical iPhone, a cloud run, `--screenshot-source app`, or the device capture failed; the line printed with the screenshot says which). The keyboard, the status bar and system dialogs are native layers that the Flutter surface does not contain.
+
+**Fix**: on a simulator or emulator the default (`--screenshot-source auto`) takes the device's whole screen; `--screenshot-source device` also does it on an Android phone. The line next to the frame (and `frames` in the JSON report) says what was captured and why. An all-black device picture (screen off, or an app that hides its window from capture) falls back to the surface. A `compare screenshot` baseline keeps the kind it was recorded from; to switch it, delete the baseline and its `.meta.json` and run the step again.
+
 ### A tap fails with "is under the on-screen keyboard"
 
 **Cause**: the soft keyboard is open and the target of the `tap`, `long press`, `double tap` or `type ... into` lies in the area it covers (a login form's sign-in button, or a button a resizing form pushed below the visible edge). Flutter's hit test does not see the keyboard, so older agents let such a step pass while a person could not have touched the target and the screen did not change.

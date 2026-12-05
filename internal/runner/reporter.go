@@ -157,6 +157,7 @@ func (r *Reporter) StreamResult(res TestResult) {
 		}
 		jr.Artifacts = append(jr.Artifacts, art)
 	}
+	jr.Frames = relFrames(res.Frames, r.outputDir)
 	if res.Error != nil {
 		jr.Error = res.Error.Error()
 	}
@@ -269,6 +270,7 @@ type jsonResult struct {
 	Row        int      `json:"row,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
 	Artifacts  []string `json:"artifacts,omitempty"`
+	Frames     []Frame  `json:"frames,omitempty"` // where each screenshot in artifacts came from: "device" (the whole screen) or "app" (the Flutter surface only), with a note (FP-278)
 	DeviceID   string   `json:"device_id,omitempty"`
 	DeviceName string   `json:"device_name,omitempty"`
 	Shard      int      `json:"shard,omitempty"` // 1-based device of a --shard-all run that ran this test
@@ -365,6 +367,7 @@ func (r *Reporter) buildJSONReport(results []TestResult) jsonReport {
 			}
 			jr.Artifacts = append(jr.Artifacts, art)
 		}
+		jr.Frames = relFrames(res.Frames, r.outputDir)
 		if res.Error != nil {
 			jr.Error = res.Error.Error()
 		}
@@ -529,4 +532,21 @@ func PrintCurrentStep(desc string) {
 // ClearCurrentStep erases the transient status line (non-verbose, TTY only).
 func ClearCurrentStep() {
 	clearCurrentStepW(os.Stdout, isTTY())
+}
+
+// relFrames is frames with each path relative to outputDir when it lies under it, the way the artifacts of a report are written.
+func relFrames(frames []Frame, outputDir string) []Frame {
+	if len(frames) == 0 {
+		return nil
+	}
+	out := make([]Frame, 0, len(frames))
+	for _, f := range frames {
+		if outputDir != "" && filepath.IsAbs(f.Path) {
+			if rel, err := filepath.Rel(outputDir, f.Path); err == nil {
+				f.Path = rel
+			}
+		}
+		out = append(out, f)
+	}
+	return out
 }

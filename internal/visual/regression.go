@@ -2,6 +2,7 @@
 package visual
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -22,6 +23,8 @@ type DiffResult struct {
 	DiffPercent   float64 // 0.0 – 100.0
 	DiffPixels    int
 	TotalPixels   int
+	BaselineSize  image.Point // width and height of the baseline, zero when the baseline was only just recorded
+	ActualSize    image.Point // width and height of the capture compared with it
 	Passed        bool
 	Threshold     float64
 }
@@ -42,6 +45,77 @@ type Options struct {
 	BaselinePath string
 	// MatchPercent is `within N percent`: the share of pixels that must be unchanged, above 0 up to 100. Zero keeps the Threshold of the Comparator.
 	MatchPercent float64
+	// Source is how the capture was taken: SourceDevice (the device's whole screen) or SourceApp (the Flutter surface; the empty value means the same).
+	// A baseline recorded by this comparison keeps it (FP-278, see BaselineSource).
+	Source string
+}
+
+// The two kinds of capture a baseline can be recorded from (FP-278).
+const (
+	// SourceApp is the picture the agent takes of the Flutter surface. Every baseline recorded before FP-278 is one, and so is a baseline without a
+	// metadata file.
+	SourceApp = "app"
+	// SourceDevice is the device's whole screen (simctl io / adb screencap): status bar, keyboard, system dialogs and all.
+	SourceDevice = "device"
+)
+
+// baselineMeta is the small file beside a baseline that says how the baseline was captured. Only a device baseline has one: no file means SourceApp.
+type baselineMeta struct {
+	Source string `json:"source"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+}
+
+// metaPath is the metadata file of the baseline at baselinePath.
+func metaPath(baselinePath string) string { return baselinePath + ".meta.json" }
+
+// BaselinePath is the file the baseline of a step is (or will be) stored in.
+func (c *Comparator) BaselinePath(name string, opts Options) (string, error) {
+	if opts.BaselinePath != "" {
+		return c.ResolveBaseline(opts.BaselinePath)
+	}
+	return filepath.Join(c.BaselineDir, name+".png"), nil
+}
+
+// BaselineSource says how the baseline of a step was captured, and whether there is one. A baseline with no metadata file (every one recorded before
+// FP-278) is SourceApp, so it keeps being compared with the Flutter surface and never silently mismatches a device capture. A metadata file that
+// cannot be read or names something else is also SourceApp: a damaged file must not turn into a device capture of a surface baseline.
+func (c *Comparator) BaselineSource(name string, opts Options) (source string, exists bool, err error) {
+	p, err := c.BaselinePath(name, opts)
+	if err != nil {
+		return "", false, err
+	}
+	if _, serr := os.Stat(p); serr != nil {
+		if os.IsNotExist(serr) {
+			return "", false, nil
+		}
+		return "", false, serr
+	}
+	raw, rerr := os.ReadFile(metaPath(p))
+	if rerr != nil {
+		return SourceApp, true, nil
+	}
+	var m baselineMeta
+	if json.Unmarshal(raw, &m) != nil || m.Source != SourceDevice {
+		return SourceApp, true, nil
+	}
+	return SourceDevice, true, nil
+}
+
+// writeMeta records how a baseline was captured. Nothing is written for SourceApp, and a stale file of an earlier baseline at the same path is removed.
+func writeMeta(baselinePath, source string, size image.Point) error {
+	mp := metaPath(baselinePath)
+	if source != SourceDevice {
+		if err := os.Remove(mp); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	raw, err := json.Marshal(baselineMeta{Source: SourceDevice, Width: size.X, Height: size.Y})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(mp, append(raw, '\n'), 0o644)
 }
 
 // MaxDiff is the share of pixels (0-100) allowed to differ for these options: 100 minus MatchPercent, or the Comparator's Threshold when MatchPercent is 0.
@@ -135,6 +209,13 @@ func (c *Comparator) CompareWith(name string, actualPath string, opts Options) (
 		if err := copyFile(actualPath, baselinePath); err != nil {
 			return nil, fmt.Errorf("visual: save baseline: %w", err)
 		}
+		var size image.Point
+		if img, lerr := loadPNG(baselinePath); lerr == nil {
+			size = img.Bounds().Size()
+		}
+		if err := writeMeta(baselinePath, opts.Source, size); err != nil {
+			return nil, fmt.Errorf("visual: save baseline metadata: %w", err)
+		}
 		return &DiffResult{
 			BaselinePath: baselinePath,
 			ActualPath:   actualPath,
@@ -181,6 +262,8 @@ func (c *Comparator) CompareWith(name string, actualPath string, opts Options) (
 		DiffPercent:  diffPct,
 		DiffPixels:   diffPixels,
 		TotalPixels:  totalPixels,
+		BaselineSize: baseline.Bounds().Size(),
+		ActualSize:   actual.Bounds().Size(),
 		Passed:       diffPct <= maxDiff,
 		Threshold:    maxDiff,
 	}
@@ -219,10 +302,24 @@ func CropToBounds(path string, bounds image.Rectangle) (string, error) {
 	return croppedPath, nil
 }
 
+// SizeNote is a sentence for a failed comparison whose two pictures differ in size (a baseline taken another way, or on another device), "" when
+// the sizes agree or are not known. Without it the failure reads as a plain pixel difference.
+func (r *DiffResult) SizeNote() string {
+	if r.BaselineSize == (image.Point{}) || r.ActualSize == (image.Point{}) || r.BaselineSize == r.ActualSize {
+		return ""
+	}
+	return fmt.Sprintf("the baseline is %dx%d pixels and this capture is %dx%d: the pictures differ in size, so it was probably recorded another way or on another device",
+		r.BaselineSize.X, r.BaselineSize.Y, r.ActualSize.X, r.ActualSize.Y)
+}
+
 // UpdateBaseline replaces the baseline with the current actual image.
 func (c *Comparator) UpdateBaseline(name, actualPath string) error {
 	baselinePath := filepath.Join(c.BaselineDir, name+".png")
-	return copyFile(actualPath, baselinePath)
+	if err := copyFile(actualPath, baselinePath); err != nil {
+		return err
+	}
+	// The new picture is not known to come from the device, so an earlier metadata file must not claim it does.
+	return writeMeta(baselinePath, SourceApp, image.Point{})
 }
 
 // ---- Image diff ----

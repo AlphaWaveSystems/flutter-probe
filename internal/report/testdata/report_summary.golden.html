@@ -38,6 +38,7 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 .tags{margin-left:8px}.tag{display:inline-block;font-size:11px;padding:1px 8px;margin-right:4px;border-radius:10px;background:#2a2f3a;color:#9db4d6}.tag.timeout{background:#3d2a10;color:#f0b35a}
 #run-props{margin:0 0 12px;font-size:12px;color:#888}.prop{display:inline-block;margin-right:14px}
 .shots img{max-height:160px;border-radius:6px;border:1px solid #333}
+.frame-note{font-size:12px;color:#999;margin-top:4px}
 .shots video{max-height:160px;border-radius:6px;border:1px solid #333}
 .steps{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
 .steps td{padding:4px 8px;border-top:1px solid #2a2a2a;vertical-align:top}
@@ -118,7 +119,8 @@ function render(results) {
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
     const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
-    const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
+    const frameNotesHtml = (r.frame_notes||[]).map(n => '<div class="frame-note">'+escHtml(n)+'</div>').join('');
+    const shotsHtml = shots ? '<div class="shots">'+shots+'</div>'+frameNotesHtml : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
     const perfHtml = (r.perf||[]).map(m => {
       const rows = [
