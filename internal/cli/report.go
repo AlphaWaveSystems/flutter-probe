@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/report"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 
@@ -49,6 +50,12 @@ type jsonResultFile struct {
 		Row       int      `json:"row,omitempty"`
 		Tags      []string `json:"tags,omitempty"`
 		Artifacts []string `json:"artifacts,omitempty"`
+		Crash     *struct {
+			Kind    string `json:"kind"`
+			Gone    bool   `json:"gone"`
+			PID     int    `json:"pid"`
+			Summary string `json:"summary"`
+		} `json:"crash,omitempty"` // only for a failed test whose app died (--crash-evidence)
 	} `json:"results"`
 }
 
@@ -94,6 +101,13 @@ func runReport(cmd *cobra.Command, args []string) error {
 		}
 		if r.Error != "" {
 			tr.Error = errors.New(r.Error)
+		}
+		if c := r.Crash; c != nil {
+			cr := &runner.CrashReport{Gone: c.Gone, Kind: device.ExitKind(c.Kind), Evidence: device.CrashEvidence{Summary: c.Summary}}
+			if c.PID > 0 {
+				cr.Evidence.Exit = &device.ExitRecord{PID: c.PID}
+			}
+			tr.Crash = cr
 		}
 		if len(r.Artifacts) > 0 {
 			artifacts[r.Name] = r.Artifacts

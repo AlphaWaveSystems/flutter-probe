@@ -50,6 +50,8 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		Skipped  bool     `json:"skipped"`
 		DurMs    int64    `json:"dur_ms"`
 		Error    string   `json:"error,omitempty"`
+		Crash    string   `json:"crash,omitempty"` // why the app died, one line (--crash-evidence)
+		Files    []string `json:"files,omitempty"` // text artifacts (crash text, device log), shown as links
 		Shots    []string `json:"shots,omitempty"`
 		Tags     []string `json:"tags,omitempty"`
 		Perf     []perf.Metrics `json:"perf,omitempty"`
@@ -80,6 +82,9 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		if r.Error != nil {
 			rj.Error = r.Error.Error()
 		}
+		if r.Crash != nil {
+			rj.Crash = r.Crash.Line()
+		}
 		rj.TimedOut = r.TimedOut
 		rj.Source = r.SourceRef()
 		if r.TimeLimit > 0 {
@@ -88,14 +93,16 @@ func (h *HTMLReport) Write(results []runner.TestResult, artifacts map[string][]s
 		// Convert absolute artifact paths to relative paths from the report directory
 		reportDir, _ := filepath.Abs(filepath.Dir(h.OutputPath))
 		for _, art := range artifacts[r.TestName] {
+			shown := art
 			if filepath.IsAbs(art) {
 				if rel, err := filepath.Rel(reportDir, art); err == nil {
-					rj.Shots = append(rj.Shots, rel)
-				} else {
-					rj.Shots = append(rj.Shots, art)
+					shown = rel
 				}
+			}
+			if ext := strings.ToLower(filepath.Ext(art)); ext == ".txt" || ext == ".log" {
+				rj.Files = append(rj.Files, shown) // text is a link, not an image
 			} else {
-				rj.Shots = append(rj.Shots, art)
+				rj.Shots = append(rj.Shots, shown)
 			}
 		}
 		rows = append(rows, rj)
@@ -321,6 +328,8 @@ function render(results) {
     }).join('');
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
+    const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
+    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>' : '';
     const perfHtml = (r.perf||[]).map(m => {
       const rows = [
@@ -342,7 +351,7 @@ function render(results) {
         '<span class="test-dur">'+r.dur_ms+'ms</span>' +
       '</div>' +
       '<div class="test-detail" id="detail-'+i+'">' +
-        (err||shotsHtml||perfHtml ? err+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
+        (err||crashHtml||filesHtml||shotsHtml||perfHtml ? err+crashHtml+filesHtml+perfHtml+shotsHtml : '<div style="color:#555;font-size:13px;padding-top:8px">No additional details</div>') +
       '</div>' +
     '</div>';
   }).join('');

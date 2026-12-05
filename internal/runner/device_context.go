@@ -12,8 +12,8 @@ import (
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
-	"github.com/alphawavesystems/flutter-probe/internal/ios"
 	"github.com/alphawavesystems/flutter-probe/internal/devsettings"
+	"github.com/alphawavesystems/flutter-probe/internal/ios"
 	"github.com/alphawavesystems/flutter-probe/internal/locale"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	"github.com/alphawavesystems/flutter-probe/internal/sysdialog"
@@ -90,7 +90,11 @@ type DeviceContext struct {
 	CrashEvidence bool
 	CrashADB      device.AdbRunner
 	CrashPoll     time.Duration
-	seenCrashes   seenCrashes // the exit entries this run has already looked at
+	// CrashHost runs the host commands of the simulator's crash look (xcrun; nil runs the real one) and CrashReportsDir is the folder the system writes crash reports to
+	// (empty is the user's ~/Library/Logs/DiagnosticReports); tests set fakes. A physical iPhone has no crash evidence.
+	CrashHost       device.HostRunner
+	CrashReportsDir string
+	seenCrashes     seenCrashes // the exit entries this run has already looked at
 
 	clip clipboardTaint // see clipboardTaint: the clipboard of this device holds a tainted value
 
