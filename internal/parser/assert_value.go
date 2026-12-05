@@ -21,8 +21,50 @@ func (p *Parser) parseAssertValue() (Step, error) {
 	p.skipFillers()
 	left := p.advance().Literal
 	p.skipFillers() // "is" is a filler
-	step := AssertValueStep{Left: left, Line: line}
+	op, right, err := p.parseValueCheck(line, `after assert "..." expected equals, contains, does not equal, does not contain, is empty or is not empty (to check the screen use see)`)
+	if err != nil {
+		return nil, err
+	}
+	if t := p.peek().Type; t != TOKEN_NEWLINE && t != TOKEN_EOF {
+		if op == ValueEmpty || op == ValueNotEmpty {
+			return nil, fmt.Errorf("line %d: nothing may follow \"empty\" on an assert line", line)
+		}
+		return nil, fmt.Errorf("line %d: nothing may follow the compared text on an assert line", line)
+	}
+	p.consumeNewline()
+	return AssertValueStep{Left: left, Op: op, Right: right, Line: line}, nil
+}
 
+// valueCheckAhead reports whether the next token starts a value comparison (equals, contains, does not ..., not ..., empty), which is
+// what tells `if "<n>" equals "3"` from `if "Text" appears`. Consumes nothing.
+func (p *Parser) valueCheckAhead() bool {
+	t := p.peek()
+	if t.Type == TOKEN_CONTAINS {
+		return true
+	}
+	if t.Type == TOKEN_STRING {
+		return false
+	}
+	switch strings.ToLower(t.Literal) {
+	case "equals", "equal", "does", "not", "empty":
+		return true
+	}
+	return false
+}
+
+// parseValueCondition parses the comparison of `if "<a>" equals "<b>"` and `repeat while "<a>" equals "<b>"` after the left text, which is
+// already read. The caller has seen valueCheckAhead.
+func (p *Parser) parseValueCondition(left string, line int) (*ValueCond, error) {
+	op, right, err := p.parseValueCheck(line, "expected equals, contains, does not equal, does not contain, is empty or is not empty after the text")
+	if err != nil {
+		return nil, err
+	}
+	return &ValueCond{Left: left, Op: op, Right: right}, nil
+}
+
+// parseValueCheck parses the comparison of a value check: equals "b", does not equal "b", contains "b", does not contain "b", is empty, is not empty.
+// The text on its left is already read; what follows the compared text is left for the caller. what is the message when no comparison follows.
+func (p *Parser) parseValueCheck(line int, what string) (ValueOp, string, error) {
 	word := func(w string) bool {
 		if strings.EqualFold(p.peek().Literal, w) && p.peek().Type != TOKEN_STRING {
 			p.advance()
@@ -31,63 +73,55 @@ func (p *Parser) parseAssertValue() (Step, error) {
 		}
 		return false
 	}
+	var op ValueOp
 	switch {
 	case word("does"):
 		if !word("not") {
-			return nil, fmt.Errorf(`line %d: after "does" expected "not equal" or "not contain"`, line)
+			return "", "", fmt.Errorf(`line %d: after "does" expected "not equal" or "not contain"`, line)
 		}
 		switch {
 		case word("equal"):
-			step.Op = ValueNotEquals
+			op = ValueNotEquals
 		case p.peek().Type == TOKEN_CONTAINS || word("contain"):
 			if p.peek().Type == TOKEN_CONTAINS {
 				p.advance()
 				p.skipFillers()
 			}
-			step.Op = ValueNotContains
+			op = ValueNotContains
 		default:
-			return nil, fmt.Errorf(`line %d: after "does not" expected "equal" or "contain"`, line)
+			return "", "", fmt.Errorf(`line %d: after "does not" expected "equal" or "contain"`, line)
 		}
 	case word("not"):
 		switch {
 		case word("empty"):
-			step.Op = ValueNotEmpty
+			op = ValueNotEmpty
 		case word("equals") || word("equal"):
-			step.Op = ValueNotEquals
+			op = ValueNotEquals
 		case p.peek().Type == TOKEN_CONTAINS:
 			p.advance()
 			p.skipFillers()
-			step.Op = ValueNotContains
+			op = ValueNotContains
 		default:
-			return nil, fmt.Errorf(`line %d: after "not" expected "empty", "equals" or "contains"`, line)
+			return "", "", fmt.Errorf(`line %d: after "not" expected "empty", "equals" or "contains"`, line)
 		}
 	case word("empty"):
-		step.Op = ValueEmpty
+		op = ValueEmpty
 	case word("equals") || word("equal"):
-		step.Op = ValueEquals
+		op = ValueEquals
 	case p.peek().Type == TOKEN_CONTAINS:
 		p.advance()
 		p.skipFillers()
-		step.Op = ValueContains
+		op = ValueContains
 	default:
-		return nil, fmt.Errorf(`line %d: after assert "..." expected equals, contains, does not equal, does not contain, is empty or is not empty (to check the screen use see)`, line)
+		return "", "", fmt.Errorf("line %d: %s", line, what)
 	}
-	if step.Op == ValueEmpty || step.Op == ValueNotEmpty {
-		if t := p.peek().Type; t != TOKEN_NEWLINE && t != TOKEN_EOF {
-			return nil, fmt.Errorf("line %d: nothing may follow \"empty\" on an assert line", line)
-		}
-		p.consumeNewline()
-		return step, nil
+	if op == ValueEmpty || op == ValueNotEmpty {
+		return op, "", nil
 	}
 	if p.peek().Type != TOKEN_STRING {
-		return nil, fmt.Errorf("line %d: expected a quoted text to compare with", line)
+		return "", "", fmt.Errorf("line %d: expected a quoted text to compare with", line)
 	}
-	step.Right = p.advance().Literal
-	if t := p.peek().Type; t != TOKEN_NEWLINE && t != TOKEN_EOF {
-		return nil, fmt.Errorf("line %d: nothing may follow the compared text on an assert line", line)
-	}
-	p.consumeNewline()
-	return step, nil
+	return op, p.advance().Literal, nil
 }
 
 // failLine reports whether the line is `fail "message"` (a word fail, one quoted text, the end of the line). Anything else starting with fail is a recipe call

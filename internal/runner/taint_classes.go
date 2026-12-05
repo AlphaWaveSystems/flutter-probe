@@ -72,7 +72,8 @@ var taintClasses = map[string]taintClass{
 	"FailStep":        classUI, // the message is only printed, masked
 	"WaitStep":        classUI,
 	"HTTPStep":        classUI,
-	"ConditionalStep": classUI, // `if ... appears` is matched as written, but `if response ...` expands its reference and check (evalResponseCond): matching only
+	"ConditionalStep": classUI, // `if ... appears` is matched as written, but `if response ...` expands its reference and check (evalResponseCond), and `if "<a>" equals "<b>"` expands both sides (valueCondHolds): matching and comparing only
+	"LoopStep":        classUI, // `repeat while|until "<a>" equals "<b>"` expands both sides each iteration (valueCondHolds): comparing only
 
 	// ---- propagates
 	"VerbStore":          classPropagates,
@@ -106,7 +107,6 @@ var taintClasses = map[string]taintClass{
 	"VerbBiometricMatch":     classNoString,
 	"VerbBiometricNoMatch":   classNoString,
 	"AssertNoDefectsStep":    classNoString,
-	"LoopStep":               classNoString,
 	"RetryStep":              classNoString,
 	"TimedStep":              classNoString,
 	"DeviceStep":             classNoString,

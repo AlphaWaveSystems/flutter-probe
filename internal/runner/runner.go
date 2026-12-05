@@ -61,6 +61,10 @@ type TestResult struct {
 	// comment flutter_probe_gen writes above the test. Both are empty for a hand-written test.
 	SourceFile string
 	SourceLine int
+	// Steps is the step list of the (last) attempt, in the order the steps started, for the JSON and the detailed HTML report. StepsDropped counts the steps past
+	// MaxStepsPerTest that were left out. Both are empty for a test that did not run steps (a skipped or a dry-run test).
+	Steps        []StepRecord
+	StepsDropped int
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -563,10 +567,12 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 	exec := r.newAttemptExecutor(guard)
 	// The step the attempt is on: the last one the executor started. A timeout names it. The observer still reaches r.onStep.
 	var current StepEvent
+	steps := &stepLog{}
 	exec.OnStep(func(ev StepEvent) {
 		if ev.Status == StepStarted {
 			current = ev
 		}
+		steps.observe(ev, exec.artifacts)
 		if r.onStep != nil {
 			r.onStep(ev)
 		}
@@ -668,7 +674,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		grace := r.finishTimedOutAttempt(ctx, exec, guard, prog, t, te, stopVideo)
 		if grace.abandoned {
 			// The cleanup may still be writing into exec, so nothing is read from it: the attempt reports what it had before, and the crash
-			// evidence the look found before the cleanup started.
+			// evidence the look found before the cleanup started. The step list is the one the log held when the body ended: the log has its own lock.
+			stepList, stepsDropped := steps.snapshot()
 			if grace.crash != nil {
 				fmt.Printf("    \033[31m💥\033[0m  %s\n", grace.crash.Line())
 				r.writeCrashFilesFor(grace.crash, file, name, r.curAttempt)
@@ -688,6 +695,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 				StartedAt:  start,
 				TimedOut:   true,
 				TimeLimit:  limit,
+				Steps:      stepList,
+				StepsDropped: stepsDropped,
 			}
 		}
 		reportVideo(grace.video, grace.videoErr, exec.AddArtifact)
@@ -699,6 +708,7 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 	}
 
 	artifacts := exec.Artifacts()
+	stepList, stepsDropped := steps.snapshot()
 
 	crash := failedTestCrash(exec, runErr)
 	r.writeCrashFilesFor(crash, file, name, r.curAttempt)
@@ -720,6 +730,8 @@ func (r *Runner) runSingleAttempt(ctx context.Context, prog *parser.Program, t p
 		DeviceID:       r.opts.DeviceID,
 		DeviceName:     r.opts.DeviceName,
 		StartedAt:      start,
+		Steps:          stepList,
+		StepsDropped:   stepsDropped,
 	}
 }
 

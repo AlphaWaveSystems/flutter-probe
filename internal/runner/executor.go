@@ -524,10 +524,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		switch s.Verb {
 		case parser.VerbTap:
 			if d := pointDescription(s); d != "" {
-				return d
+				return d + repeatSuffix(s)
 			}
 			if s.Sel != nil {
-				return fmt.Sprintf("tap %q", s.Sel.Text)
+				return fmt.Sprintf("tap %q", s.Sel.Text) + repeatSuffix(s)
 			}
 		case parser.VerbDoubleTap:
 			if d := pointDescription(s); d != "" {
@@ -748,6 +748,9 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		if s.Platform != "" {
 			return "if platform is " + s.Platform
 		}
+		if s.Value != nil {
+			return "if " + describeValueCond(s.Value)
+		}
 		return fmt.Sprintf("if %q appears", s.Condition)
 	case parser.PerfStep:
 		switch s.Kind {
@@ -773,10 +776,13 @@ func (e *Executor) stepDescription(step parser.Step) string {
 	case parser.RecipeCall:
 		return s.Name
 	case parser.LoopStep:
-		if s.Condition != "" {
+		if s.Condition != "" || s.Value != nil {
 			word := "while"
 			if s.Until {
 				word = "until"
+			}
+			if s.Value != nil {
+				return fmt.Sprintf("repeat %s %s up to %d times", word, describeValueCond(s.Value), s.Max)
 			}
 			return fmt.Sprintf("repeat %s %q appears up to %d times", word, s.Condition, s.Max)
 		}
@@ -853,13 +859,15 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return nil
 
 	case parser.VerbTap:
-		if a.At != nil {
-			return e.pointerStep(ctx, a)
-		}
-		if a.Sel == nil {
-			return fmt.Errorf("tap: missing selector at line %d", a.Line)
-		}
-		return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		return e.repeatTap(ctx, a, func() error {
+			if a.At != nil {
+				return e.pointerStep(ctx, a)
+			}
+			if a.Sel == nil {
+				return fmt.Errorf("tap: missing selector at line %d", a.Line)
+			}
+			return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		})
 
 	case parser.VerbDoubleTap:
 		if a.At != nil {
@@ -1789,6 +1797,16 @@ func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep)
 		}
 		return e.RunBody(ctx, c.Else)
 	}
+	if c.Value != nil {
+		holds, err := e.valueCondHolds(c.Value, c.Line)
+		if err != nil {
+			return err
+		}
+		if holds {
+			return e.RunBody(ctx, c.Then)
+		}
+		return e.RunBody(ctx, c.Else)
+	}
 	visible, err := e.conditionVisible(ctx, c.Condition)
 	if err != nil {
 		return err
@@ -1807,7 +1825,7 @@ func (e *Executor) runConditional(ctx context.Context, c parser.ConditionalStep)
 // ---- Loop execution ----
 
 func (e *Executor) runLoop(ctx context.Context, l parser.LoopStep) error {
-	if l.Condition != "" {
+	if l.Condition != "" || l.Value != nil {
 		return e.runConditionalLoop(ctx, l)
 	}
 	for i := 0; i < l.Count; i++ {
@@ -1828,24 +1846,34 @@ func (e *Executor) runConditionalLoop(ctx context.Context, l parser.LoopStep) er
 	if max < 1 {
 		max = parser.DefaultLoopMax
 	}
+	// holds reads the condition afresh: the text on the screen, or the script's own text with placeholders expanded now.
+	holds := func() (bool, error) {
+		if l.Value != nil {
+			return e.valueCondHolds(l.Value, l.Line)
+		}
+		return e.conditionVisible(ctx, l.Condition)
+	}
 	for i := 0; i < max; i++ {
-		visible, err := e.conditionVisible(ctx, l.Condition)
+		ok, err := holds()
 		if err != nil {
 			return err
 		}
-		if visible == l.Until {
-			return nil // while: no longer visible; until: now visible
+		if ok == l.Until {
+			return nil // while: the condition no longer holds; until: it holds now
 		}
 		if err := e.RunBody(ctx, l.Body); err != nil {
 			return fmt.Errorf("loop iteration %d: %w", i+1, err)
 		}
 	}
 	if l.Until {
-		visible, err := e.conditionVisible(ctx, l.Condition)
+		ok, err := holds()
 		if err != nil {
 			return err
 		}
-		if !visible {
+		if !ok {
+			if l.Value != nil {
+				return fmt.Errorf("repeat until %s: does not hold after %d iterations", describeValueCond(l.Value), max)
+			}
 			return fmt.Errorf("repeat until %q: not visible after %d iterations", l.Condition, max)
 		}
 	}

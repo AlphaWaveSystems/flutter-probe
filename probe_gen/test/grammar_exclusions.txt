@@ -11,8 +11,8 @@ swipe-start | the "from N percent" part of a swipe: Swipe has no start field yet
 swipe-distance | the "over N percent" part of a swipe: Swipe has no distance field yet
 scroll-step | the "until <target> appears" part of a scroll: Scroll has no until field yet
 wait-until-step | the "appears matching" regular expression: WaitUntil has no matching field yet
-if-step | only the text "appears" condition is covered; the "response ..." and "platform ..." conditions have no form
-repeat-step | only the counted form is covered; "repeat while" and "repeat until" have no form
+if-step | only the text "appears" condition is covered; the "response ...", "platform ..." and text comparison (`if "<n>" equals "3"`) conditions have no form
+repeat-step | only the counted form is covered; "repeat while" and "repeat until" (on a screen text or a comparison) have no form
 mock-step | the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them
 travel-step | GPS route with waypoints and "over N seconds": no step class yet
 waypoint-line | part of travel-step: no step class yet

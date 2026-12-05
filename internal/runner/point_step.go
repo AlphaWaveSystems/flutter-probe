@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
@@ -54,4 +55,42 @@ func pointDescription(a parser.ActionStep) string {
 		return fmt.Sprintf("%s %q at %s", word, a.Sel.Text, pointText(a.At))
 	}
 	return fmt.Sprintf("%s at %s", word, pointText(a.At))
+}
+
+// repeatSuffix is the log text of a repeated tap: " 3 times every 200 ms", or "" for a single tap (FP-249).
+func repeatSuffix(a parser.ActionStep) string {
+	if a.Repeat < 2 {
+		return ""
+	}
+	return fmt.Sprintf(" %d times every %d ms", a.Repeat, tapEvery(a))
+}
+
+// tapEvery is the wait between two taps of a repeated tap: the step's own, or Maestro's default of 100 ms.
+func tapEvery(a parser.ActionStep) int {
+	if a.EveryMs > 0 {
+		return a.EveryMs
+	}
+	return parser.DefaultTapEveryMs
+}
+
+// repeatTap runs tap once, or Repeat times with the wait between two taps (FP-249). It stops at the first tap that fails and says which one
+// of the series it was. The wait honours the context, so a cancelled run does not keep tapping.
+func (e *Executor) repeatTap(ctx context.Context, a parser.ActionStep, tap func() error) error {
+	if a.Repeat < 2 {
+		return tap()
+	}
+	wait := time.Duration(tapEvery(a)) * time.Millisecond
+	for i := 1; i <= a.Repeat; i++ {
+		if i > 1 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
+		}
+		if err := tap(); err != nil {
+			return fmt.Errorf("tap %d of %d: %w", i, a.Repeat, err)
+		}
+	}
+	return nil
 }

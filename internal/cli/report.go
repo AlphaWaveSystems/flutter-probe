@@ -18,6 +18,7 @@ var reportCmd = &cobra.Command{
 	Use:   "report",
 	Short: "Generate an HTML report from a JSON results file",
 	Example: `  probe report                                    # reads reports/results.json → reports/report.html
+  probe report --format html-detailed             # also lists every step of every test
   probe report --input results.json --open        # open in browser after generation
   probe report --input ci/results.json -o ci/report.html`,
 	RunE: runReport,
@@ -25,7 +26,7 @@ var reportCmd = &cobra.Command{
 
 func init() {
 	reportCmd.Flags().StringP("input", "i", "reports/results.json", "path to JSON results file (from probe test --format json)")
-	reportCmd.Flags().String("format", "html", "output format: html (only html is supported)")
+	reportCmd.Flags().String("format", "html", "output format: html (one self-contained page) or html-detailed (adds the step list of every test and all screenshots)")
 	reportCmd.Flags().StringP("output", "o", "reports/report.html", "output file path")
 	reportCmd.Flags().Bool("open", false, "open the report in the default browser after generation")
 }
@@ -49,6 +50,8 @@ type jsonResultFile struct {
 		Row       int      `json:"row,omitempty"`
 		Tags      []string `json:"tags,omitempty"`
 		Artifacts []string `json:"artifacts,omitempty"`
+		Steps     []runner.ReportStep `json:"steps,omitempty"`
+		StepsDropped int `json:"steps_dropped,omitempty"`
 	} `json:"results"`
 }
 
@@ -56,6 +59,10 @@ func runReport(cmd *cobra.Command, args []string) error {
 	inputPath, _ := cmd.Flags().GetString("input")
 	outputPath, _ := cmd.Flags().GetString("output")
 	openBrowser, _ := cmd.Flags().GetBool("open")
+	format, _ := cmd.Flags().GetString("format")
+	if format != "html" && format != "html-detailed" {
+		return fmt.Errorf("unknown format %q: must be html or html-detailed", format)
+	}
 
 	// Load project name from config (best-effort, respects --config flag)
 	projectName := "FlutterProbe"
@@ -81,7 +88,16 @@ func runReport(cmd *cobra.Command, args []string) error {
 	// Convert to runner.TestResult slice and build artifacts map
 	results := make([]runner.TestResult, 0, len(jrf.Results))
 	artifacts := make(map[string][]string)
+	inputDir := filepath.Dir(inputPath)
 	for _, r := range jrf.Results {
+		// The artifact paths of a JSON report are relative to the report file; the page wants them relative to itself.
+		for i, a := range r.Artifacts {
+			if !filepath.IsAbs(a) {
+				if abs, err := filepath.Abs(filepath.Join(inputDir, a)); err == nil {
+					r.Artifacts[i] = abs
+				}
+			}
+		}
 		tr := runner.TestResult{
 			TestName:  r.Name,
 			File:      r.File,
@@ -94,6 +110,13 @@ func runReport(cmd *cobra.Command, args []string) error {
 		}
 		if r.Error != "" {
 			tr.Error = errors.New(r.Error)
+		}
+		tr.StepsDropped = r.StepsDropped
+		for _, st := range r.Steps {
+			tr.Steps = append(tr.Steps, runner.StepRecord{
+				Line: st.Line, Depth: st.Depth, Description: st.Description, Status: runner.StepStatus(st.Status),
+				Duration: time.Duration(st.DurationMs * float64(time.Millisecond)), Error: st.Error, Artifacts: st.Artifacts,
+			})
 		}
 		if len(r.Artifacts) > 0 {
 			artifacts[r.Name] = r.Artifacts
@@ -112,6 +135,8 @@ func runReport(cmd *cobra.Command, args []string) error {
 		rep.Metadata = jrf.Metadata
 	}
 	rep.Properties = jrf.Properties
+	rep.Detailed = format == "html-detailed"
+	rep.Embed = true
 	if err := rep.Write(results, artifacts); err != nil {
 		return fmt.Errorf("generating report: %w", err)
 	}

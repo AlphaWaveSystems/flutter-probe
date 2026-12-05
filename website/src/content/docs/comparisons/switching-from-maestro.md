@@ -106,6 +106,9 @@ The left column is the Maestro command, the right one is what the converter writ
 | `tapOn: "Text"` | `tap on "Text"` | |
 | `tapOn: {id: x}` | `tap on #x` | see [ids](#ids) |
 | `tapOn: {point: "50%,50%"}` | `tap at 50%,50%` | also `long press at`, `double tap at`; a point in the agent needs an agent that reports the `point_input` capability |
+| `tapOn: {text: "Map", point: "80%,20%"}` | `tap on "Map" at 80%,20%` | a point inside an element is written in percent; a pixel point inside an element stays a TODO |
+| `tapOn: {..., repeat: 3, delay: 200}` | `tap on ... 3 times every 200 ms` | `repeat` is the number of taps, `delay` the wait between two in ms (Maestro and ProbeScript both wait 100 ms when it is left out); 1 to 50 taps, 1 to 10000 ms; a repeat on `longPressOn` / `doubleTapOn` is dropped with a warning |
+| `swipe: {start, end, duration}` | `swipe from 90%,50% to 10%,50% over 300 ms` | points of one unit; the duration is 1 to 10000 ms |
 | `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
 | `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
 | `eraseText` | `clear` | the whole field, not N characters; the converter warns |
@@ -121,9 +124,9 @@ The left column is the Maestro command, the right one is what the converter writ
 | `waitForAnimationToEnd` | `wait for idle` | |
 | `wait` | `wait N seconds` | |
 | `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s |
-| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android` |
+| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android`; a `platform` next to `visible` or `notVisible` (Maestro ANDs the keys) becomes the one block inside the other; `platform: Web` and a `true: <script>` condition are TODOs |
 | `repeat: {times}` | `repeat N times` | |
-| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `while: {true: <script>}` is a TODO, never `repeat 1 times` |
+| `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `platform` in the `while` wraps the loop in `if platform is ...`. A `while: {true: <script>}` is a TODO with a warning, never `repeat 1 times`; compare script text in ProbeScript with `repeat until "<n>" equals "3"` |
 | `retry: {maxRetries: N}` | `retry N+1 times` | Maestro's `maxRetries` counts the repeats after the first run (default 1, at most 3, so up to 4 runs); ProbeScript's `retry N times` counts every attempt. A value over 3 is capped as Maestro does, with a warning |
 | `takeScreenshot` | `take screenshot "name"` | the name is `path`; `cropOn` and `label` are not kept |
 | `assertScreenshot` | `compare screenshot "name"` | the name is `path` without `.png`; `thresholdPercentage` moves to `visual.threshold` in `probe.yaml` and `cropOn` is not kept, each with a warning |
@@ -227,7 +230,8 @@ A file with an unresolved helper, or one that fails lint, is reported as failed 
 | Task | Maestro side | FlutterProbe |
 |---|---|---|
 | Run a folder | `maestro test .maestro/` | `probe test tests/` |
-| One report format for CI | JUnit output | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`) |
+| One report format for CI | JUnit output (`--format junit`, `--test-suite-name`) | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`; `--test-suite-name "Nightly"` gives one suite of that name, as Maestro's flag does) |
+| An HTML report | `--format html` / `html-detailed` | `probe test tests/ --format html -o report.html` or `--format html-detailed` (one self-contained file, screenshots of failed tests embedded; the detailed page lists every step). The JSON report has a per-step list, the counterpart of Maestro's `commands.json` |
 | Tags | `--include-tags` / `--exclude-tags`, `includeTags` / `excludeTags` in `config.yaml` | `--include-tags smoke` (`--tag` is the same), `--exclude-tags slow`; comma = OR, repeatable, include first then exclude, as Maestro does; `defaults.include_tags` / `defaults.exclude_tags` in `probe.yaml`, and a flag overrides the file. Case and a leading `@` are ignored |
 | Waiting for slow screens | built in | `--implicit-wait 7s` |
 | Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |

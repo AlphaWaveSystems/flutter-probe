@@ -16,7 +16,7 @@ FlutterProbe ships an MCP (Model Context Protocol) server, started with `probe m
 | `list_devices` | List booted/connected simulators, emulators, and physical devices (id, name, platform, state, OS version) |
 | `list_simulators` | List all iOS simulators (booted + shutdown) so the agent can pick one to boot |
 | `list_avds` | List Android Virtual Device names available to launch |
-| `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. Devices are always named so results are tied to a device |
+| `start_device` | Boot an Android emulator (by AVD name) or iOS simulator (by UDID or `name`, created when missing); blocks until online. `device_model`, `device_os`, `device_locale` and `force_create` create the device on demand, as `maestro start-device`. Devices are always named so results are tied to a device |
 | `shutdown_device` | Shut down an iOS simulator (`udid`) or Android emulator (`serial`) |
 | `set_device_setting` | Change an OS setting of one named device: `appearance` (dark mode), `font_scale`, `locale` (needs `app`), `orientation` (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or `open_url` (a deep link). `device` is required and never `booted`; values are checked before anything runs |
 | `device_logs` | Read the recent system log of one named device: `adb logcat -d` on Android, `simctl spawn log show` on an iOS simulator. Bounded (`lines` 1 to 1000, default 200, about 48 KB), redacted (home paths shortened, tokens, keys and passwords masked, control characters removed) and read-only. `filter` keeps lines containing a text, `level` (Android) the lowest priority, `since` (iOS) how far back |
@@ -59,7 +59,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `get_report` | Read the most recently modified JSON test run report |
 | `perf_trend` | Show how a measured performance number (memory, CPU, frames, data) changed over past runs |
 | `perf_compare` | Compare two performance baseline files and list what got worse |
-| `generate_report` | Generate a standalone HTML report from a JSON results file |
+| `generate_report` | Generate a standalone HTML report from a JSON results file (`format: "html-detailed"` adds the step list of every test) |
 | `generate_test` | AI-generate a `.probe` test from a natural language prompt, with the configured `ai:` model (a local model works) |
 | `system_dialog` | List, see, tap, dismiss or wait for OS system dialogs (permission alerts, the iOS share sheet, StoreKit sign-in) on a simulator/emulator; `sign-in-sandbox` provisions the StoreKit tester. Typing is deliberately not exposed (secrets) |
 | `triage_failure` | Optional, advisory: explain failures in a JSON report with the configured `ai:` model (a local model works). Never affects results |
@@ -158,6 +158,9 @@ test "allow tracking"
     tap "Allow"
   otherwise
     tap "While using the app"
+  store text of #count as n
+  if "<n>" equals "3"
+    tap "Done"
 ```
 
 `write_test` also writes launch arguments and steps for a second app (`open the app` is a restart with the arguments; they are added to `project.launch_arguments` of `probe.yaml`), and the keychain-only reset of an iOS simulator:
@@ -190,6 +193,9 @@ test "load everything"
     tap "Load more"
   repeat until "Done" appears
     swipe up
+  repeat until "<n>" equals "3" up to 8 times
+    tap "Add"
+    store text of #count as n
 ```
 
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):
@@ -199,6 +205,8 @@ test "swipe the pager"
   tap at 50%,50%                         # percent of the screen; tap at 120,300 is logical pixels
   long press "Item" at 90%,50%           # a point inside an element, in percent of it
   swipe from 80%,50% to 20%,50% over 400 ms
+  tap "Add" 3 times every 200 ms         # three taps, 200 ms apart (2 to 50 taps; 100 ms when `every` is left out)
+  tap "Map" at 80%,20% 2 times           # a repeat of a point inside an element
 ```
 
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
@@ -259,7 +267,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
-| `generate_report` | Generate a standalone HTML test report from a JSON results file. |
+| `generate_report` | Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. |
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
@@ -319,6 +327,10 @@ This table is generated from the server's own `tools/list`, so it always matches
 
 When the run produced no JSON report (the CLI refused to start, or `--output` sent the report to a file) the result is `{"success", "exit_code", "error", "output"}`, with the last 4000 bytes of output. The structured result is smaller than the full `--format json` report (per-test perf data and metadata are left out) but not smaller than the one-line-per-test terminal text of a run where every test passed; its value is that it is machine-readable. Use `get_report` for the complete report.
 
+`start_device` creates a missing device when it is given `device_model`, `device_os`, `device_locale` or `force_create` (strings, like every argument): `{platform: "android", device_model: "pixel_6", device_os: "android-35", device_locale: "de_DE"}` creates the AVD `probe-pixel_6-android-35` when it is missing and starts it in German; `{platform: "ios", device_model: "iPhone-17", name: "probe-checkout", force_create: "true"}` recreates that simulator. See `probe device start` in the CLI reference for the rules.
+
+`get_widget_tree` takes `format: "json"` for `{"widgets":[{"type","key","children"}]}` instead of text (the same as `probe hierarchy --format json`); it combines with `compact`.
+
 `get_widget_tree` returns every widget the framework builds, mostly wrappers with no key, and is large. Pass `compact: "true"` (a string, like every argument) for only the widgets with a key and the controls and text widgets (`Text`, `TextField`, the button classes, `AppBar`, `Scaffold` and similar), one per line as `Type` or `Type key=<key>`, nested by the kept widgets only:
 
 ```
@@ -345,7 +357,8 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--launch-timeout 3m` | Timeout for `restart the app`/`clear app data` specifically (default 120s) — raise this if those steps time out on an app with an expensive cold-launch path (e.g. Firebase App Check init) |
 | `-v` | Verbose step output — prints `→ step` before each step and `✓/✗ step (Xs)` after; slow steps (>5s) emit `⏱` progress ticks and a `⚠` warning at 80% of timeout. Recommended when diagnosing failures. |
 | `--format json` | Structured JSON results (pipe to `get_report`) |
-| `--format junit` | JUnit XML for CI systems |
+| `--format junit` | JUnit XML for CI systems; add `--test-suite-name NAME` to put the whole run into one `<testsuite>` of that name |
+| `--format html` / `--format html-detailed` | One self-contained HTML page (a failed test's screenshots are inside it); `html-detailed` adds every test's step list and all screenshots. Pass `-o reports/report.html` in `flags` and read the file: the page is large, so give it a file rather than stdout. The `format` argument of the run tools stays `text` or `json` (it selects the shape of the tool's own result); the report formats go through `flags` |
 | `--dry-run` | Validate syntax without a device connection |
 | `--parallel` | Distribute tests across all connected devices |
 | `--shard 1/3` | Run 1/3 of test files (for CI matrix builds) |
