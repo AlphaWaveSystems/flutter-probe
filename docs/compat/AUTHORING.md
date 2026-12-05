@@ -59,6 +59,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `pause-step` | yes (1 example) | `Pause` | no | yes | yes |
 | `permission-step` | yes (1 example) | `AllowPermission`, `DenyPermission` | yes | yes | yes |
 | `point-step` | yes (1 example) | none: tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms) | no | no | no |
+| `press-device-key-step` | yes (1 example) | none: press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256) | no | yes | no |
 | `press-enter-step` | yes (1 example) | `Press` (deprecated) | no | yes | yes |
 | `press-home-step` | yes (1 example) | `Press` (deprecated) | yes | no | yes |
 | `press-key-step` | yes (1 example) | `Press` (deprecated) | yes | yes | no |
@@ -131,5 +132,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-108 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+109 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

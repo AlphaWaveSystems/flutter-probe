@@ -833,6 +833,14 @@ var grammarProductionExamples = []productionExample{
 			}
 		}},
 	{production: "press-home-step", src: testBody(`press home`), want: []string{"action:press_home"}},
+	{production: "press-device-key-step", src: testBody(`press lock`, `press power`, `press volume up`, `press volume down`), want: repeat("action:press_device_key", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			for i, want := range []string{"lock", "power", "volume up", "volume down"} {
+				if got := p.Tests[0].Body[i].(parser.ActionStep).Name; got != want {
+					t.Fatalf("step %d: key %q, want %q", i, got, want)
+				}
+			}
+		}},
 	{production: "background-app-step", src: testBody(`background the app`, `background app for 3 seconds`), want: repeat("action:background_app", 2)},
 	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
 	{production: "go-back-step", src: testBody(`go back`), want: []string{"action:go_back"}},

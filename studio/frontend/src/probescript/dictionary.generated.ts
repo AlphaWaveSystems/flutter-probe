@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "19eb3cc5e76d9b079ad387312d9a31e9f10000b265616d67f4131a198761eb19";
+export const SOURCE_SHA256 = "9b768ad034963a1d65f862c0cc9c01b991d865716c798df6b82adddacbc7c952";
 
 export const COMMANDS = [
   {
@@ -69,6 +69,12 @@ export const COMMANDS = [
     "command": "press enter",
     "syntax": "press enter",
     "description": "Press the keyboard action key (done / go / search / send) on the focused text field; warns if no field has focus",
+    "category": "Actions"
+  },
+  {
+    "command": "press lock, press power, press volume up, press volume down",
+    "syntax": "press volume up",
+    "description": "Press a hardware button of the device from the host, as `press home` does (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). An Android emulator or phone takes all four through `adb shell input keyevent` (lock is `KEYCODE_SLEEP`: the screen goes off and the device locks; power is the power key itself, which toggles the screen). An iOS simulator takes `press lock` through the Simulator app's Device > Lock and fails on the other three, because it has no power or volume key; a physical iPhone fails on all four. Without a local device (cloud mode) the step fails, never a silent pass",
     "category": "Actions"
   },
   {

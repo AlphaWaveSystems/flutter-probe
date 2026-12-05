@@ -63,6 +63,7 @@ func (dc *DeviceContext) allLaunchArgs(extra []string) []string {
 
 // startApp launches the app (no force-stop) with the launch arguments of probe.yaml and extra.
 func (dc *DeviceContext) startApp(ctx context.Context, extra []string) error {
+	dc.homePressed.Store(false) // a launch puts the app in front
 	args := dc.allLaunchArgs(extra)
 	switch dc.Platform {
 	case device.PlatformAndroid:
