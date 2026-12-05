@@ -89,7 +89,14 @@ func (m *Manager) StartAndroidWith(ctx context.Context, avd string, o StartOptio
 		}
 	}
 	if !create {
-		if cfg, err := os.ReadFile(avdConfigPath(avd)); err == nil {
+		// The config is read for a name that the emulator itself listed, never for the raw flag value.
+		known := ""
+		for _, e := range existing {
+			if e == avd {
+				known = e
+			}
+		}
+		if cfg, err := os.ReadFile(avdConfigPath(known)); known != "" && err == nil {
 			if why := ExistingAVDMismatch(string(cfg), o.Model, api); why != "" {
 				return nil, fmt.Errorf("AVD %q exists but %s; use --force-create to replace it", avd, why)
 			}
