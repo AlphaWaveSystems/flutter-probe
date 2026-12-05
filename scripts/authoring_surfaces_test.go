@@ -194,6 +194,17 @@ func stepClasses(t *testing.T) map[string]bool {
 	return out
 }
 
+// selectorClasses are the classes of probe_annotation/lib/src/selectors.dart (FP-242): a production may be written by one (match-mode by TextSel,
+// containing-suffix by ScopedSel), but no selector class has to be named by a production of its own.
+func selectorClasses(t *testing.T) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for _, m := range dartClassRe.FindAllStringSubmatch(readRepoFile(t, "probe_annotation/lib/src/selectors.dart"), -1) {
+		out[m[1]] = true
+	}
+	return out
+}
+
 func yesNo(b bool) string {
 	if b {
 		return "yes"
@@ -227,8 +238,8 @@ func buildAuthoringMatrix(t *testing.T) string {
 				continue
 			}
 			named[c] = true
-			if !classes[c] {
-				problems = append(problems, fmt.Sprintf("authoring-map.txt: %s names the class %s, which steps.dart does not define", e.production, c))
+			if !classes[c] && !selectorClasses(t)[c] {
+				problems = append(problems, fmt.Sprintf("authoring-map.txt: %s names the class %s, which steps.dart and selectors.dart do not define", e.production, c))
 			}
 		}
 	}

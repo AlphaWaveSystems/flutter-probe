@@ -54,8 +54,9 @@ func TestProbeToAnnotations_RichGolden(t *testing.T) {
 	if comments != len(out.Todos) {
 		t.Errorf("%d TODO comments but %d TODO items", comments, len(out.Todos))
 	}
-	if len(out.Warnings) != 8 {
-		t.Errorf("want one warning for each of the 8 steps with no form, got %d: %v", len(out.Warnings), out.Warnings)
+	// FP-242: every production has an annotation form, so the one step left as a TODO is the one the migrator has no mapping for.
+	if len(out.Warnings) != 1 {
+		t.Errorf("want one warning for the 1 step with no form (close keyboard), got %d: %v", len(out.Warnings), out.Warnings)
 	}
 }
 
@@ -67,23 +68,6 @@ func TestProbeToAnnotations_GapsBecomeTodos(t *testing.T) {
 		comment string // what the TODO comment must contain
 		key     string // the grammar production in grammar_exclusions.txt the warning names ("" = the migrator has no mapping)
 	}{
-		{"tap at a point", "tap at 50%, 50%", "// TODO(migrate): tap at 50%, 50%", "point-step"},
-		{"long press at a point", "long press at 10%, 20%", "// TODO(migrate): long press at 10%, 20%", "point-step"},
-		{"point inside an element", "tap \"Map\" at 50%, 50%", "// TODO(migrate): tap \"Map\" at 50%, 50%", "element-point"},
-		{"swipe distance", "swipe up over 30 percent", "// TODO(migrate): swipe up over 30 percent", "swipe-distance"},
-		{"swipe start", "swipe right on \"Menu\" from 2 percent", "// TODO(migrate): swipe right on \"Menu\" from 2 percent", "swipe-start"},
-		{"scroll until", "scroll down until \"End\" appears", "// TODO(migrate): scroll down until \"End\" appears", "scroll-step"},
-		{"wait until idle", "wait until idle", "// TODO(migrate): wait until idle", "wait-idle-step"},
-		{"wait matching", "wait until \"Total\" appears matching \"[0-9]+\"", "// TODO(migrate): wait until \"Total\" appears matching", "wait-until-step"},
-		{"repeat while", "repeat while \"Load more\" appears\n    tap \"Load more\"", "//   tap \"Load more\"", "repeat-step"},
-		{"if platform", "if platform is ios\n    tap \"Allow\"", "//   tap \"Allow\"", "if-step"},
-		{"open the app for another id", "open the app \"com.other.app\"", "// TODO(migrate): open the app \"com.other.app\"", "open-app-step"},
-		{"kill another app", "kill the app \"com.other.app\"", "// TODO(migrate): kill the app \"com.other.app\"", "kill-step"},
-		{"open link in the app", "open link \"https://example.com\" in the app", "// TODO(migrate): open link", "open-link-step"},
-		{"scoped screenshot", "compare screenshot \"cart\" of \"Cart\"", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
-		{"screenshot against a baseline path", "compare screenshot \"cart\" against \"refs/cart.png\"", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
-		{"screenshot within a percentage", "compare screenshot \"cart\" within 95 percent", "// TODO(migrate): compare screenshot", "compare-screenshot-step"},
-		{"screenshot of a widget", "take screenshot \"cart\" of \"Cart\"", "// TODO(migrate): take screenshot", "screenshot-crop"},
 		{"close keyboard", "close keyboard", "// TODO(migrate): close keyboard", ""},
 	}
 	exclusions := mustRead(t, exclusionsRel)
@@ -126,15 +110,125 @@ func TestProbeToAnnotations_GapsBecomeTodos(t *testing.T) {
 	}
 }
 
+// FP-242: the forms that were gaps (the grammar had them and the annotation DSL did not) are written now. Each case is a step as the
+// migration writes it and the Dart line it becomes; the steps around it are written as before.
+func TestProbeToAnnotations_FormerGapsConvert(t *testing.T) {
+	tests := []struct{ name, step, dart string }{
+		{"tap at a point", "tap at 50%, 50%", "TapAt(ScreenPoint.percent(50.0, 50.0))"},
+		{"tap at pixels with a repeat", "tap at 10, 20 3 times every 200 ms", "TapAt(ScreenPoint.pixels(10.0, 20.0), times: 3, everyMs: 200)"},
+		{"double tap at a point", "double tap at 10%, 20%", "DoubleTapAt(ScreenPoint.percent(10.0, 20.0))"},
+		{"long press at a point", "long press at 10%, 20%", "LongPressAt(ScreenPoint.percent(10.0, 20.0))"},
+		{"point inside an element", "tap \"Map\" at 50%, 50%", "Tap(text: 'Map', at: ScreenPoint.percent(50.0, 50.0))"},
+		{"swipe distance", "swipe up over 30 percent", "Swipe.up(distancePercent: 30)"},
+		{"swipe start", "swipe right on \"Menu\" from 2 percent", "Swipe.right(on: TextSel('Menu'), startPercent: 2)"},
+		{"swipe between points", "swipe from 10, 300 to 10, 50 over 300 ms", "SwipeBetween(ScreenPoint.pixels(10.0, 300.0), ScreenPoint.pixels(10.0, 50.0), overMs: 300)"},
+		{"scroll until", "scroll down until \"End\" appears", "Scroll.down(until: TextSel('End'))"},
+		{"wait until idle", "wait until idle", "WaitIdle()"},
+		{"wait matching", "wait until \"Total\" appears matching \"[0-9]+\"", "WaitUntil.appears('Total', matching: '[0-9]+')"},
+		{"repeat while", "repeat while \"Load more\" appears\n    tap \"Load more\"", "Repeat.whileAppears("},
+		{"repeat until a value", "repeat until \"<n>\" equals \"3\" up to 4 times\n    tap \"Next\"", "Repeat.untilValue("},
+		{"if platform", "if platform is ios\n    tap \"Allow\"", "If.platform("},
+		{"if a value", "if \"<n>\" is not empty\n    tap \"Go\"", "If.value("},
+		{"open the app for another id", "open the app \"com.other.app\"", "Open(appId: 'com.other.app')"},
+		{"kill another app", "kill the app \"com.other.app\"", "Kill(appId: 'com.other.app')"},
+		{"clear another app's data", "clear app data \"com.other.app\"", "ClearAppData(appId: 'com.other.app')"},
+		{"open link in the app", "open link \"https://example.com\" in the app", "OpenLink('https://example.com', inApp: true)"},
+		{"scoped screenshot", "compare screenshot \"cart\" of \"Cart\"", "CompareScreenshot('cart', of: TextSel('Cart'))"},
+		{"screenshot against a baseline path", "compare screenshot \"cart\" against \"refs/cart.png\"", "CompareScreenshot('cart', against: 'refs/cart.png')"},
+		{"screenshot within a percentage", "compare screenshot \"cart\" within 95 percent", "CompareScreenshot('cart', withinPercent: 95.0)"},
+		{"screenshot of a widget", "take screenshot \"cart\" of \"Cart\"", "TakeScreenshot('cart', of: TextSel('Cart'))"},
+		{"press a device key", "press volume up", "PressDeviceKey(DeviceKey.volumeUp)"},
+		{"state filter", "tap \"Save\" enabled", "Tap(text: 'Save', state: SeeState.enabled)"},
+		{"exact text", "tap exact \"Save\"", "Tap(selector: TextSel.exact('Save'))"},
+		{"containing", "tap #card containing \"Alpha\"", "ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('Alpha'))"},
+		{"an id as the container", "tap \"Buy\" in #card_a", "ScopedSel(TextSel('Buy'), ScopeRelation.inside, IdSel('card_a'))"},
+		{"an id as the anchor", "tap \"Edit\" right of #title", "ScopedSel(TextSel('Edit'), ScopeRelation.rightOf, IdSel('title'))"},
+		{"erase", "erase characters", "Erase(50)"},
+		{"copy text", "copy text of #order", "CopyText(IdSel('order'))"},
+		{"set font scale", "set font scale 1.5", "SetFontScale.factor(1.5)"},
+		{"set font scale category", "set font scale \"accessibility-large\"", "SetFontScale.category('accessibility-large')"},
+		{"mock with a delay", "when the app calls GET \"/api/orders\"\n    respond with 200 and body \"[]\" after 3 seconds", "Mock(method: HttpMethod.get, path: '/api/orders', body: '[]', afterSeconds: 3)"},
+		{"travel", "travel to\n    1.5, 2.5\n  over 4 seconds", "Travel([Waypoint(1.5, 2.5)], overSeconds: 4.0)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := "test \"t\"\n  open the app\n  " + tt.step + "\n  tap \"After\"\n"
+			if _, err := parser.ParseFile(probe); err != nil {
+				t.Fatalf("test input is not ProbeScript: %v", err)
+			}
+			out, err := ProbeToAnnotations(probe, "t.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(out.Warnings) != 0 || len(out.Todos) != 0 || strings.Contains(out.Dart, "// TODO(migrate):") {
+				t.Fatalf("the step has a form now, but it was left as a TODO: %v\n%s", out.Warnings, out.Dart)
+			}
+			if !strings.Contains(out.Dart, tt.dart) {
+				t.Errorf("want %q in\n%s", tt.dart, out.Dart)
+			}
+			if !strings.Contains(out.Dart, "Tap(text: 'After')") {
+				t.Errorf("the steps around the step must still be written:\n%s", out.Dart)
+			}
+		})
+	}
+}
+
+// FP-242 edge cases of the conversion: a form with a part the DSL cannot write stays a flagged TODO (never a changed step), and the strings and the
+// modifiers of the new forms survive the conversion.
+func TestProbeToAnnotations_NewFormEdges(t *testing.T) {
+	tests := []struct {
+		name, step string
+		dart       string // want in the Dart; empty when the step must be a TODO comment
+		todo       string // want in the warning when it is a TODO
+	}{
+		{"an ordinal with an exact match has no class", "tap 2nd exact \"Item\"", "", "exact or regex match on an ordinal"},
+		{"a mock delay in milliseconds that is not whole seconds", "when the app calls GET \"/a\"\n    respond with 200 after 500 ms", "", "whole number of seconds"},
+		{"a mock delay in whole milliseconds", "when the app calls GET \"/a\"\n    respond with 200 after 2000 ms", "afterSeconds: 2", ""},
+		{"a repeat on a quoted text that starts with #", "repeat while \"#not-an-id\" appears\n    tap \"x\"", "", "starts with #"},
+		{"a repeat on an id", "repeat while #spinner appears up to 4 times\n    tap \"x\"", "Repeat.whileAppears(\n          '#spinner'", ""},
+		{"a repeat with the default cap writes no cap", "repeat while \"More\" appears up to 10 times\n    tap \"x\"", "Repeat.whileAppears(\n          'More',\n          body", ""},
+		{"quotes and backslashes in the launch arguments", "open the app \"a.b\" with \"say \\\"hi\\\"\" \"back\\\\slash\"", "args: ['say \"hi\"', 'back\\\\slash']", ""},
+		{"the optional modifier keeps the state word", "tap \"Save\" enabled optional", "Optional(Tap(text: 'Save', state: SeeState.enabled))", ""},
+		{"a repeated tap on a widget keeps its repeat", "tap \"Item\" 3 times", "Tap(text: 'Item', times: 3)", ""},
+		{"a regex selector keeps its backslash", "tap regex \"Item \\\\d+\"", "TextSel.regex('Item \\\\d+')", ""},
+		{"a route with a negative waypoint", "travel to\n    -33.9, 151.2\n    -34.0, 151.3", "Waypoint(-33.9, 151.2), Waypoint(-34.0, 151.3)", ""},
+		{"an if on a value with an empty check", "if \"<n>\" is empty\n    tap \"x\"\n  otherwise\n    tap \"y\"", "AssertOp.isEmpty", ""},
+		{"a response check against a json type", "if response \"/api/me\" json \"items\" is not null\n    tap \"x\"", "SeeResponse.jsonIsType('/api/me', 'items', JsonType.nullValue, not: true)", ""},
+		{"a response check with a method", "if response GET \"/api/me\" status 200\n    tap \"x\"", "SeeResponse.status('/api/me', 200, method: 'get')", ""},
+		{"the PATCH mock", "when the app calls patch \"/p\"\n    respond with network failure", "Mock.networkFailure(method: HttpMethod.patch, path: '/p')", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			probe := "test \"t\"\n  open the app\n  " + tt.step + "\n  tap \"After\"\n"
+			if _, err := parser.ParseFile(probe); err != nil {
+				t.Fatalf("test input is not ProbeScript: %v", err)
+			}
+			out, err := ProbeToAnnotations(probe, "t.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.dart != "" {
+				if len(out.Warnings) != 0 {
+					t.Fatalf("unexpected warnings %v\n%s", out.Warnings, out.Dart)
+				}
+				if !strings.Contains(out.Dart, tt.dart) {
+					t.Errorf("want %q in\n%s", tt.dart, out.Dart)
+				}
+				return
+			}
+			if len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], tt.todo) || !strings.Contains(out.Dart, "// TODO(migrate):") {
+				t.Errorf("want one TODO whose warning has %q, got %v\n%s", tt.todo, out.Warnings, out.Dart)
+			}
+		})
+	}
+}
+
 // Every production the migrator names in a warning is in grammar_exclusions.txt; once the DSL gains a form, the entry goes from there and
-// from the migrator together.
+// from the migrator together. FP-242: the list is empty and so is the migrator's use of gapForm; the check stays for the next grammar change.
 func TestAnnotationGapKeysAreListedExclusions(t *testing.T) {
 	src := mustRead(t, "annotations.go")
 	exclusions := mustRead(t, exclusionsRel)
 	keys := regexp.MustCompile(`gapForm\("([a-z-]+)"`).FindAllStringSubmatch(src, -1)
-	if len(keys) == 0 {
-		t.Fatal("no gapForm keys found")
-	}
 	for _, k := range keys {
 		if !regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(k[1]) + ` \|`).MatchString(exclusions) {
 			t.Errorf("gapForm(%q) names a production that grammar_exclusions.txt does not list", k[1])
@@ -213,13 +307,13 @@ func TestValidFormat(t *testing.T) {
 func TestMigrateFormat_FixtureMatchesProbeGenFixture(t *testing.T) {
 	rep := MigrateFormat([]YAMLFile{{Path: checkoutYAML, RelDir: "."}}, "", config.Default(), true, FormatAnnotations)
 	fr := rep.Files[0]
-	if fr.Verdict != VerdictWithTODOs || fr.TODOs != 3 {
-		t.Fatalf("verdict = %s with %d TODOs, want converted_with_todos with 3 (%v %v)", fr.Verdict, fr.TODOs, fr.Errors, fr.Warnings)
+	if fr.Verdict != VerdictWithTODOs || fr.TODOs != 1 {
+		t.Fatalf("verdict = %s with %d TODOs, want converted_with_todos with 1 (%v %v)", fr.Verdict, fr.TODOs, fr.Errors, fr.Warnings)
 	}
 	if got, want := fr.Dart, mustRead(t, checkoutFixt); got != want {
 		t.Errorf("the output differs from probe_gen/test/fixtures/maestro_checkout.dart; copy it there and regenerate the golden with the builder:\n%s", got)
 	}
-	if rep.Categories[CategoryAnnotationGap] != 3 || rep.Format != FormatAnnotations {
+	if rep.Categories[CategoryAnnotationGap] != 1 || rep.Format != FormatAnnotations {
 		t.Errorf("report = %+v", rep)
 	}
 	if !strings.Contains(rep.Summary(), "Format: annotations (experimental)") {
