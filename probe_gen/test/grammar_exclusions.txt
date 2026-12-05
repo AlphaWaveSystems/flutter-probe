@@ -1,35 +1,4 @@
-# ProbeScript grammar productions (website/src/content/docs/probescript/grammar.md) that have no annotation form yet, one per line:
+# ProbeScript grammar productions (website/src/content/docs/probescript/grammar.md) that have no annotation form, one per line:
 # <production name> | <reason>. A production covered only in part is listed with the part that is missing. FP-224.
-point-step | tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms)
-element-point | the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet
-press-device-key-step | press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256)
-swipe-point-step | "swipe from point to point over N ms": no step class yet
-set-dark-mode-step | set dark mode on|off: the Maestro spelling of set appearance, the annotation SetAppearance writes the canonical form (FP-255)
-set-orientation-step | set orientation: the Maestro spelling of rotate, the annotation Rotate writes the canonical form (FP-255)
-set-font-scale-step | set font scale: no step class yet (FP-255)
-toggle-appearance-step | toggle appearance: no step class yet (FP-240)
-toggle-airplane-step | toggle airplane mode: no step class yet (FP-240)
-start-recording-step | start recording: no step class yet (FP-240)
-stop-recording-step | stop recording: no step class yet (FP-240)
-swipe-start | the "from N percent" part of a swipe: Swipe has no start field yet
-swipe-distance | the "over N percent" part of a swipe: Swipe has no distance field yet
-scroll-step | the "until <target> appears" part of a scroll: Scroll has no until field yet
-wait-until-step | the "appears matching" regular expression: WaitUntil has no matching field yet
-if-step | only the text "appears" condition is covered; the "response ...", "platform ..." and text comparison (`if "<n>" equals "3"`) conditions have no form
-repeat-step | only the counted form is covered; "repeat while" and "repeat until" (on a screen text or a comparison) have no form
-mock-step | the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them
-travel-step | GPS route with waypoints and "over N seconds": no step class yet
-waypoint-line | part of travel-step: no step class yet
-containing-suffix | the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only
-match-mode | the exact and regex text modes of a selector: the selector classes compare a substring only
-open-app-step | "open the app" for another app id and launch arguments: Open takes no arguments
-kill-step | killing another app by id: Kill takes no argument
-clear-data-step | clearing another app's data by id: ClearAppData takes no argument
-compare-screenshot-step | the "of <selector>" scope, the "against" baseline path and "within N percent": CompareScreenshot takes a name only (FP-263)
-screenshot-crop | the "of <selector>" crop of take screenshot: TakeScreenshot takes a name only (FP-263)
-open-link-step | the "in the app" suffix: OpenLink has no field for it
-wait-idle-step | "wait until idle" (and "wait idle"): no step class yet
-copy-text-step | copy text of a widget to the clipboard: no step class yet (FP-250)
-erase-step | erase N characters: no step class yet (FP-250)
-unset-permission-step | unset permission and unset all permissions: no step class yet (FP-257)
-state-filter | a state word after the selector (tap "Save" enabled): the selector classes have no state
+# FP-242: empty. Every production of the grammar has an annotation form (probe_gen/test/grammar_annotation_map.txt). A form a later
+# grammar change adds and the annotations cannot write yet goes here, with the part that is missing, until its step class exists.

@@ -118,16 +118,80 @@ import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
           ],
         ),
         RecipeStep('sign in', args: ['a@b.c', 'pw']),
-        // TODO(migrate): tap at 50%, 50%
-        // TODO(migrate): swipe up over 30 percent
-        // TODO(migrate): scroll down until "End" appears
-        // TODO(migrate): wait until idle
-        // TODO(migrate): repeat while "Loading" appears
-        //   wait 1 seconds
-        // TODO(migrate): if platform is android
-        //   tap "Allow"
+        TapAt(ScreenPoint.percent(50.0, 50.0)),
+        Swipe.up(distancePercent: 30),
+        Scroll.down(until: TextSel('End')),
+        WaitIdle(),
+        Repeat.whileAppears(
+          'Loading',
+          body: [
+            WaitFor.duration(1.0),
+          ],
+        ),
+        If.platform(
+          'android',
+          then: [
+            Tap(text: 'Allow'),
+          ],
+        ),
+        PressDeviceKey(DeviceKey.lock),
+        PressDeviceKey(DeviceKey.volumeDown),
+        SetFontScale.factor(1.3),
+        SetFontScale.category('accessibility-large'),
+        ToggleAppearance(),
+        ToggleAirplaneMode(),
+        StartRecording('flow'),
+        StopRecording(),
+        UnsetPermission('camera'),
+        UnsetAllPermissions(),
+        Erase(5),
+        CopyText(TextSel('Order')),
+        Tap(text: 'Save', state: SeeState.enabled),
+        Tap(selector: TextSel.exact('Save')),
+        Tap(selector: TextSel.regex('Item [0-9]+')),
+        Tap(selector: ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('Alpha'))),
+        Tap(selector: ScopedSel(TextSel('Buy'), ScopeRelation.inside, IdSel('card_a'))),
+        Tap(text: 'Map', at: ScreenPoint.percent(25.0, 75.0)),
+        Tap(text: 'Item', times: 3, everyMs: 200),
+        DoubleTapAt(ScreenPoint.percent(10.0, 20.0)),
+        LongPressAt(ScreenPoint.percent(10.0, 20.0)),
+        SwipeBetween(ScreenPoint.percent(50.0, 80.0), ScreenPoint.percent(50.0, 20.0), overMs: 300),
+        Swipe.right(on: TextSel('Menu'), startPercent: 2, distancePercent: 30),
+        Open(appId: 'com.other.app'),
+        Open(args: ['--reset']),
+        Kill(appId: 'com.other.app'),
+        ClearAppData(appId: 'com.other.app'),
+        TakeScreenshot('cart', of: TextSel('Cart')),
+        CompareScreenshot('cart', of: TextSel('Cart'), against: 'refs/cart.png', withinPercent: 95.0),
+        WaitUntil.appears('Total', matching: '[0-9]+'),
+        Repeat.untilAppears(
+          '#done',
+          maxTimes: 3,
+          body: [
+            WaitFor.duration(1.0),
+          ],
+        ),
+        If.value(
+          '<n>',
+          AssertOp.equals,
+          expected: '3',
+          then: [
+            Tap(text: 'Three'),
+          ],
+        ),
+        If.response(
+          SeeResponse.jsonEquals('/api/me', 'data.plan', 'pro'),
+          then: [
+            Tap(text: 'Premium'),
+          ],
+          otherwise: [
+            Tap(text: 'Upgrade'),
+          ],
+        ),
+        Travel([Waypoint(37.7749, -122.4194), Waypoint(37.7849, -122.4094)], overSeconds: 10.0),
+        Mock.networkFailure(method: HttpMethod.patch, path: '/api/profile', afterSeconds: 2),
         // TODO(migrate): close keyboard
-        // TODO(migrate): open link "https://example.com" in the app
+        OpenLink('https://example.com', inApp: true),
         // TODO(migrate): something the converter could not do
         Tap(text: 'After the todo'),
       ],

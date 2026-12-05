@@ -27,8 +27,8 @@ import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
             Tap(text: 'Next'),
           ],
         ),
-        // TODO(migrate): tap at 50%,50%
-        // TODO(migrate): scroll down until "Footer" appears
+        TapAt(ScreenPoint.percent(50.0, 50.0)),
+        Scroll.down(until: TextSel('Footer')),
         SetLocation(37.7749, -122.4194),
         TakeScreenshot('summary'),
         GoBack(),
