@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "57dd0327717040b3917523e62b93c8d9967fd5e1502079bbda1d8011cac75cb0";
+export const SOURCE_SHA256 = "ac21eb57865e6826fe2a25c67a729a558b0db289bf90b437b5f6548d7f66ab69";
 
 export const COMMANDS = [
   {
@@ -261,6 +261,12 @@ export const COMMANDS = [
     "command": "see selected",
     "syntax": "see \"Home\" is selected",
     "description": "Assert that a tab, a navigation or bottom navigation destination, a choice, filter or input chip, or a list tile is the selected one; \"not a selectable control\" for anything else. `don't see \"Home\" is selected` asserts it is not. Needs a `probe_agent` that reports `see_selected`",
+    "category": "Assertions"
+  },
+  {
+    "command": "see dark mode · see light mode",
+    "syntax": "see dark mode · don't see light mode",
+    "description": "The Maestro spelling of `see appearance dark` / `light`: the same assertion",
     "category": "Assertions"
   },
   {
@@ -561,6 +567,24 @@ export const COMMANDS = [
     "command": "set appearance",
     "syntax": "set appearance dark · light · auto",
     "description": "Set the device's light or dark mode (`auto`: Android only). The app is not relaunched. A physical iOS device is refused",
+    "category": "Device"
+  },
+  {
+    "command": "set dark mode",
+    "syntax": "set dark mode on · off",
+    "description": "Maestro's spelling of `set appearance dark` (`on`) and `set appearance light` (`off`): the same step, the same devices and refusals",
+    "category": "Device"
+  },
+  {
+    "command": "set orientation",
+    "syntax": "set orientation landscape · portrait · reverse-landscape · reverse-portrait",
+    "description": "Maestro's spelling of `rotate`, with the value required: the same step on the same devices",
+    "category": "Device"
+  },
+  {
+    "command": "set font scale",
+    "syntax": "set font scale 1.3 · set font scale accessibility-large",
+    "description": "Set the device's text size without relaunching the app. Android takes a factor from 0.5 to 3.0 (`settings put system font_scale`); an iOS simulator takes a content size category (`simctl ui content_size`: `extra-small` ... `extra-extra-extra-large`, `accessibility-medium` ... `accessibility-extra-extra-extra-large`). A value of the other platform's kind, or one out of range, fails the step before a command runs. A physical iOS device is refused. The size stays until a later step sets it back (`1.0` or `large`/`medium`)",
     "category": "Device"
   },
   {

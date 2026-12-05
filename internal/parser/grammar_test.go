@@ -545,7 +545,7 @@ func TestGrammarPage_SetStepsAreLineSteps(t *testing.T) {
 	for _, alt := range strings.Split(prods["line-step"], "|") {
 		members[strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(alt), ";"))] = true
 	}
-	for _, name := range []string{"set-location-step", "set-language-step", "set-appearance-step", "set-airplane-step", "toggle-appearance-step", "toggle-airplane-step", "start-recording-step", "stop-recording-step"} {
+	for _, name := range []string{"set-location-step", "set-language-step", "set-appearance-step", "set-airplane-step", "set-dark-mode-step", "set-orientation-step", "set-font-scale-step", "toggle-appearance-step", "toggle-airplane-step", "start-recording-step", "stop-recording-step"} {
 		if !members[name] {
 			t.Errorf("%s is a set statement but line-step does not name it", name)
 		}
@@ -741,8 +741,8 @@ var grammarProductionExamples = []productionExample{
 	{production: "dont-see-step", src: testBody(`don't see "A"`, `dont see #a`, `don't see exactly 3 "A"`, `don't see "A" optional`,
 		`don't see #pw is filled`, `dont see #pw is empty`, `don't see "Home" is selected`),
 		want: repeat("assert:negated", 7)},
-	{production: "see-appearance-step", src: testBody(`see appearance dark`, `see appearance light`, `see appearance dark optional`, `don't see appearance dark`, `dont see appearance light`),
-		want: []string{"assert:appearance", "assert:appearance", "assert:appearance", "assert:appearance:negated", "assert:appearance:negated"}},
+	{production: "see-appearance-step", src: testBody(`see appearance dark`, `see appearance light`, `see appearance dark optional`, `don't see appearance dark`, `dont see appearance light`, `see dark mode`, `see light mode optional`, `don't see dark mode`),
+		want: []string{"assert:appearance", "assert:appearance", "assert:appearance", "assert:appearance:negated", "assert:appearance:negated", "assert:appearance", "assert:appearance", "assert:appearance:negated"}},
 	{production: "see-any-tail", src: testBody(`see any of "A", "B"`, `see any of "A" or "B" or "C" optional`, `don't see any of "A", "B"`),
 		want: []string{"assert:any", "assert:any", "assert:any:negated"}},
 	{production: "tap-webview-step", src: testBody(`tap "Contact support" in webview`, `tap css:"#submit" in webview`, `tap "Pay" in webview "checkout"`, `tap "x" in "Container"`),
@@ -924,6 +924,39 @@ var grammarProductionExamples = []productionExample{
 			}
 			if strings.Join(got, ",") != "on,off,on" {
 				t.Errorf("airplane states = %v", got)
+			}
+		}},
+	{production: "set-dark-mode-step", src: testBody(`set dark mode on`, `set dark mode to off`, `set dark mode "on"`),
+		want: repeat("action:set_appearance", 3),
+		check: func(t *testing.T, p *parser.Program) {
+			var got []string
+			for _, s := range p.Tests[0].Body {
+				got = append(got, s.(parser.ActionStep).Name)
+			}
+			if strings.Join(got, ",") != "dark,light,dark" {
+				t.Errorf("set dark mode became %v", got)
+			}
+		}},
+	{production: "set-orientation-step", src: testBody(`set orientation landscape`, `set orientation to "reverse-portrait"`),
+		want: repeat("action:rotate", 2),
+		check: func(t *testing.T, p *parser.Program) {
+			var got []string
+			for _, s := range p.Tests[0].Body {
+				got = append(got, s.(parser.ActionStep).Name)
+			}
+			if strings.Join(got, ",") != "landscape,reverse-portrait" {
+				t.Errorf("set orientation became %v", got)
+			}
+		}},
+	{production: "set-font-scale-step", src: testBody(`set font scale 1.3`, `set font scale to "2.0"`, `set font scale accessibility-large`, `set font scale 2`),
+		want: repeat("action:set_font_scale", 4),
+		check: func(t *testing.T, p *parser.Program) {
+			var got []string
+			for _, s := range p.Tests[0].Body {
+				got = append(got, s.(parser.ActionStep).Name)
+			}
+			if strings.Join(got, ",") != "1.3,2.0,accessibility-large,2" {
+				t.Errorf("font scale values = %v", got)
 			}
 		}},
 	{production: "toggle-appearance-step", src: testBody(`toggle appearance`), want: []string{"action:toggle_appearance"}},

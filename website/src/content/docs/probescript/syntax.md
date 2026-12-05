@@ -483,6 +483,18 @@ Settings. See [Android](/platform/android/#appearance) and [iOS](/platform/ios/)
 
 Text after the value is not rejected. The line ends after the value, and the rest is read as the next statement, the same as after `set language`.
 
+The Maestro spellings are accepted and are the same steps: `set dark mode on` / `set dark mode off` (`set appearance dark` / `light`), `set orientation landscape` (`rotate landscape`, with the value required) and `see dark mode` / `see light mode` (`see appearance dark` / `light`). Unlike `set appearance`, these three reject text after the value.
+
+## Font Scale
+
+```
+set font scale 1.3                 # Android: a factor from 0.5 to 3.0
+set font scale accessibility-large # iOS simulator: a content size category
+set font scale 1.0                 # back to the default (Android; `large` on iOS)
+```
+
+The device's text size, not one app's; the running app is not relaunched and picks the change up through `MediaQuery.textScalerOf`. Android takes a factor, an iOS simulator takes a content size category, and a value of the other kind is refused when the step runs, before a command runs. The size stays until a later step sets it back. A physical iOS device is refused (change it in Settings > Display & Brightness > Text Size). The same setting is `probe device set font_scale`. See [Android](/platform/android/#appearance) and [iOS](/platform/ios/).
+
 To check the mode, `see appearance dark` (or `light`) reads the platform brightness through the agent, so it follows `set appearance` and also a mode the person changed by hand. It is the device's setting, not the theme the app draws with: an app that forces its own theme still answers with what the device is set to. `don't see appearance dark` asserts the other mode. `auto` is a setting, not a state a device reports, so `see appearance auto` is a parse error. It needs a `probe_agent` that reports `see_selected`; an older agent is refused before the step is sent.
 
 ### Selected state

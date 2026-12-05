@@ -179,6 +179,7 @@ compound-keyword = "don't see" | "dont see" | "go back" | "press enter" | "long 
                  | "before each test" | "after each test" | "before each" | "after each" | "on failure" | "with examples"
                  | "clear app data" | "grant all permissions" | "revoke all permissions" | "unset all permissions" | "unset permission"
                  | "allow permission" | "deny permission" | "set location" | "set language" | "set appearance" | "set airplane mode"
+                 | "set dark mode" | "set orientation" | "set font scale"
                  | "toggle appearance" | "toggle airplane mode" | "start recording" | "stop recording"
                  | "verify external browser" | "add media" ;
 ```
@@ -428,6 +429,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step | unset-permission-step
            | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | set-dark-mode-step | set-orientation-step | set-font-scale-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
@@ -481,7 +483,7 @@ The first matching row wins.
 | `unset permission`, `unset all permissions` | `unset-permission-step` |
 | `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
 | `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
-| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
+| `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `set dark mode`, `set orientation`, `set font scale`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
 | `store` followed by `text of` and a selector | `store-text-step` (checked after `store-webview-step`, before `store-step`) |
@@ -669,7 +671,7 @@ test "typing"
 see-step      = "see" , ( see-tail , [ "with" , "ai" ] | see-any-tail ) , [ optional-mod ] ;
 dont-see-step = ( "don't see" | "dont see" ) , ( see-tail | see-any-tail ) , [ optional-mod ] ;
 see-any-tail  = fillers , "any" , fillers , [ "of" ] , alt-list ;       (* passes when any alternative is on screen; don't see: when none is *)
-see-appearance-step = ( "see" | "don't see" | "dont see" ) , "appearance" , ( "dark" | "light" ) , [ optional-mod ] ;   (* the platform brightness, no selector *)
+see-appearance-step = ( "see" | "don't see" | "dont see" ) , ( "appearance" , ( "dark" | "light" ) | ( "dark" | "light" ) , "mode" ) , [ optional-mod ] ;   (* the platform brightness, no selector; `see dark mode` is the Maestro spelling (FP-255) and needs the unquoted words *)
 see-native-step = ( "see" | "don't see" | "dont see" ) , "native" , fillers , text-operand ;
 
 see-tail      = fillers , [ "exactly" , [ INT ] , fillers ] , selector ,
@@ -924,6 +926,9 @@ set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
 set-appearance-step  = "set appearance" , fillers , ( "light" | "dark" | "auto" | STRING ) ;   (* the STRING must be one of those three; "auto" is refused on iOS when the step runs *)
 set-airplane-step    = "set airplane mode" , [ "to" ] , ( "on" | "off" | STRING ) ;   (* the STRING must be "on" or "off"; a state is not restored at the end of the test *)
+set-dark-mode-step   = "set dark mode" , [ "to" ] , ( "on" | "off" | STRING ) ;   (* FP-255, Maestro's setDarkMode: the same step as `set appearance dark` (on) or `set appearance light` (off); the STRING must be "on" or "off" *)
+set-orientation-step = "set orientation" , fillers , ( WORD | STRING ) ;   (* FP-255, Maestro's setOrientation: the same step as `rotate`, with the value required; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)
+set-font-scale-step  = "set font scale" , fillers , ( number | WORD | STRING ) ;   (* FP-255: Android takes a factor from 0.5 to 3.0 ("1.3"), an iOS simulator takes a content size category ("accessibility-large"); which one fits is checked when the step runs; a physical iOS device is refused *)
 toggle-appearance-step = "toggle appearance" ;            (* light becomes dark and dark becomes light; refused when the night mode is auto (iOS never is) *)
 toggle-airplane-step = "toggle airplane mode" ;          (* on becomes off and off becomes on; an Android emulator only, as set-airplane-step *)
 start-recording-step = "start recording" , [ STRING ] ;  (* records the screen into the video folder; the STRING is the file name without its extension, the test name when omitted *)
@@ -1029,6 +1034,19 @@ test "device state and screen recording"
   toggle airplane mode
   toggle appearance
   stop recording
+```
+
+```probe
+test "dark mode, orientation and font scale"
+  set dark mode on
+  see dark mode
+  set dark mode to off
+  see light mode
+  set orientation landscape
+  set orientation to "reverse-portrait"
+  set font scale 1.3
+  set font scale "2.0"
+  set font scale accessibility-large
 ```
 
 ### Screenshots, diagnostics and variables

@@ -39,6 +39,9 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		optWarns := c.unconsumedOptions(step)
 		if _, ok := step["tapOn"]; ok {
 			lastField = tapFieldSelector(step["tapOn"])
+			if _, indexed := indexedSelector(step["tapOn"]); indexed {
+				lastField = "" // `type ... into` takes a text or an #id, not an ordinal: the text goes to the focused field
+			}
 			tapNotConverted = strings.HasPrefix(line, "# TODO")
 		} else if tapNotConverted && (step["inputText"] != nil || step["eraseText"] != nil || step["_cmd"] == "eraseText") {
 			// a text-entry step after a tap that could not be converted has no field to act on
@@ -1422,6 +1425,12 @@ func scopedSelector(v interface{}) (sel string, key string, ok bool) {
 	return tgt + " " + scopedSelectorKeys[key] + " " + op, key, true
 }
 
+// selectorOnlyKeys are the Maestro selector keys that narrow which element matches; a ProbeScript step that takes only an id or a text loses them.
+var selectorOnlyKeys = map[string]bool{
+	"index": true, "enabled": true, "checked": true, "focused": true, "selected": true, "below": true, "above": true, "leftOf": true, "rightOf": true,
+	"childOf": true, "containsChild": true, "containsDescendants": true, "traits": true, "width": true, "height": true, "tolerance": true, "css": true,
+}
+
 // droppedSelectorKeys lists selector keys that are silently lost when a step
 // converts using only its text or id. It returns nil when there is nothing to
 // report.
@@ -1445,15 +1454,39 @@ func droppedSelectorKeys(step MaestroStep) []string {
 			continue
 		}
 		_, scopedKey, _ := scopedSelector(m)
+		_, indexed := indexedSelector(m)
 		for k := range m {
 			if k == scopedKey {
 				continue // converted into the selector (FP-173)
 			}
-			switch k {
-			case "index", "enabled", "checked", "focused", "selected", "below", "above", "leftOf", "rightOf", "childOf", "containsChild", "containsDescendants", "traits", "width", "height", "tolerance", "css":
-				if k != convertedKey {
-					dropped[k] = true
-				}
+			if k == "index" && indexed {
+				continue // converted into an ordinal selector (FP-252)
+			}
+			if selectorOnlyKeys[k] && k != convertedKey {
+				dropped[k] = true
+			}
+		}
+	}
+	// The selectors nested in a step (the wait, scroll and swipe targets) take an id or a text only: every other key is lost.
+	for _, nest := range []struct{ step, key string }{
+		{"extendedWaitUntil", "visible"}, {"extendedWaitUntil", "notVisible"}, {"scrollUntilVisible", "element"}, {"swipe", "from"},
+	} {
+		outer, ok := step[nest.step].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		m, ok := outer[nest.key].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if _, hasID := m["id"].(string); !hasID {
+			if _, hasText := m["text"].(string); !hasText {
+				continue
+			}
+		}
+		for k := range m {
+			if selectorOnlyKeys[k] {
+				dropped[k] = true
 			}
 		}
 	}
@@ -2130,8 +2163,11 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			m, _ := val.(map[string]interface{})
 			query, _ := m["query"].(string)
 			name, _ := m["outputVariable"].(string)
-			if query == "" || name == "" {
-				return "# TODO: extractTextWithAI needs a query and an outputVariable and was not converted", "extractTextWithAI without a query or outputVariable was not converted"
+			if name == "" {
+				name = "aiOutput" // Maestro's default outputVariable
+			}
+			if query == "" {
+				return "# TODO: extractTextWithAI needs a query and was not converted", "extractTextWithAI without a query was not converted"
 			}
 			return fmt.Sprintf("read %q with ai into %q", query, name), ""
 
@@ -2628,7 +2664,7 @@ func convertStringStep(cmd string) (string, string) {
 	case "eraseText":
 		return eraseTextStep(nil)
 	case "pasteText":
-		return "paste from clipboard", ""
+		return pasteTextLines, ""
 	case "assertNoDefectsWithAI":
 		return "assert no defects with ai", ""
 	case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName":
@@ -2654,6 +2690,9 @@ func convertStringStep(cmd string) (string, string) {
 // writes.
 func selectorVal(v interface{}) string {
 	if sel, _, ok := scopedSelector(v); ok {
+		return sel
+	}
+	if sel, ok := indexedSelector(v); ok {
 		return sel
 	}
 	if sel, ok := textAndIDSelector(v); ok {
@@ -2736,6 +2775,83 @@ func actionSelectorVal(v interface{}) string {
 		return sel + " " + word
 	}
 	return sel
+}
+
+// pasteTextLines is Maestro's pasteText: `paste from clipboard` only reads the device clipboard into <clipboard> (it types nothing), so the
+// text is then typed into the focused field.
+const pasteTextLines = "paste from clipboard\ntype \"<clipboard>\""
+
+// ordinalWord writes n (1-based) as a ProbeScript ordinal: 1st, 2nd, 3rd, 4th, 11th, 21st.
+func ordinalWord(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return fmt.Sprintf("%d%s", n, suffix)
+}
+
+// mapIndex reads a Maestro selector `index` (0-based; YAML gives an int, or a text such as "2") as a non-negative whole number.
+func mapIndex(v interface{}) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, n >= 0
+	case int64:
+		return int(n), n >= 0 && n < 1<<30
+	case float64:
+		i := int(n)
+		return i, n >= 0 && n < 1<<30 && float64(i) == n
+	case string:
+		i, err := strconv.Atoi(strings.TrimSpace(n))
+		return i, err == nil && i >= 0
+	}
+	return 0, false
+}
+
+// indexedSelector converts a selector map that has an id or text and a plain `index` into the ordinal selector: Maestro counts from 0, ProbeScript from 1
+// (`index: 0` is `1st`). A selector that also has a scoping key (below, childOf, ...) or a state key (enabled, ...) has no single ProbeScript form, since the ordinal
+// selector does not take a relational suffix (a trailing `in` is ignored by the parser), so it is not converted here and `index` stays a reported, dropped key.
+func indexedSelector(v interface{}) (string, bool) {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return "", false
+	}
+	raw, has := m["index"]
+	if !has {
+		return "", false
+	}
+	n, ok := mapIndex(raw)
+	if !ok {
+		return "", false
+	}
+	for k := range m {
+		if _, scoped := scopedSelectorKeys[k]; scoped {
+			return "", false
+		}
+		switch k {
+		case "enabled", "checked", "focused", "selected", "point":
+			return "", false
+		}
+	}
+	var tgt string
+	if id, has := m["id"].(string); has {
+		clean, good := cleanID(id)
+		if !good {
+			return "", false
+		}
+		tgt = "#" + clean
+	} else if text, has := m["text"].(string); has && text != "" {
+		tgt = fmt.Sprintf("%q", text)
+	} else {
+		return "", false
+	}
+	return ordinalWord(n+1) + " " + tgt, true
 }
 
 func quoteVal(v interface{}) string {
