@@ -2289,11 +2289,12 @@ func parseEnvRef(m string) (name, def string, hasDef bool) {
 
 // EnvLayers is where ${NAME} values come from besides the process environment. The order, highest first, is
 // Flag (probe test -e NAME=VALUE), the process environment, File (the probe.yaml environment: block), then the built-ins
-// PROBE_DEVICE_ID and PROBE_SHARD_INDEX.
+// PROBE_DEVICE_ID, PROBE_SHARD_INDEX and PROBE_SHARD_COUNT.
 type EnvLayers struct {
 	Flag       map[string]string
 	File       map[string]string
-	ShardIndex int // 1-based shard of --shard N/M; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardIndex int // 1-based shard of --shard N/M or the device of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_INDEX is then unset)
+	ShardCount int // M of --shard N/M or N of --shard-split/--shard-all; 0 = not sharded (PROBE_SHARD_COUNT is then unset)
 }
 
 // SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
@@ -2318,6 +2319,10 @@ func (e *Executor) lookupEnv(name string) (string, bool) {
 	case "PROBE_SHARD_INDEX":
 		if e.envLayers.ShardIndex > 0 {
 			return strconv.Itoa(e.envLayers.ShardIndex), true
+		}
+	case "PROBE_SHARD_COUNT":
+		if e.envLayers.ShardCount > 0 {
+			return strconv.Itoa(e.envLayers.ShardCount), true
 		}
 	}
 	return "", false

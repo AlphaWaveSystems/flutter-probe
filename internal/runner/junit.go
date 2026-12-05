@@ -237,6 +237,10 @@ func (r *Reporter) junitCases(res TestResult, path string) []timedCase {
 	o := r.junit
 	base := junitCase{Name: res.TestName, Classname: path + o.ClassSuffix, File: path}
 	var props []junitProp
+	if res.Shard > 0 { // --shard-all: the same test ran on every device; the shard keeps the cases apart
+		base.Classname += fmt.Sprintf("-shard%d", res.Shard)
+		props = append(props, junitProp{"shard", fmt.Sprint(res.Shard)})
+	}
 	if res.Row >= 0 && strings.Contains(res.TestName, "[row ") {
 		props = append(props, junitProp{"row", fmt.Sprint(res.Row + 1)})
 	}

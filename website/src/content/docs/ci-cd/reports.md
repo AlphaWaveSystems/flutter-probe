@@ -71,6 +71,7 @@ Each entry of `results`:
 | `tags` | array of string | The test's tags, cleaned |
 | `artifacts` | array of string | Screenshots, diff images and videos of the test, relative to the report file when it is written with `-o` and the file is inside its folder |
 | `device_id`, `device_name` | string | The device that ran the test |
+| `shard` | number | Only in a `--shard-all N` run: the 1-based device (shard) that ran this entry, so the same test on N devices is N entries with N different numbers. The JUnit file carries the same number as a `shard` property and a `-shardN` classname suffix |
 | `perf` | array | `start measuring` windows, see [Performance](/advanced/performance/) |
 | `attempts` | number | How many times the test ran; only when `retry_failed_tests` re-ran it |
 | `selector_proposal` | object | Advisory fix for a selector step, only with `--ai-heal` |

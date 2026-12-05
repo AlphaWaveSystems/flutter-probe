@@ -376,6 +376,8 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--dry-run` | Validate syntax without a device connection |
 | `--parallel` | Distribute tests across all connected devices |
 | `--shard 1/3` | Run 1/3 of test files (for CI matrix builds) |
+| `--shard-split 2` | Split the suite over 2 running devices: each test file goes to one device (6 files = 3 + 3), like Maestro's `--shard-split`. A test reads its device's number with `${PROBE_SHARD_INDEX}` (1..N) and `${PROBE_SHARD_COUNT}` |
+| `--shard-all 2` | Run the whole suite on each of 2 running devices, like Maestro's `--shard-all`; each result carries a `shard` number. Name the devices with `--devices a,b` in `flags` (or `a,b` as the `device` argument), otherwise the first N connected ones are used; fewer running than N is an error. Not combinable with `--shard N/M` |
 | `-e NAME=VALUE` | Set `${NAME}` for the steps of the run, repeatable (`flags: "-e USER=ana -e API=http://localhost:8080"`; a value holds no spaces, because `flags` is split on spaces). It wins over the shell's environment and the `environment:` block of probe.yaml. A step may say `${NAME:-default}`. Works in `run_script` too. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are built in |
 | `--shard-root <dir>` | Directory the shard keys are taken from. Give the same one in every shard job (see the [CI/CD guide](/ci-cd/github-actions/)) |
 | `--host <ip> --token <t>` | WiFi mode for physical devices |

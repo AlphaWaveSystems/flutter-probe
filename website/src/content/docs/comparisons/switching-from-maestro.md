@@ -238,6 +238,9 @@ A file with an unresolved helper, or one that fails lint, is reported as failed 
 | Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |
 | Split a suite over jobs | sharding options of the CLI | `--shard 2/4` (the same file always lands in the same shard) |
 | Several devices on one runner | one run per device | `--parallel` or `--devices <serials>` |
+| Split a suite over N devices | `--shard-split N` | `--shard-split N`: each test file goes to one of N running devices (by file, not by test; 6 files over 2 devices are 3 and 3). Name the devices with `--device a,b` as in Maestro, or `--devices a,b` |
+| Run the whole suite on N devices | `--shard-all N` | `--shard-all N`: every file on every device; each result carries a `shard` number and JUnit classnames get `-shardN` |
+| Shard and device in a flow | `${MAESTRO_SHARD_ID}`, `${MAESTRO_SHARD_INDEX}`, `${MAESTRO_DEVICE_UDID}` | `${PROBE_SHARD_INDEX}` (1..N, unset when not sharded: `${PROBE_SHARD_INDEX:-1}`), `${PROBE_SHARD_COUNT}`, `${PROBE_DEVICE_ID}`. `probe migrate maestro` rewrites the three; `MAESTRO_SHARD_INDEX` counts from 0 in Maestro, so the converted value is one higher (a warning says so) |
 | Secrets and values | `-e NAME=value` | `probe test -e NAME=value`, or export `NAME`, or `environment:` in probe.yaml; use `${NAME}` or `${NAME:-default}` in a step |
 
 The app needs a build with the agent in the CI job before `probe test` starts; the [GitHub Actions](/ci-cd/github-actions/) page has complete iOS and Android workflows and a ready-made composite action, and [Codemagic](/ci-cd/codemagic/) is covered too. Pin the CLI with `probe_version` in `probe.yaml` so a runner on another release fails before it touches a device. If you ran on Maestro Cloud, see [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/) for hosted runs, pull request checks and devices.
