@@ -280,6 +280,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "go back", insert: "go back" },
   { label: "grant all permissions", insert: "grant all permissions" },
   { label: "if", insert: "if \"${1:Dialog}\" appears" },
+  { label: "if (value)", insert: "if \"${1:<n>}\" equals \"${2:3}\"" },
   { label: "if appears", insert: "if \"${1:Dialog}\" appears" },
   { label: "if platform", insert: "if platform" },
   { label: "if platform is android", insert: "if platform is android" },
@@ -313,6 +314,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "repeat N times", insert: "repeat ${1:5} times" },
   { label: "repeat until", insert: "repeat until \"${1:Done}\" appears up to ${2:5} times" },
   { label: "repeat while", insert: "repeat while \"${1:Load more}\" appears up to ${2:5} times" },
+  { label: "repeat while/until (value)", insert: "repeat until \"${1:<n>}\" equals \"${2:3}\" up to ${3:8} times" },
   { label: "respond", insert: "respond with ${1:200} and body \"${2:[]}\" after ${3:2} seconds" },
   { label: "respond with network failure", insert: "respond with network failure" },
   { label: "restart the app", insert: "restart the app" },
@@ -417,4 +419,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "8ae7c91b4677307a64f45103e0e689102ecfae19b1e6f57c2e8ca018d5a58ffa";
+export const SOURCE_SHA256 = "742a57620370d7dc03e4375d1bf660c93e3f4cdc7a2f222b2016850ea988a4b4";

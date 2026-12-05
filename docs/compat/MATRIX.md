@@ -393,6 +393,10 @@ An agent that does not report `see_selected` is refused before anything is sent.
 
 `if platform is android|ios` reads the platform of the connected device from the runner. It finds, taps, types, scrolls and reads nothing on the device and needs no agent capability.
 
+## Value conditions (FP-251)
+
+`if "<a>" equals "<b>"` and `repeat while|until "<a>" equals "<b>"` use the comparisons of `assert` on text the script holds, so they find, tap, type, scroll and read nothing on the device and need no agent capability; a loop body that ends with `store text of ... as name` is what changes the value between two checks. Cover: `internal/parser/value_condition_test.go`, `internal/runner/value_condition_test.go` (a counter fixture that loops until the label shows 3), `internal/mcp/point_description_test.go`, `grammar_test.go`.
+
 ## Device steps: Home, background, rotate and shake (FP-179, FP-248)
 
 `press home`, `background the app [for N seconds]` and `rotate <orientation>` act on the device through adb or simctl, not on a widget. They find, tap, type, scroll and read nothing and need no agent capability; unit tests check the commands they run (`internal/devsettings/nav_test.go`). An Android device or emulator takes all three; an iOS simulator takes `press home` and `background the app` (through the home screen of `simctl`) and `rotate` (simctl has no rotate command, so probe presses Rotate Left or Rotate Right in the Simulator app on that device's window and reads the orientation back, FP-238; `internal/devsettings/rotate_simulator_test.go` holds the logic tests and one device test that runs when `FLUTTERPROBE_ROTATE_UDID` names a booted simulator); a physical iOS device skips all three with a warning. `rotate` ran on an iOS 26.5 simulator; the rest has not been run on a device or simulator.

@@ -198,6 +198,18 @@ otherwise
 
 A run with no connected device fails this step rather than guessing a branch.
 
+On text the script holds (a stored value, an example column, a literal), with the checks of `assert`:
+`equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`. Nothing on the screen is read, and
+`<name>` placeholders are expanded when the line runs:
+
+```
+store text of #count as n
+if "<n>" equals "3"
+  tap "Done"
+otherwise
+  log "not there yet"
+```
+
 ## Loops
 
 ```
@@ -219,6 +231,18 @@ repeat until "Done" appears
 
 `repeat until` fails when the text is still not visible after the last iteration; `repeat while` simply
 ends at the bound.
+
+Both loops also take a comparison of text the script holds. The condition expands its placeholders again before every
+iteration, so a body that ends by storing the label is read back by the next check. This taps until a counter label shows 3:
+
+```
+repeat until "<n>" equals "3" up to 8 times
+  tap "Add"
+  store text of #count as n
+```
+
+`repeat until` then fails when the comparison still does not hold after the last iteration, naming the condition as
+written; `repeat while "<n>" does not equal "3"` ends at the bound without failing.
 
 ## Retry Blocks
 

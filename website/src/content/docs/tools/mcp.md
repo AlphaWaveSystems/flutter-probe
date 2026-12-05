@@ -158,6 +158,9 @@ test "allow tracking"
     tap "Allow"
   otherwise
     tap "While using the app"
+  store text of #count as n
+  if "<n>" equals "3"
+    tap "Done"
 ```
 
 `write_test` also writes launch arguments and steps for a second app (`open the app` is a restart with the arguments; they are added to `project.launch_arguments` of `probe.yaml`), and the keychain-only reset of an iOS simulator:
@@ -190,6 +193,9 @@ test "load everything"
     tap "Load more"
   repeat until "Done" appears
     swipe up
+  repeat until "<n>" equals "3" up to 8 times
+    tap "Add"
+    store text of #count as n
 ```
 
 `write_test` also takes gestures at a point (needs a `probe_agent` that reports `point_input`; an older agent is refused with an update message):

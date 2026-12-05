@@ -1739,10 +1739,19 @@ func (p *Parser) parseConditional() (Step, error) {
 		}
 		return ConditionalStep{Platform: plat, Then: then, Else: elseBody, Line: line}, nil
 	}
+	leftIsText := p.peek().Type == TOKEN_STRING
 	cond := p.expectString("condition text")
 	p.skipFillers()
-	// "appears" optional
-	if p.peek().Type == TOKEN_APPEARS {
+	var val *ValueCond
+	if leftIsText && p.valueCheckAhead() {
+		// `if "<n>" equals "3"`: a comparison of text the script holds, not a text on the screen
+		var err error
+		if val, err = p.parseValueCondition(cond, line); err != nil {
+			return nil, err
+		}
+		cond = ""
+	} else if p.peek().Type == TOKEN_APPEARS {
+		// "appears" optional
 		p.advance()
 	}
 	p.consumeNewline()
@@ -1759,7 +1768,7 @@ func (p *Parser) parseConditional() (Step, error) {
 			return nil, err
 		}
 	}
-	return ConditionalStep{Condition: cond, Then: then, Else: elseBody, Line: line}, nil
+	return ConditionalStep{Condition: cond, Value: val, Then: then, Else: elseBody, Line: line}, nil
 }
 
 // ---- Loop ----
@@ -1801,9 +1810,18 @@ func (p *Parser) parseConditionalLoop(line int) (Step, error) {
 	default:
 		return nil, fmt.Errorf("line %d: \"repeat %s\" expects a quoted text or #id condition", line, word)
 	}
+	leftIsText := p.peek().Type == TOKEN_STRING
 	cond := p.advance().Literal
 	p.skipFillers()
-	if p.peek().Type == TOKEN_APPEARS {
+	var val *ValueCond
+	if leftIsText && p.valueCheckAhead() {
+		// `repeat until "<n>" equals "3"`: a comparison of text the script holds, checked before every iteration
+		var err error
+		if val, err = p.parseValueCondition(cond, line); err != nil {
+			return nil, err
+		}
+		cond = ""
+	} else if p.peek().Type == TOKEN_APPEARS {
 		p.advance()
 	}
 	max := DefaultLoopMax
@@ -1833,7 +1851,7 @@ func (p *Parser) parseConditionalLoop(line int) (Step, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoopStep{Condition: cond, Until: until, Max: max, Body: body, Line: line}, nil
+	return LoopStep{Condition: cond, Value: val, Until: until, Max: max, Body: body, Line: line}, nil
 }
 
 // ---- Retry ----

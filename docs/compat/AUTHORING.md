@@ -44,7 +44,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `go-back-step` | yes (1 example) | `GoBack` | no | yes | yes |
 | `grant-revoke-step` | yes (1 example) | `GrantAllPermissions`, `RevokeAllPermissions` | no | yes | yes |
 | `http-call-step` | yes (1 example) | `CallHttp` | yes | yes | yes |
-| `if-step` | yes (1 example) | `If`; partial: only the text "appears" condition is covered; the "response ..." and "platform ..." conditions have no form | yes | yes | yes |
+| `if-step` | yes (1 example) | `If`; partial: only the text "appears" condition is covered; the "response ...", "platform ..." and text comparison (`if "<n>" equals "3"`) conditions have no form | yes | yes | yes |
 | `if-visible` | defined; no parser example of its own | not assessed | yes | yes | yes |
 | `kill-step` | yes (1 example) | `Kill`; partial: killing another app by id: Kill takes no argument | no | yes | yes |
 | `log-step` | yes (1 example) | `Log` | yes | yes | yes |
@@ -62,7 +62,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `press-key-step` | yes (1 example) | `Press` (deprecated) | yes | yes | no |
 | `read-ai-step` | yes (1 example) | `ReadWithAi` | yes | yes | yes |
 | `recipe-call-step` | yes (1 example) | `RecipeStep` | not assessed | not assessed | not assessed |
-| `repeat-step` | yes (1 example) | `Repeat`; partial: only the counted form is covered; "repeat while" and "repeat until" have no form | yes | yes | yes |
+| `repeat-step` | yes (1 example) | `Repeat`; partial: only the counted form is covered; "repeat while" and "repeat until" (on a screen text or a comparison) have no form | yes | yes | yes |
 | `restart-step` | yes (1 example) | `Restart` | no | yes | yes |
 | `retry-step` | yes (1 example) | `Retry` | yes | yes | yes |
 | `rotate-step` | yes (1 example) | `Rotate` | no | yes | yes |
@@ -86,7 +86,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `stop-recording-step` | yes (1 example) | none: stop recording: no step class yet (FP-240) | no | yes | yes |
 | `store-response-step` | yes (1 example) | `StoreResponse` | yes | yes | yes |
 | `store-step` | yes (1 example) | `Store` | yes | yes | yes |
-| `store-text-step` | yes (1 example) | `StoreText` | yes | yes | no |
+| `store-text-step` | yes (1 example) | `StoreText` | yes | yes | yes |
 | `store-webview-step` | yes (1 example) | `StoreWebViewText` | yes | yes | yes |
 | `swipe-distance` | defined; no parser example of its own | none: the "over N percent" part of a swipe: Swipe has no distance field yet | yes | no | yes |
 | `swipe-point-step` | yes (1 example) | none: "swipe from point to point over N ms": no step class yet | yes | no | no |
