@@ -3,13 +3,14 @@ title: "Switching from Maestro to FlutterProbe: Command Map, ids, Setup and CI"
 description: "A practical guide for a team moving Maestro YAML flows to FlutterProbe: the command and selector map, how a Maestro id becomes a #id, the one-time agent setup, implicit waiting, what the converter cannot do, and the CI equivalents."
 ---
 
-This guide is for a team that already has Maestro flows and wants to run them as ProbeScript. It says what converts by itself, what you fix by hand, and what changes in the app build and in CI. Every conversion shown on this page is the real output of `probe migrate maestro` from the current release; the commands that are not converted are listed as they are, not rounded up. For the broader trade-offs between the tools see [Why FlutterProbe](/comparisons/why-flutterprobe/).
+This guide is for a team that already has Maestro flows and wants to run them as ProbeScript. It says what converts by itself, what you fix by hand, and what changes in the app build and in CI. Every conversion shown on this page is the real output of `probe migrate maestro` from the current release; the commands that are not converted are listed as they are, not rounded up. For the broader trade-offs between the tools see [Why FlutterProbe](/comparisons/why-flutterprobe/). The [Maestro compatibility](/comparisons/maestro-compatibility/) page has a table of Maestro forms and what the converter does with each, generated from the converter by a test.
 
-## The three differences to know first
+## The four differences to know first
 
 1. **The agent is built into the app.** Maestro tests the unmodified, compiled app. FlutterProbe talks to a small Dart package, `flutter_probe_agent`, that you add to the app and switch on with `--dart-define=PROBE_AGENT=true`. A release build without the define carries no agent. See [installation](/getting-started/installation/) and the [on-device agent](/tools/agent/).
 2. **Selectors read the widget tree, not the screen.** A text selector matches a visible `Text`, and `#id` matches a widget key or a `Semantics` identifier. There is no coordinate guessing unless you write a point yourself.
 3. **Steps do not wait unless you ask.** Maestro waits for an element before it acts. ProbeScript steps fail at once when the target is not there yet, unless you turn on implicit waiting (below).
+4. **Wiping the app asks first.** `clear app data` is a destructive step: it asks for confirmation, and a run without a terminal (CI) needs `--yes` (below).
 
 ## Convert your flows
 
@@ -17,8 +18,7 @@ This guide is for a team that already has Maestro flows and wants to run them as
 probe migrate maestro .maestro/ --output tests/
 ```
 
-The command converts every flow it finds (or, in a folder with a Maestro `config.yaml`, the flows its `flows` globs select, with `tags`, `onFlowStart` and `onFlowComplete` carried over, and a `probe.yaml` written with the `flows` globs as `tests.include`, `executionOrder` as `tests.execution_order` and `tests.continue_on_failure`, the tag lists as `defaults.include_tags` / `defaults.exclude_tags` and `testOutputDir` as `reports_folder`; a `config.yaml` key with no equivalent, such as `platform`, `baselineBranch` or `notifications`, is named in a note and a comment of that file, never dropped silently), lints each output file with the real linter and prints a verdict per file: converted, converted with N TODOs, or failed. It exits non-zero when any file fails, so a CI job notices. `--report <file>` writes the same result as JSON. A `runFlow` helper becomes a recipe file that the flows `use`; convert the folder that holds both, not a single flow, or the helper is missing. The same conversion is available to an AI agent as the `migrate_maestro` [MCP tool](/tools/mcp/) (`yaml` converts inline YAML, `dry_run` writes nothing). The separate `probe-convert` tool handles other formats too; see [probe-convert](/tools/probe-convert/).
-The command converts every flow it finds (or, in a folder with a Maestro `config.yaml`, the flows its `flows` globs select, with `tags`, `onFlowStart` and `onFlowComplete` carried over), lints each output file with the real linter and prints a verdict per file: converted, converted with N TODOs, or failed. It exits non-zero when any file fails, so a CI job notices. Nothing is dropped silently: every option key of a command that ProbeScript has no form for (`tapOn` `longPress`, `repeat`, `waitToSettleTimeoutMs`, ...) and every flow header key that is not converted (`jsEngine`, `properties`) is named in a warning, the flow `env` is a warning that says to pass the values with `probe test -e NAME=VALUE`, and the summary counts the TODO steps and the warning steps. `--strict` makes the command exit non-zero when either count is above zero (the files are still written), which is the gate to use in CI. `--report <file>` writes the same result as JSON. A `runFlow` helper becomes a recipe file that the flows `use`; convert the folder that holds both, not a single flow, or the helper is missing. The same conversion is available to an AI agent as the `migrate_maestro` [MCP tool](/tools/mcp/) (`yaml` converts inline YAML, `dry_run` writes nothing). The separate `probe-convert` tool handles other formats too; see [probe-convert](/tools/probe-convert/).
+The command converts every flow it finds (or, in a folder with a Maestro `config.yaml`, the flows its `flows` globs select, with `tags`, `onFlowStart` and `onFlowComplete` carried over, and a `probe.yaml` written with the `flows` globs as `tests.include`, `executionOrder` as `tests.execution_order` and `tests.continue_on_failure`, the tag lists as `defaults.include_tags` / `defaults.exclude_tags` and `testOutputDir` as `reports_folder`; a `config.yaml` key with no equivalent, such as `platform`, `baselineBranch` or `notifications`, is named in a note and a comment of that file, never dropped silently), lints each output file with the real linter and prints a verdict per file: converted, converted with N TODOs, or failed. It exits non-zero when any file fails, so a CI job notices. Nothing is dropped silently: every option key of a command that ProbeScript has no form for (`tapOn` `longPress`, `repeat`, `waitToSettleTimeoutMs`, ...) and every flow header key that is not converted (`jsEngine`, `properties`) is named in a warning, the flow `env` is a warning that says to pass the values with `probe test -e NAME=VALUE`, and the summary counts the TODO steps and the warning steps. `--strict` makes the command exit non-zero when either count is above zero (the files are still written), which is the gate to use in CI. `--report <file>` writes the same result as JSON. A `runFlow` helper becomes a recipe file that the flows `use`; convert the folder that holds both, not a single flow, or the helper is missing. The same conversion is available to an AI agent as the `migrate_maestro` [MCP tool](/tools/mcp/) (`yaml` converts inline YAML, `dry_run` writes nothing). The separate `probe-convert` tool handles other formats too; see [probe-convert](/tools/probe-convert/).
 
 To get annotated Dart for [`flutter_probe_annotation`](/probescript/annotations/) instead of `.probe` files, add `--format annotations` (**experimental**): `probe migrate maestro .maestro/ --format annotations --output lib/probe_tests/`, then `dart run build_runner build`. A step the migrator has no mapping for (`close keyboard`, an exact match on an ordinal selector, ...) stays in the Dart as a `// TODO(migrate)` comment with a warning. See [Migrating Maestro flows to annotations](/probescript/annotations/#migrating-maestro-flows-to-annotations-experimental).
 
@@ -99,6 +99,12 @@ Note that the converter aims a text entry at the field tapped just before it (`t
 
 The left column is the Maestro command, the right one is what the converter writes. A command not in the table converts to a `# TODO: migrate '<name>'` line and a warning.
 
+<!-- maestro-compat-summary:begin (generated by TestCompatTable in internal/migrate; run go test ./internal/migrate -run TestCompat -update) -->
+
+The table lists 126 Maestro forms, each converted by the real converter when the docs are checked: 96 converted without a warning, 12 converted with a warning, 17 left as a `# TODO` line, 1 failing the lint until you finish them, and 5 capabilities that FlutterProbe does not have. The full table is on the [Maestro compatibility](/comparisons/maestro-compatibility/) page.
+
+<!-- maestro-compat-summary:end -->
+
 | Maestro | ProbeScript | Notes |
 |---|---|---|
 | `launchApp` | `restart the app` | Maestro stops a running app before it launches it, which is what `restart the app` does; each option converts or is flagged, see "launchApp options" below |
@@ -135,10 +141,8 @@ The left column is the Maestro command, the right one is what the converter writ
 | `openLink` | `open link "..."` | `autoVerify` and `browser` are not kept, with a warning |
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
 | `setPermissions`, `launchApp` `permissions` | allow / deny / unset permission lines, `grant all permissions`, `revoke all permissions`, `unset all permissions` | `all` is the grant, revoke or unset all step; `unset` is `unset permission "<name>"`; iOS `location: always` and `inuse` become `"location always"` and `"location inuse"`, `never` a deny; `photos: limited`, `health`, `speech`, `homekit` and `usertracking` have no tool (simctl cannot set them) and become a TODO with a warning; a full Android id passes through; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
-| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO. `set dark mode on` and `set orientation landscape` are accepted as the same steps, so the Maestro wording also runs by hand |
+| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO. `rotate` turns an Android device and an iOS simulator; a physical iPhone cannot be turned from the host, so the step prints a warning and does nothing. `set dark mode on` and `set orientation landscape` are accepted as the same steps, so the Maestro wording also runs by hand |
 | `assertDarkMode`, `assertLightMode` | `see appearance dark`, `see appearance light` | `see dark mode` and `see light mode` are accepted too. The text size is set with `set font scale 1.3` (Android factor) or `set font scale accessibility-large` (iOS simulator), which has no Maestro command to convert from |
-| `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
-| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
 | `toggleAirplaneMode`, `toggleDarkMode` | `toggle airplane mode`, `toggle appearance` | |
 | `startRecording: name`, `stopRecording` | `start recording "name"`, `stop recording` | the file name is kept without its extension; a folder in the path is dropped (a warning says so) and the video goes to the run's video folder |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
@@ -223,6 +227,16 @@ probe test tests/ --implicit-wait 7s     # or defaults.implicit_wait: 7s in prob
 
 With it, `tap`, `type`, `see` and the other target steps retry a missing target for up to 7 seconds. A single slow step takes `within 90 seconds`, a test that may skip a step takes `optional`, and `see "Save" is enabled within 10 seconds` retries a state check, which is how Maestro's `enabled: true` on `assertVisible` behaves. The converter does not add `within` itself. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/).
 
+## Clearing app data
+
+Maestro's `clearState` (and `launchApp` with `clearState: true`) wipes the app without a question. The converted step, `clear app data`, is destructive and asks for confirmation first. When a person runs `probe test` in a terminal, the question is shown. When there is no terminal (a CI job, a script, an AI agent), nobody can answer, so the step fails at once and says to pass `--yes`:
+
+```bash
+probe test tests/ --yes      # -y: answer the confirmation, and grant the runtime permissions again after the wipe
+```
+
+`--yes` also grants the app's runtime permissions again after a wipe; add `--no-grant-on-clear` when a test needs the first-run permission dialog. On your own simulator or emulator you can turn the question off once with `probe prefs` (the `clear-data-without-asking` setting, which is never read from a project). A physical device still asks unless you pass `--yes`. See the [CLI reference](/tools/cli-reference/).
+
 ## What the converter cannot do
 
 ### launchApp options
@@ -261,8 +275,6 @@ Left as a `# TODO` line (and counted in the summary) rather than converted:
 - **`copyTextFrom` with a selector that has more than an id or a text** (`below`, `above`, `leftOf`, `rightOf`, `index`, a regex; a `childOf` or `containsChild` converts): read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
 - **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
 - **Selector keys with no equivalent**: `traits`, `width`, `height`, `tolerance`, `css`, an `index` next to a relation or a state (or a negative one), a state filter on a tap, and a relation, an `index` or a state on a `wait until` or `scroll ... until` target. The step converts with its text or id and a TODO names the keys it dropped.
-- **Regular-expression selectors** (above) and **ids with a regular expression**.
-- **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
 - **A regular expression in a wait** (`extendedWaitUntil` with `visible: "Got.*it"`) and **ids with a regular expression**. A regular expression in `tapOn`, `longPressOn`-style taps and `assertVisible` / `assertNotVisible` text converts to the `regex` form (see "Text selectors").
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
 - **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.

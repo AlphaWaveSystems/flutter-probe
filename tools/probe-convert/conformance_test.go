@@ -110,7 +110,7 @@ func TestDocsConformanceTable(t *testing.T) {
 // claims 100% coverage, a number no test measures.
 func TestDocsDoNotClaimFullCoverage(t *testing.T) {
 	root := findProjectRoot(t)
-	for _, rel := range []string{docsRelPath, "../../README.md"} {
+	for _, rel := range []string{docsRelPath, "../../README.md", "../../website/src/content/docs/index.mdx"} {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
 			t.Logf("skipping %s: %v", rel, err)

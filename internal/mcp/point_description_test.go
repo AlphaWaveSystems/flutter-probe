@@ -297,6 +297,19 @@ func TestMigrateMaestro_OrdinalAndPasteFP252(t *testing.T) {
 	}
 }
 
+// FP-254: migrate_maestro turns skipOn into a TODO line; it used to print the Go value of the YAML node (map[platform:iOS]) into the ProbeScript.
+func TestMigrateMaestro_SkipOnIsATODOFP254(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "appId: com.example.app\n---\n- skipOn:\n    platform: iOS\n- tapOn: \"Go\"\n"})
+	for _, want := range []string{`# TODO: skipOn is a platform condition`, `if platform is ios`, `tap on \"Go\"`, "converted_with_todos"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "map[") {
+		t.Errorf("a Go map reached the ProbeScript:\n%s", text)
+	}
+}
+
 // FP-249: write_test accepts a repeated tap and the file it wrote parses with the strict parser; a repeat on a step that does not repeat, or out of
 // range, is refused before anything is written.
 func TestWriteTestRepeatedTap(t *testing.T) {

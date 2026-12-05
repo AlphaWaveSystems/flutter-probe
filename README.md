@@ -1005,7 +1005,7 @@ probe test tests/ \
 
 ## Migrating from Other Frameworks
 
-Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents.
+Coming from Maestro? Start with [Switching from Maestro](https://flutterprobe.dev/comparisons/switching-from-maestro/): the command map, how a Maestro `id:` becomes `#id`, the agent setup, implicit waiting, what `probe migrate maestro` leaves as TODO and the CI equivalents. The [Maestro compatibility](https://flutterprobe.dev/comparisons/maestro-compatibility/) table lists each Maestro form with what the converter does with it, generated from the converter by a test.
 
 Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Runbook](https://flutterprobe.dev/ci-cd/self-hosted-device-lab/) covers the Mac host, USB hub power, WiFi mode for iPhones, device naming and a self-hosted runner, and marks each step as verified or untested. For an Android device that adb reaches over the network, see the [Genymotion SaaS and Docker-Android recipes](https://flutterprobe.dev/ci-cd/genymotion-and-docker-android/) (checked against the vendors' documentation, not yet run end to end).
 
