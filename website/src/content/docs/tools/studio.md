@@ -187,7 +187,7 @@ A physical phone (USB or WiFi) uses the same agent request, so expect similar or
 Start Studio with `PROBE_STUDIO_DEVICE_VIEW=1` and the device pane uses the same interactive view as `probe device view` and the VS Code extension instead of the screenshot loop above. Studio starts a loopback-only hub for the connected device (a random token for this connection, never written to disk) and the pane draws its frames on a canvas. With it you can:
 
 - **tap, swipe and type** in the app by clicking, dragging and typing in the pane (the agent must support the input calls; an older agent gives a read-only view);
-- **hover** to outline the widget under the pointer, and **Alt+click** to select it: the selector (`#key`, else the text) is shown, copied to the clipboard and put in the inspector's search box;
+- **hover** to outline the widget under the pointer, and **Alt+click** to select it: the selector (`#key` when the key is letters, digits and underscores with single `-`, `.` or `:` between them, such as `login-button`, `a.b` or `row:3`; else the text) is shown, copied to the clipboard and put in the inspector's search box;
 - press **+ tap** or **+ see** (device pane header) to write a `tap` or a `see` step for the selected element at the editor cursor: on a blank line it fills the line, otherwise it goes on a new line below with the same indentation. The selector is built by the same escaping rule as the clipboard copy, so text on the device screen cannot add a second statement;
 - see frames at a lower cost: the pane asks the agent for the frame size it needs, and the agent captures at that size.
 

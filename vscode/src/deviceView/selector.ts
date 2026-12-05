@@ -15,8 +15,12 @@ export interface SelectorFields {
   type?: string | null;
 }
 
-/** Keys the ProbeScript lexer accepts after `#`: letters, digits, underscore. */
-const KEY_RE = /^[\p{L}_][\p{L}\p{Nd}_]*$/u;
+/**
+ * Keys the ProbeScript lexer reads as one whole `#id`: letters, digits and underscores, joined by single `-`, `.` or `:` (`login-button`,
+ * `a.b`, `row:3`). A separator must be followed by a name character, so a trailing or doubled one is refused: the lexer would drop it or
+ * start a second statement. The key must start with a letter or underscore.
+ */
+const KEY_RE = /^[\p{L}_][\p{L}\p{Nd}_]*(?:[-.:][\p{L}\p{Nd}_]+)*$/u;
 
 /** Longest text or label accepted for an inserted step. */
 export const MAX_SELECTOR_TEXT = 200;

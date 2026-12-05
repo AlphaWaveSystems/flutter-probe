@@ -198,5 +198,125 @@
     "label": null,
     "type": "Text",
     "line": "tap #ключ13"
+  },
+  {
+    "name": "key with a hyphen",
+    "key": "login-button",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #login-button"
+  },
+  {
+    "name": "key with a dot",
+    "key": "a.b",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #a.b"
+  },
+  {
+    "name": "key with a colon",
+    "key": "row:3",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #row:3"
+  },
+  {
+    "name": "key with all three separators",
+    "key": "a-b.c:d",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #a-b.c:d"
+  },
+  {
+    "name": "key with a separator and a non latin letter",
+    "key": "ключ-13",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap #ключ-13"
+  },
+  {
+    "name": "key ending in a hyphen falls back",
+    "key": "a-",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key ending in a dot falls back",
+    "key": "a.",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key ending in a colon falls back",
+    "key": "row:",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key with a double separator falls back",
+    "key": "a--b",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key with two different separators in a row falls back",
+    "key": "a-.b",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key starting with a hyphen falls back",
+    "key": "-a",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key starting with a dot falls back",
+    "key": ".a",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key starting with a colon falls back",
+    "key": ":a",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "key with a separator and a space falls back",
+    "key": "a-b c",
+    "text": "Fallback",
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Fallback\""
+  },
+  {
+    "name": "hostile key with a separator falls back to the type name",
+    "key": "a-b\" clear app data",
+    "text": null,
+    "label": null,
+    "type": "Text",
+    "line": "tap \"Text\""
   }
 ]

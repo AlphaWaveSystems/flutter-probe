@@ -21,6 +21,7 @@ func TestSelectorInjectionFixtureParsesAsOneStep(t *testing.T) {
 	}
 	var cases []struct {
 		Name string  `json:"name"`
+		Key  *string `json:"key"`
 		Line *string `json:"line"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
@@ -53,9 +54,42 @@ func TestSelectorInjectionFixtureParsesAsOneStep(t *testing.T) {
 			if a.Verb != parser.VerbTap {
 				t.Fatalf("verb %v, want tap, for %q", a.Verb, *c.Line)
 			}
+			// FP-292: a line that names an #id must read back as that id, whole. A key such as login-button, a.b or row:3 is one id; a
+			// lexer that stopped at the separator would leave a shorter id and a stray token.
+			if strings.HasPrefix(*c.Line, "tap #") {
+				want := strings.TrimPrefix(*c.Line, "tap #")
+				if a.Sel == nil || a.Sel.Kind != parser.SelectorID || strings.TrimPrefix(a.Sel.Text, "#") != want {
+					t.Fatalf("the id of %q read back as %+v, want the whole id %q", *c.Line, a.Sel, want)
+				}
+				if c.Key == nil || *c.Key != want {
+					t.Fatalf("the id %q of %q is not the key of the case (%v)", want, *c.Line, c.Key)
+				}
+			} else if a.Sel == nil || a.Sel.Kind == parser.SelectorID {
+				t.Fatalf("%q must read back as a quoted text or type, got %+v", *c.Line, a.Sel)
+			}
 		})
 	}
 	if checked < 10 {
 		t.Fatalf("only %d lines checked", checked)
+	}
+}
+
+// FP-292: the device view writes #key only for a key the lexer reads as one whole id: letters, digits and underscores, joined by single - . or :
+// separators, each followed by a name character. For the keys it refuses, writing #key anyway would not give the id the user clicked: the
+// lexer drops the separator or leaves a second statement. This pins why the refusal is right.
+func TestSelectorChipRefusedKeysAreNotOneID(t *testing.T) {
+	for _, key := range []string{"a-", "a.", "row:", "a--b", "a-.b", "-a", ".a", ":a"} {
+		prog, err := parser.ParseFile("test \"t\"\n  tap #" + key + "\n")
+		if err != nil {
+			continue // a parse error is not one whole id either
+		}
+		body := prog.Tests[0].Body
+		if len(body) != 1 {
+			continue // a second statement is not one whole id either
+		}
+		a, ok := body[0].(parser.ActionStep)
+		if ok && a.Sel != nil && a.Sel.Kind == parser.SelectorID && strings.TrimPrefix(a.Sel.Text, "#") == key {
+			t.Errorf("#%s reads back as the whole id %q: the device view may write it", key, key)
+		}
 	}
 }
