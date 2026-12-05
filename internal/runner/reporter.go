@@ -20,7 +20,40 @@ const (
 	FormatTerminal Format = "terminal"
 	FormatJUnit    Format = "junit"
 	FormatJSON     Format = "json"
+	// FormatHTML is a self-contained single-file page of the run; FormatHTMLDetailed adds the step list of every test. The page is
+	// written by the renderer SetHTMLRenderer installs (the report package, which this package cannot import).
+	FormatHTML         Format = "html"
+	FormatHTMLDetailed Format = "html-detailed"
 )
+
+// ParseFormat reads a --format value. The names are the ones `probe test --format` documents.
+func ParseFormat(s string) (Format, error) {
+	switch f := Format(s); f {
+	case FormatTerminal, FormatJUnit, FormatJSON, FormatHTML, FormatHTMLDetailed:
+		return f, nil
+	}
+	return "", fmt.Errorf("unknown format %q: must be one of terminal, junit, json, html, html-detailed", s)
+}
+
+// IsStructured reports whether the format is a document written for a tool or a page (not the terminal listing), so the
+// status lines of a run go to stderr and the document owns stdout.
+func (f Format) IsStructured() bool { return f != FormatTerminal }
+
+// HTMLInput is what the HTML renderer gets: the run's results and the facts the page shows about the run.
+type HTMLInput struct {
+	Results    []TestResult
+	Metadata   *RunMetadata
+	Properties map[string]string
+	// OutputDir is the absolute directory of the report file, or "" when the page goes to stdout (paths are then relative to the working directory).
+	OutputDir string
+	Detailed  bool // html-detailed: the page lists the steps of every test
+}
+
+// HTMLRenderer writes the page of a run.
+type HTMLRenderer func(w io.Writer, in HTMLInput) error
+
+// SetHTMLRenderer installs the renderer --format html and html-detailed use.
+func (r *Reporter) SetHTMLRenderer(fn HTMLRenderer) { r.html = fn }
 
 // RunMetadata contains device, app, and environment info for report traceability.
 type RunMetadata struct {
@@ -48,6 +81,7 @@ type Reporter struct {
 	properties map[string]string // --property key=value, written by the JSON and JUnit reports
 	streaming bool // when true, StreamResult emits one JSON line per result as tests complete
 	junit     JUnitOptions
+	html      HTMLRenderer
 }
 
 // NewReporter creates a reporter writing to the given writer.
@@ -144,6 +178,8 @@ func (r *Reporter) Report(results []TestResult) error {
 		return r.writeJUnit(results)
 	case FormatJSON:
 		return r.writeJSON(results)
+	case FormatHTML, FormatHTMLDetailed:
+		return r.writeHTML(results)
 	default:
 		r.writeTerminal(results)
 		return nil
@@ -208,6 +244,18 @@ func (r *Reporter) PrintStep(step string) {
 	}
 }
 
+// ---- HTML ----
+
+func (r *Reporter) writeHTML(results []TestResult) error {
+	if r.html == nil {
+		return fmt.Errorf("--format %s: no HTML renderer is installed", r.format)
+	}
+	return r.html(r.out, HTMLInput{
+		Results: results, Metadata: r.metadata, Properties: r.properties,
+		OutputDir: r.outputDir, Detailed: r.format == FormatHTMLDetailed,
+	})
+}
+
 // ---- JSON ----
 
 type jsonResult struct {
@@ -230,9 +278,16 @@ type jsonResult struct {
 	SourceFile       string            `json:"source_file,omitempty"`        // the Dart file a generated test comes from (flutter_probe_gen)
 	SourceLine       int               `json:"source_line,omitempty"`        // and its 1-based line
 	TimeLimitSeconds float64           `json:"time_limit_seconds,omitempty"` // the limit the test ran under; only when the limit is set
+	Steps            []ReportStep        `json:"steps,omitempty"`              // one entry per step of the (last) attempt, in start order; absent when the test ran no steps
+	StepsDropped     int               `json:"steps_dropped,omitempty"`      // steps past MaxStepsPerTest that are not in "steps"
 }
 
+// JSONSchemaVersion is the version of the JSON report document. It is raised only for a change a reader of the previous
+// version would misread (a field removed, renamed or changed in meaning); a new optional field does not raise it.
+const JSONSchemaVersion = 1
+
 type jsonReport struct {
+	SchemaVersion int        `json:"schema_version"`
 	GeneratedAt string       `json:"generated_at"`
 	Metadata    *RunMetadata `json:"metadata,omitempty"`
 	Properties  map[string]string `json:"properties,omitempty"` // --property entries
@@ -262,6 +317,7 @@ func (r *Reporter) writeJSON(results []TestResult) error {
 
 func (r *Reporter) buildJSONReport(results []TestResult) jsonReport {
 	report := jsonReport{
+		SchemaVersion: JSONSchemaVersion,
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Metadata:    r.metadata,
 		TotalTests:  len(results),
@@ -295,6 +351,7 @@ func (r *Reporter) buildJSONReport(results []TestResult) jsonReport {
 		}
 		jr.TimedOut = res.TimedOut
 		jr.SourceFile, jr.SourceLine = res.SourceFile, res.SourceLine
+		jr.Steps, jr.StepsDropped = ReportSteps(res, r.outputDir), res.StepsDropped
 			// Convert artifact paths to relative paths for portability (CI/CD)
 		for _, art := range res.Artifacts {
 			if r.outputDir != "" && filepath.IsAbs(art) {

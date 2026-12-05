@@ -49,7 +49,7 @@
       "name": "keyword.operator.assert.probe"
     },
     "control-flow": {
-      "match": "\\b(if|otherwise|repeat|retry|times|for each|use|with examples|run dart|when the app calls|respond with)\\b",
+      "match": "\\b(if|otherwise|repeat|retry|times|every|for each|use|with examples|run dart|when the app calls|respond with)\\b",
       "name": "keyword.control.probe"
     },
     "modifier-keyword": {

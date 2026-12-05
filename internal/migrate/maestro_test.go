@@ -1137,7 +1137,7 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"assertWithAI", "- assertWithAI:\n    assertion: looks right\n", []string{`see "looks right" with ai`}, []string{"optional"}, false},
 		{"assertWithAI optional", "- assertWithAI:\n    assertion: looks right\n    optional: true\n", []string{`see "looks right" with ai optional`}, nil, false},
 		{"assertWithAI none", "- assertWithAI:\n    optional: true\n", []string{"# TODO: assertWithAI"}, nil, true},
-		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, false},
+		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, true},
 		{"assertNoDefectsWithAI bare", "- assertNoDefectsWithAI\n", []string{"assert no defects with ai"}, nil, false},
 		{"extractTextWithAI", "- extractTextWithAI:\n    query: the code\n    outputVariable: otp\n", []string{`read "the code" with ai into "otp"`}, nil, false},
 		{"extractTextWithAI missing", "- extractTextWithAI:\n    query: the code\n", []string{"# TODO: extractTextWithAI"}, nil, true},

@@ -36,6 +36,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 	tapNotConverted := false // the previous tapOn became a TODO: nothing is focused
 	for i, step := range steps {
 		line, warn := c.convertStep(step)
+		optWarns := c.unconsumedOptions(step)
 		if _, ok := step["tapOn"]; ok {
 			lastField = tapFieldSelector(step["tapOn"])
 			tapNotConverted = strings.HasPrefix(line, "# TODO")
@@ -60,6 +61,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		if warn != "" {
 			warns = append(warns, warn)
 		}
+		warns = append(warns, optWarns...)
 		lines = append(lines, line)
 		// The soft keyboard stays open after text entry and can cover the button the
 		// flow taps next (Maestro's own scroll or tap dismisses it implicitly). Close it
@@ -197,6 +199,8 @@ type converter struct {
 	recipeFiles map[string]bool
 	// workspace is the Maestro workspace config, nil when there is none.
 	workspace *Workspace
+	// probing is set while unconsumedOptions converts a step again with one option removed; it keeps that conversion from probing in turn.
+	probing bool
 }
 
 // Options tunes ConvertFileWith.
@@ -562,11 +566,17 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 
 		switch v := raw.(type) {
 		case map[string]interface{}:
+			warnings = append(warnings, headerWarnings(v)...)
 			if id, ok := v["appId"].(string); ok {
 				appID = id
 			}
 			if n, ok := v["name"].(string); ok && strings.TrimSpace(n) != "" {
 				flowName = strings.TrimSpace(n)
+			}
+			if ts, ok := v["tags"].(string); ok {
+				if ts = tagWord(ts); ts != "" {
+					tags = append(tags, ts)
+				}
 			}
 			if tl, ok := v["tags"].([]interface{}); ok {
 				for _, t := range tl {
@@ -627,7 +637,7 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 
 	if len(c.flowEnv) > 0 {
-		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; export them before `probe test` and ProbeScript expands ${NAME} from the environment", strings.Join(c.flowEnv, ", ")))
+		warnings = append(warnings, fmt.Sprintf("flow-level env (%s) was not copied — the values may be secrets; pass them with `probe test -e NAME=VALUE` (or probe.yaml environment:, or ${NAME:-default} in the step) and ProbeScript expands ${NAME}", strings.Join(c.flowEnv, ", ")))
 	}
 
 	for _, h := range []struct {
@@ -895,51 +905,113 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 // defaultRepeatWhileBound mirrors parser.DefaultLoopMax, the bound of a conditional loop that does not write one.
 const defaultRepeatWhileBound = 10
 
+// conditionMap reads a Maestro condition (`when:` / `while:`) as a map with string keys. YAML reads the key `true:` of a script condition as a
+// boolean, so the map comes as map[interface{}]interface{} and its keys are turned into their text here.
+func conditionMap(v interface{}) map[string]interface{} {
+	switch m := v.(type) {
+	case map[string]interface{}:
+		return m
+	case map[interface{}]interface{}:
+		out := make(map[string]interface{}, len(m))
+		for k, val := range m {
+			out[fmt.Sprint(k)] = val
+		}
+		return out
+	}
+	return nil
+}
+
+// maestroPlatform reads the platform of a Maestro condition (`platform: iOS`) as ProbeScript spells it. ok is false when the value is
+// neither iOS nor Android (Maestro also knows Web).
+func maestroPlatform(raw string) (plat string, ok bool) {
+	plat = strings.ToLower(strings.TrimSpace(raw))
+	return plat, plat == "android" || plat == "ios"
+}
+
+// indentBlock indents every line of a converted block by one level, to nest it in an `if platform is ...` block.
+func indentBlock(block string) string {
+	return "  " + strings.ReplaceAll(block, "\n", "\n  ")
+}
+
 // convertRepeatWhile converts `repeat: {while: {visible|notVisible: "X"}, times: N, commands: [...]}` into
 // `repeat while "X" appears` / `repeat until "X" appears` with an upper bound (`times`, or ProbeScript's default
-// when Maestro gave none, which is said in a warning). Regex and script conditions stay TODOs.
+// when Maestro gave none, which is said in a warning). A `platform: iOS|Android` in the condition (Maestro ANDs the
+// keys) wraps the loop in `if platform is ...`; on its own it becomes `repeat N times` inside that block, which needs `times`.
+// Regex and script (`true:`, JavaScript) conditions stay TODOs with a warning.
 func (c *converter) convertRepeatWhile(m map[string]interface{}) (string, string) {
-	cond, _ := m["while"].(map[string]interface{})
+	cond := conditionMap(m["while"])
 	var word, raw, key string
 	for _, k := range []string{"visible", "notVisible"} {
-		if v, ok := cond[k].(string); ok && len(cond) == 1 {
+		if v, ok := cond[k].(string); ok {
 			key, raw = k, v
 		}
 	}
-	if key == "" {
+	rawPlat, hasPlat := cond["platform"].(string)
+	known := len(cond) == boolInt(hasPlat)+boolInt(key != "")
+	if !known || (key == "" && !hasPlat) {
 		return "# TODO: repeat while with a script or combined condition is not converted: rewrite it with \"repeat while \\\"X\\\" appears\" or \"repeat N times\"",
 			"repeat while was not converted (unsupported condition)"
 	}
-	text, lit := literalText(raw)
-	if !lit {
-		return fmt.Sprintf("# TODO: repeat while %s %q uses a regular expression: rewrite the condition by hand", key, raw),
-			"repeat while with a regex condition was not converted"
-	}
-	word = "while"
-	if key == "notVisible" {
-		word = "until"
+	plat := ""
+	if hasPlat {
+		var ok bool
+		if plat, ok = maestroPlatform(rawPlat); !ok {
+			return fmt.Sprintf("# TODO: repeat while platform %q has no ProbeScript equivalent (only android and ios) — rewrite the loop by hand", rawPlat),
+				"repeat while for platform " + rawPlat + " was not converted"
+		}
 	}
 	var warns []string
-	line := fmt.Sprintf("repeat %s %q appears", word, text)
-	if times, _ := m["times"].(int); times > 0 {
-		line += fmt.Sprintf(" up to %d times", times)
+	var line string
+	times, _ := m["times"].(int)
+	if key == "" {
+		// platform only: the condition never changes, so the loop is a fixed count that only runs on that platform
+		if times < 1 {
+			return fmt.Sprintf("# TODO: repeat while platform %q never changes and Maestro gave no times limit: write \"repeat N times\" inside \"if platform is %s\" by hand", rawPlat, plat),
+				"repeat while platform without a times limit was not converted"
+		}
+		line = fmt.Sprintf("repeat %d times", times)
 	} else {
-		warns = append(warns, fmt.Sprintf("repeat while has no times limit in Maestro; bounded to %d iterations", defaultRepeatWhileBound))
+		text, lit := literalText(raw)
+		if !lit {
+			return fmt.Sprintf("# TODO: repeat while %s %q uses a regular expression: rewrite the condition by hand", key, raw),
+				"repeat while with a regex condition was not converted"
+		}
+		word = "while"
+		if key == "notVisible" {
+			word = "until"
+		}
+		line = fmt.Sprintf("repeat %s %q appears", word, text)
+		if times > 0 {
+			line += fmt.Sprintf(" up to %d times", times)
+		} else {
+			warns = append(warns, fmt.Sprintf("repeat while has no times limit in Maestro; bounded to %d iterations", defaultRepeatWhileBound))
+		}
 	}
 	body, ws := c.convertNestedSteps(m["commands"])
 	warns = append(warns, ws...)
 	if body != "" {
 		line += "\n" + body
 	}
+	if plat != "" {
+		line = "if platform is " + plat + "\n" + indentBlock(line)
+	}
 	return line, strings.Join(warns, "; ")
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // convertConditionalRunFlow converts `runFlow: {when: {visible|notVisible: "X"},
 // commands: [...]}` (or `file:` instead of `commands:`) into an `if "X" appears`
 // block (`otherwise` for notVisible), and `when: {platform: iOS|Android}` into `if platform is ios|android`.
-// Other conditions (script, or platform combined with another condition) stay TODOs.
+// Maestro ANDs the keys of `when`, so platform with visible or notVisible becomes the one block inside the other.
+// A script condition (`true:`, JavaScript), a Web platform and other combinations stay TODOs with a warning.
 func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string, string) {
-	when, _ := mp["when"].(map[string]interface{})
+	when := conditionMap(mp["when"])
 	var body string
 	var warns []string
 	if _, hasFile := mp["file"]; hasFile {
@@ -953,34 +1025,43 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	if body == "" {
 		body = "  log \"nothing to do\""
 	}
-	if raw, ok := when["platform"].(string); ok && len(when) == 1 {
-		plat := strings.ToLower(strings.TrimSpace(raw))
-		if plat == "android" || plat == "ios" {
-			return fmt.Sprintf("if platform is %s\n%s", plat, body), strings.Join(warns, "; ")
+	plat := ""
+	rawPlat, hasPlat := when["platform"].(string)
+	if hasPlat {
+		var ok bool
+		if plat, ok = maestroPlatform(rawPlat); !ok {
+			return fmt.Sprintf("# TODO: runFlow when platform %q has no ProbeScript equivalent (only android and ios) — inline the commands by hand", rawPlat),
+				"conditional runFlow for platform " + rawPlat + " was not converted"
 		}
-		return fmt.Sprintf("# TODO: runFlow when platform %q has no ProbeScript equivalent (only android and ios) — inline the commands by hand", raw),
-			"conditional runFlow for platform " + raw + " was not converted"
 	}
-	for key, neg := range map[string]bool{"visible": false, "notVisible": true} {
-		raw, ok := when[key].(string)
-		if !ok {
-			continue
-		}
-		text, lit := literalText(raw)
-		if !lit {
-			return fmt.Sprintf("# TODO: runFlow when %s %q uses a regular expression — rewrite the condition and inline the commands by hand", key, raw),
-				"conditional runFlow with a regex condition was not converted"
-		}
-		var line string
-		if !neg {
-			line = fmt.Sprintf("if %q appears\n%s", text, body)
-		} else {
-			line = fmt.Sprintf("if %q appears\n  log %q\notherwise\n%s", text, "skipped: "+text+" is visible", body)
-		}
-		return line, strings.Join(warns, "; ")
+	visible, hasVisible := when["visible"].(string)
+	notVisible, hasNotVisible := when["notVisible"].(string)
+	if len(when) != boolInt(hasPlat)+boolInt(hasVisible)+boolInt(hasNotVisible) || (hasVisible && hasNotVisible) || len(when) == 0 {
+		return "# TODO: runFlow with a platform/script condition is not converted — inline the steps by hand",
+			"conditional runFlow was not converted (unsupported condition)"
 	}
-	return "# TODO: runFlow with a platform/script condition is not converted — inline the steps by hand",
-		"conditional runFlow was not converted (unsupported condition)"
+	if !hasVisible && !hasNotVisible {
+		return fmt.Sprintf("if platform is %s\n%s", plat, body), strings.Join(warns, "; ")
+	}
+	key, raw := "visible", visible
+	if hasNotVisible {
+		key, raw = "notVisible", notVisible
+	}
+	text, lit := literalText(raw)
+	if !lit {
+		return fmt.Sprintf("# TODO: runFlow when %s %q uses a regular expression — rewrite the condition and inline the commands by hand", key, raw),
+			"conditional runFlow with a regex condition was not converted"
+	}
+	var line string
+	if key == "visible" {
+		line = fmt.Sprintf("if %q appears\n%s", text, body)
+	} else {
+		line = fmt.Sprintf("if %q appears\n  log %q\notherwise\n%s", text, "skipped: "+text+" is visible", body)
+	}
+	if plat != "" {
+		line = "if platform is " + plat + "\n" + indentBlock(line)
+	}
+	return line, strings.Join(warns, "; ")
 }
 
 // convertInlineRunFlow converts `runFlow: {commands: [...]}` (no file) by inlining its steps. A
@@ -1354,6 +1435,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return c.convertKillOrStop("killApp", val)
 
 		case "tapOn":
+			if line, warn, handled := tapPointOrRepeat("tapOn", "tap", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "tap at " + pt, ""
@@ -1364,6 +1448,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("tap on %s", selectorVal(val)), ""
 
 		case "longPressOn":
+			if line, warn, handled := tapPointOrRepeat("longPressOn", "long press", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "long press at " + pt, ""
@@ -1374,6 +1461,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("long press on %s", selectorVal(val)), ""
 
 		case "doubleTapOn":
+			if line, warn, handled := tapPointOrRepeat("doubleTapOn", "double tap", val); handled {
+				return line, warn
+			}
 			if point, ok := relativePoint(val); ok {
 				if pt, valid := probePoint(point); valid && onlyKey(val, "point") {
 					return "double tap at " + pt, ""

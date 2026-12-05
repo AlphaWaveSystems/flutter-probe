@@ -24,6 +24,7 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/updatecheck"
+	"github.com/alphawavesystems/flutter-probe/internal/widgettree"
 )
 
 // Version is reported in the MCP `initialize` response. Override at startup
@@ -163,7 +164,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name:        "start_device",
-		Description: "Boot an Android emulator (by AVD name) or iOS simulator (by UDID). Blocks until the device is online. Returns the booted device's id, name, platform, and state.",
+		Description: "Boot an Android emulator (by AVD name) or iOS simulator (by UDID). Blocks until the device is online. Returns the booted device's id, name, platform, and state. With device_model, device_os, device_locale or force_create it works like `maestro start-device`: a missing AVD or simulator is created (named probe-<model>-<os> unless avd/name is given), an existing one of that name is started as it is, and force_create replaces it. A missing Android system image is not downloaded; the error names the sdkmanager command.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"platform"},
@@ -173,6 +174,11 @@ var tools = []mcpTool{
 				"udid":     {Type: "string", Description: "iOS simulator UDID (optional for ios; auto-selects if omitted)"},
 				"name":     {Type: "string", Description: "iOS simulator name: boots the simulator with this name, creating it when missing. Every simulator probe opens is named so test results are tied to a device"},
 				"timeout":  {Type: "string", Description: "Boot timeout as a Go duration, e.g. 90s (default 120s)"},
+
+				"device_model":  {Type: "string", Description: "Model to create when the device is missing: iOS iPhone-11 (see xcrun simctl list devicetypes), Android pixel_6 (an avdmanager device id; default pixel_6)"},
+				"device_os":     {Type: "string", Description: "OS version to create: iOS iOS-18-2 (or 18.2), Android android-35 (or 35; default the newest installed phone image)"},
+				"device_locale": {Type: "string", Description: "Language and region of the device, such as de_DE or pt-BR, applied while it boots (an already running simulator is refused, not restarted)"},
+				"force_create":  {Type: "string", Description: "\"true\" deletes and recreates the AVD or simulator of that name instead of starting it"},
 			},
 		},
 	},
@@ -209,6 +215,7 @@ var tools = []mcpTool{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"device":  {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"format":  {Type: "string", Description: "\"json\" returns the tree as JSON ({\"widgets\":[{\"type\",\"key\",\"children\"}]}, the same as `probe hierarchy --format json`); default \"text\", the agent's one-line-per-widget dump"},
 				"compact": {Type: "string", Description: "\"true\" returns only the widgets with a key and the controls and text widgets (Text, TextField, buttons, AppBar, Scaffold, ...), one per line as Type or Type key=<key>, nested by the kept widgets; a widget without a key prints no key. Default: the full tree"},
 			},
 		},
@@ -238,8 +245,9 @@ Supports the full ProbeScript syntax:
   App targets:     open the app with "-ui_test" "mode=fast" restarts the app with launch arguments (iOS process arguments; Android "key=value" string extras, a bare key is a true boolean extra; also set project.launch_arguments in probe.yaml for every launch). kill the app "com.other.app", clear app data "com.other.app" and open the app "com.other.app" act on another app on the device (an id is a bundle id or package name). clear keychain resets the keychain of an iOS simulator only and keeps the app data
   Conditional loops: repeat while "More" appears up to 5 times, or repeat until "Done" appears (an indented block; the bound is optional and defaults to 10, so a test cannot hang; until fails at the bound, while just ends)
   Platform branch: if platform is ios (or android) then an indented block, optionally followed by otherwise; it follows the connected device, and a run with no device fails the step
+  Value conditions: if "<n>" equals "3" (also does not equal, contains, does not contain, is empty, is not empty) with an optional otherwise compares text the test holds, and repeat until "<n>" equals "3" up to 8 times (or repeat while "<n>" does not equal "3") reads it again before every iteration, so end the body with store text of #count as n; until fails at the bound
   Value checks:    assert "<amount>" equals "42" (also does not equal, contains, does not contain, is empty, is not empty) compares text the test holds, not the screen; fail "message" stops the test, failed
-  Points:          tap at 50%,50% (or tap at 120,300 in logical pixels); double tap at 10%,90%; long press at 5%,5%; long press "Item" at 90%,50% (a point inside an element, percent only); swipe from 50%,80% to 50%,20% over 500 ms (both points the same unit). Needs a probe_agent that reports point_input
+  Points:          tap at 50%,50% (or tap at 120,300 in logical pixels); double tap at 10%,90%; long press at 5%,5%; long press "Item" at 90%,50% (a point inside an element, percent only); swipe from 50%,80% to 50%,20% over 500 ms (both points the same unit). A tap repeats with N times [every M ms]: tap "Item" 3 times every 200 ms; tap "Map" at 80%,20% 2 times; tap at 50%,50% 4 times (2 to 50 taps, 100 ms between two when every is left out; only tap repeats). Needs a probe_agent that reports point_input
   Scrolling:       scroll down until "Text" appears (or until #key_id appears) keeps
                      scrolling until the target is on screen — use it for rows below
                      the fold instead of counting plain "scroll down" steps. Note
@@ -433,7 +441,8 @@ Key flags for the flags parameter:
   --timeout 60s               per-step timeout (default 30s)
   --launch-timeout 3m         timeout for restart the app/clear app data specifically (default 120s) -
                                raise this if those steps time out on an app with an expensive cold-launch path
-  --format json|junit         structured output (default: terminal)
+  --format json|junit|html|html-detailed  output document (default: terminal). html is ONE self-contained page (a failed test's screenshots are inside it); html-detailed adds every test's step list and all screenshots; write either with -o FILE and read the file (the page is large, so it is not returned as text). json carries a per-step list ("steps": status, duration_ms, error, artifacts) for each test
+  --test-suite-name NAME      with --format junit: ONE <testsuite> of this name for the whole run (default: one suite per test file)
   --dry-run                   validate syntax without connecting to a device
   --parallel                  distribute tests across all connected devices
   --shard 1/3                 run 1/3 of test files (for CI matrix builds)
@@ -531,7 +540,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Nothing is dropped silently: every option key of a command that the converter has no ProbeScript form for, and every flow header key it does not read (jsEngine, properties, ...), gets a warning that names it, and the result counts todo_steps and warning_steps (steps lost or approximated); pass strict \"true\" to fail the call when either is above zero. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -539,6 +548,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 				"output":  {Type: "string", Description: "Output directory for .probe files (default: alongside each source file)"},
 				"yaml":    {Type: "string", Description: "Inline Maestro YAML to convert instead of a file; nothing is written and the ProbeScript is returned in the result (source is then not needed)"},
 				"dry_run": {Type: "string", Description: "\"true\" converts and lints without writing any file; each file's `probe` field holds the ProbeScript (and `dart` the annotated Dart with format annotations)"},
+				"strict":  {Type: "string", Description: "\"true\" makes the call fail (isError) when any step was lost or approximated: a TODO step, a conversion warning (an option key ProbeScript has no form for is named in one) or a failed file; the same as probe migrate maestro --strict. The result always reports todo_steps and warning_steps, strict or not."},
 				"format":  {Type: "string", Description: "\"probe\" (default) writes .probe files; \"annotations\" (experimental) writes annotated Dart files for flutter_probe_annotation, the same as probe migrate maestro --format annotations"},
 			},
 		},
@@ -656,13 +666,14 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "generate_report",
-		Description: "Generate a standalone HTML test report from a JSON results file. Pass --open in flags to open it in the browser immediately.",
+		Description: "Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. Pass format \"html-detailed\" to add every test's step list (status, time, error, the screenshot a step took) and all screenshots. Pass --open in flags to open it in the browser immediately.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"input":  {Type: "string", Description: "JSON report path (default: most recently modified *.json in reports/)"},
 				"output": {Type: "string", Description: "HTML output path (default: reports/report.html)"},
 				"flags":  {Type: "string", Description: "Extra probe report flags (e.g. --open)"},
+				"format": {Type: "string", Description: "\"html\" (default) or \"html-detailed\" (adds the step list of every test and all screenshots)"},
 			},
 		},
 	},
@@ -795,7 +806,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "set_permissions":
 		return s.setPermissions(req.ID, params.Arguments)
 	case "get_widget_tree":
-		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true")
+		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true", args["format"])
 	case "read_test":
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
@@ -839,7 +850,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["path"], "", "--list", "")
 		return textResp(req.ID, out, err)
 	case "migrate_maestro":
-		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true")
+		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true", args["strict"] == "true")
 	case "lint":
 		extra := ""
 		if args["contract"] == "true" {
@@ -892,7 +903,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "validate_project":
 		return s.validateProject(req.ID, args["config"])
 	case "generate_report":
-		return s.generateReport(req.ID, args["input"], args["output"], args["flags"])
+		return s.generateReport(req.ID, args["input"], args["output"], args["flags"], args["format"])
 	case "triage_failure":
 		return s.triageFailure(req.ID, args["input"], args["output"])
 	case "system_dialog":
@@ -908,7 +919,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 
 // migrateMaestro converts Maestro YAML flows to ProbeScript, sharing the
 // exact discovery + conversion code the CLI's `probe migrate maestro` uses.
-func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun bool) *mcpResponse {
+func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun, strict bool) *mcpResponse {
 	if !migrate.ValidFormat(format) {
 		return errResp(id, -32602, fmt.Sprintf("migrate_maestro: unknown format %q: use probe (the default) or annotations (experimental)", format))
 	}
@@ -942,11 +953,22 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format strin
 	// The same report the CLI prints; nothing is written to stdout, which carries the JSON-RPC stream.
 	rep := migrate.MigrateFormat(files, output, cfg, dryRun, format)
 	data, _ := json.MarshalIndent(rep, "", "  ")
-	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
+	text := rep.Summary() + "\nReport (JSON):\n" + string(data)
+	var strictErr error
+	if strict {
+		if msg := rep.StrictError(); msg != "" {
+			text = msg + "\n\n" + text
+			strictErr = errors.New(msg)
+		}
+	}
+	return textResp(id, text, strictErr)
 }
 
 // getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
-func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpResponse {
+func (s *Server) getWidgetTree(id any, deviceID string, compact bool, format string) *mcpResponse {
+	if format != "" && format != "text" && format != "json" {
+		return errResp(id, -32602, "format must be \"text\" or \"json\"")
+	}
 	script := "test \"mcp_widget_tree\"\n  dump widget tree\n"
 	out, err := s.runInlineScript(script, "", deviceID)
 	if err != nil {
@@ -958,6 +980,13 @@ func (s *Server) getWidgetTree(id any, deviceID string, compact bool) *mcpRespon
 	}
 	if compact {
 		tree = compactWidgetTree(tree)
+	}
+	if format == "json" {
+		j, err := widgettree.JSON(tree)
+		if err != nil {
+			return textResp(id, "widget tree to JSON: "+err.Error(), err)
+		}
+		tree = j
 	}
 	return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
 		"content": []map[string]any{{"type": "text", "text": tree}},
@@ -1290,7 +1319,13 @@ func (s *Server) initProject(id any) *mcpResponse {
 	return textResp(id, string(out), err)
 }
 
-func (s *Server) generateReport(id any, input, output, flags string) *mcpResponse {
+func (s *Server) generateReport(id any, input, output, flags, format string) *mcpResponse {
+	switch format {
+	case "", "html", "html-detailed":
+	default:
+		err := fmt.Errorf("format must be \"html\" (default) or \"html-detailed\", got %q", format)
+		return textResp(id, err.Error(), err)
+	}
 	if input == "" {
 		// Same mod-time logic as getReport.
 		matches, _ := filepath.Glob(filepath.Join("reports", "*.json"))
@@ -1315,6 +1350,9 @@ func (s *Server) generateReport(id any, input, output, flags string) *mcpRespons
 		output = filepath.Join("reports", "report.html")
 	}
 	cmdArgs := []string{"report", "--input", input, "-o", output}
+	if format != "" {
+		cmdArgs = append(cmdArgs, "--format", format)
+	}
 	if flags != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(flags)...)
 	}
@@ -1445,6 +1483,8 @@ type devManager interface {
 	Start(ctx context.Context, avdName string, bootTimeout, pollInterval time.Duration) (*device.Device, error)
 	StartIOS(ctx context.Context, udid string) (*device.Device, error)
 	StartIOSNamed(ctx context.Context, udid, name string) (*device.Device, error)
+	StartAndroidWith(ctx context.Context, avd string, o device.StartOptions, bootTimeout time.Duration) (*device.Device, error)
+	StartIOSWith(ctx context.Context, udid string, o device.StartOptions) (*device.Device, error)
 	SimCtl() *ios.SimCtl
 	ADB() *device.ADB
 }
@@ -1519,6 +1559,11 @@ func (s *Server) startDevice(id any, raw json.RawMessage) *mcpResponse {
 		UDID     string `json:"udid"`
 		Name     string `json:"name"`
 		Timeout  string `json:"timeout"`
+
+		DeviceModel  string `json:"device_model"`
+		DeviceOS     string `json:"device_os"`
+		DeviceLocale string `json:"device_locale"`
+		ForceCreate  string `json:"force_create"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &args); err != nil {
@@ -1545,6 +1590,23 @@ func (s *Server) startDevice(id any, raw json.RawMessage) *mcpResponse {
 	dm := deviceManager()
 	var booted *device.Device
 	var err error
+	opts := device.StartOptions{Model: args.DeviceModel, OS: args.DeviceOS, Locale: args.DeviceLocale, ForceCreate: args.ForceCreate == "true", Name: args.Name}
+	if opts.Requested() {
+		if platform == "android" {
+			booted, err = dm.StartAndroidWith(ctx, args.AVD, opts, timeout)
+		} else {
+			booted, err = dm.StartIOSWith(ctx, args.UDID, opts)
+		}
+		if err != nil {
+			return textResp(id, "start device: "+err.Error(), err)
+		}
+		return jsonResp(id, map[string]any{
+			"id":       booted.ID,
+			"name":     booted.Name,
+			"platform": string(booted.Platform),
+			"state":    booted.State,
+		})
+	}
 	switch platform {
 	case "android":
 		if args.AVD == "" {

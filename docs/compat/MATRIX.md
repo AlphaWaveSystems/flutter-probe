@@ -354,6 +354,9 @@ the table.
 | `double tap at ...`, `long press at ...` | the same, as two taps / one long press | `probe.tap_at`, `probe.long_press_at` | same |
 | `long press "Item" at 90%,50%` | a point inside the element, worked out from its bounds | `probe.selector_bounds` then the pointer method | `TestPointerAt` (element bounds case) |
 | `swipe from P to P [over N ms]` | a drag between two points, for a `PageView`, `Dismissible`, a custom gesture | `probe.swipe_at` | same |
+| `tap "Item" 3 times [every 200 ms]`, `tap at P 3 times`, `tap "Map" at P 2 times` | the same tap, repeated by the runner with a wait between two (100 ms when `every` is left out); `double tap` and `long press` take no count | no new method: one `probe.tap` / `probe.tap_at` per tap | `internal/runner/point_step_test.go`, `internal/parser/point_test.go`, `grammar_test.go`, `internal/migrate/maestro_fp249_test.go`; screen `points` |
+
+**Where the step lands (FP-249).** The `points` screen (`PROBE_FIXTURE_WIDGETS=points`) logs each pointer-down and pointer-up as a share of the view with one decimal and in logical pixels, and a box of 300 x 200 logs the position as a share of the box. `probe-tests/widgets/points.probe` checks `tap at 25%,40%`, `tap at 85%,15%`, `tap at 120,300`, `tap #box at 80%,20%` and `10%,90%`, `double tap at` (two pointers), `long press at` (a held pointer), `swipe from 90%,50% to 10%,50% over 300 ms` (down at the start, up at the end), a swipe that dismisses a `Dismissible`, and a tap repeated 3 times with `every 250 ms` (the smallest gap between two pointer-downs is at least 250 ms). 11 of 11 passed on an Android 15 (API 35) arm64 emulator named `FP249-Pixel-API35` (created for the run and deleted after), and 11 of 11 again through the MCP server's `run_tests`. A percent with one decimal on a 411 dp wide screen is 0.4 dp, so an exact match is within the 2 px asked for; this is the same on both axes. **A point inside an element is a share of the bounds of the widget the selector finds**: `tap "Map" at 80%,20%` on a `Text` inside a box is a share of the text, not of the box, so use the id of the box. Not run: iOS, a physical device, another screen size or text scale.
 
 An agent that does not report `point_input` is refused before anything is sent. A widget that reads raw pointer events (`Listener`) gets them from these steps; one that needs a semantic action does not.
 
@@ -392,6 +395,10 @@ An agent that does not report `see_selected` is refused before anything is sent.
 ## Platform branch (FP-174)
 
 `if platform is android|ios` reads the platform of the connected device from the runner. It finds, taps, types, scrolls and reads nothing on the device and needs no agent capability.
+
+## Value conditions (FP-251)
+
+`if "<a>" equals "<b>"` and `repeat while|until "<a>" equals "<b>"` use the comparisons of `assert` on text the script holds, so they find, tap, type, scroll and read nothing on the device and need no agent capability; a loop body that ends with `store text of ... as name` is what changes the value between two checks. Cover: `internal/parser/value_condition_test.go`, `internal/runner/value_condition_test.go` (a counter fixture that loops until the label shows 3), `internal/mcp/point_description_test.go`, `grammar_test.go`.
 
 ## Device steps: Home, background, rotate and shake (FP-179, FP-248)
 

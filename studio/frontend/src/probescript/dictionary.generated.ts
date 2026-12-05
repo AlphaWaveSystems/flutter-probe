@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "2751f1703d8047b65826aa4178cd660f1c89451d534fa46ed8c5849845b2f19d";
+export const SOURCE_SHA256 = "74128241f72318d95df59072e8aecfa9dd0f702c2695984c1e2a866d7e8cf8d1";
 
 export const COMMANDS = [
   {
@@ -636,6 +636,12 @@ export const COMMANDS = [
     "category": "Control Flow"
   },
   {
+    "command": "repeat while/until (value)",
+    "syntax": "repeat until \"<n>\" equals \"3\" up to 8 times",
+    "description": "Loop on a comparison of script text (`equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`), re-read before every iteration",
+    "category": "Control Flow"
+  },
+  {
     "command": "retry N times",
     "syntax": "retry 3 times",
     "description": "Re-run an indented block from the top on failure, up to N attempts, stopping at the first success",
@@ -873,6 +879,12 @@ export const COMMANDS = [
     "command": "if platform",
     "syntax": "if platform is android · if platform is ios (with otherwise)",
     "description": "Branch on the connected device's platform",
+    "category": "Backend Responses"
+  },
+  {
+    "command": "if (value)",
+    "syntax": "if \"<n>\" equals \"3\"",
+    "description": "Branch on a comparison of script text (optional `otherwise`), with the checks of `assert`; nothing on the screen is read",
     "category": "Backend Responses"
   },
   {

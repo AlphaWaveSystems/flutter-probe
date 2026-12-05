@@ -2,8 +2,11 @@ package mcp
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alphawavesystems/flutter-probe/internal/parser"
 )
 
 // write_test's description is what an agent reads to write ProbeScript: it must show the point forms (FP-169) and the capability they need.
@@ -12,7 +15,7 @@ func TestWriteTestDescriptionShowsPointForms(t *testing.T) {
 		if tool.Name != "write_test" {
 			continue
 		}
-		for _, want := range []string{"tap at 50%,50%", "double tap at", "long press at", `long press "Item" at 90%,50%`, "swipe from 50%,80% to 50%,20%", "point_input"} {
+		for _, want := range []string{"tap at 50%,50%", "double tap at", "long press at", `long press "Item" at 90%,50%`, "swipe from 50%,80% to 50%,20%", "point_input", `tap "Item" 3 times every 200 ms`, `tap at 50%,50% 4 times`} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("write_test description does not contain %q: an agent would not learn the point form", want)
 			}
@@ -229,6 +232,87 @@ func TestShakeDescriptionSaysWhereItWorksAndFails(t *testing.T) {
 		return
 	}
 	t.Fatal("write_test is not in tools")
+}
+
+// write_test's description, the cheat sheet and mcp.md show the comparison of two texts as a condition and as a loop condition (FP-251), and write_test
+// accepts the forms end to end: it parses them, writes the file, and refuses a loop that is missing its comparison.
+func TestWriteTestValueConditionsFP251(t *testing.T) {
+	forms := []string{`if "<n>" equals "3"`, `repeat until "<n>" equals "3" up to 8 times`}
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{forms[0], forms[1], "store text of #count as n"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not mention %q", want)
+			}
+		}
+	}
+	for _, doc := range []struct{ name, text string }{{"cheat sheet", cheatSheetMD}, {"mcp.md", readDoc(t, mcpGuidePath)}} {
+		for _, want := range forms {
+			if !strings.Contains(doc.text, want) {
+				t.Errorf("%s does not show %q", doc.name, want)
+			}
+		}
+	}
+
+	dir := isolate(t)
+	path := filepath.Join(dir, "tests", "counter.probe")
+	src := "test \"counter\"\n  store text of #count as n\n  repeat until \"<n>\" equals \"3\" up to 8 times\n    tap \"Add\"\n    store text of #count as n\n  if \"<n>\" equals \"3\"\n    see \"Done\"\n  otherwise\n    fail \"counter is <n>\"\n"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": src}); isErr || !strings.Contains(text, "Written") {
+		t.Fatalf("write_test refused the value conditions: error=%v %q", isErr, text)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != src {
+		t.Fatalf("the written file differs: %v", err)
+	}
+	bad := filepath.Join(dir, "tests", "bad.probe")
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": bad, "content": "test \"t\"\n  repeat until \"<n>\" equals\n    tap \"Add\"\n"}); !isErr || !strings.Contains(text, "quoted text to compare") {
+		t.Fatalf("want a syntax error for a loop without the compared text, got error=%v %q", isErr, text)
+	}
+	if _, err := os.Stat(bad); err == nil {
+		t.Fatal("a refused write created the file")
+	}
+}
+
+// migrate_maestro returns the platform and script conditions (FP-251): a platform with a screen condition nests, a script condition is a TODO with a warning.
+func TestMigrateMaestro_ConditionsFP251(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "appId: com.example.app\n---\n- runFlow:\n    when:\n      platform: iOS\n      visible: \"Allow\"\n    commands:\n      - tapOn: \"Allow\"\n- repeat:\n    while:\n      true: ${n < 3}\n    commands:\n      - tapOn: \"Next\"\n"})
+	for _, want := range []string{`if platform is ios`, `if \"Allow\" appears`, `# TODO: repeat while with a script`, "converted_with_todos"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "repeat 1 times") {
+		t.Errorf("a script loop became repeat 1 times:\n%s", text)
+	}
+}
+
+// FP-249: write_test accepts a repeated tap and the file it wrote parses with the strict parser; a repeat on a step that does not repeat, or out of
+// range, is refused before anything is written.
+func TestWriteTestRepeatedTap(t *testing.T) {
+	dir := isolate(t)
+	good := filepath.Join(dir, "tests", "repeat.probe")
+	src := "test \"t\"\n  tap \"Item\" 3 times every 200 ms\n  tap at 50%,50% 2 times\n  tap \"Map\" at 80%,20% 2 times\n"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": good, "content": src}); isErr {
+		t.Fatalf("write_test refused a repeated tap: %s", text)
+	}
+	b, err := os.ReadFile(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := parser.ParseFile(string(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := prog.Tests[0].Body[0].(parser.ActionStep); a.Repeat != 3 || a.EveryMs != 200 {
+		t.Errorf("the written step parses as repeat %d every %d ms", a.Repeat, a.EveryMs)
+	}
+	for _, bad := range []string{"double tap \"Item\" 3 times", "tap \"Item\" 99 times", "tap \"Item\" 3 times every 0 ms"} {
+		path := filepath.Join(dir, "tests", "bad.probe")
+		if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": "test \"t\"\n  " + bad + "\n"}); !isErr {
+			t.Errorf("write_test accepted %q: %s", bad, text)
+		}
+	}
 }
 
 // write_test's description shows how to copy a widget's text to the clipboard and erase characters (FP-250), and the tool takes both end to end.

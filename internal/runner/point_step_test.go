@@ -2,7 +2,10 @@ package runner
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
@@ -79,6 +82,109 @@ func TestPointDescription(t *testing.T) {
 	for i, st := range prog.Tests[0].Body {
 		if got := e.stepDescription(st); got != want[i] {
 			t.Errorf("step %d described %q; want %q", i, got, want[i])
+		}
+	}
+}
+
+// repeatRecorder counts taps and records when each one arrived.
+type repeatRecorder struct {
+	pointerRecorder
+	taps   []time.Time
+	failAt int // the tap number (from 1) that fails; 0 = none
+}
+
+func (r *repeatRecorder) Tap(context.Context, probelink.SelectorParam) error {
+	r.taps = append(r.taps, time.Now())
+	if r.failAt != 0 && len(r.taps) == r.failAt {
+		return errors.New("no such widget")
+	}
+	return nil
+}
+
+func (r *repeatRecorder) PointerAt(ctx context.Context, p probelink.PointerParams) error {
+	r.taps = append(r.taps, time.Now())
+	return r.pointerRecorder.PointerAt(ctx, p)
+}
+
+// TestRepeatedTap checks the number of taps, the wait between them and the default wait of 100 ms (FP-249).
+func TestRepeatedTap(t *testing.T) {
+	for _, tc := range []struct {
+		src     string
+		taps    int
+		minGap  time.Duration
+		pointer bool
+	}{
+		{`tap "Item"`, 1, 0, false},
+		{`tap "Item" 3 times every 40 ms`, 3, 40 * time.Millisecond, false},
+		{`tap "Item" 2 times`, 2, 100 * time.Millisecond, false}, // Maestro's default delay
+		{`tap at 50%,50% 3 times every 30 ms`, 3, 30 * time.Millisecond, true},
+		{`tap "Map" at 80%,20% 2 times every 30 ms`, 2, 30 * time.Millisecond, true},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			prog, err := parser.ParseFile("test \"t\"\n  " + tc.src + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := &repeatRecorder{}
+			e := &Executor{client: rec, vars: map[string]string{}}
+			if err := e.runAction(context.Background(), prog.Tests[0].Body[0].(parser.ActionStep)); err != nil {
+				t.Fatal(err)
+			}
+			if len(rec.taps) != tc.taps {
+				t.Fatalf("%d taps; want %d", len(rec.taps), tc.taps)
+			}
+			if tc.pointer != (len(rec.got) > 0) {
+				t.Errorf("point calls %d; want a point call: %v", len(rec.got), tc.pointer)
+			}
+			for i := 1; i < len(rec.taps); i++ {
+				if gap := rec.taps[i].Sub(rec.taps[i-1]); gap < tc.minGap {
+					t.Errorf("gap %d is %v; want at least %v", i, gap, tc.minGap)
+				}
+			}
+		})
+	}
+}
+
+func TestRepeatedTapStopsAtTheFirstFailure(t *testing.T) {
+	prog, err := parser.ParseFile("test \"t\"\n  tap \"Item\" 4 times every 1 ms\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &repeatRecorder{failAt: 2}
+	e := &Executor{client: rec, vars: map[string]string{}}
+	err = e.runAction(context.Background(), prog.Tests[0].Body[0].(parser.ActionStep))
+	if err == nil || !strings.Contains(err.Error(), "tap 2 of 4") || len(rec.taps) != 2 {
+		t.Fatalf("err %v after %d taps; want tap 2 of 4 and a stop", err, len(rec.taps))
+	}
+}
+
+func TestRepeatedTapStopsWhenCancelled(t *testing.T) {
+	prog, _ := parser.ParseFile("test \"t\"\n  tap \"Item\" 5 times every 10000 ms\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	rec := &repeatRecorder{}
+	e := &Executor{client: rec, vars: map[string]string{}}
+	start := time.Now()
+	if err := e.runAction(ctx, prog.Tests[0].Body[0].(parser.ActionStep)); err == nil || time.Since(start) > 2*time.Second || len(rec.taps) != 1 {
+		t.Fatalf("err %v after %v and %d taps; want a stop at the first wait", err, time.Since(start), len(rec.taps))
+	}
+}
+
+func TestRepeatedTapDescription(t *testing.T) {
+	e := &Executor{vars: map[string]string{}}
+	for src, want := range map[string]string{
+		`tap "Item" 3 times every 200 ms`:    `tap "Item" 3 times every 200 ms`,
+		`tap "Item" 2 times`:                 `tap "Item" 2 times every 100 ms`,
+		`tap at 50%,50% 2 times every 30 ms`: `tap at 50%,50% 2 times every 30 ms`,
+		`tap "Map" at 80%,20% 2 times`:       `tap "Map" at 80%,20% 2 times every 100 ms`,
+		`tap "Item"`:                         `tap "Item"`,
+	} {
+		prog, err := parser.ParseFile("test \"t\"\n  " + src + "\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.stepDescription(prog.Tests[0].Body[0]); got != want {
+			t.Errorf("%q described as %q; want %q", src, got, want)
 		}
 	}
 }

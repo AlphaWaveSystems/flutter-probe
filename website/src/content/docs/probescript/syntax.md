@@ -106,6 +106,10 @@ tap at 50%,50%                          # a tap at a point: percent of the scree
 double tap at 10%,90%
 long press at 5%,5%
 long press "Item" at 90%,50%            # a point inside an element, in percent of it
+tap "Add" 3 times                       # three taps, 100 ms apart (2 to 50 taps)
+tap "Add" 3 times every 200 ms          # three taps, 200 ms apart (1 to 10000 ms)
+tap "Map" at 80%,20% 2 times            # a repeat of a point inside an element
+tap at 50%,50% 4 times every 50 ms      # a repeat of a point on the screen; only tap repeats, not double tap or long press
 swipe right on "Menu" from 2 percent    # start 2 percent in from the left edge of "Menu": an edge swipe for a drawer
 press backspace                         # delete the character before the caret in the focused field
 scroll down
@@ -196,6 +200,18 @@ otherwise
 
 A run with no connected device fails this step rather than guessing a branch.
 
+On text the script holds (a stored value, an example column, a literal), with the checks of `assert`:
+`equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`. Nothing on the screen is read, and
+`<name>` placeholders are expanded when the line runs:
+
+```
+store text of #count as n
+if "<n>" equals "3"
+  tap "Done"
+otherwise
+  log "not there yet"
+```
+
 ## Loops
 
 ```
@@ -217,6 +233,18 @@ repeat until "Done" appears
 
 `repeat until` fails when the text is still not visible after the last iteration; `repeat while` simply
 ends at the bound.
+
+Both loops also take a comparison of text the script holds. The condition expands its placeholders again before every
+iteration, so a body that ends by storing the label is read back by the next check. This taps until a counter label shows 3:
+
+```
+repeat until "<n>" equals "3" up to 8 times
+  tap "Add"
+  store text of #count as n
+```
+
+`repeat until` then fails when the comparison still does not hold after the last iteration, naming the condition as
+written; `repeat while "<n>" does not equal "3"` ends at the bound without failing.
 
 ## Retry Blocks
 

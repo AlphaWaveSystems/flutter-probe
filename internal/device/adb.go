@@ -92,6 +92,17 @@ func (a *ADB) AVDName(ctx context.Context, serial string) string {
 // bootTimeout controls how long to wait for the emulator to appear (default 120s).
 // pollInterval controls how often to check for the device (default 2s).
 func (a *ADB) StartEmulator(ctx context.Context, avdName string, bootTimeout, pollInterval time.Duration) (*Device, error) {
+	return a.startEmulator(ctx, avdName, bootTimeout, pollInterval, false, nil)
+}
+
+// StartEmulatorArgs is StartEmulator with extra emulator command-line arguments, such as
+// "-no-snapshot". Unlike StartEmulator it is exact: it returns only the emulator that runs this
+// AVD (another emulator already running is never mistaken for it) and only once Android has finished booting.
+func (a *ADB) StartEmulatorArgs(ctx context.Context, avdName string, bootTimeout, pollInterval time.Duration, extra ...string) (*Device, error) {
+	return a.startEmulator(ctx, avdName, bootTimeout, pollInterval, true, extra)
+}
+
+func (a *ADB) startEmulator(ctx context.Context, avdName string, bootTimeout, pollInterval time.Duration, exact bool, extra []string) (*Device, error) {
 	if bootTimeout == 0 {
 		bootTimeout = 120 * time.Second
 	}
@@ -100,7 +111,7 @@ func (a *ADB) StartEmulator(ctx context.Context, avdName string, bootTimeout, po
 	}
 
 	// Start the emulator in background
-	cmd := exec.CommandContext(ctx, "emulator", "-avd", avdName, "-no-audio", "-no-boot-anim")
+	cmd := exec.CommandContext(ctx, "emulator", append([]string{"-avd", avdName, "-no-audio", "-no-boot-anim"}, extra...)...)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("adb: emulator start: %w", err)
 	}
@@ -111,6 +122,12 @@ func (a *ADB) StartEmulator(ctx context.Context, avdName string, bootTimeout, po
 		devices, err := a.Devices(ctx)
 		if err == nil {
 			for _, d := range devices {
+				if exact {
+					if d.Name == avdName && a.bootCompleted(ctx, d.ID) {
+						return &d, nil
+					}
+					continue
+				}
 				if d.Name == avdName || strings.Contains(d.Name, avdName) || strings.Contains(d.ID, "emulator") {
 					return &d, nil
 				}
@@ -119,6 +136,53 @@ func (a *ADB) StartEmulator(ctx context.Context, avdName string, bootTimeout, po
 		time.Sleep(pollInterval)
 	}
 	return nil, fmt.Errorf("adb: emulator %q did not appear within %s", avdName, bootTimeout)
+}
+
+// SetDeviceLocale makes the whole emulator (system UI, apps, dialogs) run in the language and region bcp47 (de-DE). It
+// needs a rootable image (google_apis or the plain AOSP one, not a Play Store image): it restarts adbd as root, sets
+// persist.sys.locale and restarts the framework (`stop; start`), then waits until Android has booted again.
+func (a *ADB) SetDeviceLocale(ctx context.Context, serial, bcp47 string, timeout time.Duration) error {
+	if timeout == 0 {
+		timeout = 120 * time.Second
+	}
+	if _, err := a.run(ctx, "-s", serial, "root"); err != nil {
+		return fmt.Errorf("set device locale: adb root: %w", err)
+	}
+	if _, err := a.run(ctx, "-s", serial, "wait-for-device"); err != nil {
+		return fmt.Errorf("set device locale: %w", err)
+	}
+	if _, err := a.Shell(ctx, serial, "setprop", "persist.sys.locale", bcp47); err != nil {
+		return fmt.Errorf("set device locale: setprop failed (a Play Store system image cannot be rooted; use a google_apis image): %w", err)
+	}
+	if out, _ := a.Shell(ctx, serial, "getprop", "persist.sys.locale"); strings.TrimSpace(string(out)) != bcp47 {
+		return fmt.Errorf("set device locale: the emulator did not accept persist.sys.locale (a Play Store system image cannot be rooted; use a google_apis image)")
+	}
+	if _, err := a.Shell(ctx, serial, "stop"); err != nil {
+		return fmt.Errorf("set device locale: stop: %w", err)
+	}
+	if _, err := a.Shell(ctx, serial, "start"); err != nil {
+		return fmt.Errorf("set device locale: start: %w", err)
+	}
+	// sys.boot_completed still reads 1 for a moment after the restart; let it reset first.
+	time.Sleep(5 * time.Second)
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if a.bootCompleted(ctx, serial) {
+			time.Sleep(5 * time.Second) // let the launcher and the settings provider come up in the new language
+			return nil
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return fmt.Errorf("set device locale: %s did not finish booting within %s", serial, timeout)
+}
+
+// bootCompleted reports whether Android on the device has finished booting.
+func (a *ADB) bootCompleted(ctx context.Context, serial string) bool {
+	out, err := a.Shell(ctx, serial, "getprop", "sys.boot_completed")
+	return err == nil && strings.TrimSpace(string(out)) == "1"
 }
 
 // Forward creates an adb forward rule: tcp:hostPort -> tcp:devicePort.

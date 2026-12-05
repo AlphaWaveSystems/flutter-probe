@@ -17,7 +17,7 @@ Commands that interact with the app's UI.
 | `type` | `type "text" into "Field"` | Enter text into a text field |
 | `clear` | `clear "Field"` | Clear the contents of a text field |
 | `swipe` | `swipe up/down/left/right [on "X" [from N percent]] [over N percent]` | Swipe gesture on screen or widget; `over N percent` sets how far it travels, 1 to 100 percent of the element or screen (default 50). `from N percent` sets where a swipe on a target starts, counted from the edge it starts at (the bottom for up, the left for right): `swipe right on "Menu" from 2 percent` is an edge swipe for a drawer. Without it the swipe starts at the centre. It needs a target and a probe_agent that reports the `swipe_from` capability. The start is in the target's own coordinates, so a target under a scale transform starts at the wrong point |
-| `tap at`, `double tap at`, `long press at`, `swipe from ... to ...` | `tap at 50%,50%` / `tap at 120,300` / `long press "Item" at 90%,50%` / `swipe from 50%,80% to 50%,20% [over N ms]`: a gesture at a point (percent of the screen or element, or logical pixels). Needs an agent that reports `point_input` |
+| `tap at`, `double tap at`, `long press at`, `swipe from ... to ...` | `tap at 50%,50%` / `tap at 120,300` / `long press "Item" at 90%,50%` / `swipe from 50%,80% to 50%,20% [over N ms]` / `tap "Item" 3 times [every 200 ms]`: a gesture at a point (percent of the screen or element, or logical pixels). Needs an agent that reports `point_input` |
 | `scroll` | `scroll up/down` | Scroll within a scrollable widget (`down` reveals later content) |
 | `scroll until` | `scroll down until "Item" appears` | Keep scrolling until the target is on screen; stops at the end of the list |
 | `drag` | `drag #source to #target` | Drag one widget to another |
@@ -203,6 +203,7 @@ Commands that control test execution flow.
 | `repeat N times` | `repeat 5 times` | Loop an indented block N times |
 | `repeat while` | `repeat while "Load more" appears up to 5 times` | Loop while the text is visible, at most N times (default 10) |
 | `repeat until` | `repeat until "Done" appears up to 5 times` | Loop until the text is visible, at most N times (default 10); fails at the bound |
+| `repeat while/until` (value) | `repeat until "<n>" equals "3" up to 8 times` | Loop on a comparison of script text (`equals`, `does not equal`, `contains`, `does not contain`, `is empty`, `is not empty`), re-read before every iteration |
 | `retry N times` | `retry 3 times` | Re-run an indented block from the top on failure, up to N attempts, stopping at the first success |
 
 ## Conditional Actions (if visible)
@@ -320,6 +321,7 @@ React to what the backend returned (the app's `dart:io` HTTP traffic; agent 0.22
 | `see response` | `see response "/api/me" status 200` · `contains "x"` · `json "data.plan" equals "pro"` · `json "a.b" exists` · `json "a.b" is number` · `json "a.b" is not null` · `matches contract` | Check the newest matching response; `is <type>` / `is not <type>` checks the JSON type at a path (number, string, boolean, array, object, null; a missing path fails); `matches contract` checks status, content type and body against `contracts.openapi` (a body cut at 64 KiB or a url the contract does not declare is "not checked" and fails) |
 | `store response` | `store response "/api/me" json "data.plan" as plan` | Keep a value from the body in `<plan>` |
 | `if platform` | `if platform is android` · `if platform is ios` (with `otherwise`) | Branch on the connected device's platform |
+| `if` (value) | `if "<n>" equals "3"` | Branch on a comparison of script text (optional `otherwise`), with the checks of `assert`; nothing on the screen is read |
 | `if response` | `if response "/api/me" json "data.plan" equals "pro"` | Branch on the newest matching response |
 | `see exactly N requests` | `see exactly 2 requests GET "/api/orders"` · `see no requests "/x"` | Count the requests the app made |
 | `clear recorded requests` | `clear recorded requests` | Forget what was recorded so far |

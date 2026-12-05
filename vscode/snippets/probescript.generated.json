@@ -119,6 +119,11 @@
     "body": "erase ${1:5} characters",
     "description": "Backspace the focused text field N times (1 to 100; erase characters is 50, like Maestro's eraseText). A field shorter than N is emptied. Needs a probe_agent that reports press_key"
   },
+  "if (value)": {
+    "prefix": "if \"<n>\" equals \"3\"",
+    "body": "if \"${1:<n>}\" equals \"${2:3}\"",
+    "description": "Branch on a comparison of script text (optional otherwise), with the checks of assert; nothing on the screen is read"
+  },
   "l10n \"key\"": {
     "prefix": "tap l10n \"saveButton\"",
     "body": "tap l10n \"${1:saveButton}\"",
@@ -168,6 +173,11 @@
     "prefix": "repeat while \"Load more\" appears up to 5 times",
     "body": "repeat while \"${1:Load more}\" appears up to ${2:5} times",
     "description": "Loop while the text is visible, at most N times (default 10)"
+  },
+  "repeat while/until (value)": {
+    "prefix": "repeat until \"<n>\" equals \"3\" up to 8 times",
+    "body": "repeat until \"${1:<n>}\" equals \"${2:3}\" up to ${3:8} times",
+    "description": "Loop on a comparison of script text (equals, does not equal, contains, does not contain, is empty, is not empty), re-read before every iteration"
   },
   "retry N times": {
     "prefix": "retry 3 times",

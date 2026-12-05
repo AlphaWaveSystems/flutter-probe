@@ -23,6 +23,7 @@ const widgetFamilies = <String>[
   'layout',
   'gestures',
   'pickers',
+  'points',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -38,6 +39,7 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'layout' => const LayoutFamilyScreen(),
   'gestures' => const GesturesFamilyScreen(),
   'pickers' => const PickersFamilyScreen(),
+  'points' => const PointsFamilyScreen(),
   _ => null,
 };
 
@@ -1689,6 +1691,145 @@ class _PickersFamilyScreenState extends State<PickersFamilyScreen> {
           ),
           _state('wf_icon_menu_state', 'Icon menu: $_iconMenu'),
         ],
+      ),
+    );
+  }
+}
+
+/// Point input (FP-169, FP-249): a screen that records where each pointer went down and came up, so a test can check that `tap at 25%,40%`
+/// landed where it was asked to. The whole screen is one `Listener` (it logs the position as a share of the view and in logical pixels), a
+/// 300 x 200 "Map" box inside it has a `Listener` of its own (it logs the position as a share of the box), and a `Dismissible` sits in a band
+/// from 70% to 80% of the screen's height, so `swipe from 90%,75% to 10%,75%` dismisses it. State texts: `Down: 25.0%,40.0% (103,320 px)`,
+/// `Up: ...`, `Downs: N`, `Min gap: N ms`, `Hold: N ms`, `Map down: 80.0%,20.0%`, `Swipe: 90.0%,75.0% to 10.0%,75.0%`, `Dismissed: no|yes`.
+/// Each percent has one decimal, which on a 400 dp wide screen is 0.4 dp: finer than the 2 px a point step has to hit.
+class PointsFamilyScreen extends StatefulWidget {
+  const PointsFamilyScreen({super.key});
+
+  @override
+  State<PointsFamilyScreen> createState() => _PointsFamilyScreenState();
+}
+
+class _PointsFamilyScreenState extends State<PointsFamilyScreen> {
+  static const _mapSize = Size(300, 200);
+  Offset? _down;
+  Offset? _up;
+  Offset? _mapDown;
+  Size _view = Size.zero;
+  int _downs = 0;
+  int? _minGapMs;
+  int? _holdMs;
+  DateTime? _lastDown;
+  Offset? _swipeFrom;
+  Offset? _swipeTo;
+  bool _dismissed = false;
+
+  static String _pct(Offset o, Size size) =>
+      '${(o.dx / size.width * 100).toStringAsFixed(1)}%,${(o.dy / size.height * 100).toStringAsFixed(1)}%';
+
+  static String _px(Offset o) => '${o.dx.round()},${o.dy.round()}';
+
+  void _onDown(PointerDownEvent e) {
+    final now = DateTime.now();
+    setState(() {
+      _down = e.position;
+      _up = null;
+      _swipeFrom = e.position;
+      _downs++;
+      final last = _lastDown;
+      if (last != null) {
+        final gap = now.difference(last).inMilliseconds;
+        if (gap < 3000) _minGapMs = _minGapMs == null ? gap : (gap < _minGapMs! ? gap : _minGapMs);
+      }
+      _lastDown = now;
+    });
+  }
+
+  void _onUp(PointerUpEvent e) {
+    final at = _lastDown;
+    setState(() {
+      _up = e.position;
+      _swipeTo = e.position;
+      if (at != null) _holdMs = DateTime.now().difference(at).inMilliseconds;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _view = MediaQuery.of(context).size;
+    final down = _down;
+    final up = _up;
+    final mapDown = _mapDown;
+    final from = _swipeFrom;
+    final to = _swipeTo;
+    return Scaffold(
+      body: Listener(
+        key: const ValueKey('wf_pt_screen'),
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onDown,
+        onPointerUp: _onUp,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 8,
+              top: 40,
+              right: 8,
+              child: IgnorePointer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _state('wf_pt_down', 'Down: ${down == null ? 'none' : '${_pct(down, _view)} (${_px(down)} px)'}'),
+                    _state('wf_pt_up', 'Up: ${up == null ? 'none' : '${_pct(up, _view)} (${_px(up)} px)'}'),
+                    _state('wf_pt_downs', 'Downs: $_downs'),
+                    _state('wf_pt_gap', 'Min gap: ${_minGapMs ?? 'none'} ms'),
+                    _state('wf_pt_hold', 'Hold: ${_holdMs ?? 'none'} ms'),
+                    _state('wf_pt_map', 'Map down: ${mapDown == null ? 'none' : _pct(mapDown, _mapSize)}'),
+                    _state(
+                      'wf_pt_swipe',
+                      'Swipe: ${from == null || to == null || _downs == 0 ? 'none' : '${_pct(from, _view)} to ${_pct(to, _view)}'}',
+                    ),
+                    _state('wf_pt_dismissed', 'Dismissed: ${_dismissed ? 'yes' : 'no'}'),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: (_view.width - _mapSize.width) / 2,
+              top: _view.height * 0.38,
+              width: _mapSize.width,
+              height: _mapSize.height,
+              child: Semantics(
+                identifier: 'wf_pt_mapbox',
+                child: Listener(
+                  key: const ValueKey('wf_pt_mapbox'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) => setState(() => _mapDown = e.localPosition),
+                  child: Container(
+                    color: Colors.teal.shade100,
+                    alignment: Alignment.center,
+                    child: const Text('Map'),
+                  ),
+                ),
+              ),
+            ),
+            if (!_dismissed)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: _view.height * 0.70,
+                height: _view.height * 0.10,
+                child: Dismissible(
+                  key: const ValueKey('wf_pt_dismiss'),
+                  direction: DismissDirection.horizontal,
+                  onDismissed: (_) => setState(() => _dismissed = true),
+                  child: Container(
+                    color: Colors.amber.shade200,
+                    alignment: Alignment.center,
+                    child: const Text('Dismiss me'),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

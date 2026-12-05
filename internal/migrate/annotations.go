@@ -1046,6 +1046,9 @@ func (w *annWriter) conditional(c parser.ConditionalStep, depth int) ([]string, 
 	if c.Platform != "" {
 		return nil, gapForm("if-step", "only the text \"appears\" condition is covered; the \"platform ...\" condition has no form")
 	}
+	if c.Value != nil {
+		return nil, gapForm("if-step", "only the text \"appears\" condition is covered; the comparison of two texts has no form")
+	}
 	parts := []bodyPart{{"then", c.Then}}
 	if len(c.Else) > 0 {
 		parts = append(parts, bodyPart{"otherwise", c.Else})
@@ -1054,7 +1057,7 @@ func (w *annWriter) conditional(c parser.ConditionalStep, depth int) ([]string, 
 }
 
 func (w *annWriter) loop(l parser.LoopStep, depth int) ([]string, *annotationGap) {
-	if l.Condition != "" {
+	if l.Condition != "" || l.Value != nil {
 		return nil, gapForm("repeat-step", "only the counted form is covered; \"repeat while\" and \"repeat until\" have no form")
 	}
 	return w.block("Repeat", []string{strconv.Itoa(l.Count)}, "body", l.Body, depth), nil
