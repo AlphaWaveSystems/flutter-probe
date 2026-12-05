@@ -1,0 +1,37 @@
+# The negative variants of probe-tests/widgets/keyboard.probe (FP-277): every test below does what a person could not (touch a control under the
+# keyboard), and every one must FAIL with `is under the on-screen keyboard`. Before the fix they all passed. Run it like the other negative files:
+#
+#   cp probe-tests/negative/keyboard.probe.expect-fail /tmp/keyboard-negative.probe
+#   probe test /tmp/keyboard-negative.probe --config probe-tests/probe.yaml --device <serial>      # (the keyboard build, no --close-keyboard-before-action)
+#
+# Expected: 0 passed, 4 failed. A test that passes is a finding: the agent no longer holds back a step under the keyboard.
+
+before each test
+  restart the app
+  wait until #wf_kb_notes_state appears
+  # the window takes focus a moment after a relaunch, and a focus request before that does not bring the keyboard up (seen on an Android emulator)
+  wait 3 seconds
+
+# Expected: tap target text("Sign in") is under the on-screen keyboard at (..., ...); the keyboard starts at y=...
+test "N1 tap under the keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  tap "Sign in"
+
+# Expected: long press target text("Hold me") is under the on-screen keyboard
+test "N2 long press under the keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  long press "Hold me"
+
+# Expected: double tap target text("Double me") is under the on-screen keyboard
+test "N3 double tap under the keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  double tap "Double me"
+
+# Expected: type into target #wf_kb_notes is under the on-screen keyboard
+test "N4 type into a field under the keyboard"
+  tap #wf_kb_email
+  wait 1 seconds
+  type "hello" into #wf_kb_notes

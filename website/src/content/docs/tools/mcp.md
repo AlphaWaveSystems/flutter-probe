@@ -456,6 +456,7 @@ The `run_tests` tool has named parameters for common options (`paths`, `include_
 | `--host <ip> --token <t>` | WiFi mode for physical devices |
 | `--agent-port 48700` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=48700` so simulators don't collide. A failed dial names the process holding the port. |
 | `--grant notifications,camera` | Pre-grant OS permissions before the first test (Android `pm grant`, iOS simulator `simctl privacy`; iOS notifications: a watcher taps Allow when the alert appears) |
+| `--close-keyboard-before-action` | Close the on-screen keyboard first when the target of a tap, long press, double tap or type-into lies under it (`flags: ["--close-keyboard-before-action"]`). Without it such a step fails with `is under the on-screen keyboard` and the hint to add `close keyboard` |
 | `--disable-animations` | Set a tiny `timeDilation` (0.001) so animations end within a frame |
 | `-y`, `--yes` | Refused over MCP. `--yes` is the person's consent to a destructive step such as `clear app data`, so a `-y` in any argument (`flags`, `paths`, `tag`, `device`, `composite_devices`) is refused. Run such a test from a terminal with `probe test --yes`. A short flag group that contains a `y`, such as `-vy`, is refused too, since it can carry `-y`. |
 | `--video` | Record device screen during the run |

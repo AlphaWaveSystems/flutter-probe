@@ -906,7 +906,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			if a.Sel == nil {
 				return fmt.Errorf("tap: missing selector at line %d", a.Line)
 			}
-			return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+			return e.client.Tap(ctx, forAction(toSelectorParam(e.resolveSelector(*a.Sel))))
 		})
 
 	case parser.VerbDoubleTap:
@@ -916,7 +916,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		if a.Sel == nil {
 			return fmt.Errorf("double tap: missing selector at line %d", a.Line)
 		}
-		return e.client.DoubleTap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		return e.client.DoubleTap(ctx, forAction(toSelectorParam(e.resolveSelector(*a.Sel))))
 
 	case parser.VerbLongPress:
 		if a.At != nil {
@@ -925,13 +925,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		if a.Sel == nil {
 			return fmt.Errorf("long press: missing selector at line %d", a.Line)
 		}
-		return e.client.LongPress(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		return e.client.LongPress(ctx, forAction(toSelectorParam(e.resolveSelector(*a.Sel))))
 
 	case parser.VerbType:
 		text := e.resolve(a.Text)
 		var sel probelink.SelectorParam
 		if a.Sel != nil {
-			sel = toSelectorParam(e.resolveSelector(*a.Sel))
+			sel = forAction(toSelectorParam(e.resolveSelector(*a.Sel)))
 		}
 		return e.client.TypeText(ctx, sel, text)
 
@@ -1034,10 +1034,10 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		// Name is the legacy pre-selector field, kept as a text-selector
 		// fallback for any step built programmatically the old way.
 		if a.Sel != nil {
-			return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+			return e.client.Tap(ctx, forAction(toSelectorParam(e.resolveSelector(*a.Sel))))
 		}
 		if a.Name != "" {
-			return e.client.Tap(ctx, probelink.SelectorParam{Kind: "text", Text: e.resolve(a.Name), Loose: LooseMatching()})
+			return e.client.Tap(ctx, forAction(probelink.SelectorParam{Kind: "text", Text: e.resolve(a.Name), Loose: LooseMatching()}))
 		}
 		return fmt.Errorf("toggle: missing selector at line %d", a.Line)
 

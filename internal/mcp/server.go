@@ -490,6 +490,7 @@ Key flags for the flags parameter:
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
   --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
+  --close-keyboard-before-action  close the on-screen keyboard first when the target of a tap, long press, double tap or type into lies under it (without it that step fails with "is under the on-screen keyboard"; a script can also say close keyboard before the step)
   --video                     record device screen during the run
   --stream                    emit one ndjson line per test as it completes (requires --format json)
 

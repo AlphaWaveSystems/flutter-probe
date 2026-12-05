@@ -1,0 +1,20 @@
+# The negative variant of probe-tests/widgets/keyboardscroll.probe (FP-277): the test below taps a button the keyboard pushed below the visible edge of a
+# scroll view, and must FAIL with `is under the on-screen keyboard`. Before the fix it passed with a warning at most while the screen did not change.
+#
+#   cp probe-tests/negative/keyboardscroll.probe.expect-fail /tmp/keyboardscroll-negative.probe
+#   probe test /tmp/keyboardscroll-negative.probe --config probe-tests/probe.yaml --device <serial>      # (the keyboardscroll build)
+#
+# Expected: 0 passed, 1 failed.
+
+before each test
+  restart the app
+  wait until #wf_kbs_signin_state appears
+  # the window takes focus a moment after a relaunch, and a focus request before that does not bring the keyboard up (seen on an Android emulator)
+  wait 3 seconds
+
+# The button is below the visible edge, not covered by anything Flutter can see.
+# Expected: tap target text("Sign in") is under the on-screen keyboard
+test "N1 tap on a button the keyboard pushed below the visible edge (keyboardscroll build)"
+  tap #wf_kbs_email
+  wait 1 seconds
+  tap "Sign in"

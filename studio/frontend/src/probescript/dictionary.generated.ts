@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "97202c2f30ac86e6a06809a077f256ae8edc72a0bc02667704ab386ad8d35f66";
+export const SOURCE_SHA256 = "997e281d4b82d3f22262afaf4150ed2eaa276ee77beb8b1784e50a2e772fe225";
 
 export const COMMANDS = [
   {
@@ -98,7 +98,7 @@ export const COMMANDS = [
   {
     "command": "close",
     "syntax": "close keyboard",
-    "description": "Dismiss the on-screen keyboard",
+    "description": "Dismiss the on-screen keyboard. A `tap`, `long press`, `double tap` or `type ... into` whose target lies under the keyboard fails and says to add this step (or run with `--close-keyboard-before-action`)",
     "category": "Actions"
   },
   {
