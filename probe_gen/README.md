@@ -10,7 +10,7 @@ and emits matching `.probe` test files into `tests/generated/`.
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.9.9
-  flutter_probe_agent: ^0.33.0
+  flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.9.9

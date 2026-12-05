@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+
+## 0.34.0 - 2026-12-05
+- Capabilities reported in the `probe.ping` handshake since 0.33.0: `type_at_caret` (FP-279), `selector_state` (FP-259), `selector_chains` (FP-241), `text_match` (FP-258) and `launch_arguments` (FP-262). The CLI refuses a step that needs one an older agent does not report, except bare `type`, which falls back to replacing the text and warns.
+- The screenshot answer carries `keyboardInset` (FP-278), and on an iOS simulator the agent writes the port it listens on to `tmp/probe/port` (FP-281); neither is a capability, and an older CLI or an older agent ignores them.
+- **Behaviour changes**: a step under the on-screen keyboard fails or, with `close_keyboard`, closes it first (FP-277); bare `type` inserts at the caret (FP-279); `enabled` and `disabled` leave out a plain `Text` (FP-279); `rotate`, `shake` and `toggle` return an error instead of answering ok. Use this agent with CLI 0.34.0 to get them; an older agent keeps the old behaviour.
 - Added (FP-278): the `probe.screenshot` answer carries `keyboardInset`, the height of the on-screen keyboard in logical pixels (the view's bottom inset), when one is up. The capture itself is still the Flutter surface only; the CLI uses the field to say next to a surface-only frame that the keyboard is not in it, and takes the device's whole screen on a simulator or emulator. An older agent does not send it and the CLI then says nothing about the keyboard.
 - Changed (FP-279): `type` with no target (`type "x"`, the focused field) inserts the text at the caret of the focused field, replacing a selection, as the keyboard does, instead of replacing the whole text; `type "x"` into a named field still sets the whole text. The agent reports the new capability `type_at_caret`; an older agent replaces the text and the CLI warns.
 - Fixed (FP-279): a scroll step (`scroll`, `scroll ... until`) that is undone, or that runs while the view changes size (the on-screen keyboard sliding in), waits until the view has had the same size on three looks 50 ms apart (two seconds in all) and steps again, and `scroll ... until` waits once for a keyboard that is already moving; on an iOS simulator `scroll up until` right after typing used up its 25 steps before the keyboard stopped.
