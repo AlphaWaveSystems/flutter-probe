@@ -305,6 +305,9 @@ Make real API requests from tests:
 ```
 call POST "https://api.example.com/seed" with body "{\"env\":\"test\"}"
 call GET "https://api.example.com/health"
+call POST "https://api.example.com/login" with body "{\"user\":\"a\"}" and store json "data.token" as token
+call PATCH "https://api.example.com/users/1" with header "Authorization: Bearer <token>" and body "{\"name\":\"new\"}"
+call POST "https://api.example.com/avatar" with field "caption" "me" and file "avatar" "fixtures/me.png"
 ```
 
 ### Clipboard and device control

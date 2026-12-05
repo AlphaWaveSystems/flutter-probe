@@ -910,7 +910,7 @@ var expectedSetVarCalls = map[setVarCall]int{
 	{"Executor.runAction", "len(by) > 0"}:         1, // store: a copy of a tainted value is tainted
 	{"Executor.runAction", "e.clipboard().get()"}: 1, // paste: the taint of what was copied
 	{"Executor.runReadWithAI", "false"}:           1, // the text an AI provider read from a screenshot (a stated limit)
-	{"Executor.runHTTPCall", "false"}:             2, // response.status and response.body (a stated limit)
+	{"Executor.runHTTPCall", "false"}:             3, // response.status and response.body, and the values `and store json` takes from the response (a stated limit)
 	{"Executor.runHTTPStep", "false"}:             1, // store response (a stated limit)
 	{"Executor.runRecipeCall", "false"}:           1, // a recipe parameter: the argument text is expanded where it is used
 	{"Executor.runStoreText", "false"}:            1, // the text of a widget of the app (not a page)

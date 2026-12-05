@@ -1074,19 +1074,42 @@ test "biometrics"
 ### HTTP calls
 
 ```ebnf
-http-call-step = "call" , fillers , [ "get" | "post" | "put" | "delete" ] , fillers , [ STRING ] , fillers ,
-                 [ "with" , fillers , [ "body" ] , fillers , [ STRING ] ] ;      (* method default: GET *)
+http-call-step   = "call" , fillers , [ call-method ] , fillers , [ STRING ] ,
+                   { fillers , ( "with" | "and" ) , fillers , call-part } ;      (* method default: GET *)
+call-method      = "get" | "post" | "put" | "delete" | "patch" | "head" | "options" ;
+call-part        = [ "body" ] , fillers , STRING                                 (* the request body; one per call *)
+                 | "header" , fillers , STRING                                   (* "Name: value" *)
+                 | "field" , fillers , STRING , fillers , STRING                 (* multipart: name, text *)
+                 | "file" , fillers , STRING , fillers , STRING                  (* multipart: name, path of a file *)
+                 | "store" , fillers , "json" , fillers , STRING , fillers , "as" , fillers , ( WORD | STRING ) ;
 ```
 
 Calls run on the CLI, not on the device. The response is available as `"<response.status>"` and
-`"<response.body>"`.
+`"<response.body>"`. Any `<variable>` in the url, a header, a body, a field, a file path or a JSON path is expanded
+when the step runs (a value read from a page is refused, as for every step that sends text out of the UI).
+
+- `with header "Name: value"` adds a request header; repeat it (`and header "..."`) for more. The text before the first
+  colon is the name. `Host` sets the host the server sees. A body gets `Content-Type: application/json` unless a
+  `Content-Type` header says otherwise.
+- `with field "name" "text"` and `with file "name" "path"` build a `multipart/form-data` body, in the order written. A file
+  is sent under its own file name with a content type taken from its extension (`application/octet-stream` when unknown).
+  A call sends a body or form parts, not both (a parse error), and a `Content-Type` header cannot be combined with form parts
+  (the type carries the boundary), so that fails when the step runs.
+- `and store json "path" as name` keeps the value at a dotted JSON path of the response body (`data.id`, `items[0].id`, the
+  same paths as [`store response`](#backend-responses)) in a variable, usable as `<name>` afterwards. A path that is not in
+  the body fails the step. The status is not checked for you: `see "<response.status>"` (or `assert "<response.status>" equals "201"`)
+  does that.
+- A word after `with` or `and` that is none of the above is a parse error, so a header can never be dropped silently.
 
 ```probe
 test "http calls"
   call GET "https://api.example.com/health"
   call POST "https://api.example.com/seed" with body "{\"env\":\"test\"}"
   call PUT "https://api.example.com/users/1" with body "{\"name\":\"updated\"}"
+  call PATCH "https://api.example.com/users/1" with header "Authorization: Bearer <token>" and body "{\"name\":\"new\"}"
   call DELETE "https://api.example.com/sessions"
+  call POST "https://api.example.com/login" with body "{\"user\":\"a\"}" and store json "data.token" as token
+  call POST "https://api.example.com/avatar" with header "X-Token: <token>" and field "caption" "me" and file "avatar" "fixtures/me.png"
   see "<response.status>"
 ```
 

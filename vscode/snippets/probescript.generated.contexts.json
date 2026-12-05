@@ -2,8 +2,10 @@
   "add media": "test",
   "ai optional": "test",
   "allow permission": "test",
+  "and store json": "test",
   "call DELETE": "test",
   "call GET": "test",
+  "call PATCH": "test",
   "call POST": "test",
   "call PUT": "test",
   "clear": "test",
@@ -78,5 +80,7 @@
   "wait optional": "test",
   "wait until ... appears in webview": "test",
   "wait until appears matching": "test",
-  "with examples from": "file"
+  "with examples from": "file",
+  "with field / with file": "test",
+  "with header": "test"
 }

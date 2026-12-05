@@ -962,8 +962,12 @@ var grammarProductionExamples = []productionExample{
 	{production: "biometric-step", src: testBody(`biometric match`, `biometric no match`),
 		want: []string{"action:biometric_match", "action:biometric_no_match"}},
 	{production: "enroll-biometric-step", src: testBody(`enroll biometric`), want: []string{"action:enroll_biometric"}},
-	{production: "http-call-step", src: testBody(`call GET "u"`, `call POST "u" with body "{}"`, `call PUT "u" with body "{}"`, `call DELETE "u"`),
-		want: repeat("http_call", 4)},
+	{production: "http-call-step", src: testBody(`call GET "u"`, `call POST "u" with body "{}"`, `call PUT "u" with body "{}"`, `call DELETE "u"`,
+		`call PATCH "u" with body "{}"`, `call HEAD "u"`, `call OPTIONS "u"`,
+		`call GET "u" with header "Accept: text/plain"`, `call POST "u" with header "A: 1" and header "B: 2" and body "{}"`,
+		`call POST "u" with field "a" "b" and file "f" "p.png"`, `call GET "u" and store json "data.id" as id`,
+		`call GET "u" with header "A: 1" and store json "a" as x and store json "b" as "y"`),
+		want: repeat("http_call", 12)},
 
 	// block statements
 	{production: "if-step", src: "test \"t\"\n  if \"A\" appears\n    tap \"A\"\n  otherwise\n    tap \"B\"\n  if \"C\"\n    tap \"C\"\n  else\n    tap \"D\"\n  if platform is android\n    tap \"E\"\n  otherwise\n    tap \"F\"\n  if platform ios\n    tap \"G\"\n  if \"<n>\" equals \"3\"\n    tap \"H\"\n  otherwise\n    tap \"I\"\n  if \"<n>\" is not empty\n    tap \"J\"\n",

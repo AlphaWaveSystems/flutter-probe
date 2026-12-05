@@ -2470,19 +2470,72 @@ func (e *Executor) runHTTPCall(ctx context.Context, h parser.HTTPCallStep) error
 	if err != nil {
 		return err
 	}
+	headers := make([]string, 0, len(h.Headers))
+	for _, raw := range h.Headers {
+		v, err := e.forSink("call header", raw)
+		if err != nil {
+			return err
+		}
+		headers = append(headers, v)
+	}
+	parts := make([]parser.CallField, 0, len(h.Form))
+	for _, f := range h.Form {
+		name, err := e.forSink("call field", f.Name)
+		if err != nil {
+			return err
+		}
+		val, err := e.forSink("call field", f.Value)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, parser.CallField{Name: name, Value: val, File: f.File})
+	}
+	stores := make([]parser.CallStore, 0, len(h.Stores))
+	for _, st := range h.Stores {
+		path, err := e.forSink("call store", st.Path)
+		if err != nil {
+			return err
+		}
+		stores = append(stores, parser.CallStore{Path: path, Var: st.Var})
+	}
 
-	var req *http.Request
-	if body != "" {
-		req, err = http.NewRequestWithContext(ctx, h.Method, url, strings.NewReader(body))
+	var payload io.Reader
+	contentType := ""
+	switch {
+	case len(parts) > 0:
+		buf, ct, err := buildMultipart(parts)
 		if err != nil {
 			return fmt.Errorf("http call: %w", err)
 		}
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequestWithContext(ctx, h.Method, url, nil)
-		if err != nil {
-			return fmt.Errorf("http call: %w", err)
+		payload, contentType = buf, ct
+	case body != "":
+		payload, contentType = strings.NewReader(body), "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, h.Method, url, payload)
+	if err != nil {
+		return fmt.Errorf("http call: %w", err)
+	}
+	userContentType := false
+	for _, raw := range headers {
+		i := strings.Index(raw, ":")
+		name, value := strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:])
+		switch {
+		case name == "":
+			return fmt.Errorf("http call: a header is written \"Name: value\"")
+		case strings.EqualFold(name, "Host"):
+			req.Host = value
+		case strings.EqualFold(name, "Content-Type"):
+			if len(parts) > 0 {
+				return fmt.Errorf("http call: the Content-Type of a multipart call carries the boundary, so it cannot be set with a header")
+			}
+			userContentType = true
+			req.Header.Set(name, value)
+		default:
+			req.Header.Add(name, value)
 		}
+	}
+	if contentType != "" && !userContentType {
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
@@ -2497,6 +2550,13 @@ func (e *Executor) runHTTPCall(ctx context.Context, h parser.HTTPCallStep) error
 	e.setVar("response.status", strconv.Itoa(resp.StatusCode), false)
 	e.setVar("response.body", string(respBody), false)
 
+	for _, st := range stores {
+		v, ok := jsonLookup(string(respBody), st.Path)
+		if !ok {
+			return fmt.Errorf("http call %s %s: json %q not found in the response body (status %d)", h.Method, url, st.Path, resp.StatusCode)
+		}
+		e.setVar(st.Var, v, false)
+	}
 	return nil
 }
 

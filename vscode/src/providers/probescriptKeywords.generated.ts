@@ -13,6 +13,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "all",
   "allow",
   "allow permission",
+  "and store json",
   "animation",
   "animations",
   "app",
@@ -228,6 +229,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "widget",
   "with examples",
   "with examples from",
+  "with field",
+  "with header",
   "within",
 ];
 
@@ -239,6 +242,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "after each", insert: "after each" },
   { label: "ai optional", insert: "read \"${1:the code}\" with ai into otp optional" },
   { label: "allow permission", insert: "allow permission \"${1:camera}\"" },
+  { label: "and store json", insert: "call GET \"${1:url}\" and store json \"${2:data.id}\" as id" },
   { label: "assert", insert: "assert \"${1:<a>}\" equals \"${2:<b>}\"" },
   { label: "assert \"...\" equals", insert: "assert \"${1:<a>}\" equals \"${2:<b>}\"" },
   { label: "assert no defects with ai optional", insert: "assert no defects with ai optional" },
@@ -251,6 +255,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "bring the app to the foreground", insert: "bring the app to the foreground" },
   { label: "call DELETE", insert: "call DELETE \"${1:url}\"" },
   { label: "call GET", insert: "call GET \"${1:https://api.example.com/health}\"" },
+  { label: "call PATCH", insert: "call PATCH \"${1:url}\" with body \"${2:{...\\}}\"" },
   { label: "call POST", insert: "call POST \"${1:url}\" with body \"${2:{...\\}}\"" },
   { label: "call PUT", insert: "call PUT \"${1:url}\" with body \"${2:{...\\}}\"" },
   { label: "clear", insert: "clear \"${1:Field}\"" },
@@ -429,7 +434,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "with examples", insert: "with examples" },
   { label: "with examples from", insert: "with examples from \"${1:file.csv}\"" },
   { label: "with examples:", insert: "with examples:" },
+  { label: "with field / with file", insert: "call POST \"${1:url}\" with field \"${2:n}\" \"${3:v}\" and file \"${4:f}\" \"${5:path.png}\"" },
+  { label: "with header", insert: "call GET \"${1:url}\" with header \"${2:Name: value}\"" },
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "2c6955846eb1cb586667c1694ad0a053b8971900ec4b50a8ca805709d730bb9c";
+export const SOURCE_SHA256 = "1a2c5c4c53b739472ad1c832280add5efec78d88eba141cb8f335bc941955d91";
