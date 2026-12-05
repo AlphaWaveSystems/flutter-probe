@@ -337,6 +337,12 @@ func markStored(s parser.Step, defined map[string]bool) {
 			defined[n.Name] = true
 		}
 	}
+	if h, ok := s.(parser.HTTPCallStep); ok {
+		// `call ... and store json "path" as name` (FP-261) sets name from the response body.
+		for _, st := range h.Stores {
+			defined[st.Var] = true
+		}
+	}
 	if a, ok := s.(parser.ActionStep); ok && (a.Verb == parser.VerbStore || a.Verb == parser.VerbReadWithAI || a.Verb == parser.VerbStoreWebView || a.Verb == parser.VerbStoreText) {
 		defined[a.Name] = true
 	}

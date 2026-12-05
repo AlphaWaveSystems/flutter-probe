@@ -2137,7 +2137,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			name := "screenshot"
 			ref := ""
 			of := ""
-			threshold := 95.0
+			threshold := defaultScreenshotThreshold
 			var warns []string
 			switch v := val.(type) {
 			case string:

@@ -293,6 +293,9 @@ type VideoConfig struct {
 type VisualConfig struct {
 	Threshold  float64 `yaml:"threshold"`   // max allowed percentage of differing pixels, e.g. 0.5 means 0.5% (default: 0.5)
 	PixelDelta int     `yaml:"pixel_delta"` // per-pixel color distance threshold on a 0–255 scale; differences below this are ignored (default: 8)
+	// RequireBaseline makes `compare screenshot` fail when its baseline image does not exist, instead of saving the screenshot as the
+	// baseline and passing (the default). --visual-require-baseline sets it for one run.
+	RequireBaseline bool `yaml:"require_baseline"`
 }
 
 type DeviceEntry struct {
@@ -600,6 +603,7 @@ video:
 visual:
   threshold: 0.5                # max allowed pixel diff percentage (0.5 = 0.5%)
   pixel_delta: 8                # per-pixel color distance threshold (0–255)
+  require_baseline: false       # true: a missing baseline image fails the step instead of being created from the screenshot
 
 devices:
   - name: Pixel 7 Emulator

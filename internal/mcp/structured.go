@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -213,8 +214,9 @@ func structuredResp(id any, res map[string]any) *mcpResponse {
 }
 
 // runProbeSplit runs the probe binary and returns its standard output apart from its standard error, so status lines
-// cannot get into a JSON document.
-func (s *Server) runProbeSplit(args []string) (stdout string, err error) {
+// cannot get into a JSON document. The standard error is returned as well: the warnings in it (a tests.execution_order
+// name that matches no file, ...) go into the structured result.
+func (s *Server) runProbeSplit(args []string) (stdout, stderr string, err error) {
 	var so, se bytes.Buffer
 	cmd := s.command(args...)
 	cmd.Env = os.Environ()
@@ -222,15 +224,50 @@ func (s *Server) runProbeSplit(args []string) (stdout string, err error) {
 	err = cmd.Run()
 	if err != nil && so.Len() == 0 {
 		// Nothing on stdout: the stderr text is the only explanation there is.
-		return se.String(), err
+		return se.String(), se.String(), err
 	}
-	return so.String(), err
+	return so.String(), se.String(), err
 }
 
-// runTestsStructured runs `probe test` with --format json and returns the compact result.
+// ansiPattern matches the colour codes of the CLI's status lines.
+var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// statusWarnings returns the warning lines (the ones the CLI marks with a warning sign) of a run's standard error, without
+// colour codes, in order and once each. The text mode shows them because it returns both streams; the structured result
+// would otherwise drop them.
+func statusWarnings(stderr string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimSpace(ansiPattern.ReplaceAllString(line, ""))
+		msg, ok := strings.CutPrefix(line, "\u26a0")
+		if !ok {
+			continue
+		}
+		msg = strings.TrimSpace(msg)
+		if msg == "" || seen[msg] {
+			continue
+		}
+		seen[msg] = true
+		out = append(out, msg)
+	}
+	return out
+}
+
+// addWarnings puts the warning lines of a run's output into the result as "warnings", when there are any.
+func addWarnings(res map[string]any, output string) {
+	if w := statusWarnings(output); len(w) > 0 {
+		res["warnings"] = w
+	}
+}
+
+// runTestsStructured runs `probe test` with --format json and returns the compact result. The warnings of the run
+// (see statusWarnings) are in "warnings" when there are any.
 func (s *Server) runTestsStructured(id any, cmdArgs []string) *mcpResponse {
-	out, err := s.runProbeSplit(cmdArgs)
-	return structuredResp(id, structuredRun(out, exitCodeOf(err), err))
+	out, errOut, err := s.runProbeSplit(cmdArgs)
+	res := structuredRun(out, exitCodeOf(err), err)
+	addWarnings(res, errOut)
+	return structuredResp(id, res)
 }
 
 // runScriptStructured is run_script with format json.

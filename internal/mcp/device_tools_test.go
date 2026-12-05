@@ -214,9 +214,11 @@ func TestSetPermissionsBuildsTheCommands(t *testing.T) {
 				"adb -s emulator-5554 shell pm revoke com.example.app android.permission.ACCESS_FINE_LOCATION",
 				"adb -s emulator-5554 shell pm revoke com.example.app android.permission.ACCESS_COARSE_LOCATION"}},
 		{"android reset revokes and clears the flags", map[string]any{"device": "emulator-5554", "app": "com.example.app", "permission": "microphone", "action": "reset"},
-			[]string{"adb -s emulator-5554 shell pm revoke com.example.app android.permission.RECORD_AUDIO && pm clear-permission-flags com.example.app android.permission.RECORD_AUDIO user-set user-fixed"}},
+			[]string{"adb -s emulator-5554 shell pm revoke com.example.app android.permission.RECORD_AUDIO && pm clear-permission-flags com.example.app android.permission.RECORD_AUDIO user-set user-fixed",
+				"adb -s emulator-5554 shell dumpsys package com.example.app"}}, // after a reset: which of the permissions the manifest declares
 		{"android unset is reset", map[string]any{"device": "emulator-5554", "app": "com.example.app", "permission": "microphone", "action": "unset"},
-			[]string{"adb -s emulator-5554 shell pm revoke com.example.app android.permission.RECORD_AUDIO && pm clear-permission-flags com.example.app android.permission.RECORD_AUDIO user-set user-fixed"}},
+			[]string{"adb -s emulator-5554 shell pm revoke com.example.app android.permission.RECORD_AUDIO && pm clear-permission-flags com.example.app android.permission.RECORD_AUDIO user-set user-fixed",
+				"adb -s emulator-5554 shell dumpsys package com.example.app"}}, // after a reset: which of the permissions the manifest declares
 		{"android raw id", map[string]any{"device": "emulator-5554", "app": "com.example.app", "permission": "android.permission.READ_CONTACTS", "action": "grant"},
 			[]string{"adb -s emulator-5554 shell pm grant com.example.app android.permission.READ_CONTACTS"}},
 		{"android location never denies", map[string]any{"device": "emulator-5554", "app": "com.example.app", "permission": "location never", "action": "grant"},

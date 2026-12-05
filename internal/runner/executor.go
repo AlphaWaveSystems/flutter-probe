@@ -56,6 +56,7 @@ type Executor struct {
 	depth                int                // indentation depth for verbose logging
 	artifacts            []string           // collected screenshot paths (on-device)
 	visual               *visual.Comparator // nil if visual regression is not configured
+	warnOut              io.Writer          // where warnf writes; nil means os.Stderr
 	aiCfg                config.AIConfig    // from probe.yaml's ai: block
 	aiProvider           ai.VisionProvider  // nil unless ai.provider/ai.api_key are both set and valid
 	aiConfigErr          error              // set by SetAI when ai.provider has an unrecognized value
@@ -160,6 +161,16 @@ func (e *Executor) SetVar(key, value string) {
 // SetVisual configures visual regression comparison for this executor.
 func (e *Executor) SetVisual(c *visual.Comparator) {
 	e.visual = c
+}
+
+// warnf writes a warning line (the yellow sign the CLI uses) to standard error, where the structured results of the MCP tools
+// pick warnings up; a test sets warnOut to read it.
+func (e *Executor) warnf(format string, a ...any) {
+	w := e.warnOut
+	if w == nil {
+		w = os.Stderr
+	}
+	fmt.Fprintf(w, "    \033[33m\u26a0\033[0m  "+format+"\n", a...)
 }
 
 // SetAI configures the vision provider for "with ai" assertions from
@@ -1115,6 +1126,12 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			// before, a failed comparison named it only in the error text. DiffPath is empty when no file was written.
 			if result.DiffPath != "" {
 				e.artifacts = append(e.artifacts, result.DiffPath)
+			}
+			if result.Created {
+				// Nothing was compared: there was no baseline, so this screenshot became it. Say so where it cannot be missed (the
+				// step passes); visual.require_baseline makes it a failure instead (FP-280).
+				e.warnf("compare screenshot %q: there was no baseline image, so this screenshot was saved as %s and NOTHING WAS COMPARED; "+
+					"set visual.require_baseline: true in probe.yaml (or pass --visual-require-baseline) to fail on a missing baseline", a.Name, result.BaselinePath)
 			}
 			if !result.Passed {
 				if a.MatchPercent > 0 {

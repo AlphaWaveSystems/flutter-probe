@@ -61,7 +61,7 @@ var deviceTools = []mcpTool{
 	},
 	{
 		Name:        "set_permissions",
-		Description: `Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. permission is one of Maestro's names (bluetooth, calendar, camera, contacts, location, medialibrary, microphone, notifications, phone, sms, storage on Android; calendar, camera, contacts, location, medialibrary, microphone, motion, photos, reminders, siri on an iOS simulator), a full Android id such as android.permission.CAMERA, or all; a name the platform lacks (health, homekit, speech, usertracking, or photos on Android) is refused with the reason. iOS location takes a level: "location always", "location inuse", "location never"; "photos limited" cannot be set by simctl and is refused. action is grant, deny (revoke) or reset (also called unset: back to not asked yet so the OS prompts again; Android revokes and clears the user-set and user-fixed flags, iOS runs simctl privacy reset). The device and the app id must be named (use list_devices). An iOS simulator closes the app when a permission changes, so start it again afterwards; iOS cannot grant notifications this way (answer the alert with system_dialog). Physical iOS devices are not supported. Values are checked before anything runs.`,
+		Description: `Grant, deny or reset a runtime permission of one app on one named emulator or simulator, without a test: Android uses adb shell pm grant and revoke, an iOS simulator uses simctl privacy. permission is one of Maestro's names (bluetooth, calendar, camera, contacts, location, medialibrary, microphone, notifications, phone, sms, storage on Android; calendar, camera, contacts, location, medialibrary, microphone, motion, photos, reminders, siri on an iOS simulator), a full Android id such as android.permission.CAMERA, or all; a name the platform lacks (health, homekit, speech, usertracking, or photos on Android) is refused with the reason. iOS location takes a level: "location always", "location inuse", "location never"; "photos limited" cannot be set by simctl and is refused. action is grant, deny (revoke) or reset (also called unset: back to not asked yet, so the app is asked the next time it requests the permission and never if it does not; Android revokes and clears the user-set and user-fixed flags and, for a named permission, checks the manifest and says when the app does not declare it, iOS runs simctl privacy reset and states the condition because a simulator does not say whether the app uses the service). The device and the app id must be named (use list_devices). An iOS simulator closes the app when a permission changes, so start it again afterwards; iOS cannot grant notifications this way (answer the alert with system_dialog). Physical iOS devices are not supported. Values are checked before anything runs.`,
 		InputSchema: mcpSchema{Type: "object", Required: []string{"device", "app", "permission", "action"}, Properties: map[string]mcpProp{
 			"device":     {Type: "string", Description: "Serial (Android) or simulator UDID (iOS) of the device"},
 			"app":        {Type: "string", Description: "Application id (Android) or bundle id (iOS), such as com.example.app"},
@@ -435,7 +435,7 @@ func (s *Server) setPermissions(id any, rawArgs json.RawMessage) *mcpResponse {
 			}
 		}
 	}
-	verb := map[device.PermAction]string{device.PermAllow: "granted", device.PermDeny: "revoked", device.PermUnset: "reset (the OS asks again)"}[permissionActions[action]]
+	verb := map[device.PermAction]string{device.PermAllow: "granted", device.PermDeny: "revoked", device.PermUnset: "reset"}[permissionActions[action]]
 	var b strings.Builder
 	fmt.Fprintf(&b, "set_permissions %s (%s) %s: ", a.Device, p, a.App)
 	if len(done) > 0 {
@@ -449,6 +449,21 @@ func (s *Server) setPermissions(id any, rawArgs json.RawMessage) *mcpResponse {
 	}
 	if p == devsettings.IOS && len(done) > 0 {
 		b.WriteString("\nThe simulator closed the app when the permission changed: start it again.")
+	}
+	if permissionActions[action] == device.PermUnset && len(done) > 0 {
+		b.WriteString("\n")
+		if p == devsettings.IOS {
+			b.WriteString(iosResetNote(a.App))
+		} else {
+			// `all` covers every known permission, most of which no app declares: a list of those would say nothing, so only a named one is checked.
+			var dump string
+			if !strings.EqualFold(strings.TrimSpace(a.Permission), "all") {
+				if out, err := run.Run(ctx, "adb", "-s", a.Device, "shell", "dumpsys", "package", a.App); err == nil {
+					dump = string(out)
+				}
+			}
+			b.WriteString(androidResetNote(a.App, done, dump))
+		}
 	}
 	var resultErr error
 	if len(done) == 0 {

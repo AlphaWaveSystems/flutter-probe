@@ -113,6 +113,7 @@ function setConfigValue(config: ProbeConfig, section: string, key: string, value
       if (!config.visual) { config.visual = {}; }
       if (key === 'threshold' && !isNaN(numValue)) { config.visual.threshold = numValue; }
       if (key === 'pixel_delta' && !isNaN(numValue)) { config.visual.pixel_delta = numValue; }
+      if (key === 'require_baseline' && boolValue !== undefined) { config.visual.require_baseline = boolValue; }
       break;
     case 'tools':
       if (!config.tools) { config.tools = {}; }

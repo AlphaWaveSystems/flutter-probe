@@ -142,7 +142,7 @@ func compatCases() []compatCase {
 		{Group: capt, Command: "takeScreenshot", YAML: "- takeScreenshot: cart\n"},
 		{Group: capt, Command: "takeScreenshot", Variant: "cropOn an id", YAML: "- takeScreenshot:\n    path: card\n    cropOn:\n      id: price\n"},
 		{Group: capt, Command: "takeScreenshot", Variant: "cropOn a relative selector", YAML: "- takeScreenshot:\n    path: card\n    cropOn:\n      text: Total\n      below: Price\n"},
-		{Group: capt, Command: "assertScreenshot", YAML: "- assertScreenshot:\n    path: home.png\n    thresholdPercentage: 99\n", Note: "A reference image that does not exist is written on the first run instead of failing."},
+		{Group: capt, Command: "assertScreenshot", YAML: "- assertScreenshot:\n    path: home.png\n    thresholdPercentage: 99\n", Note: "A reference image that does not exist is written on the first run instead of failing, and the step says so; visual.require_baseline: true (or --visual-require-baseline) makes it fail like Maestro."},
 		{Group: capt, Command: "startRecording", YAML: "- startRecording: checkout\n"},
 		{Group: capt, Command: "stopRecording", YAML: "- stopRecording\n"},
 		{Group: capt, Command: "addMedia", YAML: "- addMedia:\n    - photo.png\n"},

@@ -80,6 +80,7 @@ export interface ProbeConfig {
   visual?: {
     threshold?: number;
     pixel_delta?: number;
+    require_baseline?: boolean;
   };
   tools?: {
     adb?: string;

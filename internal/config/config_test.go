@@ -436,6 +436,7 @@ video:
 visual:
   threshold: 1.0
   pixel_delta: 16
+  require_baseline: true
 recipes_folder: my_recipes
 reports_folder: my_reports
 environment:
@@ -480,6 +481,9 @@ environment:
 	if cfg.Visual.PixelDelta != 16 {
 		t.Errorf("pixel_delta: %d", cfg.Visual.PixelDelta)
 	}
+	if !cfg.Visual.RequireBaseline {
+		t.Error("visual.require_baseline: true was not read")
+	}
 	if cfg.Recipes != "my_recipes" {
 		t.Errorf("recipes: %q", cfg.Recipes)
 	}
@@ -523,5 +527,16 @@ func TestClearDataBeforeEachTestKey(t *testing.T) {
 	}
 	if cfg, err := config.Load(dir); err != nil || !cfg.Defaults.ClearDataBeforeEachTest {
 		t.Fatalf("set: %+v %v", cfg, err)
+	}
+}
+
+// FP-280: visual.require_baseline is off unless probe.yaml turns it on.
+func TestVisualRequireBaselineDefaultsToOff(t *testing.T) {
+	cfg, err := config.LoadFile("/nonexistent/path/probe.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Visual.RequireBaseline {
+		t.Error("require_baseline is on by default: an existing suite would start failing on its first-run baselines")
 	}
 }
