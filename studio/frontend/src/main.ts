@@ -162,6 +162,7 @@ monaco.editor.defineTheme("probe-dark", {
     { token: "string", foreground: "86efac" },
     { token: "string.escape", foreground: "fbbf24" },
     { token: "variable", foreground: "fbbf24" },
+    { token: "selector", foreground: "7dd3fc" },
     { token: "annotation", foreground: "f472b6" },
     { token: "comment", foreground: "96a5b9", fontStyle: "italic" },
     { token: "number", foreground: "fcd34d" },
