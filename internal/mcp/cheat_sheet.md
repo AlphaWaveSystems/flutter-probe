@@ -674,3 +674,11 @@ test "filler words"
   scroll down on the "Feed"
   wait for the page to load
 ```
+
+### 8. Semantic notes that EBNF cannot express
+
+```probe
+test "sign in with a default"
+  type "${TEST_USER:-guest@example.com}" into "Email"
+  open link "${BASE_URL:-https://example.com}/login"
+```
