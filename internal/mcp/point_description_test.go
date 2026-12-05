@@ -285,6 +285,8 @@ func TestMigrateMaestro_ConditionsFP251(t *testing.T) {
 	if strings.Contains(text, "repeat 1 times") {
 		t.Errorf("a script loop became repeat 1 times:\n%s", text)
 	}
+}
+
 // FP-249: write_test accepts a repeated tap and the file it wrote parses with the strict parser; a repeat on a step that does not repeat, or out of
 // range, is refused before anything is written.
 func TestWriteTestRepeatedTap(t *testing.T) {
