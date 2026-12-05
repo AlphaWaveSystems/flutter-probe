@@ -295,6 +295,14 @@
     ],
     "description": "Set the device's light or dark mode (auto is Android only)"
   },
+  "Set font scale": {
+    "prefix": "setfontscale",
+    "body": [
+      "set font scale ${1:1.3}",
+      "$0"
+    ],
+    "description": "Set the device's text size: an Android factor (0.5 to 3.0) or an iOS content size such as accessibility-large"
+  },
   "Set airplane mode": {
     "prefix": "setairplane",
     "body": [
@@ -382,6 +390,11 @@
     "prefix": "tapregex",
     "body": "tap regex \"${1:Item .*}\"",
     "description": "Tap the widget whose whole text matches the regular expression, like a Maestro text selector; a backslash is written twice in the string (needs a probe_agent that reports text_match)"
+  },
+  "Tap by state": {
+    "prefix": "tapstate",
+    "body": "tap \"${1:Save}\" ${2|enabled,disabled,checked,focused,selected,filled,empty|}",
+    "description": "Tap the widget that is in a state, to tell duplicated labels apart (needs a probe_agent that reports selector_state)"
   },
   "Containing selector": {
     "prefix": "tapcontaining",

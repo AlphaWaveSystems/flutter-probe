@@ -9,3 +9,4 @@ test "copy_text_from"
   erase characters
   erase 100 characters
   paste from clipboard
+  type "<clipboard>"

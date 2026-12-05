@@ -592,6 +592,12 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseActionSetAppearance()
 	case TOKEN_SET_AIRPLANE:
 		return p.parseActionSetAirplaneMode()
+	case TOKEN_SET_DARK_MODE:
+		return p.parseActionSetDarkMode()
+	case TOKEN_SET_ORIENTATION:
+		return p.parseActionSetOrientation()
+	case TOKEN_SET_FONT_SCALE:
+		return p.parseActionSetFontScale()
 	case TOKEN_TOGGLE_APPEARANCE:
 		return p.parseActionBareDevice(VerbToggleAppearance)
 	case TOKEN_TOGGLE_AIRPLANE:
@@ -789,7 +795,7 @@ func (p *Parser) parseActionTap() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "tap")
 	if err != nil {
 		return nil, err
@@ -828,12 +834,16 @@ func (p *Parser) parseActionType() (Step, error) {
 	var sel *Selector
 	// "into the 'Field' field"
 	if p.atTargetStart() {
-		s := p.parseSelector()
+		s := p.parseActionSelector()
 		sel = &s
 	}
 	// Skip trailing noise like "field", "button"
 	for p.peek().Type == TOKEN_FIELD || p.peek().Type == TOKEN_BUTTON {
 		p.advance()
+	}
+	// `type "x" into "Email" field focused`: the state may also follow the noise word.
+	if sel != nil {
+		p.parseStateFilter(sel)
 	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
@@ -963,7 +973,7 @@ func (p *Parser) parseActionLongPress() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "long press")
 	if err != nil {
 		return nil, err
@@ -984,7 +994,7 @@ func (p *Parser) parseActionDoubleTap() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "double tap")
 	if err != nil {
 		return nil, err
@@ -1175,7 +1185,7 @@ func (p *Parser) parseActionClear() (Step, error) {
 	line := p.peek().Line
 	p.advance() // clear
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
@@ -1437,7 +1447,7 @@ func (p *Parser) parseActionToggle() (Step, error) {
 	// a no-op — so even the accepted forms never actually toggled anything.
 	// Parse a real selector (text, #id, ordinal, ...) instead; the executor
 	// dispatches it as a tap, which is how a Switch actually toggles.
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	p.consumeNewline()
 	return ActionStep{Verb: VerbToggle, Sel: &sel, Line: line}, nil
 }
@@ -1475,6 +1485,18 @@ func (p *Parser) parseAssertSee(negated bool) (Step, error) {
 			p.consumeNewline()
 			return AssertStep{Negated: negated, Appearance: mode, Optional: optional, Line: line}, nil
 		}
+	}
+
+	// see dark mode / see light mode / don't see dark mode: the Maestro spelling of see appearance dark|light (FP-255). Only the unquoted
+	// words, which were an unknown-step error before, so a quoted "dark mode" text keeps its meaning.
+	if (p.peekLiteral("dark") || p.peekLiteral("light")) && p.peek().Type != TOKEN_STRING &&
+		p.peekAt(1).Type != TOKEN_STRING && strings.EqualFold(p.peekAt(1).Literal, "mode") {
+		mode := strings.ToLower(p.peek().Literal)
+		p.advance() // dark | light
+		p.advance() // mode
+		optional := p.checkOptional()
+		p.consumeNewline()
+		return AssertStep{Negated: negated, Appearance: mode, Optional: optional, Line: line}, nil
 	}
 
 	// see "text" in webview / don't see css:"..." in webview ["page"]
@@ -2238,10 +2260,20 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 	// collect idents / strings until newline
 	var parts, numParts []string
 	var args, numArgs []string
+	var named []NamedArg
 	hasNum := false
 	for p.peek().Type != TOKEN_NEWLINE && !p.atEOF() && p.peek().Type != TOKEN_DEDENT {
 		tok := p.advance()
 		switch tok.Type {
+		case TOKEN_ARGNAME:
+			// FP-260: NAME="value" / NAME=3; the lexer only makes the token when a string or a number follows
+			val := p.advance()
+			for _, n := range named {
+				if n.Name == tok.Literal {
+					return nil, fmt.Errorf("line %d: the argument %s is given twice in this recipe call", line, tok.Literal)
+				}
+			}
+			named = append(named, NamedArg{Name: tok.Literal, Value: val.Literal})
 		case TOKEN_STRING:
 			args = append(args, tok.Literal)
 			numArgs = append(numArgs, tok.Literal)
@@ -2260,7 +2292,7 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 		}
 	}
 	p.consumeNewline()
-	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Line: line}
+	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Named: named, Line: line}
 	if hasNum {
 		rc.NumName, rc.NumArgs = strings.Join(numParts, " "), numArgs
 	}
@@ -2393,6 +2425,45 @@ func (p *Parser) parseSelector() Selector {
 
 	// Fallback
 	return Selector{Kind: SelectorText, Text: ""}
+}
+
+// parseActionSelector reads the selector of an action step and then the state the widget has to be in, if one is written (FP-259): `tap "Save" enabled`,
+// `tap #agree checked`, `type "x" into "Email" focused`. Only the actions that act on one widget use it: `see` keeps its own `is <state>` check, which asserts
+// instead of filtering.
+func (p *Parser) parseActionSelector() Selector {
+	sel := p.parseSelector()
+	p.parseStateFilter(&sel)
+	return sel
+}
+
+// parseStateFilter reads one state word (enabled, disabled, checked, focused, selected, filled, empty) that follows a selector into sel.State, and consumes
+// nothing when the next token is not one. Before FP-259 such a word after an action's selector was a stray recipe call (an error at lint), so no script that
+// worked reads differently.
+func (p *Parser) parseStateFilter(sel *Selector) {
+	if sel.State != "" {
+		return
+	}
+	state := ""
+	switch p.peek().Type {
+	case TOKEN_ENABLED:
+		state = "enabled"
+	case TOKEN_DISABLED:
+		state = "disabled"
+	case TOKEN_CHECKED:
+		state = "checked"
+	case TOKEN_FOCUSED:
+		state = "focused"
+	case TOKEN_IDENT:
+		switch strings.ToLower(p.peek().Literal) {
+		case "selected", "filled", "empty":
+			state = strings.ToLower(p.peek().Literal)
+		}
+	}
+	if state == "" {
+		return
+	}
+	p.advance()
+	sel.State = state
 }
 
 // atMatchMode reports whether the next tokens are a match mode word (`exact` or `regex`) followed by a quoted text. Consumes nothing.
@@ -2737,6 +2808,68 @@ func (p *Parser) parseActionSetAirplaneMode() (Step, error) {
 	return ActionStep{Verb: VerbSetAirplaneMode, Name: tok.Literal, Line: line}, nil
 }
 
+// parseActionSetDarkMode handles the Maestro spelling of set appearance (FP-255): set dark mode on / set dark mode to off.
+// It produces the step `set appearance dark` or `set appearance light`, so nothing downstream knows the spelling.
+func (p *Parser) parseActionSetDarkMode() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set dark mode"
+	if p.peek().Type == TOKEN_TO {
+		p.advance()
+	}
+	tok := p.peek()
+	if (tok.Type != TOKEN_STRING && tok.Type != TOKEN_IDENT && tok.Type != TOKEN_ON_KW) || !airplaneStates[tok.Literal] {
+		return nil, fmt.Errorf("line %d: expected on or off after set dark mode", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set dark mode", line, next.Literal)
+	}
+	p.consumeNewline()
+	mode := "light"
+	if tok.Literal == "on" {
+		mode = "dark"
+	}
+	return ActionStep{Verb: VerbSetAppearance, Name: mode, Line: line}, nil
+}
+
+// parseActionSetOrientation handles the Maestro spelling of rotate (FP-255): set orientation landscape / set orientation to
+// "reverse-portrait". It produces the same step as `rotate`, whose value the run checks; here a value is required, because
+// `rotate` alone means portrait but `set orientation` alone is almost certainly an unfinished line.
+func (p *Parser) parseActionSetOrientation() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set orientation"
+	p.skipFillers()
+	tok := p.peek()
+	if tok.Type != TOKEN_IDENT && tok.Type != TOKEN_STRING {
+		return nil, fmt.Errorf("line %d: expected an orientation (portrait, landscape, reverse-portrait or reverse-landscape) after set orientation", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set orientation", line, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbRotate, Name: strings.ToLower(tok.Literal), Line: line}, nil
+}
+
+// parseActionSetFontScale handles: set font scale 1.3 / set font scale to "1.5" / set font scale accessibility-large (FP-255).
+// The value is an Android factor (0.5 to 3.0) or an iOS content size category; which one fits is checked when the step runs,
+// because the parser does not know the device. A number may be written bare or quoted.
+func (p *Parser) parseActionSetFontScale() (Step, error) {
+	line := p.peek().Line
+	p.advance() // compound "set font scale"
+	p.skipFillers()
+	tok := p.peek()
+	if tok.Type != TOKEN_INT && tok.Type != TOKEN_FLOAT && tok.Type != TOKEN_STRING && tok.Type != TOKEN_IDENT {
+		return nil, fmt.Errorf("line %d: expected a factor such as 1.3 or an iOS content size such as accessibility-large after set font scale", line)
+	}
+	p.advance()
+	if next := p.peek(); next.Type != TOKEN_NEWLINE && next.Type != TOKEN_EOF && next.Type != TOKEN_DEDENT {
+		return nil, fmt.Errorf("line %d: unexpected %q after set font scale", line, next.Literal)
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbSetFontScale, Name: tok.Literal, Line: line}, nil
+}
+
 // parseActionBareDevice handles the device steps that take no argument: toggle appearance, toggle airplane mode and
 // stop recording. Anything after the words is an error, so a typo such as `toggle appearance dark` is not dropped.
 func (p *Parser) parseActionBareDevice(verb ActionVerb) (Step, error) {
@@ -2842,6 +2975,10 @@ func (p *Parser) parseHTTPCall() (Step, error) {
 	case TOKEN_DELETE:
 		method = "DELETE"
 		p.advance()
+	default:
+		if lit := strings.ToLower(p.peek().Literal); p.peek().Type == TOKEN_IDENT && (lit == "patch" || lit == "head" || lit == "options") {
+			method = strings.ToUpper(p.advance().Literal)
+		}
 	}
 	p.skipFillers()
 
@@ -2850,24 +2987,91 @@ func (p *Parser) parseHTTPCall() (Step, error) {
 	if p.peek().Type == TOKEN_STRING {
 		url = p.advance().Literal
 	}
-	p.skipFillers()
 
-	// Optional: with body "..."
-	body := ""
-	if p.peek().Type == TOKEN_WITH {
+	step := HTTPCallStep{Method: method, URL: url, Line: line}
+	hasBody := false
+	// Parts: `with body "..."`, `with header "Name: value"`, `with field "name" "value"`, `with file "name" "path"`,
+	// `and store json "path" as name`; `and` or `with` before each, in any order.
+	for {
+		p.skipFillers()
+		if p.peek().Type != TOKEN_WITH && p.peek().Type != TOKEN_AND {
+			break
+		}
 		p.advance()
 		p.skipFillers()
-		if p.peek().Type == TOKEN_BODY {
+		switch {
+		case p.peek().Type == TOKEN_BODY || p.peek().Type == TOKEN_STRING:
+			if p.peek().Type == TOKEN_BODY {
+				p.advance()
+				p.skipFillers()
+			}
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted body after \"body\" (call POST \"url\" with body \"{}\")", line)
+			}
+			if hasBody {
+				return nil, fmt.Errorf("line %d: a call has one body", line)
+			}
+			hasBody = true
+			step.Body = p.advance().Literal
+		case p.peekLiteral("header") && p.peek().Type != TOKEN_STRING:
 			p.advance()
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted \"Name: value\" after \"header\" (call GET \"url\" with header \"Accept: text/plain\")", line)
+			}
+			h := p.advance().Literal
+			if i := strings.Index(h, ":"); i < 1 || strings.TrimSpace(h[:i]) == "" {
+				return nil, fmt.Errorf("line %d: a header is written \"Name: value\", got a header without a name or a colon", line)
+			}
+			step.Headers = append(step.Headers, h)
+		case (p.peekLiteral("field") || p.peekLiteral("file")) && p.peek().Type != TOKEN_STRING:
+			isFile := p.peekLiteral("file")
+			word := strings.ToLower(p.advance().Literal)
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected the form field name in quotes after %q (call POST \"url\" with %s \"name\" \"...\")", line, word, word)
+			}
+			name := p.advance().Literal
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				what := "the value"
+				if isFile {
+					what = "the path of the file"
+				}
+				return nil, fmt.Errorf("line %d: expected %s in quotes after the %s name %q", line, what, word, name)
+			}
+			step.Form = append(step.Form, CallField{Name: name, Value: p.advance().Literal, File: isFile})
+		case p.peek().Type == TOKEN_STORE:
+			p.advance()
+			p.skipFillers()
+			if !p.peekLiteral("json") || p.peek().Type == TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected json \"path\" after store (call GET \"url\" and store json \"data.id\" as id)", line)
+			}
+			p.advance()
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted JSON path after \"json\"", line)
+			}
+			path := p.advance().Literal
+			p.skipFillers()
+			if p.peek().Type == TOKEN_AS {
+				p.advance()
+			}
+			p.skipFillers()
+			if p.peek().Type != TOKEN_IDENT && p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a variable name after \"as\"", line)
+			}
+			step.Stores = append(step.Stores, CallStore{Path: path, Var: p.advance().Literal})
+		default:
+			return nil, fmt.Errorf("line %d: after \"with\" or \"and\" a call takes body, header, field, file or store json (got %q)", line, p.peek().Literal)
 		}
-		p.skipFillers()
-		if p.peek().Type == TOKEN_STRING {
-			body = p.advance().Literal
-		}
+	}
+	if hasBody && len(step.Form) > 0 {
+		return nil, fmt.Errorf("line %d: a call sends a body or form parts (field, file), not both", line)
 	}
 
 	p.consumeNewline()
-	return HTTPCallStep{Method: method, URL: url, Body: body, Line: line}, nil
+	return step, nil
 }
 
 // ---- Composite test parsers ----

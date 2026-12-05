@@ -287,6 +287,16 @@ func TestMigrateMaestro_ConditionsFP251(t *testing.T) {
 	}
 }
 
+// migrate_maestro maps a selector index to an ordinal and pasteText to a typed paste (FP-252), and keeps an index next to a relation as a TODO.
+func TestMigrateMaestro_OrdinalAndPasteFP252(t *testing.T) {
+	text := migrateText(t, map[string]any{"yaml": "appId: com.example.app\n---\n- tapOn:\n    text: \"Item\"\n    index: 0\n- pasteText\n- tapOn:\n    text: \"Item\"\n    index: 1\n    below: \"Title\"\n- extractTextWithAI:\n    query: \"the code\"\n"})
+	for _, want := range []string{`tap on 1st \"Item\"`, `paste from clipboard`, `type \"\u003cclipboard\u003e\"`, `# TODO: selector key(s) index not converted`, `with ai into \"aiOutput\"`, "converted_with_todos"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
 // FP-249: write_test accepts a repeated tap and the file it wrote parses with the strict parser; a repeat on a step that does not repeat, or out of
 // range, is refused before anything is written.
 func TestWriteTestRepeatedTap(t *testing.T) {

@@ -14,6 +14,11 @@
     "body": "allow permission \"${1:camera}\"",
     "description": "Grant a specific permission"
   },
+  "and store json": {
+    "prefix": "call GET \"url\" and store json \"data.id\" as id",
+    "body": "call GET \"${1:url}\" and store json \"${2:data.id}\" as id",
+    "description": "Keep a value of the JSON response in <id>"
+  },
   "call DELETE": {
     "prefix": "call DELETE \"url\"",
     "body": "call DELETE \"${1:url}\"",
@@ -23,6 +28,11 @@
     "prefix": "call GET \"https://api.example.com/health\"",
     "body": "call GET \"${1:https://api.example.com/health}\"",
     "description": "Send a GET request"
+  },
+  "call PATCH": {
+    "prefix": "call PATCH \"url\" with body \"{...}\"",
+    "body": "call PATCH \"${1:url}\" with body \"${2:{...\\}}\"",
+    "description": "Send a PATCH request (HEAD and OPTIONS too)"
   },
   "call POST": {
     "prefix": "call POST \"url\" with body \"{...}\"",
@@ -304,6 +314,11 @@
     "body": "see \"${1:the checkout total looks correct}\" with ai",
     "description": "Natural-language visual assertion"
   },
+  "set font scale": {
+    "prefix": "set font scale 1.3",
+    "body": "set font scale ${1:1}.${2:3}",
+    "description": "Set the device's text size without relaunching the app. Android takes a factor from 0.5 to 3.0 (settings put system font_scale); an iOS simulator takes a content size category (simctl ui content_size: extra-small ... extra-extra-extra-large, accessibility-medium ... accessibility-extra-extra-extra-large). A value of the other platform's kind, or one out of range, fails the step before a command runs. A physical iOS device is refused. The size stays until a later step sets it back (1.0 or large/medium)"
+  },
   "set location": {
     "prefix": "set location 37.7749, -122.4194",
     "body": "set location ${1:37}.${2:7749}, -${3:122}.${4:4194}",
@@ -413,5 +428,15 @@
     "prefix": "with examples from \"file.csv\"",
     "body": "with examples from \"${1:file.csv}\"",
     "description": "Load examples from a CSV file"
+  },
+  "with field / with file": {
+    "prefix": "call POST \"url\" with field \"n\" \"v\" and file \"f\" \"path.png\"",
+    "body": "call POST \"${1:url}\" with field \"${2:n}\" \"${3:v}\" and file \"${4:f}\" \"${5:path.png}\"",
+    "description": "Send a multipart/form-data body (text fields and files)"
+  },
+  "with header": {
+    "prefix": "call GET \"url\" with header \"Name: value\"",
+    "body": "call GET \"${1:url}\" with header \"${2:Name: value}\"",
+    "description": "Add a request header (repeat with and header \"...\")"
   }
 }

@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "9f0888d014644eba279397860172fc20ef8f1d251e3441e6b166a9f6a0ef491d";
+export const SOURCE_SHA256 = "899bcffe09ca7582b0613ec64d8713f8f88c75f4a93ae780bb8f923f8db23489";
 
 export const COMMANDS = [
   {
@@ -261,6 +261,12 @@ export const COMMANDS = [
     "command": "see selected",
     "syntax": "see \"Home\" is selected",
     "description": "Assert that a tab, a navigation or bottom navigation destination, a choice, filter or input chip, or a list tile is the selected one; \"not a selectable control\" for anything else. `don't see \"Home\" is selected` asserts it is not. Needs a `probe_agent` that reports `see_selected`",
+    "category": "Assertions"
+  },
+  {
+    "command": "see dark mode · see light mode",
+    "syntax": "see dark mode · don't see light mode",
+    "description": "The Maestro spelling of `see appearance dark` / `light`: the same assertion",
     "category": "Assertions"
   },
   {
@@ -582,6 +588,24 @@ export const COMMANDS = [
     "category": "Device"
   },
   {
+    "command": "set dark mode",
+    "syntax": "set dark mode on · off",
+    "description": "Maestro's spelling of `set appearance dark` (`on`) and `set appearance light` (`off`): the same step, the same devices and refusals",
+    "category": "Device"
+  },
+  {
+    "command": "set orientation",
+    "syntax": "set orientation landscape · portrait · reverse-landscape · reverse-portrait",
+    "description": "Maestro's spelling of `rotate`, with the value required: the same step on the same devices",
+    "category": "Device"
+  },
+  {
+    "command": "set font scale",
+    "syntax": "set font scale 1.3 · set font scale accessibility-large",
+    "description": "Set the device's text size without relaunching the app. Android takes a factor from 0.5 to 3.0 (`settings put system font_scale`); an iOS simulator takes a content size category (`simctl ui content_size`: `extra-small` ... `extra-extra-extra-large`, `accessibility-medium` ... `accessibility-extra-extra-extra-large`). A value of the other platform's kind, or one out of range, fails the step before a command runs. A physical iOS device is refused. The size stays until a later step sets it back (`1.0` or `large`/`medium`)",
+    "category": "Device"
+  },
+  {
     "command": "set airplane mode",
     "syntax": "set airplane mode on · off",
     "description": "Turn the airplane mode of an Android emulator on or off (`adb shell cmd connectivity airplane-mode`). The state stays until a later step changes it. Only an Android emulator takes it (serial `emulator-NNNN`): an iOS simulator, a physical device and a network adb address are refused",
@@ -645,6 +669,30 @@ export const COMMANDS = [
     "command": "call DELETE",
     "syntax": "call DELETE \"url\"",
     "description": "Send a DELETE request",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "call PATCH",
+    "syntax": "call PATCH \"url\" with body \"{...}\"",
+    "description": "Send a PATCH request (`HEAD` and `OPTIONS` too)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "with header",
+    "syntax": "call GET \"url\" with header \"Name: value\"",
+    "description": "Add a request header (repeat with `and header \"...\"`)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "with field / with file",
+    "syntax": "call POST \"url\" with field \"n\" \"v\" and file \"f\" \"path.png\"",
+    "description": "Send a `multipart/form-data` body (text fields and files)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "and store json",
+    "syntax": "call GET \"url\" and store json \"data.id\" as id",
+    "description": "Keep a value of the JSON response in `<id>`",
     "category": "HTTP Calls"
   },
   {

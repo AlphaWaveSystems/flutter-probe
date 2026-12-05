@@ -172,16 +172,40 @@ class ProbeFinder {
     }
   }
 
+  /// FP-259: why [element] is not in the state [state] (`enabled`, `checked`, `selected`, ...), or null when it is. The executor sets it to the check
+  /// `see ... is <state>` uses, so a state filter on a selector and an assertion read a widget's state the same way. Without it a state filter finds nothing.
+  String? Function(Element element, String state)? stateReason;
+
+  /// The state a selector asks for (`state_filter`) while it is looked up, empty for none.
+  String _stateFilter = '';
+
   List<Element> findElements(Map<String, dynamic> sel) {
     _loose = sel['loose'] == true;
     _matchMode = sel['match'] as String? ?? '';
+    _stateFilter = sel['state_filter'] as String? ?? '';
     try {
       if (_matchMode == 'regex') _regexFor(sel['text'] as String? ?? '');
-      return _findElements(sel);
+      return _inState(_findElements(sel));
     } finally {
       _loose = false;
       _matchMode = '';
+      _stateFilter = '';
     }
+  }
+
+  /// FP-259: [found] without the widgets that are not in the state the selector asks for. A widget whose state cannot be read (a plain Text is neither
+  /// enabled nor disabled) is not in it either, so the step does not act on a widget it could not check.
+  List<Element> _inState(List<Element> found) {
+    if (_stateFilter.isEmpty) return found;
+    final reason = stateReason;
+    if (reason == null) return const [];
+    return found.where((e) {
+      try {
+        return reason(e, _stateFilter) == null;
+      } catch (_) {
+        return false;
+      }
+    }).toList();
   }
 
   List<Element> _findElements(Map<String, dynamic> sel) {
@@ -215,7 +239,7 @@ class ProbeFinder {
         final ordinalCandidates = text.startsWith('#')
             ? _findByKey(text.substring(1))
             : _primary(() => _findByText(text));
-        final matches = ordinalCandidates.where(_isVisible).toList();
+        final matches = _inState(ordinalCandidates.where(_isVisible).toList());
         if (ordinal > 0 && ordinal <= matches.length) {
           return [matches[ordinal - 1]];
         }

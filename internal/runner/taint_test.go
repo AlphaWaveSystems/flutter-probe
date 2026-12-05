@@ -61,6 +61,10 @@ func TestEverySinkRefusesATaintedValueAndSendsNothing(t *testing.T) {
 		"compare screenshot":     parser.ActionStep{Verb: parser.VerbCompareShot, Name: "<t>"},
 		"call (url)":             parser.HTTPCallStep{Method: "GET", URL: "<t>"},
 		"call (body)":            parser.HTTPCallStep{Method: "POST", URL: srv.URL, Body: `{"x":"<t>"}`},
+		"call (header)":          parser.HTTPCallStep{Method: "GET", URL: srv.URL, Headers: []string{"X-A: <t>"}},
+		"call (field)":           parser.HTTPCallStep{Method: "POST", URL: srv.URL, Form: []parser.CallField{{Name: "n", Value: "<t>"}}},
+		"call (file path)":       parser.HTTPCallStep{Method: "POST", URL: srv.URL, Form: []parser.CallField{{Name: "f", Value: "<t>", File: true}}},
+		"call (store path)":      parser.HTTPCallStep{Method: "GET", URL: srv.URL, Stores: []parser.CallStore{{Path: "<t>", Var: "v"}}},
 		"mock (path)":            parser.MockBlock{Method: "GET", Path: "/<t>", Status: 200},
 		"mock (body)":            parser.MockBlock{Method: "GET", Path: "/x", Status: 200, Body: "<t>"},
 		"start measuring":        parser.PerfStep{Kind: parser.PerfStart, Name: "<t>"},
@@ -176,7 +180,7 @@ func TestTaintFollowsARecipeParameterIntoTheRecipe(t *testing.T) {
 	e.recipes = map[string]parser.RecipeDef{"visit": {Name: "visit", Params: []string{"p"}, Body: []parser.Step{parser.ActionStep{Verb: parser.VerbOpenLink, Name: "<p>"}}}}
 	tainted(e, "t", pageValue)
 	err := e.runRecipeCall(context.Background(), parser.RecipeCall{Name: "visit", Args: []string{"<t>"}})
-	if err == nil || !strings.Contains(err.Error(), "<t> holds text read from a page") || rc.n.Load() != 0 {
+	if err == nil || !strings.Contains(err.Error(), "<p> holds text read from a page") || rc.n.Load() != 0 {
 		t.Fatalf("err = %v, agent calls %d", err, rc.n.Load())
 	}
 	// a clean argument works, and rebinding the parameter clears what it was

@@ -125,8 +125,8 @@ The left column is the Maestro command, the right one is what the converter writ
 | `hideKeyboard` | `close keyboard` | |
 | `waitForAnimationToEnd` | `wait for idle` | |
 | `wait` | `wait N seconds` | |
-| `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s |
-| `runFlow` with `commands:` | the steps inline | a `when: {platform: ...}` becomes `if platform is ios|android`; a `platform` next to `visible` or `notVisible` (Maestro ANDs the keys) becomes the one block inside the other; `platform: Web` and a `true: <script>` condition are TODOs |
+| `runFlow: file` | a recipe call | the helper file becomes a recipe the flow `use`s; its `env:` becomes named arguments (`flow login with USER="bob"`), and `${USER}` inside the recipe reads the value of the call |
+| `runFlow` with `commands:` | the steps inline; with `env:` a recipe of its own in the same file (`inline <flow> 1`), called with the env as named arguments | a `when: {platform: ...}` becomes `if platform is ios|android`; a `platform` next to `visible` or `notVisible` (Maestro ANDs the keys) becomes the one block inside the other; `platform: Web` and a `true: <script>` condition are TODOs |
 | `repeat: {times}` | `repeat N times` | |
 | `repeat: {while: {visible|notVisible}}` | `repeat while "X" appears` / `repeat until "X" appears` | always bounded: the `times` value, or 10 when Maestro gave none (a warning says so). A `platform` in the `while` wraps the loop in `if platform is ...`. A `while: {true: <script>}` is a TODO with a warning, never `repeat 1 times`; compare script text in ProbeScript with `repeat until "<n>" equals "3"` |
 | `retry: {maxRetries: N}` | `retry N+1 times` | Maestro's `maxRetries` counts the repeats after the first run (default 1, at most 3, so up to 4 runs); ProbeScript's `retry N times` counts every attempt. A value over 3 is capped as Maestro does, with a warning |
@@ -135,17 +135,21 @@ The left column is the Maestro command, the right one is what the converter writ
 | `openLink` | `open link "..."` | `autoVerify` and `browser` are not kept, with a warning |
 | `setLocation`, `travel` | `set location lat, lng`, `travel to` | |
 | `setPermissions`, `launchApp` `permissions` | allow / deny / unset permission lines, `grant all permissions`, `revoke all permissions`, `unset all permissions` | `all` is the grant, revoke or unset all step; `unset` is `unset permission "<name>"`; iOS `location: always` and `inuse` become `"location always"` and `"location inuse"`, `never` a deny; `photos: limited`, `health`, `speech`, `homekit` and `usertracking` have no tool (simctl cannot set them) and become a TODO with a warning; a full Android id passes through; `setPermissions` with the `appId` of another app is a TODO, because the permission steps act on the app under test |
-| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO |
+| `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | Maestro's airplane value is `enabled` or `disabled`; any other value is a TODO. `set dark mode on` and `set orientation landscape` are accepted as the same steps, so the Maestro wording also runs by hand |
+| `assertDarkMode`, `assertLightMode` | `see appearance dark`, `see appearance light` | `see dark mode` and `see light mode` are accepted too. The text size is set with `set font scale 1.3` (Android factor) or `set font scale accessibility-large` (iOS simulator), which has no Maestro command to convert from |
 | `setPermissions`, `launchApp` `permissions` | allow / deny permission lines | |
 | `setAirplaneMode`, `setDarkMode`, `setOrientation` | `set airplane mode on`, `set appearance dark`, `rotate landscape` | |
 | `toggleAirplaneMode`, `toggleDarkMode` | `toggle airplane mode`, `toggle appearance` | |
 | `startRecording: name`, `stopRecording` | `start recording "name"`, `stop recording` | the file name is kept without its extension; a folder in the path is dropped (a warning says so) and the video goes to the run's video folder |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
+| `pasteText` | `paste from clipboard` and `type "<clipboard>"` | `paste from clipboard` only reads the device clipboard into `<clipboard>`, so the converter types that text into the focused field |
 | `inputRandomText` and its siblings | a `type` of a generated value | |
-| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |
+| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml`; `extractTextWithAI` without an `outputVariable` stores into `aiOutput`, Maestro's default |
 | `assertTrue` | `assert "<a>" equals "<b>"` | only for a simple comparison of names; a JavaScript condition is a TODO |
 
 Selectors that scope one widget to another convert: `below`, `above`, `leftOf` and `rightOf` become `below`, `above`, `left of`, `right of`; `childOf`, `containsChild` and `containsDescendants` (one entry) become `in` and `containing`, for example `tap on "Edit" in #card_b` and `tap on #card_a containing "Alpha"`. Note that `childOf` in Maestro means a direct child and `in` matches at any depth.
+
+`index` (0-based in Maestro) becomes the ordinal selector (1-based), so `index: 0` is `tap on 1st "Item"` and `index: 2` on an id is `tap on 3rd #card`; it works on `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible` and `assertNotVisible`. An ordinal selector takes no `below`, `in` or state, so `index` next to one of those, or a negative `index`, stays a TODO. A text typed after a tap on an indexed field goes to the focused field (`type "..." into` takes a text or an id, not an ordinal). The `enabled`, `checked`, `focused` and `selected` filters convert on `assertVisible`; a tap, long press, double tap, `extendedWaitUntil` or `scrollUntilVisible` target that carries one, or any of `below`, `above`, `index`, ... where ProbeScript takes only an id or text (`wait until`, `scroll ... until`), keeps the text or id and a TODO names the keys it dropped.
 
 The ProbeScript steps you will use that have no Maestro command to convert from are `store text of #total as amount`, `assert ... equals`, `fail "message"` and `see "Home" is selected`; the [syntax guide](/probescript/syntax/) lists them all.
 
@@ -167,6 +171,22 @@ They work on every selector step (`tap`, `long press`, `double tap`, `clear`, `t
 | `tapOn: "Login"` | `tap on "Login"` | Maestro compares the whole text; add `--match-whole` (or write `exact "Login"`) if a longer text such as "Login failed" is on the same screen |
 
 Maestro's docs do not say whether text matching ignores case; ProbeScript is case-sensitive unless you run with `--match-loose`. A regular expression in a wait (`extendedWaitUntil`) stays a TODO: write the wait on a literal text, then `see regex "..."`.
+
+## State and combined selectors
+
+A Maestro selector can name a text or an id and a state at once (`tapOn: {text: Save, enabled: true}`). ProbeScript writes the state after the selector, and the converter does it for you:
+
+| Maestro | Converted to |
+|---|---|
+| `tapOn: {text: Save, enabled: true}` | `tap on "Save" enabled` |
+| `tapOn: {text: Save, enabled: false}` | `tap on "Save" disabled` |
+| `tapOn: {id: agree, checked: true}` | `tap on #agree checked` |
+| `tapOn: {text: Home, selected: true}` | `tap on "Home" selected` |
+| `tapOn: {id: email, focused: true}` | `tap on #email focused` |
+| `tapOn: {text: Save, id: save}` | `tap on "Save" in #save` (the text at or inside the widget with that key) |
+| `tapOn: {text: Card, containsChild: Hello}` | `tap on "Card" containing "Hello"` |
+
+The same works for `longPressOn` and `doubleTapOn`; on `assertVisible` the state stays the assertion `see "Save" is enabled`. A state filter keeps only the widgets in that state, so it tells a disabled "Save" from an enabled one before the tap; a widget whose state cannot be read is not in it. `checked: false`, `focused: false` and `selected: false` have no word and a second state key cannot be written: the converter reports them as dropped. The state needs a `probe_agent` that reports `selector_state`.
 
 ## Ids
 
@@ -234,14 +254,16 @@ otherwise
 
 Left as a `# TODO` line (and counted in the summary) rather than converted:
 
-- **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`.
+- **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`. An `http.get`/`http.post`/`http.request` in a script becomes a `call` step: `call POST "url" with header "Name: value" and body "..."` (also `PATCH`, `with field`/`with file` for `multipartForm`, and `and store json "data.id" as id` to keep a value of the JSON response); the converter adds that hint to an `evalScript` that makes a request, but it does not read the files of a `runScript`.
 - **`copyTextFrom` with a selector that has more than an id or a text** (`below`, `index`, a regex): read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
 - **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
+- **Selector keys with no equivalent**: `traits`, `width`, `height`, `tolerance`, `css`, an `index` next to a relation or a state (or a negative one), a state filter on a tap, and a relation, an `index` or a state on a `wait until` or `scroll ... until` target. The step converts with its text or id and a TODO names the keys it dropped.
+- **Regular-expression selectors** (above) and **ids with a regular expression**.
 - **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
 - **A regular expression in a wait** (`extendedWaitUntil` with `visible: "Got.*it"`) and **ids with a regular expression**. A regular expression in `tapOn`, `longPressOn`-style taps and `assertVisible` / `assertNotVisible` text converts to the `regex` form (see "Text selectors").
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
 - **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.
-- **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so pass it with `probe test -e NAME=value`, export it, or put it in the `environment:` block of probe.yaml (in that order of precedence). A Maestro fallback written as JavaScript maps to `${NAME:-default}`, which you write by hand. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets.
+- **Environment values**: `${NAME}` stays as written and ProbeScript reads it from the environment at run time, so pass it with `probe test -e NAME=value`, export it, or put it in the `environment:` block of probe.yaml (in that order of precedence). A Maestro fallback written as JavaScript maps to `${NAME:-default}`, which you write by hand. A flow-level `env:` block is named in a warning and its values are never copied, since they may be secrets. A `runFlow` `env:` is different: its values go into the call as named arguments (a literal value is written as it is in the flow; keep a secret in `${NAME}`), and they last for that call only, as in Maestro.
 - **Maestro Cloud**: it runs Maestro flows only; it is not a FlutterProbe provider. See [cloud device farms](/tools/cloud-farms/) and [Switching from Maestro Cloud](/comparisons/switching-from-maestro-cloud/).
 
 A file with an unresolved helper, or one that fails lint, is reported as failed and sets the exit code; a file with only TODO lines is reported as "converted with N TODOs" and the TODOs are yours to finish. Nothing is dropped without a warning, with one exception to watch for: a regular expression that is really a substring (`".*Continue.*"`) is reduced to its literal text (`"Continue"`) without a TODO, and so is a plain text (`"Login"`), which Maestro compares as a whole and ProbeScript as a substring.

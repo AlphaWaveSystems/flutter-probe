@@ -149,6 +149,13 @@ func lintReferencesSource(cfg *config.Config, path, content string, conf *lintCo
 		walkSteps(body, func(s parser.Step) {
 			line := stepLine(s)
 			if rc, ok := s.(parser.RecipeCall); ok {
+				if rec, _, _, found := resolveCall(r.recipes, rc); found {
+					for _, n := range rc.Named {
+						if !recipeTakes(rec, n.Name) {
+							findings = append(findings, LintFinding{Line: rc.Line, Warning: true, Message: fmt.Sprintf("recipe %q has no parameter %s and never uses <%s> or ${%s}, so the argument %s=... is ignored", rec.Name, n.Name, n.Name, n.Name, n.Name)})
+						}
+					}
+				}
 				if _, _, _, found := resolveCall(r.recipes, rc); !found {
 					msg := fmt.Sprintf("unknown step %q: not a built-in step and no recipe with that name is defined (check the use statements and the recipes folder)", rc.Name)
 					if goBackLines[rc.Line] {
@@ -324,6 +331,12 @@ func editDistance(a, b string) int {
 
 // markStored records the names a step stores, which a placeholder may use later in the run.
 func markStored(s parser.Step, defined map[string]bool) {
+	if rc, ok := s.(parser.RecipeCall); ok {
+		// a named argument (FP-260) is a variable of the recipe it is passed to
+		for _, n := range rc.Named {
+			defined[n.Name] = true
+		}
+	}
 	if a, ok := s.(parser.ActionStep); ok && (a.Verb == parser.VerbStore || a.Verb == parser.VerbReadWithAI || a.Verb == parser.VerbStoreWebView || a.Verb == parser.VerbStoreText) {
 		defined[a.Name] = true
 	}
@@ -423,6 +436,9 @@ func scanStep(s parser.Step) ([]string, []parser.Selector) {
 		// arguments can hold placeholders of their own.
 		scanValue(reflect.ValueOf(rc.Args), &texts, &sels)
 		scanValue(reflect.ValueOf(rc.NumArgs), &texts, &sels)
+		for _, n := range rc.Named {
+			texts = append(texts, n.Value)
+		}
 		return texts, sels
 	}
 	scanValue(reflect.ValueOf(s), &texts, &sels)
@@ -469,4 +485,28 @@ func dedupeFindings(findings []LintFinding) []LintFinding {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Line < out[j].Line })
 	return out
+}
+
+// recipeTakes says whether a named argument can reach the recipe: the name is one of its parameters, a text of its body writes <name> or ${name}, or the
+// body calls another recipe (which sees the same variables and ${NAME} values, and is not followed, so the argument may be used there).
+func recipeTakes(rec parser.RecipeDef, name string) bool {
+	for _, p := range rec.Params {
+		if p == name {
+			return true
+		}
+	}
+	angle, env := "<"+name+">", "${"+name
+	found := false
+	walkSteps(rec.Body, func(s parser.Step) {
+		if _, ok := s.(parser.RecipeCall); ok {
+			found = true
+		}
+		texts, _ := scanStep(s)
+		for _, t := range texts {
+			if strings.Contains(t, angle) || strings.Contains(t, env) {
+				found = true
+			}
+		}
+	})
+	return found
 }

@@ -25,6 +25,7 @@ const widgetFamilies = <String>[
   'pickers',
   'points',
   'textmatch',
+  'selectorstate',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -42,6 +43,7 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'pickers' => const PickersFamilyScreen(),
   'points' => const PointsFamilyScreen(),
   'textmatch' => const TextMatchFamilyScreen(),
+  'selectorstate' => const SelectorStateFamilyScreen(),
   _ => null,
 };
 
@@ -1862,6 +1864,77 @@ class _TextMatchFamilyScreenState extends State<TextMatchFamilyScreen> {
             child: Padding(padding: const EdgeInsets.all(16), child: Text(row)),
           ),
         _state('wf_match_tapped', 'Tapped: $_tapped'),
+      ],
+    ),
+  );
+}
+
+/// Duplicate labels told apart by state (FP-259): two "Save" buttons (the disabled one first in the tree), two "Agree" checkboxes (one checked),
+/// two "Tab" choice chips (one selected) and two text fields (one filled, one empty). Every action shows what it did as `Tapped: <what>`.
+class SelectorStateFamilyScreen extends StatefulWidget {
+  const SelectorStateFamilyScreen({super.key});
+
+  @override
+  State<SelectorStateFamilyScreen> createState() => _SelectorStateFamilyScreenState();
+}
+
+class _SelectorStateFamilyScreenState extends State<SelectorStateFamilyScreen> {
+  String _tapped = 'none';
+  bool _agreeA = true;
+  bool _agreeB = false;
+  final _filled = TextEditingController(text: 'hello');
+  final _blank = TextEditingController();
+
+  @override
+  void dispose() {
+    _filled.dispose();
+    _blank.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Selector state')),
+    body: ListView(
+      children: [
+        const ElevatedButton(key: ValueKey('wf_state_save_off'), onPressed: null, child: Text('Save')),
+        ElevatedButton(
+          key: const ValueKey('wf_state_save_on'),
+          onPressed: () => setState(() => _tapped = 'Save'),
+          child: const Text('Save'),
+        ),
+        CheckboxListTile(
+          key: const ValueKey('wf_state_agree_a'),
+          title: const Text('Agree'),
+          value: _agreeA,
+          onChanged: (v) => setState(() => _agreeA = v!),
+        ),
+        CheckboxListTile(
+          key: const ValueKey('wf_state_agree_b'),
+          title: const Text('Agree'),
+          value: _agreeB,
+          onChanged: (v) => setState(() => _agreeB = v!),
+        ),
+        Wrap(
+          children: [
+            ChoiceChip(
+              key: const ValueKey('wf_state_tab_on'),
+              label: const Text('Tab'),
+              selected: true,
+              onSelected: (_) => setState(() => _tapped = 'Tab selected'),
+            ),
+            ChoiceChip(
+              key: const ValueKey('wf_state_tab_off'),
+              label: const Text('Tab'),
+              selected: false,
+              onSelected: (_) => setState(() => _tapped = 'Tab unselected'),
+            ),
+          ],
+        ),
+        TextField(key: const ValueKey('wf_state_field_filled'), controller: _filled),
+        TextField(key: const ValueKey('wf_state_field_blank'), controller: _blank),
+        _state('wf_state_tapped', 'Tapped: $_tapped'),
+        _state('wf_state_agree', 'Agree: ${_agreeA ? 'on' : 'off'}/${_agreeB ? 'on' : 'off'}'),
       ],
     ),
   );

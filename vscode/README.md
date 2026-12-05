@@ -19,6 +19,7 @@ Full editor support for `.probe` files:
 - **ARB labels** — snippet for `l10n "key"` selectors
 - **App language** — snippet for `set language "de"`; `probe test --locales de,ja,ar` runs a suite per language
 - **Appearance** — snippet for `set appearance dark` (light, dark, or auto on Android)
+- **Font scale** — snippet for `set font scale` (an Android factor or an iOS content size)
 - **Airplane mode** — snippet for `set airplane mode on` (Android emulators only; nothing restores the state)
 - **Toggle and recording** — snippets for `toggle appearance`, `toggle airplane mode` and `start recording` / `stop recording`
 - **Multi-language suites** — snippets for `see any of`, `wait until any of` and `wait until … appears matching`; the grammar highlights them

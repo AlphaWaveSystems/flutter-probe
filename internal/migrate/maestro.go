@@ -40,6 +40,9 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		optWarns := c.unconsumedOptions(step)
 		if _, ok := step["tapOn"]; ok {
 			lastField = tapFieldSelector(step["tapOn"])
+			if _, indexed := indexedSelector(step["tapOn"]); indexed {
+				lastField = "" // `type ... into` takes a text or an #id, not an ordinal: the text goes to the focused field
+			}
 			tapNotConverted = strings.HasPrefix(line, "# TODO")
 		} else if tapNotConverted && (step["inputText"] != nil || step["eraseText"] != nil || step["_cmd"] == "eraseText") {
 			// a text-entry step after a tap that could not be converted has no field to act on
@@ -200,6 +203,10 @@ type converter struct {
 	recipeFiles map[string]bool
 	// workspace is the Maestro workspace config, nil when there is none.
 	workspace *Workspace
+	// inlineRecipes are the recipes made for `runFlow` blocks that pass `env` to inline commands (FP-260); convertDoc writes them before the test.
+	inlineRecipes []string
+	// docName is the name of the flow being converted, for the names of its inline recipes.
+	docName string
 	// probing is set while unconsumedOptions converts a step again with one option removed; it keeps that conversion from probing in turn.
 	probing bool
 }
@@ -309,6 +316,19 @@ func eraseTextStep(val interface{}) (string, string) {
 		return fmt.Sprintf("erase %d characters", parser.MaxEraseCount), fmt.Sprintf("eraseText %d is cut to %d characters, the most Maestro erases in one step", n, parser.MaxEraseCount)
 	}
 	return fmt.Sprintf("erase %d characters", n), ""
+}
+
+// httpCallHint says what to write for the HTTP requests (`http.get`, `http.post`, `http.request`, ...) a Maestro script makes.
+const httpCallHint = "an `http.*` request becomes `call GET|POST|PUT|PATCH|DELETE \"url\" with header \"Name: value\" and body \"...\"` (`with field`/`with file` for multipartForm, `and store json \"path\" as name` keeps a value of the JSON response)"
+
+var httpScriptRe = regexp.MustCompile(`\bhttp\s*\.\s*(get|post|put|patch|delete|request)\b`)
+
+// httpScriptHint is the hint to append to the TODO of a script that makes an HTTP request, and nothing for a script that does not.
+func httpScriptHint(src string) string {
+	if httpScriptRe.MatchString(src) {
+		return "; " + httpCallHint
+	}
+	return ""
 }
 
 // scriptTarget names the file of a runScript value (`runScript: a.js` or `{file: a.js}`).
@@ -611,6 +631,7 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 
 	c.appID = appID
+	c.docName = name
 
 	var body strings.Builder
 	seqLines, seqWarns := c.convertSeq(steps)
@@ -669,6 +690,11 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		}
 		sb.WriteString("\n")
 	}
+
+	for _, r := range c.inlineRecipes {
+		sb.WriteString(r + "\n")
+	}
+	c.inlineRecipes = nil
 
 	if asRecipe {
 		rn := c.selfRecipe
@@ -869,7 +895,7 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 	var line string
 	var warn string
 	if key, on, ok := stateFilter(step); ok {
-		sel := quoteVal(step["assertVisible"])
+		sel := selectorVal(step["assertVisible"])
 		switch key {
 		case "enabled":
 			if on {
@@ -1040,7 +1066,10 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	var body string
 	var warns []string
 	if _, hasFile := mp["file"]; hasFile {
-		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"]}})
+		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"], "env": mp["env"]}})
+		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
+	} else if mp["env"] != nil {
+		inner, w := c.convertInlineRunFlow(map[string]interface{}{"commands": mp["commands"], "env": mp["env"]})
 		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
 	} else {
 		var ws []string
@@ -1108,13 +1137,85 @@ func (c *converter) convertInlineRunFlow(val interface{}) (string, string) {
 		}
 	}
 	lines, warns := c.convertSeq(nested)
+	if mp["env"] != nil {
+		// FP-260: the commands become a recipe of their own, called with the env values as named arguments, so ${NAME} inside them reads the call's value
+		// and nothing leaks into the flow around them
+		suffix, ew := envCallArgs(mp["env"])
+		warns = append(warns, ew...)
+		if suffix != "" {
+			name := c.inlineRecipeName()
+			var sb strings.Builder
+			sb.WriteString(fmt.Sprintf("recipe %q\n", name))
+			for _, l := range lines {
+				writeIndented(&sb, "  ", l)
+			}
+			if !c.probing { // unconsumedOptions converts the step again to see what an option changes; that must not define the recipe twice
+				c.inlineRecipes = append(c.inlineRecipes, sb.String())
+			}
+			lines = []string{name + suffix}
+		}
+	}
 	if label, ok := mp["label"].(string); ok && label != "" {
 		lines = append([]string{"# " + strings.ReplaceAll(label, "\n", " ")}, lines...)
 	}
-	if mp["env"] != nil {
-		warns = append(warns, "runFlow with inline commands has env options — they were dropped; review the steps")
-	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// inlineRecipeName is the name of the next recipe made for an inline runFlow with env: "inline <flow name> <n>", with the words of the flow's name so two
+// converted files never define the same recipe.
+func (c *converter) inlineRecipeName() string {
+	words := strings.Fields(strings.ToLower(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return ' '
+	}, c.docName)))
+	if len(words) == 0 {
+		words = []string{"flow"}
+	}
+	return fmt.Sprintf("inline %s %d", strings.Join(words, " "), len(c.inlineRecipes)+1)
+}
+
+// argNameRE is the name of a recipe argument (see isArgName in the parser).
+var argNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envCallArgs writes the `env:` of a runFlow as the named arguments of a recipe call: ` with A="x" B="y"`, in name order (empty when there is nothing to pass).
+// A value that is not text, a number or a boolean, and a name a recipe argument cannot have, are left out with a warning. Values are written as they are in the flow,
+// so a secret belongs in `${NAME}` (passed with `probe test -e`), not in the flow.
+func envCallArgs(env interface{}) (string, []string) {
+	m, ok := env.(map[string]interface{})
+	if !ok {
+		return "", []string{"runFlow env is not a list of NAME: value entries and was dropped"}
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts, warns []string
+	for _, k := range keys {
+		if !argNameRE.MatchString(k) {
+			warns = append(warns, fmt.Sprintf("runFlow env %q is not a valid argument name (letters, digits and underscores) and was dropped", k))
+			continue
+		}
+		var val string
+		switch v := m[k].(type) {
+		case string:
+			val = v
+		case nil:
+			val = ""
+		case bool, int, int64, uint64, float64:
+			val = fmt.Sprint(v)
+		default:
+			warns = append(warns, fmt.Sprintf("runFlow env %s is not text and was dropped", k))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s=%q", k, val))
+	}
+	if len(parts) == 0 {
+		return "", warns
+	}
+	return " with " + strings.Join(parts, " "), warns
 }
 
 func appendNonEmpty(s []string, v string) []string {
@@ -1143,7 +1244,15 @@ func literalText(s string) (string, bool) {
 			}
 			i++
 			sb.WriteRune(rs[i])
-		case '|', '[', ']', '{', '}', '*', '+', '?', '^', '$':
+		case '$':
+			// a ${NAME} or ${NAME:-default} environment reference is text to fill in (FP-260), not a regex end anchor: it stays as written
+			if end := envRefEnd(rs, i); end > 0 {
+				sb.WriteString(string(rs[i : end+1]))
+				i = end
+				continue
+			}
+			return "", false
+		case '|', '[', ']', '{', '}', '*', '+', '?', '^':
 			return "", false
 		case '.':
 			if i+1 < len(rs) && (rs[i+1] == '*' || rs[i+1] == '+') {
@@ -1155,6 +1264,31 @@ func literalText(s string) (string, bool) {
 		}
 	}
 	return sb.String(), true
+}
+
+// envRefEnd returns the index of the closing brace of the ${NAME} or ${NAME:-default} reference that starts at rs[i], or -1 when none starts there.
+func envRefEnd(rs []rune, i int) int {
+	if i+2 >= len(rs) || rs[i] != '$' || rs[i+1] != '{' {
+		return -1
+	}
+	j := i + 2
+	for j < len(rs) && (rs[j] == '_' || unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j])) {
+		j++
+	}
+	if j == i+2 || j >= len(rs) {
+		return -1
+	}
+	if rs[j] == '}' {
+		return j
+	}
+	if rs[j] == ':' && j+1 < len(rs) && rs[j+1] == '-' {
+		for k := j + 2; k < len(rs); k++ {
+			if rs[k] == '}' {
+				return k
+			}
+		}
+	}
+	return -1
 }
 
 // stepText returns a pointer-like accessor to the selector text of a step that
@@ -1305,6 +1439,12 @@ func scopedSelector(v interface{}) (sel string, key string, ok bool) {
 	return tgt + " " + scopedSelectorKeys[key] + " " + op, key, true
 }
 
+// selectorOnlyKeys are the Maestro selector keys that narrow which element matches; a ProbeScript step that takes only an id or a text loses them.
+var selectorOnlyKeys = map[string]bool{
+	"index": true, "enabled": true, "checked": true, "focused": true, "selected": true, "below": true, "above": true, "leftOf": true, "rightOf": true,
+	"childOf": true, "containsChild": true, "containsDescendants": true, "traits": true, "width": true, "height": true, "tolerance": true, "css": true,
+}
+
 // droppedSelectorKeys lists selector keys that are silently lost when a step
 // converts using only its text or id. It returns nil when there is nothing to
 // report.
@@ -1319,21 +1459,48 @@ func droppedSelectorKeys(step MaestroStep) []string {
 		if !ok {
 			continue
 		}
+		if stateKey, _, isState := actionStateKey(m); isState && key != "assertVisible" && key != "assertNotVisible" {
+			convertedKey = stateKey // FP-259: written as a state word after the selector
+		}
 		_, hasID := m["id"].(string)
 		_, hasText := m["text"].(string)
 		if !hasID && !hasText {
 			continue
 		}
 		_, scopedKey, _ := scopedSelector(m)
+		_, indexed := indexedSelector(m)
 		for k := range m {
 			if k == scopedKey {
 				continue // converted into the selector (FP-173)
 			}
-			switch k {
-			case "index", "enabled", "checked", "focused", "selected", "below", "above", "leftOf", "rightOf", "childOf", "containsChild", "containsDescendants", "traits", "width", "height", "tolerance", "css":
-				if k != convertedKey {
-					dropped[k] = true
-				}
+			if k == "index" && indexed {
+				continue // converted into an ordinal selector (FP-252)
+			}
+			if selectorOnlyKeys[k] && k != convertedKey {
+				dropped[k] = true
+			}
+		}
+	}
+	// The selectors nested in a step (the wait, scroll and swipe targets) take an id or a text only: every other key is lost.
+	for _, nest := range []struct{ step, key string }{
+		{"extendedWaitUntil", "visible"}, {"extendedWaitUntil", "notVisible"}, {"scrollUntilVisible", "element"}, {"swipe", "from"},
+	} {
+		outer, ok := step[nest.step].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		m, ok := outer[nest.key].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if _, hasID := m["id"].(string); !hasID {
+			if _, hasText := m["text"].(string); !hasText {
+				continue
+			}
+		}
+		for k := range m {
+			if selectorOnlyKeys[k] {
+				dropped[k] = true
 			}
 		}
 	}
@@ -1507,7 +1674,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: tapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"tapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("tap on %s", selectorVal(val)), ""
+			return fmt.Sprintf("tap on %s", actionSelectorVal(val)), ""
 
 		case "longPressOn":
 			if line, warn, handled := tapPointOrRepeat("longPressOn", "long press", val); handled {
@@ -1520,7 +1687,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: longPressOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"longPressOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("long press on %s", selectorVal(val)), ""
+			return fmt.Sprintf("long press on %s", actionSelectorVal(val)), ""
 
 		case "doubleTapOn":
 			if line, warn, handled := tapPointOrRepeat("doubleTapOn", "double tap", val); handled {
@@ -1533,7 +1700,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: doubleTapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"doubleTapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("double tap on %s", selectorVal(val)), ""
+			return fmt.Sprintf("double tap on %s", actionSelectorVal(val)), ""
 
 		case "inputText":
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
@@ -1776,10 +1943,15 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				}
 			}
 			if m, ok := val.(map[string]interface{}); ok && m["env"] != nil {
-				if warn != "" {
-					warn += "; "
+				// FP-260: the env values go to the recipe as named arguments; ${NAME} inside it reads them
+				suffix, ew := envCallArgs(m["env"])
+				recipe += suffix
+				for _, w := range ew {
+					if warn != "" {
+						warn += "; "
+					}
+					warn += fmt.Sprintf("runFlow %s: %s", path, w)
 				}
-				warn += fmt.Sprintf("runFlow %s has env options — they were dropped; review the call", path)
 			}
 			return recipe, warn
 
@@ -1810,7 +1982,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "evalScript":
 			src, _ := val.(string)
 			src = strings.Join(strings.Fields(src), " ")
-			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store \"value\" as name`, or compute it in a `run dart:` block: %s", src),
+			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store \"value\" as name`, or compute it in a `run dart:` block%s: %s", httpScriptHint(src), src),
 				"evalScript requires manual conversion"
 
 		case "runScript":
@@ -2028,8 +2200,11 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			m, _ := val.(map[string]interface{})
 			query, _ := m["query"].(string)
 			name, _ := m["outputVariable"].(string)
-			if query == "" || name == "" {
-				return "# TODO: extractTextWithAI needs a query and an outputVariable and was not converted", "extractTextWithAI without a query or outputVariable was not converted"
+			if name == "" {
+				name = "aiOutput" // Maestro's default outputVariable
+			}
+			if query == "" {
+				return "# TODO: extractTextWithAI needs a query and was not converted", "extractTextWithAI without a query was not converted"
 			}
 			return fmt.Sprintf("read %q with ai into %q", query, name), ""
 
@@ -2526,7 +2701,7 @@ func convertStringStep(cmd string) (string, string) {
 	case "eraseText":
 		return eraseTextStep(nil)
 	case "pasteText":
-		return "paste from clipboard", ""
+		return pasteTextLines, ""
 	case "assertNoDefectsWithAI":
 		return "assert no defects with ai", ""
 	case "inputRandomText", "inputRandomNumber", "inputRandomEmail", "inputRandomPersonName":
@@ -2548,12 +2723,172 @@ func convertStringStep(cmd string) (string, string) {
 	}
 }
 
-// selectorVal writes a step's selector: the scoped form when it has one (FP-173), else what quoteVal writes.
+// selectorVal writes a step's selector: the scoped form when it has one (FP-173), the text inside the id when it has both (FP-259), else what quoteVal
+// writes.
 func selectorVal(v interface{}) string {
 	if sel, _, ok := scopedSelector(v); ok {
 		return sel
 	}
+	if sel, ok := indexedSelector(v); ok {
+		return sel
+	}
+	if sel, ok := textAndIDSelector(v); ok {
+		return sel
+	}
 	return quoteVal(v)
+}
+
+// textAndIDSelector writes a Maestro selector that names a text and an id (`{text: Save, id: save}`, both must hold for one element) as `"Save" in #save`: the
+// text of a widget at or inside the one with that key. ok is false for any other selector. Before FP-259 the text was dropped and the id alone was written.
+func textAndIDSelector(v interface{}) (string, bool) {
+	m, isMap := v.(map[string]interface{})
+	if !isMap {
+		return "", false
+	}
+	text, hasText := m["text"].(string)
+	id, hasID := m["id"].(string)
+	if !hasText || text == "" || !hasID {
+		return "", false
+	}
+	clean, ok := cleanID(id)
+	if !ok {
+		return "", false
+	}
+	return fmt.Sprintf("%q in #%s", text, clean), true
+}
+
+// stateSelectorWords maps the Maestro state selectors of tapOn, longPressOn and doubleTapOn onto the ProbeScript state word that filters a selector by it
+// (FP-259), for the value that has a word. `enabled: false` is `disabled`; `checked`, `focused` and `selected` have a word for true only.
+func stateSelectorWord(key string, on bool) (string, bool) {
+	switch key {
+	case "enabled":
+		if on {
+			return "enabled", true
+		}
+		return "disabled", true
+	case "checked", "focused", "selected":
+		return key, on
+	}
+	return "", false
+}
+
+// actionStateKey returns the one Maestro state key (enabled, checked, focused, selected) of an action selector map that ProbeScript writes as a state word,
+// and the word. ok is false when the map holds none, more than one (a step has one state word), a value that is not a boolean, or a boolean with no word.
+func actionStateKey(v interface{}) (key, word string, ok bool) {
+	m, isMap := v.(map[string]interface{})
+	if !isMap {
+		return "", "", false
+	}
+	if _, hasID := m["id"].(string); !hasID {
+		if t, hasText := m["text"].(string); !hasText || t == "" {
+			return "", "", false
+		}
+	}
+	for _, k := range []string{"enabled", "checked", "focused", "selected"} {
+		if _, present := m[k]; !present {
+			continue
+		}
+		if key != "" {
+			return "", "", false
+		}
+		b, isBool := m[k].(bool)
+		if !isBool {
+			return "", "", false
+		}
+		w, has := stateSelectorWord(k, b)
+		if !has {
+			return "", "", false
+		}
+		key, word = k, w
+	}
+	return key, word, key != ""
+}
+
+// actionSelectorVal writes the selector of a tapOn, longPressOn or doubleTapOn: selectorVal, then the state word of its enabled, checked, focused or selected key
+// (FP-259), so `tapOn: {text: Save, enabled: true}` is `tap on "Save" enabled`.
+func actionSelectorVal(v interface{}) string {
+	sel := selectorVal(v)
+	if _, word, ok := actionStateKey(v); ok {
+		return sel + " " + word
+	}
+	return sel
+}
+
+// pasteTextLines is Maestro's pasteText: `paste from clipboard` only reads the device clipboard into <clipboard> (it types nothing), so the
+// text is then typed into the focused field.
+const pasteTextLines = "paste from clipboard\ntype \"<clipboard>\""
+
+// ordinalWord writes n (1-based) as a ProbeScript ordinal: 1st, 2nd, 3rd, 4th, 11th, 21st.
+func ordinalWord(n int) string {
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return fmt.Sprintf("%d%s", n, suffix)
+}
+
+// mapIndex reads a Maestro selector `index` (0-based; YAML gives an int, or a text such as "2") as a non-negative whole number.
+func mapIndex(v interface{}) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, n >= 0
+	case int64:
+		return int(n), n >= 0 && n < 1<<30
+	case float64:
+		i := int(n)
+		return i, n >= 0 && n < 1<<30 && float64(i) == n
+	case string:
+		i, err := strconv.Atoi(strings.TrimSpace(n))
+		return i, err == nil && i >= 0
+	}
+	return 0, false
+}
+
+// indexedSelector converts a selector map that has an id or text and a plain `index` into the ordinal selector: Maestro counts from 0, ProbeScript from 1
+// (`index: 0` is `1st`). A selector that also has a scoping key (below, childOf, ...) or a state key (enabled, ...) has no single ProbeScript form, since the ordinal
+// selector does not take a relational suffix (a trailing `in` is ignored by the parser), so it is not converted here and `index` stays a reported, dropped key.
+func indexedSelector(v interface{}) (string, bool) {
+	m, ok := v.(map[string]interface{})
+	if !ok {
+		return "", false
+	}
+	raw, has := m["index"]
+	if !has {
+		return "", false
+	}
+	n, ok := mapIndex(raw)
+	if !ok {
+		return "", false
+	}
+	for k := range m {
+		if _, scoped := scopedSelectorKeys[k]; scoped {
+			return "", false
+		}
+		switch k {
+		case "enabled", "checked", "focused", "selected", "point":
+			return "", false
+		}
+	}
+	var tgt string
+	if id, has := m["id"].(string); has {
+		clean, good := cleanID(id)
+		if !good {
+			return "", false
+		}
+		tgt = "#" + clean
+	} else if text, has := m["text"].(string); has && text != "" {
+		tgt = fmt.Sprintf("%q", text)
+	} else {
+		return "", false
+	}
+	return ordinalWord(n+1) + " " + tgt, true
 }
 
 func quoteVal(v interface{}) string {

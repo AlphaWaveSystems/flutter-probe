@@ -47,10 +47,11 @@ type Executor struct {
 	timeout              time.Duration
 	recipes              map[string]parser.RecipeDef // loaded recipes by name
 	envWarned            map[string]bool
-	useNote              string            // appended to "unknown recipe call" (missing `use` targets)
-	vars                 map[string]string // variable scope for data-driven tests
-	clip                 *clipboardTaint   // the taint of the device clipboard; shared by the executors of one device (see clipboard)
-	tainted              map[string]bool   // names of variables whose value came from a page (see taint.go); nothing in production code sets one yet
+	useNote              string              // appended to "unknown recipe call" (missing `use` targets)
+	vars                 map[string]string   // variable scope for data-driven tests
+	clip                 *clipboardTaint     // the taint of the device clipboard; shared by the executors of one device (see clipboard)
+	callEnv              []map[string]string // the named arguments of the recipe calls that are running, outermost first (see runRecipeCall)
+	tainted              map[string]bool     // names of variables whose value came from a page (see taint.go); nothing in production code sets one yet
 	verbose              bool
 	depth                int                // indentation depth for verbose logging
 	artifacts            []string           // collected screenshot paths (on-device)
@@ -660,6 +661,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("set language %q", s.Name)
 		case parser.VerbSetAppearance:
 			return fmt.Sprintf("set appearance %s", s.Name)
+		case parser.VerbSetFontScale:
+			return fmt.Sprintf("set font scale %s", s.Name)
 		case parser.VerbSetAirplaneMode:
 			return fmt.Sprintf("set airplane mode %s", s.Name)
 		case parser.VerbToggleAppearance:
@@ -1260,6 +1263,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.SetAppearance(ctx, a.Name)
+
+	case parser.VerbSetFontScale:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping set font scale (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.SetFontScale(ctx, a.Name)
 
 	case parser.VerbSetAirplaneMode:
 		if e.deviceCtx == nil {
@@ -2129,11 +2139,47 @@ func (e *Executor) runRecipeCall(ctx context.Context, rc parser.RecipeCall) erro
 		}
 		return fmt.Errorf("line %d: unknown recipe call %q — no recipe with that name is defined; check recipes_folder and 'use' statements for a typo or a missing recipe file%s", rc.Line, rc.Name, e.useNote)
 	}
-	// Bind arguments to parameter names
+	// FP-260: the arguments are read in the caller's scope, before any of them is bound, and bound for the length of the call only: a parameter (or a
+	// named argument) is put back the way it was when the recipe ends, so two recipes can use the same name, and a recipe never changes a variable of its
+	// caller. A value a recipe stores under another name stays, so a recipe can still hand a result back.
+	type binding struct {
+		name, value string
+		taint       bool
+	}
+	var binds []binding
+	named := make(map[string]string, len(rc.Named))
+	for _, n := range rc.Named {
+		named[n.Name] = n.Value
+	}
 	for i, param := range recipe.Params {
-		if i < len(args) {
-			e.setVar(param, args[i], false) // the argument text is expanded where the parameter is used, and is tainted then if it mentions a tainted variable
+		if _, byName := named[param]; byName || i >= len(args) {
+			continue // a named argument wins over the positional one for the same parameter
 		}
+		v, tainted := e.bindText(args[i])
+		binds = append(binds, binding{param, v, tainted})
+	}
+	var callEnv map[string]string
+	for _, n := range rc.Named {
+		v, tainted := e.bindText(n.Value)
+		binds = append(binds, binding{n.Name, v, tainted})
+		if callEnv == nil {
+			callEnv = make(map[string]string, len(rc.Named))
+		}
+		callEnv[n.Name] = v
+	}
+	names := make([]string, len(binds))
+	for i, b := range binds {
+		names[i] = b.name
+	}
+	saved := e.saveVars(names)
+	defer e.restoreVars(saved)
+	for _, b := range binds {
+		e.setVar(b.name, b.value, b.taint)
+	}
+	if callEnv != nil {
+		// ${NAME} inside the recipe sees a named argument first, the way a Maestro runFlow env value does
+		e.callEnv = append(e.callEnv, callEnv)
+		defer func() { e.callEnv = e.callEnv[:len(e.callEnv)-1] }()
 	}
 	e.depth++
 	err := e.RunBody(ctx, recipe.Body)
@@ -2353,8 +2399,14 @@ type EnvLayers struct {
 // SetEnv sets the layers ${NAME} is looked up in (see EnvLayers).
 func (e *Executor) SetEnv(l EnvLayers) { e.envLayers = l }
 
-// lookupEnv resolves a ${NAME} name: flag > process environment > probe.yaml environment: > built-ins.
+// lookupEnv resolves a ${NAME} name: a named argument of a running recipe call > flag > process environment > probe.yaml environment: > built-ins.
 func (e *Executor) lookupEnv(name string) (string, bool) {
+	// the named arguments of the recipe calls that are running, innermost first (FP-260)
+	for i := len(e.callEnv) - 1; i >= 0; i-- {
+		if v, ok := e.callEnv[i][name]; ok {
+			return v, true
+		}
+	}
 	if v, ok := e.envLayers.Flag[name]; ok {
 		return v, true
 	}
@@ -2499,19 +2551,72 @@ func (e *Executor) runHTTPCall(ctx context.Context, h parser.HTTPCallStep) error
 	if err != nil {
 		return err
 	}
+	headers := make([]string, 0, len(h.Headers))
+	for _, raw := range h.Headers {
+		v, err := e.forSink("call header", raw)
+		if err != nil {
+			return err
+		}
+		headers = append(headers, v)
+	}
+	parts := make([]parser.CallField, 0, len(h.Form))
+	for _, f := range h.Form {
+		name, err := e.forSink("call field", f.Name)
+		if err != nil {
+			return err
+		}
+		val, err := e.forSink("call field", f.Value)
+		if err != nil {
+			return err
+		}
+		parts = append(parts, parser.CallField{Name: name, Value: val, File: f.File})
+	}
+	stores := make([]parser.CallStore, 0, len(h.Stores))
+	for _, st := range h.Stores {
+		path, err := e.forSink("call store", st.Path)
+		if err != nil {
+			return err
+		}
+		stores = append(stores, parser.CallStore{Path: path, Var: st.Var})
+	}
 
-	var req *http.Request
-	if body != "" {
-		req, err = http.NewRequestWithContext(ctx, h.Method, url, strings.NewReader(body))
+	var payload io.Reader
+	contentType := ""
+	switch {
+	case len(parts) > 0:
+		buf, ct, err := buildMultipart(parts)
 		if err != nil {
 			return fmt.Errorf("http call: %w", err)
 		}
-		req.Header.Set("Content-Type", "application/json")
-	} else {
-		req, err = http.NewRequestWithContext(ctx, h.Method, url, nil)
-		if err != nil {
-			return fmt.Errorf("http call: %w", err)
+		payload, contentType = buf, ct
+	case body != "":
+		payload, contentType = strings.NewReader(body), "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, h.Method, url, payload)
+	if err != nil {
+		return fmt.Errorf("http call: %w", err)
+	}
+	userContentType := false
+	for _, raw := range headers {
+		i := strings.Index(raw, ":")
+		name, value := strings.TrimSpace(raw[:i]), strings.TrimSpace(raw[i+1:])
+		switch {
+		case name == "":
+			return fmt.Errorf("http call: a header is written \"Name: value\"")
+		case strings.EqualFold(name, "Host"):
+			req.Host = value
+		case strings.EqualFold(name, "Content-Type"):
+			if len(parts) > 0 {
+				return fmt.Errorf("http call: the Content-Type of a multipart call carries the boundary, so it cannot be set with a header")
+			}
+			userContentType = true
+			req.Header.Set(name, value)
+		default:
+			req.Header.Add(name, value)
 		}
+	}
+	if contentType != "" && !userContentType {
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
@@ -2526,6 +2631,13 @@ func (e *Executor) runHTTPCall(ctx context.Context, h parser.HTTPCallStep) error
 	e.setVar("response.status", strconv.Itoa(resp.StatusCode), false)
 	e.setVar("response.body", string(respBody), false)
 
+	for _, st := range stores {
+		v, ok := jsonLookup(string(respBody), st.Path)
+		if !ok {
+			return fmt.Errorf("http call %s %s: json %q not found in the response body (status %d)", h.Method, url, st.Path, resp.StatusCode)
+		}
+		e.setVar(st.Var, v, false)
+	}
 	return nil
 }
 
@@ -2572,6 +2684,7 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
 		Match:     matchMode(s),
+		State:     s.State,
 	}
 }
 

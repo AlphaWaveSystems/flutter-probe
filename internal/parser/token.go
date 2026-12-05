@@ -15,6 +15,7 @@ const (
 	TOKEN_IDENT   // unquoted word
 	TOKEN_ID      // #login_button
 	TOKEN_ORDINAL // 1st 2nd 3rd etc.
+	TOKEN_ARGNAME // NAME= glued to a quoted text or a number: a named argument of a recipe call (FP-260); the literal is NAME
 
 	// Top-level keywords
 	TOKEN_TEST
@@ -150,6 +151,9 @@ const (
 	TOKEN_SET_LANGUAGE      // compound: "set language"
 	TOKEN_SET_APPEARANCE    // compound: "set appearance"
 	TOKEN_SET_AIRPLANE      // compound: "set airplane mode"
+	TOKEN_SET_DARK_MODE     // compound: "set dark mode" (FP-255): the Maestro spelling of set appearance dark|light
+	TOKEN_SET_ORIENTATION   // compound: "set orientation" (FP-255): the Maestro spelling of rotate
+	TOKEN_SET_FONT_SCALE    // compound: "set font scale" (FP-255)
 	TOKEN_TOGGLE_APPEARANCE // compound: "toggle appearance"
 	TOKEN_TOGGLE_AIRPLANE   // compound: "toggle airplane mode"
 	TOKEN_START_RECORDING   // compound: "start recording"

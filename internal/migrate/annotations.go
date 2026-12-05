@@ -573,6 +573,9 @@ func matchModeGap(sel *parser.Selector) *annotationGap {
 	if sel != nil && sel.Match != "" {
 		return gapForm("match-mode", "the exact and regex text modes: the selector classes compare a substring only")
 	}
+	if sel != nil && sel.State != "" {
+		return gapForm("state-filter", "a state filter after the selector (tap \"Save\" enabled): the selector classes have no state")
+	}
 	return nil
 }
 
