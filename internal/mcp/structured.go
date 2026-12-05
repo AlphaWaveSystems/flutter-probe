@@ -75,6 +75,7 @@ type structuredResult struct {
 	Error      string   `json:"error"`
 	DeviceID   string   `json:"device_id"`
 	DeviceName string   `json:"device_name"`
+	Shard      int      `json:"shard"` // 1-based device of a --shard-all run
 	Attempts   int      `json:"attempts"`
 	TimedOut   bool     `json:"timed_out"`
 	SourceFile string   `json:"source_file"`
@@ -149,6 +150,9 @@ func structuredRun(out string, exitCode int, runErr error) map[string]any {
 			e["device"] = r.DeviceName
 		} else if r.DeviceID != "" {
 			e["device"] = r.DeviceID
+		}
+		if r.Shard > 0 {
+			e["shard"] = r.Shard
 		}
 		if r.Attempts > 1 {
 			e["attempts"] = r.Attempts

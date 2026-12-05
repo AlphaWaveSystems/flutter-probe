@@ -41,6 +41,7 @@ type TestResult struct {
 	VideoURL    string           // cloud provider video URL (session-level)
 	DeviceID    string           // device serial/UDID that ran this test
 	DeviceName  string           // human-readable device name
+	Shard       int              // 1-based shard (device) of a --shard-all run that ran this test; 0 otherwise
 	Perf        []perf.Metrics   // measurements the test took (`start measuring` ... `stop measuring`)
 	PerfNew     []string         // measurements with no entry in the baseline (not compared)
 	PerfSkipped int              // measurements not compared: the window spans an app restart or has no memory/frame data
@@ -149,7 +150,9 @@ type RunOptions struct {
 	ClearGate    ClearGate // how `clear app data` is answered on the lanes of a parallel or composite run (see ClearGate)
 
 	Env        map[string]string // probe test -e NAME=VALUE: wins over the process environment and probe.yaml environment: for ${NAME} (FP-246)
-	ShardIndex int               // 1-based N of --shard N/M, the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
+	ShardIndex int               // 1-based N of --shard N/M, or the 1-based device of --shard-split/--shard-all: the value of ${PROBE_SHARD_INDEX}; 0 = not sharded
+	ShardCount int               // M of --shard N/M, or N of --shard-split/--shard-all: the value of ${PROBE_SHARD_COUNT}; 0 = not sharded
+	ShardAll   bool              // the run is --shard-all: every device runs every file, so artifact names and report identities carry the device
 
 	Contracts *pact.Builder // when set, the non-mocked HTTP exchanges of every passed test attempt are added to it (probe test --contracts-out, FP-212)
 
@@ -247,7 +250,7 @@ func (r *Runner) newExecutor() *Executor {
 
 // envLayers is where ${NAME} values come from for this run: the -e flags, the probe.yaml environment: block and the shard index.
 func (r *Runner) envLayers() EnvLayers {
-	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex}
+	return EnvLayers{Flag: r.opts.Env, File: r.cfg.Env, ShardIndex: r.opts.ShardIndex, ShardCount: r.opts.ShardCount}
 }
 
 // Run executes all specified test files and returns results.

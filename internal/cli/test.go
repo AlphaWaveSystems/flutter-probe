@@ -116,6 +116,8 @@ func init() {
 	f.BoolP("watch", "w", false, "not implemented: probe test refuses it (it used to be accepted and ignored)")
 	_ = f.MarkHidden("watch")
 	f.String("shard", "", `run a subset of test files, format: N/M (e.g. "1/3" runs shard 1 of 3)`)
+	f.Int("shard-split", 0, "split the suite over N running devices: each test FILE goes to exactly one device (round-robin in collection order, so 6 files over 2 devices are 3 and 3); ${PROBE_SHARD_INDEX} is the device's number 1..N. Like Maestro's --shard-split. Name the devices with --devices a,b (or --device a,b); otherwise the first N connected ones are used")
+	f.Int("shard-all", 0, "run the whole suite on each of N running devices (same file order on every device; ${PROBE_SHARD_INDEX} is the device's number 1..N; report entries carry a \"shard\" number and a -shardN classname suffix in JUnit). Like Maestro's --shard-all. Devices are chosen as for --shard-split")
 	f.String("shard-root", "", "directory a shard's file keys are taken relative to (default: the --config directory, or PROBE_SHARD_ROOT); give the same one in every shard job")
 	f.String("format", "terminal", "output format: terminal | junit | json | html | html-detailed (html is one self-contained file with the screenshots of failed tests inside it; html-detailed adds every test's step list and all screenshots; write it with -o)")
 	f.String("test-suite-name", "", "with --format junit: put every test into ONE <testsuite> of this name (and name the <testsuites> root the same), like Maestro's --test-suite-name; each testcase keeps its file in classname and file. Default: one suite per test file")
@@ -490,6 +492,14 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
+	plan, err := shardPlanFromFlags(cmd)
+	if err != nil {
+		return err
+	}
+	shardCount := 0
+	if s, _ := cmd.Flags().GetString("shard"); s != "" {
+		_, shardCount, _ = runner.ParseShard(s) // the error, if any, is reported by testEnvOptions above
+	}
 
 	// Collect test files
 	searchPaths := args
@@ -576,6 +586,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if devicesStr != "" {
 		parallelMode = true // --devices implies --parallel
 	}
+	if plan.active() {
+		parallelMode = true // --shard-split/--shard-all run on N devices through the parallel machinery
+	}
 
 	// Cloud device farm provider flags
 	cloudProvider, _ := cmd.Flags().GetString("cloud-provider")
@@ -606,7 +619,17 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		if err != nil {
 			return fmt.Errorf("list devices: %w", err)
 		}
-		if devicesStr != "" {
+		deviceFlag, _ := cmd.Flags().GetString("device")
+		if plan.active() {
+			lanes, idle, err := shardLanes(plan, connected, devicesStr, deviceFlag, cfg.Project.App, files)
+			if err != nil {
+				return err
+			}
+			for _, id := range idle {
+				fmt.Fprintf(statusW, "  %s %d: %d files for %d devices, so %s gets none and is not used\n", plan.Mode, plan.N, len(files), plan.N, id)
+			}
+			deviceRuns = lanes
+		} else if devicesStr != "" {
 			runs, err := devicesFlagRuns(devicesStr, cfg.Project.App, connected)
 			if err != nil {
 				return err
@@ -637,11 +660,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			portBase = 48686
 		}
 		fileBuckets := runner.DistributeFiles(files, len(deviceRuns))
+		if plan.active() {
+			fileBuckets = nil // the lanes already hold their files (shardLanes)
+		}
 		// Assign host ports: Android devices get unique ports via adb forward,
 		// iOS simulators connect directly on portBase (each sim has its own loopback)
 		androidIdx := 0
 		for i := range deviceRuns {
-			deviceRuns[i].Files = fileBuckets[i]
+			if fileBuckets != nil {
+				deviceRuns[i].Files = fileBuckets[i]
+			}
 			if deviceRuns[i].Platform == device.PlatformAndroid {
 				deviceRuns[i].Port = portBase + androidIdx + 1 // 48687, 48688, ...
 				androidIdx++
@@ -663,7 +691,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			Verbose:     verbose,
 			Grant:       grantPerms,
 		}
-		opts.Env, opts.ShardIndex = runEnv, shardIndex
+		opts.Env, opts.ShardIndex, opts.ShardCount = runEnv, shardIndex, shardCount
+		opts.ShardAll = plan.Mode == runner.ShardAll
 
 		// The person's setting is read once for the run, and every lane answers `clear app data` from that one reading.
 		clearPrefs, clearPrefsWarning := userprefs.Check()

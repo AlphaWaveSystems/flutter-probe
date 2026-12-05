@@ -49,6 +49,8 @@ probe test [path] [flags]
 | `--host <ip>` | `127.0.0.1` | Agent host IP (use device IP for WiFi testing) |
 | `--token <string>` | — | Agent auth token (skip auto-detection; for WiFi testing) |
 | `--parallel` | `false` | Run tests in parallel across all connected devices |
+| `--shard-split <N>` | — | Split the suite over N running devices, like Maestro's `--shard-split`: each test file goes to exactly one device (round-robin in collection order, 6 files over 2 devices are 3 and 3). See [Sharding over devices](#sharding-over-devices). |
+| `--shard-all <N>` | — | Run the whole suite on each of N running devices, like Maestro's `--shard-all`. Results carry a `shard` number. See [Sharding over devices](#sharding-over-devices). |
 | `--devices <serials>` | — | Comma-separated device serials for parallel execution. Each serial must be a connected device (otherwise the run is refused at start), and takes the platform that device reports. The devices must be listable: if the device listing fails (adb not found, say), the run stops at start with that error. The devices must be of one platform: a list that mixes Android and iOS is refused at start, so run one `probe test` per platform |
 | `--include-tags <tags>` | — | Run only tests carrying one of these tags. Comma-separated is OR (`--include-tags dev,pull-request` keeps a test with either tag), and the flag may be repeated (`--include-tags dev --include-tags pull-request` is the same). Case and a leading `@` are ignored, so `--include-tags @Smoke` matches `smoke`. A test that carries several of the tags runs once, and a test with no tags is not selected. `--tag` / `-t` is the older name of the same flag; when both are given they are merged. Default from `defaults.include_tags` in `probe.yaml` |
 | `--exclude-tags <tags>` | — | Skip tests carrying any of these tags (comma-separated = OR, repeatable, same matching). Applied after the include tags, as Maestro does: a test must match the include tags (when given) and no excluded tag; `--exclude-tags dev` alone drops every `dev` test and keeps the untagged ones. Default from `defaults.exclude_tags` in `probe.yaml` |
@@ -130,12 +132,37 @@ probe test tests/ --shard 1/3
 probe test tests/ --shard 2/3
 probe test tests/ --shard 3/3
 
+# Over two running devices of one machine
+probe test tests/ --shard-split 2                       # each file on one device
+probe test tests/ --shard-all 2 --devices emulator-5554,emulator-5556   # every file on both
+
 # WiFi testing on physical iOS device
 probe test tests/ --host 192.168.1.100 --token abc123... --device <UDID>
 
 # Parallel across multiple devices
 probe test tests/ --parallel
 probe test tests/ --devices emulator-5554,<iOS-UDID>
+```
+
+### Sharding over devices
+
+`--shard-split N` and `--shard-all N` use N devices that are already running, as Maestro's flags of the same names do. They run on the same lanes as `--parallel` (one lane and one agent port per device, one platform per run) and cannot be combined with each other, with `--shard N/M` or with `--cloud-provider`.
+
+| | `--shard-split N` | `--shard-all N` |
+|---|---|---|
+| Each test file runs on | exactly one device | every device |
+| 6 files, 2 devices | 3 on device 1, 3 on device 2 | 6 on device 1, the same 6 on device 2 |
+| Use it to | finish the suite in about 1/N of the time | run the same suite on several devices (flaky-test checks, two OS versions, two screen sizes) |
+
+- **File level, not test level.** The unit is the `.probe` file. Its tests, its hooks and the recipes it defines stay together on one device, in file order, so a file that builds state in one test and uses it in the next keeps working. A file with many slow tests is not split further: split it into several files to balance it.
+- **How files are divided.** Round-robin in the order `probe test` collects them (the paths as you wrote them; the files of a directory in lexical order): file 1 to device 1, file 2 to device 2, and so on round again. Lanes differ by at most one file, the first lanes take the extra, and the same suite always splits the same way. Tag filters apply after the split, so a heavy tag can leave the lanes unequal. With fewer files than devices, the devices with nothing to run are named in a line and not started.
+- **Which devices.** The devices must already be booted. With `--devices a,b` (or `--device a,b`, as in Maestro) the list must name exactly N connected devices, each once, and lane i is the i-th of the list. Without a list the first N connected devices are used. Fewer running devices than N is an error before anything runs.
+- **What a test can read.** `${PROBE_SHARD_INDEX}` is the device's number, 1 to N, and `${PROBE_SHARD_COUNT}` is N; `${PROBE_DEVICE_ID}` is its serial or UDID. For a plain `--shard N/M` run they are the N and the M, and without any sharding they are unset (write `${PROBE_SHARD_INDEX:-1}`). Maestro's `MAESTRO_SHARD_ID` is the same 1-based number; its `MAESTRO_SHARD_INDEX` counts from 0.
+- **Artifact and report names.** A `--shard-all` result carries a `shard` number (the JSON report and the structured `run_tests` result; a `shard` property and a `-shardN` classname suffix in JUnit), so the same test on two devices never shares an identity; crash evidence goes to a folder per device. Screenshots and recordings that would share a name get a `-2`, `-3` suffix instead of overwriting; to tell them apart by name, put the number in it: `take screenshot "login-${PROBE_SHARD_INDEX}"`. The run writes one merged report (`-o`).
+
+```bash
+probe test tests/ --shard-split 2
+probe test tests/ --shard-all 2 --devices emulator-5554,emulator-5556 --format junit -o reports/results.xml
 ```
 
 ### Local step recordings

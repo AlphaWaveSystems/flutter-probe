@@ -1494,7 +1494,7 @@ env-default   = { any character except "}" } ;                    (* may be empt
 `${NAME:-default}` takes the default when `NAME` is unset or empty (the shell's meaning); a default holds no `}`
 and no `"`. `NAME` is looked up in this order, the first that has it winning: `probe test -e NAME=VALUE` (repeatable),
 the process environment, the `environment:` block of probe.yaml, then the built-ins `PROBE_DEVICE_ID` (the serial or
-UDID of the device the test runs on) and `PROBE_SHARD_INDEX` (`N` of `--shard N/M`). The same names are visible in
+UDID of the device the test runs on), `PROBE_SHARD_INDEX` (`N` of `--shard N/M`, or the device's number 1..N of `--shard-split N` / `--shard-all N`) and `PROBE_SHARD_COUNT` (`M`, or `N`; both unset when the run is not sharded). The same names are visible in
 every recipe a test calls with `use`. An unset `${NAME}` without a default stays as written, with one warning.
 
 ```probe
