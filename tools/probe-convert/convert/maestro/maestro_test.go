@@ -88,6 +88,23 @@ func TestConvert_WaitForAnimation(t *testing.T) {
 	assertContains(t, result.ProbeCode, "wait for idle")
 }
 
+// FP-256: every key of Maestro's pressKey either becomes a step or a TODO comment.
+func TestConvert_PressKey(t *testing.T) {
+	for _, tc := range []struct{ key, want string }{
+		{"Enter", "press enter"}, {"Back", "go back"}, {"Home", "press home"}, {"Lock", "press lock"}, {"Power", "press power"},
+		{"Tab", "press tab"}, {"Backspace", "press backspace"}, {"Volume Up", "press volume up"}, {"Volume Down", "press volume down"},
+		{"Remote Dpad Up", "# TODO: pressKey Remote Dpad Up"}, {"TV Input HDMI 1", "# TODO: pressKey TV Input HDMI 1"}, {"Mute", "# TODO: pressKey Mute"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			result, err := New().Convert([]byte("---\n- pressKey: \""+tc.key+"\"\n"), "key.yaml")
+			if err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			assertContains(t, result.ProbeCode, tc.want)
+		})
+	}
+}
+
 func TestConvert_LongPress(t *testing.T) {
 	yaml := `---
 - longPressOn: "Delete"

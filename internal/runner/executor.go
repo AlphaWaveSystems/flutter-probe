@@ -603,6 +603,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "clear keychain"
 		case parser.VerbPressHome:
 			return "press home"
+		case parser.VerbPressDeviceKey:
+			return "press " + s.Name
 		case parser.VerbBackgroundApp:
 			return fmt.Sprintf("background the app for %g seconds", float64(s.DurationMs)/1000)
 		case parser.VerbRotate:
@@ -842,6 +844,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 				return err
 			}
 		}
+		// FP-256: after `press home` the app is behind the home screen. Launching it again puts it back in front without a restart
+		// (the same call `background the app` ends with); the agent's own `open` could not, as it runs inside the backgrounded app.
+		if e.deviceCtx != nil && e.deviceCtx.TakeHomePressed() {
+			if err := e.deviceCtx.LaunchApp(ctx); err != nil {
+				return fmt.Errorf("open the app: %w", err)
+			}
+		}
 		screen := ""
 		if a.Sel != nil {
 			screen = a.Sel.Text
@@ -981,6 +990,13 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 			return nil
 		}
 		return e.deviceCtx.PressHome(ctx)
+
+	case parser.VerbPressDeviceKey:
+		// Like rotate and shake (FP-248): without a device there is no button to press, and the step fails rather than pass.
+		if e.deviceCtx == nil {
+			return fmt.Errorf("press %s: not supported without a local device (cloud mode): the button is pressed from the host with adb or the Simulator app", a.Name)
+		}
+		return e.deviceCtx.PressDeviceKey(ctx, a.Name)
 
 	case parser.VerbBackgroundApp:
 		if e.deviceCtx == nil {

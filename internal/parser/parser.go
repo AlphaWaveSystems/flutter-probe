@@ -485,6 +485,14 @@ func (p *Parser) parseStepInner() (Step, error) {
 		if p.pressKeyLine() {
 			return p.parseActionPressKey()
 		}
+		if key, n := p.pressDeviceKeyLine(); n > 0 {
+			p.advance() // press
+			for i := 0; i < n; i++ {
+				p.advance()
+			}
+			p.consumeNewline()
+			return ActionStep{Verb: VerbPressDeviceKey, Name: key, Line: tok.Line}, nil
+		}
 		return p.parseRecipeCall()
 	case TOKEN_PRESS_ENTER:
 		p.advance()
@@ -1025,6 +1033,42 @@ func (p *Parser) pressHomeLine() bool {
 	}
 	end := p.peekAt(2).Type
 	return end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF
+}
+
+// deviceKeys are the hardware keys of the device that `press <key>` takes (FP-256), spelled as the step names them. The value is
+// the words after press. They are pressed from the host, not by the agent.
+var deviceKeys = map[string][]string{
+	"lock":        {"lock"},
+	"power":       {"power"},
+	"volume up":   {"volume", "up"},
+	"volume down": {"volume", "down"},
+}
+
+// DeviceKeys returns the hardware keys `press <key>` takes besides home, for the lint and the docs.
+func DeviceKeys() []string { return []string{"lock", "power", "volume up", "volume down"} }
+
+// pressDeviceKeyLine reports whether the line at the cursor is `press lock`, `press power`, `press volume up` or `press
+// volume down` and nothing else, and returns the key and how many words follow press. Every other line that starts with press
+// stays a recipe call, so only a recipe named exactly like one of these loses to the step. It consumes nothing.
+func (p *Parser) pressDeviceKeyLine() (string, int) {
+	for key, words := range deviceKeys {
+		ok := true
+		for i, w := range words {
+			t := p.peekAt(i + 1)
+			if t.Type == TOKEN_STRING || strings.ToLower(t.Literal) != w {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		end := p.peekAt(len(words) + 1).Type
+		if end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF {
+			return key, len(words)
+		}
+	}
+	return "", 0
 }
 
 // backgroundLine reports whether the line is `background [the] app ...` (FP-179): the first word, then optional fillers, then the word app.
