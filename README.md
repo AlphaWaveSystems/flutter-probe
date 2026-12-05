@@ -1001,7 +1001,7 @@ Running a lab of real devices behind your own CI? The [Self-Hosted Device Lab Ru
 
 Using Maestro Cloud? FlutterProbe has no hosted run service. [Switching from Maestro Cloud](https://flutterprobe.dev/comparisons/switching-from-maestro-cloud/) maps hosted runs, pull request checks, reports, notifications, parallel runs and devices to what exists today (your own CI and devices, the unverified farm providers) and lists the gaps.
 
-`probe-convert` translates tests from 7 formats at 100% construct coverage:
+`probe-convert` translates tests from five frameworks (Maestro, Gherkin, Robot Framework, Detox, Appium) for the constructs in its catalog; what it does not convert becomes a `# TODO` comment with a warning. The per-format counts are on the [probe-convert page](https://flutterprobe.dev/tools/probe-convert/) and come from a test. For Maestro flows use `probe migrate maestro`, the maintained converter:
 
 ```bash
 probe-convert tests/maestro/          # Maestro YAML

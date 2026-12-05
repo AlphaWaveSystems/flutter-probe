@@ -198,8 +198,8 @@ func TestConvert_EvalScript(t *testing.T) {
 	assertContains(t, result.ProbeCode, "// Migrated from Maestro evalScript")
 	assertContains(t, result.ProbeCode, "print('Checking state...')")
 	assertContains(t, result.ProbeCode, "// Original: console.log")
-	if len(result.Warnings) != 0 {
-		t.Errorf("expected no warnings, got %d", len(result.Warnings))
+	if len(result.Warnings) != 1 {
+		t.Errorf("expected the review warning, got %d warnings", len(result.Warnings))
 	}
 }
 
@@ -255,8 +255,8 @@ func TestConvert_Ifdef(t *testing.T) {
 	assertContains(t, result.ProbeCode, "# Platform conditional (migrated from Maestro ifdef: android)")
 	assertContains(t, result.ProbeCode, "run dart:")
 	assertContains(t, result.ProbeCode, "Platform.isAndroid")
-	if len(result.Warnings) != 0 {
-		t.Errorf("expected no warnings, got %d", len(result.Warnings))
+	if len(result.Warnings) != 1 {
+		t.Errorf("expected the review warning, got %d warnings", len(result.Warnings))
 	}
 }
 
@@ -305,8 +305,8 @@ func TestConvert_SetLocation(t *testing.T) {
 	assertContains(t, result.ProbeCode, "adb shell cmd location set-location")
 	assertContains(t, result.ProbeCode, "xcrun simctl location set")
 	assertContains(t, result.ProbeCode, "run dart:")
-	if len(result.Warnings) != 0 {
-		t.Errorf("expected no warnings, got %d", len(result.Warnings))
+	if len(result.Warnings) != 1 {
+		t.Errorf("expected the review warning, got %d warnings", len(result.Warnings))
 	}
 }
 

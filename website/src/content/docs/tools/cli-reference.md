@@ -353,7 +353,7 @@ Errors use the JSON-RPC codes: `-32700` for a line that is not JSON, `-32600` fo
 
 ## probe-convert
 
-Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation.
+Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation. For Maestro flows use `probe migrate maestro`; the Maestro converter inside `probe-convert` is smaller and leaves what it cannot express as `# TODO` comments.
 
 ```bash
 probe-convert <file|dir> [flags]
