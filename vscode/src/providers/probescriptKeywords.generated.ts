@@ -47,6 +47,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "composite test",
   "contains",
   "copy",
+  "copy text of",
   "copy to clipboard",
   "dart",
   "delete",
@@ -71,6 +72,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "enabled",
   "enroll",
   "enroll biometric",
+  "erase",
   "exactly",
   "examples",
   "fail",
@@ -202,6 +204,8 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "type into system field",
   "type native",
   "type optional",
+  "unset all permissions",
+  "unset permission",
   "until",
   "use",
   "verify",
@@ -261,6 +265,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "composite test", insert: "composite test \"${1:name}\"" },
   { label: "contains", insert: "contains \"${1:x}\"" },
   { label: "copy", insert: "copy \"${1:text}\" to clipboard" },
+  { label: "copy text of", insert: "copy text of #${1:orderId} to clipboard" },
   { label: "copy to clipboard", insert: "copy \"${1:text}\" to clipboard" },
   { label: "deliver signal", insert: "deliver signal \"${1:payment_ready}\" \"${2:true}\"" },
   { label: "deny permission", insert: "deny permission \"${1:location}\"" },
@@ -276,6 +281,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "drag", insert: "drag #${1:source} to #${2:target}" },
   { label: "dump tree", insert: "dump tree" },
   { label: "enroll biometric", insert: "enroll biometric" },
+  { label: "erase N characters", insert: "erase ${1:5} characters" },
+  { label: "erase characters", insert: "erase characters" },
   { label: "fail", insert: "fail \"${1:message}\"" },
   { label: "go back", insert: "go back" },
   { label: "grant all permissions", insert: "grant all permissions" },
@@ -395,6 +402,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "type into system field", insert: "type \"${1:\\$PW_ENV}\" into system field \"${2:Password}\"" },
   { label: "type native", insert: "type native \"${1:text}\" into \"${2:query}\"" },
   { label: "type optional", insert: "type \"${1:text}\" into \"${2:Field}\" optional" },
+  { label: "unset all permissions", insert: "unset all permissions" },
+  { label: "unset permission", insert: "unset permission \"${1:camera}\"" },
   { label: "use", insert: "use \"${1:path/to/recipe.probe}\"" },
   { label: "verify external browser", insert: "verify external browser" },
   { label: "verify external browser opened", insert: "verify external browser opened" },
@@ -419,4 +428,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "266a44451ac393dc8bcc3c997b0bf48c9f35ec026fd8fdbb91b3b1993d8450cb";
+export const SOURCE_SHA256 = "81fbc84ec4e4317d69dd379d3b599d9010f65368bde7d5fed58930df581aa0b6";

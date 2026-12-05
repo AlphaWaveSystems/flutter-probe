@@ -436,6 +436,10 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return PerfStep{Kind: PerfStop, Line: tok.Line}, nil
 	}
 
+	if p.eraseLine() {
+		return p.parseErase()
+	}
+
 	switch tok.Type {
 	case TOKEN_OPEN:
 		// PT-23: "open" is also a legal first word of a user-defined recipe
@@ -480,6 +484,14 @@ func (p *Parser) parseStepInner() (Step, error) {
 		}
 		if p.pressKeyLine() {
 			return p.parseActionPressKey()
+		}
+		if key, n := p.pressDeviceKeyLine(); n > 0 {
+			p.advance() // press
+			for i := 0; i < n; i++ {
+				p.advance()
+			}
+			p.consumeNewline()
+			return ActionStep{Verb: VerbPressDeviceKey, Name: key, Line: tok.Line}, nil
 		}
 		return p.parseRecipeCall()
 	case TOKEN_PRESS_ENTER:
@@ -564,6 +576,8 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return p.parseGrantRevokeAll(VerbGrantAllPerms)
 	case TOKEN_REVOKE:
 		return p.parseGrantRevokeAll(VerbRevokeAllPerms)
+	case TOKEN_UNSET:
+		return p.parseUnsetPermission()
 	case TOKEN_KILL:
 		return p.parseActionKill()
 	case TOKEN_COPY:
@@ -1021,6 +1035,42 @@ func (p *Parser) pressHomeLine() bool {
 	return end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF
 }
 
+// deviceKeys are the hardware keys of the device that `press <key>` takes (FP-256), spelled as the step names them. The value is
+// the words after press. They are pressed from the host, not by the agent.
+var deviceKeys = map[string][]string{
+	"lock":        {"lock"},
+	"power":       {"power"},
+	"volume up":   {"volume", "up"},
+	"volume down": {"volume", "down"},
+}
+
+// DeviceKeys returns the hardware keys `press <key>` takes besides home, for the lint and the docs.
+func DeviceKeys() []string { return []string{"lock", "power", "volume up", "volume down"} }
+
+// pressDeviceKeyLine reports whether the line at the cursor is `press lock`, `press power`, `press volume up` or `press
+// volume down` and nothing else, and returns the key and how many words follow press. Every other line that starts with press
+// stays a recipe call, so only a recipe named exactly like one of these loses to the step. It consumes nothing.
+func (p *Parser) pressDeviceKeyLine() (string, int) {
+	for key, words := range deviceKeys {
+		ok := true
+		for i, w := range words {
+			t := p.peekAt(i + 1)
+			if t.Type == TOKEN_STRING || strings.ToLower(t.Literal) != w {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		end := p.peekAt(len(words) + 1).Type
+		if end == TOKEN_NEWLINE || end == TOKEN_DEDENT || end == TOKEN_EOF {
+			return key, len(words)
+		}
+	}
+	return "", 0
+}
+
 // backgroundLine reports whether the line is `background [the] app ...` (FP-179): the first word, then optional fillers, then the word app.
 // A recipe called "background colour" keeps working. It consumes nothing.
 func (p *Parser) backgroundLine() bool {
@@ -1257,6 +1307,18 @@ func (p *Parser) parsePermissionAction(verb ActionVerb) (Step, error) {
 	}
 	p.consumeNewline()
 	return ActionStep{Verb: verb, Name: name, Line: line}, nil
+}
+
+// parseUnsetPermission handles: unset permission "camera" / unset all permissions (FP-257). The lexer reads both as one compound
+// token, so the literal tells them apart.
+func (p *Parser) parseUnsetPermission() (Step, error) {
+	tok := p.peek()
+	if strings.HasPrefix(tok.Literal, "unset all") {
+		p.advance()
+		p.consumeNewline()
+		return ActionStep{Verb: VerbUnsetAllPerms, Line: tok.Line}, nil
+	}
+	return p.parsePermissionAction(VerbUnsetPermission)
 }
 
 // parseGrantRevokeAll handles: grant all permissions / revoke all permissions
@@ -2499,6 +2561,9 @@ func (p *Parser) parseActionCopy() (Step, error) {
 	line := p.peek().Line
 	p.advance() // copy
 	p.skipFillers()
+	if step, err := p.tryCopyText(line); step != nil || err != nil {
+		return step, err
+	}
 	text := ""
 	if p.peek().Type == TOKEN_STRING {
 		text = p.advance().Literal

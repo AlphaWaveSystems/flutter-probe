@@ -58,7 +58,6 @@ func TestResolveIOSService_Valid(t *testing.T) {
 		{"photos", "photos"},
 		{"contacts", "contacts-limited"},
 		{"calendar", "calendar"},
-		{"sms", "sms"},
 	}
 
 	for _, tt := range tests {

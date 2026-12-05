@@ -75,11 +75,14 @@ type structuredResult struct {
 	Error      string   `json:"error"`
 	DeviceID   string   `json:"device_id"`
 	DeviceName string   `json:"device_name"`
+	Shard      int      `json:"shard"` // 1-based device of a --shard-all run
 	Attempts   int      `json:"attempts"`
 	TimedOut   bool     `json:"timed_out"`
 	SourceFile string   `json:"source_file"`
 	SourceLine int      `json:"source_line"`
 	Artifacts  []string `json:"artifacts"`
+	// Crash is the report's crash object of a failed test whose app died (--crash-evidence), passed on as it is.
+	Crash map[string]any `json:"crash"`
 }
 
 // findJSONReport returns the run report in a run's output. Output can carry status lines before it and, with --stream,
@@ -148,6 +151,9 @@ func structuredRun(out string, exitCode int, runErr error) map[string]any {
 		} else if r.DeviceID != "" {
 			e["device"] = r.DeviceID
 		}
+		if r.Shard > 0 {
+			e["shard"] = r.Shard
+		}
 		if r.Attempts > 1 {
 			e["attempts"] = r.Attempts
 		}
@@ -159,6 +165,9 @@ func structuredRun(out string, exitCode int, runErr error) map[string]any {
 		}
 		if len(r.Artifacts) > 0 {
 			e["artifacts"] = r.Artifacts
+		}
+		if len(r.Crash) > 0 {
+			e["crash"] = r.Crash
 		}
 		results = append(results, e)
 	}

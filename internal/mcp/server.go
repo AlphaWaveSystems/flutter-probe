@@ -239,6 +239,8 @@ Supports the full ProbeScript syntax:
   Regular tests:   test "name" with tap, see, wait, swipe, type, scroll, etc.
   Swiping:         swipe up on "Card" over 40 percent travels 40 percent of the card or screen instead of the default 50; the number is a whole number from 1 to 100 and ends the line. swipe right on "Menu" from 2 percent starts the swipe 2 percent in from the left edge of "Menu" (an edge swipe for a drawer); from comes after the target and before over, and needs a target. The start is computed in the target's own coordinates, so a target under a scale transform starts at the wrong point; rotated targets are untested.
   Reading text:    store text of #total as amount (or store text of "Balance" as bal); use it later as <amount>. Needs a probe_agent that reports read_text
+  Clipboard text:  copy text of #orderId to clipboard (or copy #orderId to clipboard, copy text of "Order id" to clipboard) puts the text a widget shows on the device clipboard and into <clipboard>, like Maestro copyTextFrom; copy "literal" to clipboard still copies a fixed text. Needs a probe_agent that reports read_text
+  Erasing:         erase 5 characters backspaces the focused field 5 times (1 to 100); erase characters is 50, like Maestro eraseText. Needs a probe_agent that reports press_key
   Scoped taps:     tap "Buy" in #card_a (a text or #id inside a container); tap "Buy" below #header (also above, left of, right of; an anchor is a text or #id); tap #card_a containing "Alpha" (the widget whose subtree holds a text or #id). Use them where the same text repeats in a list. Needs a probe_agent that reports scoped_selectors
   App targets:     open the app with "-ui_test" "mode=fast" restarts the app with launch arguments (iOS process arguments; Android "key=value" string extras, a bare key is a true boolean extra; also set project.launch_arguments in probe.yaml for every launch). kill the app "com.other.app", clear app data "com.other.app" and open the app "com.other.app" act on another app on the device (an id is a bundle id or package name). clear keychain resets the keychain of an iOS simulator only and keeps the app data
   Conditional loops: repeat while "More" appears up to 5 times, or repeat until "Done" appears (an indented block; the bound is optional and defaults to 10, so a test cannot hang; until fails at the bound, while just ends)
@@ -332,6 +334,7 @@ Supports the full ProbeScript syntax:
   Home and rotate: press home presses the Home button (the app goes to the background); background the app for 3 seconds does that, waits (default 1, at most 600) and brings the app back without a restart;
                      rotate portrait|landscape|reverse-portrait|reverse-landscape|left|right turns an Android device or an iOS simulator (the simulator turns through the Simulator app, which must be open with that device's window, and needs the macOS Accessibility permission; a physical iOS device skips the Home steps and rotate with a warning);
                      shake shakes an Android emulator (accelerometer swings through the emulator console) or an iOS simulator (Device > Shake in the Simulator app, same permission) and fails on a physical device or without a local device, never a silent pass; the app reacts only if it listens for a shake.
+  Hardware keys:   press lock, press power, press volume up, press volume down press a button of the device from the host (Maestro pressKey: Lock, Power, Volume Up, Volume Down). Android (emulator or phone) takes all four through adb input keyevent; an iOS simulator takes press lock through the Simulator app (Device > Lock; same Accessibility permission as rotate) and fails on the other three; a physical iPhone fails on all four. Fails without a local device (cloud mode), never a silent pass.
   Keyboard:        press enter — the keyboard action key on the focused text field.
   Keys:            press tab, escape, backspace, space, up, down, left or right acts on the focused field or moves the focus (press enter stays separate). With nothing focused, tab moves the focus to the first focusable widget and escape does nothing; backspace and space warn; an arrow moves the focus into a field in its direction when one exists. Android and iOS.
   Password fields: the value of an obscured (password) field is never matched by see, wait, tap or any selector; find the field by its id, label or hint and assert
@@ -445,6 +448,8 @@ Key flags for the flags parameter:
   --dry-run                   validate syntax without connecting to a device
   --parallel                  distribute tests across all connected devices
   --shard 1/3                 run 1/3 of test files (for CI matrix builds)
+  --shard-split 2             split the suite over 2 running devices: each test file goes to one device (6 files = 3 + 3); like Maestro's --shard-split. ${PROBE_SHARD_INDEX} (1..N) and ${PROBE_SHARD_COUNT} tell a test which device it is on
+  --shard-all 2               run the whole suite on each of 2 running devices (like Maestro's --shard-all); results carry a "shard" number. Name the devices with --devices a,b (or the device argument "a,b"), else the first N connected ones are used; fewer running than N is an error. Not combinable with --shard N/M
   -e NAME=VALUE               set ${NAME} for the steps (repeatable, no spaces in the value; wins over the shell and probe.yaml environment:); a step may say ${NAME:-default}
   --shard-root <dir>          directory the shard keys are taken from (the same in every shard job)
   --host <ip> --token <tok>   WiFi mode for physical devices
@@ -456,23 +461,26 @@ Key flags for the flags parameter:
   --locale de                 run the app in this language (BCP-47; Android 13+, iOS simulator)
   --locales de,ja,ar          run the whole suite once per language (reports get the tag in the name)
   --format junit              JUnit XML (add --junit-attempts to list every attempt of a re-run test, --junit-suffix/--junit-label to tell devices apart; --junit-artifacts to list each test's artifacts as relative "artifact:" lines; --property key=value, repeatable, adds a suite property)
+  --crash-evidence            when a test fails because the app died (Android, iOS simulator), keep why: the exit reason or crash report, its text and the log of the test as artifacts
   --measure-all               measure every test (a window per test) with no script edits
   --contracts-out DIR         write a Pact v3 contract per provider (a JSON file each) into DIR from the app's real, non-mocked HTTP exchanges in the tests that passed; credentials are redacted, response values are synthetic examples checked by type (exact only where a test compared them with json "path" equals)
   --record                    record each step locally (screenshots, widget trees and app-client HTTP exchanges); recordings are never uploaded
   --record-dir DIR            recording base directory (default: reports_folder/recordings)
+  --test-output-dir DIR       folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides reports_folder (also the test_output_dir parameter)
   --perf-baseline FILE        fail tests whose measurements regress against FILE (--perf-update-baseline writes it, --perf-tolerance 20)
   --perf-metrics LIST         metrics that gate (default memory,cpu,slow_frames,frame_time,data on physical devices, memory,cpu,data on emulators/simulators; all = also memory_growth,cpu_peak,frame_max)
   --perf-ignore LIST          metrics to leave out of the comparison; --perf-key-base DIR makes baseline keys relative to DIR
   --retry-failed N            re-run a failing test up to N extra times
   --ai-heal                   optional: add an advisory selector_proposal to each selector step that ran into its timeout in the JSON report
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
+  --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
   --video                     record device screen during the run
   --stream                    emit one ndjson line per test as it completes (requires --format json)
 
 For composite multi-device tests use the composite_devices parameter.
 
-Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts, crash (with --crash-evidence, a failed test whose app died: kind, summary, pid, files; the crash text and the log of the test are among the artifacts)}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
 
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
@@ -540,6 +548,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	{
 		Name:        "migrate_maestro",
 		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); a Maestro text selector that is a regular expression (tapOn "Item.*", assertVisible "Order #\\d+") becomes the regex form (tap on regex "Item.*"), which compares the whole text like Maestro does, while a plain text stays a substring match and a regular expression in extendedWaitUntil stays a TODO; constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Nothing is dropped silently: every option key of a command that the converter has no ProbeScript form for, and every flow header key it does not read (jsEngine, properties, ...), gets a warning that names it, and the result counts todo_steps and warning_steps (steps lost or approximated); pass strict \"true\" to fail the call when either is above zero. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id, the flows globs as tests.include, executionOrder as tests.execution_order and tests.continue_on_failure, includeTags and excludeTags as defaults.include_tags and defaults.exclude_tags, and testOutputDir as reports_folder; every config.yaml key without a probe.yaml equivalent (platform, cloud and notification settings, unknown keys) is one note in the result and one comment line in the file, never dropped silently.`,
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -547,6 +556,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 				"output":  {Type: "string", Description: "Output directory for .probe files (default: alongside each source file)"},
 				"yaml":    {Type: "string", Description: "Inline Maestro YAML to convert instead of a file; nothing is written and the ProbeScript is returned in the result (source is then not needed)"},
 				"dry_run": {Type: "string", Description: "\"true\" converts and lints without writing any file; each file's `probe` field holds the ProbeScript (and `dart` the annotated Dart with format annotations)"},
+				"strict":  {Type: "string", Description: "\"true\" makes the call fail (isError) when any step was lost or approximated: a TODO step, a conversion warning (an option key ProbeScript has no form for is named in one) or a failed file; the same as probe migrate maestro --strict. The result always reports todo_steps and warning_steps, strict or not."},
 				"format":  {Type: "string", Description: "\"probe\" (default) writes .probe files; \"annotations\" (experimental) writes annotated Dart files for flutter_probe_annotation, the same as probe migrate maestro --format annotations"},
 			},
 		},
@@ -848,7 +858,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		out, err := s.runProbe("lint", args["path"], "", "--list", "")
 		return textResp(req.ID, out, err)
 	case "migrate_maestro":
-		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true")
+		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true", args["strict"] == "true")
 	case "lint":
 		extra := ""
 		if args["contract"] == "true" {
@@ -917,7 +927,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 
 // migrateMaestro converts Maestro YAML flows to ProbeScript, sharing the
 // exact discovery + conversion code the CLI's `probe migrate maestro` uses.
-func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun bool) *mcpResponse {
+func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format string, dryRun, strict bool) *mcpResponse {
 	if !migrate.ValidFormat(format) {
 		return errResp(id, -32602, fmt.Sprintf("migrate_maestro: unknown format %q: use probe (the default) or annotations (experimental)", format))
 	}
@@ -951,7 +961,15 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format strin
 	// The same report the CLI prints; nothing is written to stdout, which carries the JSON-RPC stream.
 	rep := migrate.MigrateFormat(files, output, cfg, dryRun, format)
 	data, _ := json.MarshalIndent(rep, "", "  ")
-	return textResp(id, rep.Summary()+"\nReport (JSON):\n"+string(data), nil)
+	text := rep.Summary() + "\nReport (JSON):\n" + string(data)
+	var strictErr error
+	if strict {
+		if msg := rep.StrictError(); msg != "" {
+			text = msg + "\n\n" + text
+			strictErr = errors.New(msg)
+		}
+	}
+	return textResp(id, text, strictErr)
 }
 
 // getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
@@ -1088,8 +1106,9 @@ var testRunProps = map[string]mcpProp{
 	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored. Same as include_tags"},
 	"include_tags":      {Type: "string", Description: "Only run tests carrying any of these tags (comma-separated = OR, e.g. smoke,critical); case and a leading @ are ignored; overrides defaults.include_tags of probe.yaml"},
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
+	"test_output_dir":   {Type: "string", Description: "Folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history): probe test --test-output-dir, like Maestro's. Overrides reports_folder of probe.yaml (default: reports). Which files run, and in which order, is set by tests.include and tests.execution_order in probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
-	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
+	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available). With --shard-split/--shard-all in flags: a comma-separated list of the N devices to use (a,b)"},
 	"format":            {Type: "string", Description: formatPropDescription},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
 }
@@ -1105,7 +1124,7 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
-	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
+	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["test_output_dir"], args["flags"], args["device"], args["composite_devices"]); err != nil {
 		return nil, err
 	}
 	cmdArgs := []string{"test"}
@@ -1120,6 +1139,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	}
 	if args["exclude_tags"] != "" {
 		cmdArgs = append(cmdArgs, "--exclude-tags", args["exclude_tags"])
+	}
+	if args["test_output_dir"] != "" {
+		cmdArgs = append(cmdArgs, "--test-output-dir", args["test_output_dir"])
 	}
 	if args["flags"] != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(args["flags"])...)

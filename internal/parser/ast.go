@@ -187,13 +187,16 @@ const (
 	VerbLog             ActionVerb = "log"
 	VerbRestart         ActionVerb = "restart"
 	VerbClearAppData    ActionVerb = "clear_app_data"
-	VerbPressHome       ActionVerb = "press_home"     // FP-179: the Home button: the app goes to the background
-	VerbBackgroundApp   ActionVerb = "background_app" // FP-179: Home, wait DurationMs, bring the app back to the front
-	VerbClearKeychain   ActionVerb = "clear_keychain" // FP-178: reset the iOS simulator keychain only, leaving the app data alone
+	VerbPressHome       ActionVerb = "press_home"       // FP-179: the Home button: the app goes to the background
+	VerbPressDeviceKey  ActionVerb = "press_device_key" // FP-256: press lock|power|volume up|volume down on the device; Name = the key
+	VerbBackgroundApp   ActionVerb = "background_app"   // FP-179: Home, wait DurationMs, bring the app back to the front
+	VerbClearKeychain   ActionVerb = "clear_keychain"   // FP-178: reset the iOS simulator keychain only, leaving the app data alone
 	VerbAllowPermission ActionVerb = "allow_permission"
 	VerbDenyPermission  ActionVerb = "deny_permission"
 	VerbGrantAllPerms   ActionVerb = "grant_all_permissions"
 	VerbRevokeAllPerms  ActionVerb = "revoke_all_permissions"
+	VerbUnsetPermission ActionVerb = "unset_permission"      // FP-257: reset one permission so the OS asks again
+	VerbUnsetAllPerms   ActionVerb = "unset_all_permissions" // FP-257: reset every permission so the OS asks again
 	VerbKill            ActionVerb = "kill"
 	VerbCopyClipboard   ActionVerb = "copy_clipboard"
 	VerbPasteClipboard  ActionVerb = "paste_clipboard"
@@ -239,6 +242,8 @@ const (
 	VerbTapWebView   ActionVerb = "tap_webview"
 	VerbTypeWebView  ActionVerb = "type_webview"
 	VerbStoreText    ActionVerb = "store_text"    // FP-170: store text of #id as name: reads the text of a widget (Sel) into a variable (Name)
+	VerbCopyText     ActionVerb = "copy_text"     // FP-250: copy text of #id to clipboard: puts the text of a widget (Sel) on the device clipboard and into <clipboard>
+	VerbErase        ActionVerb = "erase"         // FP-250: erase N characters: backspaces the focused field N times (Count; 50 when the step names none, at most 100 like Maestro)
 	VerbStoreWebView ActionVerb = "store_webview" // store text of css:"#total" in webview ["page"] as name: reads one element of a WebView into a variable (Name)
 )
 
@@ -283,6 +288,7 @@ type ActionStep struct {
 	Repeat  int            `json:",omitempty"`
 	EveryMs int            `json:",omitempty"`
 	WebView *WebViewTarget // for VerbTapWebView and VerbTypeWebView: what to find inside the WebView and which page
+	Count   int            `json:",omitempty"` // for VerbErase: how many characters to erase; omitted at 0, so the AST of every other step serializes as before
 	Line    int
 }
 

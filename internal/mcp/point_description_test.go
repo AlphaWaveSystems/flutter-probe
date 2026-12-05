@@ -371,5 +371,36 @@ func TestTextModesThroughTheMCP(t *testing.T) {
 	}
 	if strings.Contains(text, "# TODO") {
 		t.Errorf("migrate_maestro left a TODO for a regex selector:\n%s", text)
+// write_test's description shows how to copy a widget's text to the clipboard and erase characters (FP-250), and the tool takes both end to end.
+func TestWriteTestShowsAndAcceptsCopyTextAndErase(t *testing.T) {
+	for _, tool := range tools {
+		if tool.Name != "write_test" {
+			continue
+		}
+		for _, want := range []string{"copy text of #orderId to clipboard", "erase 5 characters", "erase characters is 50", "<clipboard>"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("write_test description does not contain %q", want)
+			}
+		}
+	}
+	const script = "test \"reuse a generated id\"\n  open the app\n  copy text of #orderId to clipboard\n  tap on #search_field\n  erase 5 characters\n  type \"<clipboard>\"\n  store text of #orderId as id\n  type \"<id>\" into #other\n"
+	dir := isolate(t)
+	path := dir + "/reuse.probe"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": script}); isErr {
+		t.Fatalf("write_test refused the script: %s", text)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != script {
+		t.Fatalf("the file is %q (%v); want the script as written", got, err)
+	}
+	for _, bad := range []string{"erase 101 characters", "erase 0 characters", "copy text of"} {
+		bp := dir + "/bad.probe"
+		text, isErr := annCall(t, "write_test", map[string]any{"path": bp, "content": "test \"t\"\n  " + bad + "\n"})
+		if !isErr {
+			t.Errorf("write_test accepted %q: %s", bad, text)
+		}
+		if _, err := os.Stat(bp); err == nil {
+			t.Errorf("a refused %q created the file", bad)
+			os.Remove(bp)
+		}
 	}
 }

@@ -162,7 +162,7 @@ func TestConvertYAML_SetPermissions_UnknownValueWarns(t *testing.T) {
 	yaml := `---
 - setPermissions:
     permissions:
-      microphone: unset
+      microphone: sometimes
 `
 	probe, warnings, err := migrate.ConvertYAML(yaml)
 	if err != nil {
@@ -320,9 +320,9 @@ func TestConvertYAML_EraseText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
-	assertContains(t, probe, "clear")
-	if len(warnings) == 0 {
-		t.Error("expected a warning that eraseText is approximated as clear")
+	assertContains(t, probe, "erase 60 characters")
+	if strings.Contains(probe, "clear") || len(warnings) != 0 {
+		t.Errorf("eraseText: 60 is exact now, not approximated as clear: %v\n%s", warnings, probe)
 	}
 	mustParseProbe(t, probe)
 }
@@ -645,7 +645,7 @@ func TestConvertYAML_OptionalTypeIntoAndAnimation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`tap on "Allow" if visible`, `clear #login_email_field`, `type "a@b.c" into #login_email_field`,
+	for _, want := range []string{`tap on "Allow" if visible`, `erase characters`, `type "a@b.c" into #login_email_field`,
 		`type "secret" into #login_password_field`, `see "Welcome" optional`, "wait for idle"} {
 		if !strings.Contains(probe, want) {
 			t.Errorf("missing %q in:\n%s", want, probe)
@@ -1139,7 +1139,7 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"assertWithAI", "- assertWithAI:\n    assertion: looks right\n", []string{`see "looks right" with ai`}, []string{"optional"}, false},
 		{"assertWithAI optional", "- assertWithAI:\n    assertion: looks right\n    optional: true\n", []string{`see "looks right" with ai optional`}, nil, false},
 		{"assertWithAI none", "- assertWithAI:\n    optional: true\n", []string{"# TODO: assertWithAI"}, nil, true},
-		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, false},
+		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, true},
 		{"assertNoDefectsWithAI bare", "- assertNoDefectsWithAI\n", []string{"assert no defects with ai"}, nil, false},
 		{"extractTextWithAI", "- extractTextWithAI:\n    query: the code\n    outputVariable: otp\n", []string{`read "the code" with ai into "otp"`}, nil, false},
 		{"extractTextWithAI missing", "- extractTextWithAI:\n    query: the code\n", []string{"# TODO: extractTextWithAI"}, nil, true},
@@ -1150,7 +1150,14 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"random number length one", "- inputRandomNumber:\n    length: 1\n", []string{`type "<random.number(0,9)>"`}, nil, false},
 		{"random email", "- inputRandomEmail\n", []string{`type "<random.email>"`}, nil, false},
 		{"random name", "- inputRandomPersonName\n", []string{`type "<random.name>"`}, nil, false},
-		{"eraseText bare", "- eraseText\n", []string{"clear"}, []string{"# eraseText"}, true},
+		{"eraseText bare", "- eraseText\n", []string{"erase characters"}, []string{"# eraseText", "clear"}, false},
+		{"eraseText N", "- eraseText: 5\n", []string{"erase 5 characters"}, []string{"# eraseText", "clear"}, false},
+		{"eraseText over the cap", "- eraseText: 120\n", []string{"erase 100 characters"}, []string{"clear"}, true},
+		{"eraseText with a computed count", "- eraseText: ${N}\n", []string{"# TODO: eraseText"}, []string{"  erase "}, true},
+		{"copyTextFrom id", "- copyTextFrom:\n    id: order_id\n", []string{"copy text of #order_id to clipboard"}, []string{"TODO"}, false},
+		{"copyTextFrom text", "- copyTextFrom: \"Order total\"\n", []string{`copy text of "Order total" to clipboard`}, []string{"TODO"}, false},
+		{"copyTextFrom with a position is left as a TODO", "- copyTextFrom:\n    id: price\n    below: Total\n", []string{"# TODO: copyTextFrom"}, []string{"copy text of"}, true},
+		{"copiedText reads the clipboard", "- inputText: ${maestro.copiedText}\n", []string{`type "<clipboard>"`}, []string{"TODO", "${"}, false},
 		{"pressKey tab", "- pressKey: Tab\n", []string{"press tab"}, nil, false},
 		{"pressKey escape", "- pressKey: Escape\n", []string{"press escape"}, nil, false},
 		{"pressKey backspace", "- pressKey: Backspace\n", []string{"press backspace"}, nil, false},
@@ -1159,6 +1166,14 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"pressKey return", "- pressKey: Return\n", []string{"press enter"}, []string{"TODO"}, false},
 		{"pressKey esc", "- pressKey: Esc\n", []string{"press escape"}, nil, false},
 		{"pressKey home", "- pressKey: Home\n", []string{"press home"}, []string{"# TODO"}, false},
+		{"pressKey lock", "- pressKey: Lock\n", []string{"press lock"}, []string{"# TODO"}, false},
+		{"pressKey power", "- pressKey: Power\n", []string{"press power"}, []string{"# TODO"}, true},
+		{"pressKey volume up", "- pressKey: Volume Up\n", []string{"press volume up"}, []string{"# TODO"}, true},
+		{"pressKey volume down", "- pressKey: Volume Down\n", []string{"press volume down"}, []string{"# TODO"}, true},
+		{"pressKey volume spelled with an underscore", "- pressKey: volume_up\n", []string{"press volume up"}, []string{"# TODO"}, true},
+		{"pressKey remote dpad", "- pressKey: Remote Dpad Up\n", []string{"# TODO: pressKey Remote Dpad Up"}, []string{"press remote"}, true},
+		{"pressKey tv input", "- pressKey: TV Input HDMI 1\n", []string{"# TODO: pressKey TV Input HDMI 1"}, nil, true},
+		{"pressKey unknown", "- pressKey: Mute\n", []string{"# TODO: pressKey Mute"}, []string{"press mute"}, true},
 		{"setClipboard", "- setClipboard: hello\n", []string{`copy "hello" to clipboard`}, nil, false},
 		{"pasteText", "- pasteText\n", []string{"paste from clipboard"}, nil, false},
 		{"setDarkMode on", "- setDarkMode: enabled\n", []string{"set appearance dark"}, nil, false},

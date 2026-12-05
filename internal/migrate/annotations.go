@@ -649,6 +649,8 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 		return one("Press('enter')"), nil
 	case parser.VerbPressHome:
 		return one("Press('home')"), nil
+	case parser.VerbPressDeviceKey:
+		return nil, gapMapped("press " + a.Name + " (a hardware key of the device, which the annotation DSL has no Press key for)")
 	case parser.VerbPressKey:
 		return one("Press(%s)", dartString(a.Name)), nil
 	case parser.VerbType:

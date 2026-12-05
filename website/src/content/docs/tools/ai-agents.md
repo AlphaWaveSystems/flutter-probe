@@ -70,6 +70,7 @@ trying to find them with `see`. For Android native UI there are also `see native
 | per-test streaming | `--format json --stream` |
 | find slow/stuck steps | `-v` |
 | subset | `--tag smoke`, a file list, `--shard 1/3` |
+| several running devices | `--shard-split 2` (each file on one device), `--shard-all 2` (the whole suite on each); `--devices a,b` names them |
 | pre-grant OS permissions | `--grant notifications,camera` |
 | avoid port collisions | `--agent-port 48700` with the app built with `--dart-define=PROBE_PORT=48700` |
 | physical device over WiFi | `--host <ip> --token <token>` |

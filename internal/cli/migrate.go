@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/alphawavesystems/flutter-probe/internal/migrate"
@@ -25,11 +26,13 @@ ProbeScript the converter makes is still linted, and its TODOs are counted in th
 	Example: `  probe migrate maestro tests/maestro/
   probe migrate maestro flows/login.yaml --output tests/probe/
   probe migrate maestro .maestro/ --output tests/
+  probe migrate maestro .maestro/ --output tests/ --strict   # CI gate: fail when any step was lost or approximated
   probe migrate maestro .maestro/ --format annotations --output lib/probe_tests/   # experimental`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		outputDir, _ := cmd.Flags().GetString("output")
 		reportPath, _ := cmd.Flags().GetString("report")
 		format, _ := cmd.Flags().GetString("format")
+		strict, _ := cmd.Flags().GetBool("strict")
 		if !migrate.ValidFormat(format) {
 			return fmt.Errorf("unknown --format %q: use probe (the default) or annotations (experimental)", format)
 		}
@@ -72,6 +75,11 @@ ProbeScript the converter makes is still linted, and its TODOs are counted in th
 		if rep.Failures() {
 			return fmt.Errorf("%d of %d file(s) failed to convert or lint", rep.Failed, len(rep.Files))
 		}
+		if strict {
+			if msg := rep.StrictError(); msg != "" {
+				return errors.New(msg)
+			}
+		}
 		return nil
 	},
 }
@@ -80,6 +88,7 @@ func init() {
 	migrateMaestroCmd.Flags().String("report", "", "write the migration report (per-file verdicts and a summary by category) as JSON to this file")
 	migrateMaestroCmd.Flags().StringP("output", "o", "", "output directory for .probe files (or .dart files with --format annotations)")
 	migrateMaestroCmd.Flags().String("format", "probe", "output format: probe (ProbeScript .probe files) or annotations (annotated Dart for flutter_probe_annotation; experimental)")
+	migrateMaestroCmd.Flags().Bool("strict", false, "exit non-zero when any step was lost or approximated (a TODO step or a conversion warning) or a file failed; the files are still written")
 	migrateCmd.AddCommand(migrateMaestroCmd)
 	rootCmd.AddCommand(migrateCmd)
 }

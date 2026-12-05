@@ -146,6 +146,13 @@
     ],
     "description": "Press the Home button: the app goes to the background"
   },
+  "Press device key": {
+    "prefix": "pressdevicekey",
+    "body": [
+      "press ${1|lock,power,volume up,volume down|}"
+    ],
+    "description": "Press a hardware key of the device: lock, power, volume up or volume down (Android; an iOS simulator takes lock only)"
+  },
   "Background the app": {
     "prefix": "backgroundapp",
     "body": [

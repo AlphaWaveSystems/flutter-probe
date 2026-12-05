@@ -3,4 +3,4 @@
 test "erase_text"
   restart the app
   tap on "Search"
-  clear "Search"
+  erase 5 characters

@@ -86,3 +86,38 @@ test "a field below the fold: scroll to it, type into it, scroll back"
   see "Lower field: end"
   see #wf_bottom_field is filled
   scroll up until #wf_textfield appears
+
+# FP-250: read a generated id from the screen and use it elsewhere. The id differs on every launch, so the test cannot hard-code it.
+# `store text of` needs a probe_agent that reports read_text; `erase N characters` one that reports press_key.
+test "store the text of a generated id and type it into another field"
+  scroll down until #wf_generated_id appears
+  store text of #wf_generated_id as orderId
+  assert "<orderId>" contains "ORD-"
+  type "<orderId>" into #wf_target_field
+  see "Target: <orderId>"
+
+test "copy the text of a generated id to the clipboard and type it elsewhere"
+  scroll down until #wf_generated_id appears
+  store text of #wf_generated_id as orderId
+  copy text of #wf_generated_id to clipboard
+  assert "<clipboard>" equals "<orderId>"
+  tap on #wf_target_field
+  type "<clipboard>"
+  see "Target: <orderId>"
+
+test "erase N characters removes the last N characters of the focused field"
+  scroll down until #wf_target_field appears
+  type "abcdefgh" into #wf_target_field
+  see "Target: abcdefgh"
+  erase 3 characters
+  see "Target: abcde"
+  erase 100 characters
+  see "Target: (empty)"
+  see #wf_target_field is empty
+
+test "erase characters removes up to 50 characters"
+  scroll down until #wf_target_field appears
+  type "0123456789012345678901234567890123456789012345678901234567890123456789" into #wf_target_field
+  erase characters
+  see "Target: 01234567890123456789"
+  don't see "Target: 012345678901234567890123"
