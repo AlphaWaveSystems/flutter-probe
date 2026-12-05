@@ -1370,13 +1370,22 @@ test "gps route"
 
 ```ebnf
 recipe-call-step = call-token , { call-token } ;
-call-token       = STRING | INT | ? any other token except NEWLINE and DEDENT ? ;
+call-token       = STRING | INT | named-argument | ? any other token except NEWLINE and DEDENT ? ;
+named-argument   = ARG-NAME , "=" , ( STRING | NUMBER ) ;   (* FP-260: no space before or after the "=" *)
+ARG-NAME         = ( LETTER | "_" ) , { LETTER | DIGIT | "_" } ;   (* ASCII letters; the word directly before an "=" that is directly followed by a quote or a digit *)
 ```
 
 Any line that is not one of the statements above is a recipe call. The parser records the words
 lower-cased and joined by spaces; every quoted string becomes the placeholder `<arg>` in the name and an
 argument in order. A bare number is kept both ways: as part of the name (`step 2 of onboarding`) and as
 an argument (`increment counter "Likes" 3`); the runtime tries the name first.
+
+A `named-argument` (`NAME="text"` or `NAME=3`, written without spaces around the `=`) is not part of the
+name and not a positional argument: the parser keeps it apart, in the order written, and a name given twice in
+one call is an error. The call `sign in as with email="a@b.co" password="pw"` has the plain name
+`sign in as with`, which the runtime reads as `sign in as` (the filler words `with`, `and`, `the` and `then` are
+dropped when a name is looked up). A line where an `=` has a space next to it is read as before, the `=` being
+skipped.
 
 ```probe
 recipe "sign in as" (email, password)
@@ -1408,6 +1417,8 @@ test "recipe call forms"
   clear search
   open most recent post
   the dismiss onboarding
+  sign in as with email="a@b.co" password="pw"
+  sign in as "a@b.co" with password="pw"
 ```
 
 ## 6. Lexical conventions in practice
@@ -1465,7 +1476,8 @@ random           = "random.email" | "random.name" | "random.phone" | "random.uui
 
 | Source of a variable | How it is bound |
 |---|---|
-| recipe parameter | by position from the quoted arguments of the call |
+| recipe parameter | by position from the quoted arguments of the call, or by name (`NAME="value"`); read in the caller's scope when the call starts, and put back to what it was when the recipe ends |
+| named argument of a call that is no parameter | a variable `"<NAME>"` and the environment value `${NAME}` for the length of the call (and the recipes it calls) |
 | `with examples` column | one value per row, by column header |
 | `store "v" as name`, `read ... into name` | assigned when the step runs |
 | `paste from clipboard`, `copy text of ... to clipboard` | `"<clipboard>"` |

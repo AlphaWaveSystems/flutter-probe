@@ -341,6 +341,15 @@ func (l *Lexer) lexIdent() {
 	raw := string(l.src[start:l.pos])
 	lower := strings.ToLower(raw)
 
+	// FP-260: NAME="text" or NAME=3, with nothing between the name, the = and the value, is a named argument of a recipe call. The = is not kept;
+	// the value is lexed next as the string or number it is. Anything else with an = in it is read as before (the = is skipped).
+	if isArgName(raw) && l.pos+1 < len(l.src) && l.src[l.pos] == '=' && (l.src[l.pos+1] == '"' || unicode.IsDigit(l.src[l.pos+1])) {
+		l.pos++
+		l.col++
+		l.tokens = append(l.tokens, Token{Type: TOKEN_ARGNAME, Literal: raw, Line: l.line, Col: startCol})
+		return
+	}
+
 	// Multi-word compound checks (peek ahead for space + next word)
 	compound := l.tryCompound(lower)
 	if compound != TOKEN_EOF {
@@ -501,4 +510,18 @@ func (l *Lexer) lexIDSelector() {
 
 func (l *Lexer) emit(tt TokenType, lit string) {
 	l.tokens = append(l.tokens, Token{Type: tt, Literal: lit, Line: l.line, Col: l.col})
+}
+
+// isArgName says whether a word can name a recipe argument: a letter or underscore, then letters, digits and underscores (so USER, user_name, token2).
+func isArgName(w string) bool {
+	if w == "" {
+		return false
+	}
+	for i, r := range w {
+		if r == '_' || (r < unicode.MaxASCII && unicode.IsLetter(r)) || (i > 0 && r >= '0' && r <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
 }

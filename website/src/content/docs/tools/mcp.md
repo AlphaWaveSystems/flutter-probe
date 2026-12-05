@@ -41,7 +41,7 @@ The log text is cut to the newest lines within about 48 KB, and home paths, toke
 | `read_test` | Read the contents of a `.probe` file |
 | `write_test` | Create or overwrite a `.probe` file — content is validated before writing; syntax errors are returned without creating the file. A path inside `tests/generated/` is refused (see [Annotation-driven tests](#annotation-driven-tests-flutter_probe_annotation--flutter_probe_gen)) |
 | `run_script` | Execute inline ProbeScript without creating a file |
-| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category, the counts `todo_steps` and `warning_steps` (steps lost or approximated; `strict: "true"` makes the call an error when either is above zero) and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
+| `migrate_maestro` | Convert Maestro YAML flows to ProbeScript, lint each output file and return a verdict per file (with its TODO lines; `yaml` converts inline YAML and `dry_run` writes nothing, both return the ProbeScript), a summary of the TODOs left by category, the counts `todo_steps` and `warning_steps` (steps lost or approximated; `strict: "true"` makes the call an error when either is above zero) and the JSON report the CLI writes with `--report` (recursive, mirrors subdirectories, 2.x syntax; `runFlow` helpers become recipe files, as in the CLI, and a `runFlow` `env` becomes the named arguments of the recipe call); `format: "annotations"` (experimental) returns annotated Dart for `flutter_probe_annotation` instead (see "Migrating a Maestro flow" below); a directory with a Maestro `config.yaml` converts the flows its `flows` globs select, with tags, `onFlowStart`/`onFlowComplete` hooks and a `probe.yaml`; conversion warnings come back in the result as `warning:` lines, never on stdout |
 | `run_tests` | Run `.probe` test files (supports composite multi-device tests via `composite_devices`) |
 | `start_tests` | Start the same run in the background and return a `job_id` at once, for a multi-device run or one that outlasts your client's tool timeout |
 | `test_status` | Progress of a background run: state (`running`, `passed`, `failed`, `cancelled`), elapsed seconds and the last lines of output |
@@ -186,6 +186,19 @@ test "allow tracking"
   store text of #count as n
   if "<n>" equals "3"
     tap "Done"
+```
+
+`write_test` also gives a recipe its arguments by name (no spaces around the `=`; a parameter or a named argument lasts for the call only, and `${NAME}` inside the recipe reads a named argument first), the form `migrate_maestro` writes for a `runFlow` with `env`:
+
+```probe
+recipe "sign in as" (email, password)
+  type "<email>" into "Email"
+  type "<password>" into "Password"
+  type "${REGION}" into "Region"
+
+test "named arguments"
+  sign in as with email="a@b.co" password="pw" REGION="eu"
+  sign in as "c@d.co" with password="pw2"
 ```
 
 `write_test` also writes launch arguments and steps for a second app (`open the app` is a restart with the arguments; they are added to `project.launch_arguments` of `probe.yaml`), and the keychain-only reset of an iOS simulator:
