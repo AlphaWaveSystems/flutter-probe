@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alphawavesystems/flutter-probe/internal/ai"
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -660,6 +661,12 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return fmt.Sprintf("add media %q", s.Name)
 		case parser.VerbTapNative:
 			return fmt.Sprintf("tap native %q", s.Name)
+		case parser.VerbCopyText:
+			if s.Sel != nil {
+				return fmt.Sprintf("copy text of %q to clipboard", s.Sel.Text)
+			}
+		case parser.VerbErase:
+			return fmt.Sprintf("erase %d characters", s.Count)
 		case parser.VerbStoreText:
 			if s.Sel != nil {
 				return fmt.Sprintf("store text of %q as %q", s.Sel.Text, capShown(s.Name))
@@ -1251,6 +1258,24 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 
 	case parser.VerbStoreText:
 		return e.runStoreText(ctx, a)
+
+	case parser.VerbCopyText:
+		// FP-250: the text a widget of the app shows goes on the clipboard and into <clipboard>, the way Maestro's copyTextFrom fills maestro.copiedText.
+		text, err := e.readTextToCopy(ctx, a)
+		if err != nil {
+			return err
+		}
+		err = e.client.CopyToClipboard(ctx, text)
+		e.clipboard().afterCopy(false, err) // after the copy: a copy that failed must not clear what the clipboard still holds
+		if err != nil {
+			return err
+		}
+		e.setVar("clipboard", text, false)
+		fmt.Printf("    copied %d characters to the clipboard\n", utf8.RuneCountInString(text))
+		return nil
+
+	case parser.VerbErase:
+		return e.runErase(ctx, a)
 
 	case parser.VerbStoreWebView:
 		return e.runStoreWebView(ctx, a)

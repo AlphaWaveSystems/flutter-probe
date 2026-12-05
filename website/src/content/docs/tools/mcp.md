@@ -101,6 +101,16 @@ test "show the total"
   see "Total: <amount>"
 ```
 
+`write_test` also copies a widget's text to the clipboard and erases characters from the focused field, the forms Maestro calls `copyTextFrom` and `eraseText` (the copy needs a `probe_agent` that reports `read_text`, the erase one that reports `press_key`; an older agent is refused with an update message):
+
+```probe
+test "reuse a generated id"
+  copy text of #orderId to clipboard     # also: copy #orderId to clipboard; the text is in <clipboard> afterwards
+  tap on #search_field
+  erase 5 characters                     # backspaces the focused field 5 times (1 to 100); erase characters is 50
+  type "<clipboard>"
+```
+
 `write_test` also asserts which tab, navigation destination, chip or list tile is selected, and whether the device is in dark or light mode (needs a `probe_agent` that reports `see_selected`; an older agent is refused with an update message):
 
 ```probe

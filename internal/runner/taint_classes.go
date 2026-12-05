@@ -66,6 +66,7 @@ var taintClasses = map[string]taintClass{
 	"VerbTapWebView":  classUI,
 	"VerbTypeWebView": classUI,
 	"VerbReadWithAI":  classUI,
+	"VerbCopyText":    classUI, // the text of a widget of the app under test goes on the clipboard untainted
 	"VerbStoreText":   classUI, // the text of a widget of the app under test: stored untainted
 	"AssertStep":      classUI,
 	"AssertValueStep": classUI, // compares two texts the script holds; a page value may be compared, never sent anywhere
@@ -98,6 +99,7 @@ var taintClasses = map[string]taintClass{
 	"VerbKill":               classNoString,
 	"VerbClearKeychain":      classNoString,
 	"VerbPressHome":          classNoString,
+	"VerbErase":              classNoString,
 	"VerbToggleAppearance":   classNoString,
 	"VerbToggleAirplaneMode": classNoString,
 	"VerbStopRecording":      classNoString,

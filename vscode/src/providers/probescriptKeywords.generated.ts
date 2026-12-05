@@ -47,6 +47,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "composite test",
   "contains",
   "copy",
+  "copy text of",
   "copy to clipboard",
   "dart",
   "delete",
@@ -71,6 +72,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "enabled",
   "enroll",
   "enroll biometric",
+  "erase",
   "exactly",
   "examples",
   "fail",
@@ -261,6 +263,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "composite test", insert: "composite test \"${1:name}\"" },
   { label: "contains", insert: "contains \"${1:x}\"" },
   { label: "copy", insert: "copy \"${1:text}\" to clipboard" },
+  { label: "copy text of", insert: "copy text of #${1:orderId} to clipboard" },
   { label: "copy to clipboard", insert: "copy \"${1:text}\" to clipboard" },
   { label: "deliver signal", insert: "deliver signal \"${1:payment_ready}\" \"${2:true}\"" },
   { label: "deny permission", insert: "deny permission \"${1:location}\"" },
@@ -276,6 +279,8 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "drag", insert: "drag #${1:source} to #${2:target}" },
   { label: "dump tree", insert: "dump tree" },
   { label: "enroll biometric", insert: "enroll biometric" },
+  { label: "erase N characters", insert: "erase ${1:5} characters" },
+  { label: "erase characters", insert: "erase characters" },
   { label: "fail", insert: "fail \"${1:message}\"" },
   { label: "go back", insert: "go back" },
   { label: "grant all permissions", insert: "grant all permissions" },
@@ -419,4 +424,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "742a57620370d7dc03e4375d1bf660c93e3f4cdc7a2f222b2016850ea988a4b4";
+export const SOURCE_SHA256 = "74128241f72318d95df59072e8aecfa9dd0f702c2695984c1e2a866d7e8cf8d1";

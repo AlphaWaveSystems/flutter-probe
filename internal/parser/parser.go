@@ -436,6 +436,10 @@ func (p *Parser) parseStepInner() (Step, error) {
 		return PerfStep{Kind: PerfStop, Line: tok.Line}, nil
 	}
 
+	if p.eraseLine() {
+		return p.parseErase()
+	}
+
 	switch tok.Type {
 	case TOKEN_OPEN:
 		// PT-23: "open" is also a legal first word of a user-defined recipe
@@ -2456,6 +2460,9 @@ func (p *Parser) parseActionCopy() (Step, error) {
 	line := p.peek().Line
 	p.advance() // copy
 	p.skipFillers()
+	if step, err := p.tryCopyText(line); step != nil || err != nil {
+		return step, err
+	}
 	text := ""
 	if p.peek().Type == TOKEN_STRING {
 		text = p.advance().Literal

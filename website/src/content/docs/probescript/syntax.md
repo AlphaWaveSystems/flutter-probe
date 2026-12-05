@@ -97,6 +97,8 @@ swipe from 50%,80% to 50%,20%           # a swipe between two points: percent of
 swipe from 50%,80% to 50%,20% over 500 ms   # the same, taking 500 ms (1 to 10000)
 store text of #total as amount          # the text a widget shows, in a variable: <amount> (needs a probe_agent that reports read_text)
 store text of "Balance" as bal          # any selector works; a container reads as the texts below it; an obscured field is refused
+copy text of #orderId to clipboard      # the text a widget shows, on the clipboard and in <clipboard> (also: copy #orderId to clipboard)
+erase 5 characters                      # backspace the focused field 5 times (1 to 100); erase characters is 50
 assert "<amount>" equals "<expected>"    # compare two texts the script holds: equals, does not equal, contains, does not contain, is empty, is not empty
 assert "<amount>" is not empty
 fail "the total never loaded"           # stop the test, failed, with this message (placeholders expand)
@@ -399,6 +401,17 @@ copy "user@example.com" to clipboard
 paste from clipboard               # stores result in <clipboard> variable
 type "<clipboard>" into "Email"    # use the pasted value
 ```
+
+To reuse text the app shows (a generated order id, a code), copy it from the widget instead of typing a literal. The text goes on the device clipboard and into `<clipboard>`; `store text of ... as name` keeps it under a name of your own, which no later copy overwrites:
+
+```
+copy text of #orderId to clipboard          # also: copy text of "Order id" to clipboard, copy #orderId to clipboard
+tap on #search_field
+erase 5 characters                          # the focused field loses its last 5 characters (1 to 100; erase characters is 50)
+type "<clipboard>"
+```
+
+`copy text of` needs a `probe_agent` that reports `read_text`, and `erase` one that reports `press_key`; an older agent is refused with an update message. A widget whose text is hidden (a password field) is refused. `copy "literal" to clipboard` is unchanged. Before this form, `copy text of #id to clipboard` parsed as a copy of the empty text and passed without copying anything.
 
 ## Localized text from ARB files
 

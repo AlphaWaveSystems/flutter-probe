@@ -1,0 +1,13 @@
+appId: com.example.shop
+---
+- launchApp
+- copyTextFrom:
+    id: order_id
+- tapOn:
+    id: search_field
+- inputText: ${maestro.copiedText}
+- copyTextFrom:
+    text: "Order total"
+- eraseText
+- eraseText: 120
+- pasteText
