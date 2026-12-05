@@ -421,7 +421,7 @@ Supports the full ProbeScript syntax:
 			Required: []string{"script"},
 			Properties: map[string]mcpProp{
 				"script": {Type: "string", Description: "Full ProbeScript content to run (e.g. 'test \"check\"\n  see \"Welcome\"')"},
-				"flags":  {Type: "string", Description: "Extra probe test flags (e.g. --timeout 10s)"},
+				"flags":  {Type: "string", Description: "Extra probe test flags (e.g. --timeout 10s, or -e USER=ana to set ${USER} for the script; a value has no spaces, use ${NAME:-default} in the script for a default)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
 				"format": {Type: "string", Description: formatPropDescription},
 			},
@@ -442,6 +442,7 @@ Key flags for the flags parameter:
   --dry-run                   validate syntax without connecting to a device
   --parallel                  distribute tests across all connected devices
   --shard 1/3                 run 1/3 of test files (for CI matrix builds)
+  -e NAME=VALUE               set ${NAME} for the steps (repeatable, no spaces in the value; wins over the shell and probe.yaml environment:); a step may say ${NAME:-default}
   --shard-root <dir>          directory the shard keys are taken from (the same in every shard job)
   --host <ip> --token <tok>   WiFi mode for physical devices
   --agent-port 48700          agent port (alias of --port); pair with the app's

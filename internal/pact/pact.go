@@ -56,6 +56,7 @@ type Skipped struct {
 	BadURL    int // not an absolute http(s) URL, so there is no provider to name
 	BodyCut   int // JSON-shaped response body cut at the agent's limit: written without a body
 	NotJSON   int // response body that is not JSON: written without a body
+	KeyUnsafe int // JSON members whose name a Pact path cannot write (a quote or an empty name): left out of the example body
 	Duplicate int // the same request and status already in the pact
 }
 
@@ -73,6 +74,7 @@ func (s Skipped) Text() string {
 	add(s.Duplicate, "repeated")
 	add(s.BodyCut, "with a cut response body (written without a body)")
 	add(s.NotJSON, "with a response body that is not JSON (written without a body)")
+	add(s.KeyUnsafe, "JSON members whose name a Pact path cannot write (left out of the body)")
 	return strings.Join(parts, ", ")
 }
 
@@ -210,7 +212,8 @@ func (b *Builder) Add(en probelink.HTTPEntry, asserted []string) bool {
 		case en.ResponseBytes > agentBodyLimit || en.ResponseBytes > int64(len(en.ResponseBody)):
 			b.skipped.BodyCut++
 		default:
-			if shape, rules, ok := responseShape(en.ResponseBody, asserted); ok {
+			if shape, rules, dropped, ok := responseShape(en.ResponseBody, asserted); ok {
+				b.skipped.KeyUnsafe += dropped
 				resp.Body = shape
 				if len(rules) > 0 {
 					if resp.MatchingRules == nil {
@@ -394,30 +397,34 @@ func bodyValue(body, contentType string) any {
 
 // responseShape turns a JSON body into synthetic example values and the matchers that check them by type. ok is false for a body that is
 // not JSON.
-func responseShape(body string, asserted []string) (shape any, rules RuleSet, ok bool) {
+func responseShape(body string, asserted []string) (shape any, rules RuleSet, dropped int, ok bool) {
 	dec := json.NewDecoder(strings.NewReader(body))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil || dec.More() {
-		return nil, nil, false
+		return nil, nil, 0, false
 	}
 	exact := map[string]bool{}
 	for _, a := range asserted {
 		exact[strings.Join(splitPath(a), "\x00")] = true
 	}
 	rules = RuleSet{}
-	shape = synth(v, "$", nil, false, exact, rules)
-	return shape, rules, true
+	shape = synth(v, "$", nil, false, exact, rules, &dropped)
+	return shape, rules, dropped, true
 }
 
 // synth returns the example of v and adds the matchers for it. path is the Pact path; segs the plain segments, to compare with an
 // asserted path; inArray is true under an array, where one example stands for every element and so cannot be exact.
-func synth(v any, path string, segs []string, inArray bool, exact map[string]bool, rules RuleSet) any {
+func synth(v any, path string, segs []string, inArray bool, exact map[string]bool, rules RuleSet, dropped *int) any {
 	switch t := v.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, child := range t {
-			out[k] = synth(child, path+memberPath(k), append(append([]string(nil), segs...), k), inArray, exact, rules)
+			if !pathSafe(k) {
+				*dropped++
+				continue
+			}
+			out[k] = synth(child, path+memberPath(k), append(append([]string(nil), segs...), k), inArray, exact, rules, dropped)
 		}
 		return out
 	case []any:
@@ -427,7 +434,7 @@ func synth(v any, path string, segs []string, inArray bool, exact map[string]boo
 		}
 		one := 1
 		rules[path] = Rule{Matchers: []Matcher{{Match: "type", Min: &one}}}
-		return []any{synth(t[0], path+"[*]", append(append([]string(nil), segs...), "0"), true, exact, rules)}
+		return []any{synth(t[0], path+"[*]", append(append([]string(nil), segs...), "0"), true, exact, rules, dropped)}
 	case string:
 		if !inArray && exact[strings.Join(segs, "\x00")] {
 			return netredact.ExportValue(t)
@@ -458,12 +465,17 @@ func synth(v any, path string, segs []string, inArray bool, exact map[string]boo
 
 var plainMember = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// pathSafe says whether a member name can be written in a Pact path the official parser reads. Its bracket form `['name']` ends at the
+// first quote and takes no escape, and an empty name is an error, so a name with a quote (or none) cannot be addressed: the member is
+// left out of the example, which a verifier does not miss (a provider may send more members than the pact lists).
+func pathSafe(k string) bool { return k != "" && !strings.Contains(k, "'") }
+
 // memberPath is the Pact path step into an object member.
 func memberPath(k string) string {
 	if plainMember.MatchString(k) {
 		return "." + k
 	}
-	return "['" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(k) + "']"
+	return "['" + k + "']"
 }
 
 // splitPath splits the path of `json "a.b[0].c"` into its segments, as the json steps read it.

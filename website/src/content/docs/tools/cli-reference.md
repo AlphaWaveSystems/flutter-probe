@@ -65,6 +65,7 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `-v, --verbose` | `false` | Verbose output |
 | `--locale <tag>` | — | Run the app in this language (`de`, `pt-BR`, `ar`, `system`) from the start: sets the per-app language and relaunches before the agent connects. Android 13+ and iOS simulators; the device language and system dialogs are unchanged. The tag is recorded in the JSON/HTML report |
 | `--locales <a,b,c>` | — | Run the whole suite once per language (`--locales de,ja,ar`), each in its own run with `--locale`; `-o report.json` becomes `report.de.json`, `report.ja.json`, ... and a pass/fail table per language is printed. Exit code is non-zero if any language fails |
+| `-e, --env <NAME=VALUE>` | — | Repeatable. Sets `${NAME}` for the steps of the run (and `<NAME>`); it wins over the shell's environment and the `environment:` block of probe.yaml (`probe test -e USER=ana -e API=http://localhost:8080 tests/`). `${NAME:-default}` takes a default when `NAME` is unset or empty. `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}` are always available. A value on the command line shows in the process list: pass secrets through the shell environment. See [Environment variables](/probescript/data-driven/#environment-variables) |
 | `--match-loose` | `false` | Match text selectors loosely: fold case, accents and diacritics, typographic apostrophes and dashes, full-width forms and whitespace on both sides (`Änderungen` matches `anderungen`, `Don't Allow` matches `Don’t Allow`). `defaults.match: loose` in probe.yaml sets it permanently. Ids (`#key`) are never folded |
 | `--timeout` | `30s` | Per-step timeout. A single step can override it: `... within 90 seconds`. See [Timeouts, waiting and retries](/advanced/timeouts-and-retries/) |
 | `--upload-report` | `false` | Upload the scrubbed JSON report to the hosted service (Probe Cloud, preview; needs a `probe_cloud` license; also `hosted.upload_report`). Warnings only, never fails the run. See [Probe Cloud (preview)](/tools/probe-cloud-preview/) |
@@ -244,6 +245,9 @@ What goes in:
 - The request: method, path, query, the `Content-Type` and `Accept` headers, and the body. No other request header is written, so an `Authorization` header, a cookie or an API key never reaches the file. A credential in a URL, a query parameter or a body is replaced by `<redacted>` with the same redactor as `--record`, the MCP tools and the Studio Network tab (one package, `internal/netredact`); set the real credentials in the verifier (for example its request filter or custom header option).
 - The response: the status, the media type and, for a JSON body, its shape. Every value is a synthetic example (`"string"`, `1`, `1.5`, `true`) with a matcher by type (`type`, `integer`, `decimal`, `null`; an array is `type` with `min` 1 and one example element). A value is exact (no matcher) only where the test compared it with `see response ... json "data.plan" equals "pro"` and it is not inside an array. A body that is not JSON, or that the agent cut at 64 KiB, is written without a body and not checked.
 - The same request answered the same way is written once; interactions are sorted, so two runs of one suite give one file.
+- A JSON member whose name holds a quote or is empty is left out of the example body and counted in the run output: the Pact path syntax the official verifier reads has no escape for it.
+
+The files are verified in FlutterProbe's CI with the official Pact verifier (`pact_verifier_cli` 1.5.1, a pinned and checksummed download) against a local stand-in provider: it loads every file, replays every request and passes, and it fails when the provider drifts. Run it on your own backend with the verifier steps on [Contract testing in CI](/ci-cd/contract-testing/).
 
 The whole workflow around the files (`pact-broker publish`, `can-i-deploy`, `record-deployment`, the provider verifier and PactFlow bi-directional) is on [Contract testing in CI](/ci-cd/contract-testing/).
 
@@ -367,7 +371,7 @@ Errors use the JSON-RPC codes: `-32700` for a line that is not JSON, `-32600` fo
 
 ## probe-convert
 
-Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation.
+Standalone tool for converting tests from other frameworks. See [probe-convert](/tools/probe-convert/) for full documentation. For Maestro flows use `probe migrate maestro`; the Maestro converter inside `probe-convert` is smaller and leaves what it cannot express as `# TODO` comments.
 
 ```bash
 probe-convert <file|dir> [flags]

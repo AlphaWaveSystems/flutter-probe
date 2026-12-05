@@ -121,3 +121,25 @@ func TestExportHidesEveryHeaderTheDisplayFormHides(t *testing.T) {
 		}
 	}
 }
+
+// TestExportURLKeepsARouteThatLooksLikeAHomeFolder: a REST path such as /users/42/profile is an endpoint. Before FP-243 the home-folder rule
+// turned it into "~" and removed the slash, so https://api.example.test/users/42/profile was exported as https://api.example.test~/profile,
+// a host that does not exist (found by running the official Pact verifier on an export).
+func TestExportURLKeepsARouteThatLooksLikeAHomeFolder(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"https://api.example.test/users/42/profile", "https://api.example.test/users/42/profile"},
+		{"https://api.example.test/users/ann%20b/profile", "https://api.example.test/users/ann%20b/profile"},
+		{"http://api.example.test/home/feed", "http://api.example.test/home/feed"},
+		{"https://api.example.test/v1/users/42?page=2", "https://api.example.test/v1/users/42?page=2"},
+		{"https://api.example.test/root", "https://api.example.test/root"},
+		{"https://api.example.test/files?path=/home/someone/x", "https://api.example.test/files?path=~/x"}, // a query value is still scrubbed
+		{"https://api.example.test//home/someone/x", "https://api.example.test/~/x"},                       // a pasted filesystem path is still scrubbed
+		{"http://home/feed", "http://home/feed"},                                                           // a host named like a folder is a host
+		{"https://api.example.test/u/alice@example.org", "https://api.example.test/u/[email]"},
+	}
+	for _, c := range cases {
+		if got := ExportURL(c.in); got != c.want {
+			t.Errorf("ExportURL(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
