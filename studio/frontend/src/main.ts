@@ -1327,10 +1327,10 @@ async function syncExportButtons(): Promise<void> {
 void syncExportButtons();
 
 function setExportEnabled(on: boolean): void {
-  for (const id of ["btn-export-json", "btn-export-junit"]) ($(id) as HTMLButtonElement).disabled = !on;
+  for (const id of ["btn-export-json", "btn-export-junit", "btn-export-html", "btn-export-html-detailed"]) ($(id) as HTMLButtonElement).disabled = !on;
 }
 
-async function exportResults(format: "json" | "junit"): Promise<void> {
+async function exportResults(format: "json" | "junit" | "html" | "html-detailed"): Promise<void> {
   setExportEnabled(false); // one save dialog at a time
   try {
     const out = await ExportRunResults(format);
@@ -1343,6 +1343,8 @@ async function exportResults(format: "json" | "junit"): Promise<void> {
 }
 $("btn-export-json").addEventListener("click", () => void exportResults("json"));
 $("btn-export-junit").addEventListener("click", () => void exportResults("junit"));
+$("btn-export-html").addEventListener("click", () => void exportResults("html"));
+$("btn-export-html-detailed").addEventListener("click", () => void exportResults("html-detailed"));
 
 // ---- Suggest a fix: one ProbeScript line for the failed step of the last run ------------
 

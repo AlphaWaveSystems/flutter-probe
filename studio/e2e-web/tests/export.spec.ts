@@ -37,14 +37,20 @@ test.describe("Export of run results", () => {
   });
   const json = (page: Page) => page.locator("#btn-export-json");
   const junit = (page: Page) => page.locator("#btn-export-junit");
+  const html = (page: Page) => page.locator("#btn-export-html");
+  const htmlDetailed = (page: Page) => page.locator("#btn-export-html-detailed");
 
   test("xr-01 both buttons are off before a run, on after a run with a result, and off again while the next run goes", async ({ page }) => {
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
     await fire(page, "run:started", "probe-tests/a.probe");
     await fire(page, "run:finished", [result]);
     await expect(json(page)).toBeEnabled();
     await expect(junit(page)).toBeEnabled();
+    await expect(html(page)).toBeEnabled();
+    await expect(htmlDetailed(page)).toBeEnabled();
     await fire(page, "run:started", "probe-tests/a.probe");
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
