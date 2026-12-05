@@ -57,6 +57,8 @@ func (h *csHost) Run(ctx context.Context, name string, args ...string) ([]byte, 
 }
 
 func (h *csHost) count(word string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	n := 0
 	for _, c := range h.calls {
 		for _, w := range c {
