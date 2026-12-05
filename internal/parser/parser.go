@@ -2215,10 +2215,20 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 	// collect idents / strings until newline
 	var parts, numParts []string
 	var args, numArgs []string
+	var named []NamedArg
 	hasNum := false
 	for p.peek().Type != TOKEN_NEWLINE && !p.atEOF() && p.peek().Type != TOKEN_DEDENT {
 		tok := p.advance()
 		switch tok.Type {
+		case TOKEN_ARGNAME:
+			// FP-260: NAME="value" / NAME=3; the lexer only makes the token when a string or a number follows
+			val := p.advance()
+			for _, n := range named {
+				if n.Name == tok.Literal {
+					return nil, fmt.Errorf("line %d: the argument %s is given twice in this recipe call", line, tok.Literal)
+				}
+			}
+			named = append(named, NamedArg{Name: tok.Literal, Value: val.Literal})
 		case TOKEN_STRING:
 			args = append(args, tok.Literal)
 			numArgs = append(numArgs, tok.Literal)
@@ -2237,7 +2247,7 @@ func (p *Parser) parseRecipeCall() (Step, error) {
 		}
 	}
 	p.consumeNewline()
-	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Line: line}
+	rc := RecipeCall{Name: strings.Join(parts, " "), Args: args, Named: named, Line: line}
 	if hasNum {
 		rc.NumName, rc.NumArgs = strings.Join(numParts, " "), numArgs
 	}

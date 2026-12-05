@@ -671,7 +671,16 @@ type RecipeCall struct {
 	// tried when Name matches no recipe. Empty when the call has no bare number.
 	NumName string
 	NumArgs []string
-	Line    int
+	// Named holds the arguments written NAME="value" (FP-260), in the order written. They are not part of Name or Args: a name with only named
+	// arguments is the plain name of the recipe. Omitted from the JSON of a call that has none.
+	Named []NamedArg `json:",omitempty"`
+	Line  int
+}
+
+// NamedArg is one NAME="value" argument of a recipe call. The value is text, expanded at the call in the caller's scope.
+type NamedArg struct {
+	Name  string
+	Value string
 }
 
 func (r RecipeCall) nodeType() string { return "recipe_call" }
