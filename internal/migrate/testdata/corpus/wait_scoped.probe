@@ -1,0 +1,6 @@
+# Converted from Maestro — app: com.example.shop
+
+test "wait_scoped"
+  restart the app
+  # TODO: selector key(s) below not converted: the step uses only its text or id
+  wait until "Done" appears within 3 seconds

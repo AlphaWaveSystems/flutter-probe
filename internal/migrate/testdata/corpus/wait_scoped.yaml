@@ -1,0 +1,8 @@
+appId: com.example.shop
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      text: "Done"
+      below: "Header"
+    timeout: 3000

@@ -139,11 +139,14 @@ The left column is the Maestro command, the right one is what the converter writ
 | `toggleAirplaneMode`, `toggleDarkMode` | `toggle airplane mode`, `toggle appearance` | |
 | `startRecording: name`, `stopRecording` | `start recording "name"`, `stop recording` | the file name is kept without its extension; a folder in the path is dropped (a warning says so) and the video goes to the run's video folder |
 | `setClipboard`, `addMedia` | `copy "..." to clipboard`, `add media "..."` | |
+| `pasteText` | `paste from clipboard` and `type "<clipboard>"` | `paste from clipboard` only reads the device clipboard into `<clipboard>`, so the converter types that text into the focused field |
 | `inputRandomText` and its siblings | a `type` of a generated value | |
-| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml` |
+| `assertWithAI`, `assertNoDefectsWithAI`, `extractTextWithAI` | `see "..." with ai`, `assert no defects with ai`, `read "..." with ai into "var"` | these need an AI provider in `probe.yaml`; `extractTextWithAI` without an `outputVariable` stores into `aiOutput`, Maestro's default |
 | `assertTrue` | `assert "<a>" equals "<b>"` | only for a simple comparison of names; a JavaScript condition is a TODO |
 
 Selectors that scope one widget to another convert: `below`, `above`, `leftOf` and `rightOf` become `below`, `above`, `left of`, `right of`; `childOf`, `containsChild` and `containsDescendants` (one entry) become `in` and `containing`, for example `tap on "Edit" in #card_b` and `tap on #card_a containing "Alpha"`. Note that `childOf` in Maestro means a direct child and `in` matches at any depth.
+
+`index` (0-based in Maestro) becomes the ordinal selector (1-based), so `index: 0` is `tap on 1st "Item"` and `index: 2` on an id is `tap on 3rd #card`; it works on `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible` and `assertNotVisible`. An ordinal selector takes no `below`, `in` or state, so `index` next to one of those, or a negative `index`, stays a TODO. A text typed after a tap on an indexed field goes to the focused field (`type "..." into` takes a text or an id, not an ordinal). The `enabled`, `checked`, `focused` and `selected` filters convert on `assertVisible`; a tap, long press, double tap, `extendedWaitUntil` or `scrollUntilVisible` target that carries one, or any of `below`, `above`, `index`, ... where ProbeScript takes only an id or text (`wait until`, `scroll ... until`), keeps the text or id and a TODO names the keys it dropped.
 
 The ProbeScript steps you will use that have no Maestro command to convert from are `store text of #total as amount`, `assert ... equals`, `fail "message"` and `see "Home" is selected`; the [syntax guide](/probescript/syntax/) lists them all.
 
@@ -216,7 +219,7 @@ Left as a `# TODO` line (and counted in the summary) rather than converted:
 - **JavaScript**: `evalScript`, `runScript`, a JavaScript `assertTrue`, and a `${...}` that is more than a plain name. ProbeScript has no JavaScript. Keep a constant with `store "value" as name`, compute in a `run dart:` block, or compare with `assert`.
 - **`copyTextFrom`**: read the text of a widget with `store text of #total as amount` and use it as `<amount>`.
 - **`launchApp` options with no ProbeScript form**: `permissions` set to `unset` (ProbeScript can allow or deny a permission, not reset it), an `arguments` value that is a list or a map, an empty value, or a name that holds `=` or a space, and an option Maestro does not document. Each becomes a `# TODO` line and a warning (see "launchApp options").
-- **Selector keys with no equivalent**: `index`, `traits`, `width`, `height`, `tolerance` and `css`. The step converts with its text or id and a TODO names the keys it dropped.
+- **Selector keys with no equivalent**: `traits`, `width`, `height`, `tolerance`, `css`, an `index` next to a relation or a state (or a negative one), a state filter on a tap, and a relation, an `index` or a state on a `wait until` or `scroll ... until` target. The step converts with its text or id and a TODO names the keys it dropped.
 - **Regular-expression selectors** (above) and **ids with a regular expression**.
 - **`ifdef`, `skipOn`, `onlyOn`**: a platform condition on a whole flow. Use `if platform is ios` inside the test, or tags.
 - **A `runFlow` outside the folder you convert**: the call stays a TODO and the lint fails until the helper exists as a recipe.

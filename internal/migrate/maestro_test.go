@@ -920,7 +920,9 @@ func TestConvertYAML_DroppedSelectorKeys(t *testing.T) {
 		noTODO   bool
 		warn     bool
 	}{
-		{"tapOn with index dropped", "---\n- tapOn: {text: \"Save\", index: 1}\n", []string{"# TODO: selector key(s) index not converted", `tap on "Save"`}, false, true},
+		{"tapOn with index and a scoping key: index dropped", "---\n- tapOn: {text: \"Save\", index: 1, below: \"Title\"}\n", []string{"# TODO: selector key(s) index not converted", `tap on "Save" below "Title"`}, false, true},
+		{"tapOn with index and a state: both dropped", "---\n- tapOn: {text: \"Save\", index: 1, enabled: true}\n", []string{"selector key(s) enabled, index not converted", `tap on "Save"`}, false, true},
+		{"tapOn with a negative index: dropped", "---\n- tapOn: {text: \"Save\", index: -1}\n", []string{"# TODO: selector key(s) index not converted"}, false, true},
 		{"tapOn with id and enabled/below: only enabled dropped", "---\n- tapOn: {id: x, enabled: false, below: \"Email\"}\n", []string{"selector key(s) enabled not converted"}, false, true},
 		{"tapOn with id and a second scoping key keeps both dropped", "---\n- tapOn: {id: x, below: \"Email\", above: \"Foot\"}\n", []string{"selector key(s) above, below not converted"}, false, true},
 		{"plain string selector", "---\n- tapOn: \"Plain\"\n", nil, true, false},
@@ -1140,7 +1142,8 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"assertNoDefectsWithAI map", "- assertNoDefectsWithAI:\n    optional: true\n", []string{"assert no defects with ai"}, nil, true},
 		{"assertNoDefectsWithAI bare", "- assertNoDefectsWithAI\n", []string{"assert no defects with ai"}, nil, false},
 		{"extractTextWithAI", "- extractTextWithAI:\n    query: the code\n    outputVariable: otp\n", []string{`read "the code" with ai into "otp"`}, nil, false},
-		{"extractTextWithAI missing", "- extractTextWithAI:\n    query: the code\n", []string{"# TODO: extractTextWithAI"}, nil, true},
+		{"extractTextWithAI default output variable", "- extractTextWithAI:\n    query: the code\n", []string{`read "the code" with ai into "aiOutput"`}, nil, false},
+		{"extractTextWithAI missing query", "- extractTextWithAI:\n    outputVariable: otp\n", []string{"# TODO: extractTextWithAI"}, nil, true},
 		{"random text", "- inputRandomText\n", []string{`type "<random.text>"`}, nil, false},
 		{"random text length", "- inputRandomText:\n    length: 6\n", []string{`type "<random.text(6)>"`}, nil, false},
 		{"random number", "- inputRandomNumber\n", []string{`type "<random.number>"`}, nil, false},
@@ -1158,7 +1161,7 @@ func TestConvertYAML_EquivalentsFP162(t *testing.T) {
 		{"pressKey esc", "- pressKey: Esc\n", []string{"press escape"}, nil, false},
 		{"pressKey home", "- pressKey: Home\n", []string{"press home"}, []string{"# TODO"}, false},
 		{"setClipboard", "- setClipboard: hello\n", []string{`copy "hello" to clipboard`}, nil, false},
-		{"pasteText", "- pasteText\n", []string{"paste from clipboard"}, nil, false},
+		{"pasteText", "- pasteText\n", []string{"paste from clipboard", `type "<clipboard>"`}, nil, false},
 		{"setDarkMode on", "- setDarkMode: enabled\n", []string{"set appearance dark"}, nil, false},
 		{"setDarkMode bool off", "- setDarkMode: false\n", []string{"set appearance light"}, nil, false},
 		{"setDarkMode bad", "- setDarkMode: maybe\n", []string{"# TODO: setDarkMode"}, nil, true},

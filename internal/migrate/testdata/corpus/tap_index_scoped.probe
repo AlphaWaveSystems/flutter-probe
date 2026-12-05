@@ -1,0 +1,6 @@
+# Converted from Maestro — app: com.example.shop
+
+test "tap_index_scoped"
+  restart the app
+  # TODO: selector key(s) index not converted: the step uses only its text or id
+  tap on "Item" below "Title"

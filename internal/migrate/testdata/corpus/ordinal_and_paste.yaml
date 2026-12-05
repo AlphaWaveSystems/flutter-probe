@@ -1,0 +1,13 @@
+appId: com.example.shop
+---
+- launchApp
+- tapOn:
+    text: "Item"
+    index: 0
+- tapOn:
+    id: "field"
+    index: 2
+- inputText: "abc"
+- pasteText
+- extractTextWithAI:
+    query: "the order number"
