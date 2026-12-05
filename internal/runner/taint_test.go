@@ -180,7 +180,7 @@ func TestTaintFollowsARecipeParameterIntoTheRecipe(t *testing.T) {
 	e.recipes = map[string]parser.RecipeDef{"visit": {Name: "visit", Params: []string{"p"}, Body: []parser.Step{parser.ActionStep{Verb: parser.VerbOpenLink, Name: "<p>"}}}}
 	tainted(e, "t", pageValue)
 	err := e.runRecipeCall(context.Background(), parser.RecipeCall{Name: "visit", Args: []string{"<t>"}})
-	if err == nil || !strings.Contains(err.Error(), "<t> holds text read from a page") || rc.n.Load() != 0 {
+	if err == nil || !strings.Contains(err.Error(), "<p> holds text read from a page") || rc.n.Load() != 0 {
 		t.Fatalf("err = %v, agent calls %d", err, rc.n.Load())
 	}
 	// a clean argument works, and rebinding the parameter clears what it was

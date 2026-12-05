@@ -199,6 +199,10 @@ type converter struct {
 	recipeFiles map[string]bool
 	// workspace is the Maestro workspace config, nil when there is none.
 	workspace *Workspace
+	// inlineRecipes are the recipes made for `runFlow` blocks that pass `env` to inline commands (FP-260); convertDoc writes them before the test.
+	inlineRecipes []string
+	// docName is the name of the flow being converted, for the names of its inline recipes.
+	docName string
 	// probing is set while unconsumedOptions converts a step again with one option removed; it keeps that conversion from probing in turn.
 	probing bool
 }
@@ -623,6 +627,7 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 	}
 
 	c.appID = appID
+	c.docName = name
 
 	var body strings.Builder
 	seqLines, seqWarns := c.convertSeq(steps)
@@ -681,6 +686,11 @@ func (c *converter) convertDoc(yamlSrc, name string, asRecipe bool) (string, []s
 		}
 		sb.WriteString("\n")
 	}
+
+	for _, r := range c.inlineRecipes {
+		sb.WriteString(r + "\n")
+	}
+	c.inlineRecipes = nil
 
 	if asRecipe {
 		rn := c.selfRecipe
@@ -1052,7 +1062,10 @@ func (c *converter) convertConditionalRunFlow(mp map[string]interface{}) (string
 	var body string
 	var warns []string
 	if _, hasFile := mp["file"]; hasFile {
-		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"]}})
+		inner, w := c.convertStepInner(MaestroStep{"runFlow": map[string]interface{}{"file": mp["file"], "env": mp["env"]}})
+		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
+	} else if mp["env"] != nil {
+		inner, w := c.convertInlineRunFlow(map[string]interface{}{"commands": mp["commands"], "env": mp["env"]})
 		body, warns = "  "+strings.ReplaceAll(inner, "\n", "\n  "), appendNonEmpty(warns, w)
 	} else {
 		var ws []string
@@ -1120,13 +1133,85 @@ func (c *converter) convertInlineRunFlow(val interface{}) (string, string) {
 		}
 	}
 	lines, warns := c.convertSeq(nested)
+	if mp["env"] != nil {
+		// FP-260: the commands become a recipe of their own, called with the env values as named arguments, so ${NAME} inside them reads the call's value
+		// and nothing leaks into the flow around them
+		suffix, ew := envCallArgs(mp["env"])
+		warns = append(warns, ew...)
+		if suffix != "" {
+			name := c.inlineRecipeName()
+			var sb strings.Builder
+			sb.WriteString(fmt.Sprintf("recipe %q\n", name))
+			for _, l := range lines {
+				writeIndented(&sb, "  ", l)
+			}
+			if !c.probing { // unconsumedOptions converts the step again to see what an option changes; that must not define the recipe twice
+				c.inlineRecipes = append(c.inlineRecipes, sb.String())
+			}
+			lines = []string{name + suffix}
+		}
+	}
 	if label, ok := mp["label"].(string); ok && label != "" {
 		lines = append([]string{"# " + strings.ReplaceAll(label, "\n", " ")}, lines...)
 	}
-	if mp["env"] != nil {
-		warns = append(warns, "runFlow with inline commands has env options — they were dropped; review the steps")
-	}
 	return strings.Join(lines, "\n"), strings.Join(warns, "; ")
+}
+
+// inlineRecipeName is the name of the next recipe made for an inline runFlow with env: "inline <flow name> <n>", with the words of the flow's name so two
+// converted files never define the same recipe.
+func (c *converter) inlineRecipeName() string {
+	words := strings.Fields(strings.ToLower(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return ' '
+	}, c.docName)))
+	if len(words) == 0 {
+		words = []string{"flow"}
+	}
+	return fmt.Sprintf("inline %s %d", strings.Join(words, " "), len(c.inlineRecipes)+1)
+}
+
+// argNameRE is the name of a recipe argument (see isArgName in the parser).
+var argNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// envCallArgs writes the `env:` of a runFlow as the named arguments of a recipe call: ` with A="x" B="y"`, in name order (empty when there is nothing to pass).
+// A value that is not text, a number or a boolean, and a name a recipe argument cannot have, are left out with a warning. Values are written as they are in the flow,
+// so a secret belongs in `${NAME}` (passed with `probe test -e`), not in the flow.
+func envCallArgs(env interface{}) (string, []string) {
+	m, ok := env.(map[string]interface{})
+	if !ok {
+		return "", []string{"runFlow env is not a list of NAME: value entries and was dropped"}
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts, warns []string
+	for _, k := range keys {
+		if !argNameRE.MatchString(k) {
+			warns = append(warns, fmt.Sprintf("runFlow env %q is not a valid argument name (letters, digits and underscores) and was dropped", k))
+			continue
+		}
+		var val string
+		switch v := m[k].(type) {
+		case string:
+			val = v
+		case nil:
+			val = ""
+		case bool, int, int64, uint64, float64:
+			val = fmt.Sprint(v)
+		default:
+			warns = append(warns, fmt.Sprintf("runFlow env %s is not text and was dropped", k))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s=%q", k, val))
+	}
+	if len(parts) == 0 {
+		return "", warns
+	}
+	return " with " + strings.Join(parts, " "), warns
 }
 
 func appendNonEmpty(s []string, v string) []string {
@@ -1155,7 +1240,15 @@ func literalText(s string) (string, bool) {
 			}
 			i++
 			sb.WriteRune(rs[i])
-		case '|', '[', ']', '{', '}', '*', '+', '?', '^', '$':
+		case '$':
+			// a ${NAME} or ${NAME:-default} environment reference is text to fill in (FP-260), not a regex end anchor: it stays as written
+			if end := envRefEnd(rs, i); end > 0 {
+				sb.WriteString(string(rs[i : end+1]))
+				i = end
+				continue
+			}
+			return "", false
+		case '|', '[', ']', '{', '}', '*', '+', '?', '^':
 			return "", false
 		case '.':
 			if i+1 < len(rs) && (rs[i+1] == '*' || rs[i+1] == '+') {
@@ -1167,6 +1260,31 @@ func literalText(s string) (string, bool) {
 		}
 	}
 	return sb.String(), true
+}
+
+// envRefEnd returns the index of the closing brace of the ${NAME} or ${NAME:-default} reference that starts at rs[i], or -1 when none starts there.
+func envRefEnd(rs []rune, i int) int {
+	if i+2 >= len(rs) || rs[i] != '$' || rs[i+1] != '{' {
+		return -1
+	}
+	j := i + 2
+	for j < len(rs) && (rs[j] == '_' || unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j])) {
+		j++
+	}
+	if j == i+2 || j >= len(rs) {
+		return -1
+	}
+	if rs[j] == '}' {
+		return j
+	}
+	if rs[j] == ':' && j+1 < len(rs) && rs[j+1] == '-' {
+		for k := j + 2; k < len(rs); k++ {
+			if rs[k] == '}' {
+				return k
+			}
+		}
+	}
+	return -1
 }
 
 // stepText returns a pointer-like accessor to the selector text of a step that
@@ -1788,10 +1906,15 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				}
 			}
 			if m, ok := val.(map[string]interface{}); ok && m["env"] != nil {
-				if warn != "" {
-					warn += "; "
+				// FP-260: the env values go to the recipe as named arguments; ${NAME} inside it reads them
+				suffix, ew := envCallArgs(m["env"])
+				recipe += suffix
+				for _, w := range ew {
+					if warn != "" {
+						warn += "; "
+					}
+					warn += fmt.Sprintf("runFlow %s: %s", path, w)
 				}
-				warn += fmt.Sprintf("runFlow %s has env options — they were dropped; review the call", path)
 			}
 			return recipe, warn
 

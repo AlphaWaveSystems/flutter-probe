@@ -513,11 +513,11 @@ func TestEveryVariableWriteGoesThroughSetVar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range varsMisuses(fset, f, "vars", map[string]bool{"setVar": true}) {
+		for _, m := range varsMisuses(fset, f, "vars", map[string]bool{"setVar": true, "restoreVars": true}) {
 			t.Errorf("%s uses the vars field in a way other than reading it; use setVar so the taint flag is kept right", m)
 		}
 		// the set of tainted names is changed by setVar alone, and the clipboard flag by its own two methods
-		for _, m := range varsMisuses(fset, f, "tainted", map[string]bool{"setVar": true}) {
+		for _, m := range varsMisuses(fset, f, "tainted", map[string]bool{"setVar": true, "restoreVars": true}) {
 			t.Errorf("%s changes the tainted set outside setVar", m)
 		}
 		for _, m := range flagWrites(fset, f, "holdsTaint", map[string]bool{"set": true}) {
@@ -912,7 +912,7 @@ var expectedSetVarCalls = map[setVarCall]int{
 	{"Executor.runReadWithAI", "false"}:           1, // the text an AI provider read from a screenshot (a stated limit)
 	{"Executor.runHTTPCall", "false"}:             3, // response.status and response.body, and the values `and store json` takes from the response (a stated limit)
 	{"Executor.runHTTPStep", "false"}:             1, // store response (a stated limit)
-	{"Executor.runRecipeCall", "false"}:           1, // a recipe parameter: the argument text is expanded where it is used
+	{"Executor.runRecipeCall", "b.taint"}:         1, // a recipe parameter: the argument is expanded at the call, and the parameter is tainted when it holds a tainted value (FP-260)
 	{"Executor.runStoreText", "false"}:            1, // the text of a widget of the app (not a page)
 	{"Executor.runStoreWebView", "true"}:          1, // the one source: text read from a page
 }
