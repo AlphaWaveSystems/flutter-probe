@@ -790,6 +790,9 @@ class ProbeEmitter {
           _buf.writeln('${indent}background the app for ${_whole(n)} seconds');
         }
         break;
+      case 'ForegroundApp':
+        _buf.writeln('${indent}bring the app to the foreground');
+        break;
       case 'AddMedia':
         _buf.writeln('${indent}add media "${_escape(_nonEmpty(step, 'path'))}"');
         break;

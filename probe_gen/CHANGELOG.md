@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Added (FP-262):** `ForegroundApp()` emits `bring the app to the foreground`.
+
 - **Added (FP-227):** every generated block (test, recipe, hook, composite test) gets a `# Source: lib/<file>.dart:<line>` comment above it with the line of the annotation, or of the `ProbeTest(...)` / `ProbeRecipe(...)` inside a `@ProbeSuite` `tests:` / `recipes:` list; suite hooks and tests not written as plain calls in the list point to the `@ProbeSuite` line. `probe test` uses it to name the Dart line of a failed test. The file header is unchanged. The source is parsed once per annotated file (no resolution) and matched to the analyzer's annotations by order and type; when they disagree (an annotation in a `part` file), no line is written and the output is as before. Goldens updated; new `test/source_map_test.dart`.
 
 - **Added (FP-226):** a `shared_keys` golden fixture and tests: an id read from a `const` (same file or another file) is written as its value; a renamed or misspelled const fails the build with no `.probe` file written; a plain string id still builds. No emitter change.

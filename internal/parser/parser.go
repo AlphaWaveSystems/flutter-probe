@@ -625,6 +625,9 @@ func (p *Parser) parseStepInner() (Step, error) {
 		if p.backgroundLine() {
 			return p.parseBackgroundApp()
 		}
+		if p.foregroundLine() {
+			return p.parseForegroundApp()
+		}
 		if p.failLine() {
 			return p.parseFail()
 		}
@@ -1084,6 +1087,50 @@ func (p *Parser) backgroundLine() bool {
 	}
 	t := p.peekAt(i)
 	return t.Type == TOKEN_APP || (t.Type != TOKEN_STRING && strings.ToLower(t.Literal) == "app")
+}
+
+// foregroundWords reads the words of a line after its first word, up to the end of the line: the fillers and the word "to" are dropped, each
+// word is lower-cased, and a quoted string makes the line not a match (ok false). It consumes nothing.
+func (p *Parser) foregroundWords() (words []string, ok bool) {
+	for i := 1; ; i++ {
+		t := p.peekAt(i)
+		switch t.Type {
+		case TOKEN_NEWLINE, TOKEN_DEDENT, TOKEN_EOF:
+			return words, true
+		case TOKEN_STRING:
+			return nil, false
+		}
+		if IsFiller(t.Type) {
+			continue
+		}
+		w := strings.ToLower(t.Literal)
+		if w == "to" || w == "the" {
+			continue
+		}
+		words = append(words, w)
+	}
+}
+
+// foregroundLine reports whether the line is `bring [the] app [to the] foreground` or `... front` (FP-262). A recipe called "bring ..." with other
+// words keeps working. It consumes nothing.
+func (p *Parser) foregroundLine() bool {
+	first := p.peek()
+	if first.Type == TOKEN_STRING || strings.ToLower(first.Literal) != "bring" {
+		return false
+	}
+	words, ok := p.foregroundWords()
+	return ok && len(words) == 2 && words[0] == "app" && (words[1] == "foreground" || words[1] == "front")
+}
+
+// parseForegroundApp handles `bring the app to the foreground`: the app under test comes to the front without a restart. Nothing else changes: the
+// agent connection and the app's state stay.
+func (p *Parser) parseForegroundApp() (Step, error) {
+	line := p.peek().Line
+	for t := p.peek(); t.Type != TOKEN_NEWLINE && t.Type != TOKEN_DEDENT && t.Type != TOKEN_EOF; t = p.peek() {
+		p.advance()
+	}
+	p.consumeNewline()
+	return ActionStep{Verb: VerbForegroundApp, Line: line}, nil
 }
 
 // parseBackgroundApp handles `background the app [for N seconds]`: Home, a pause of N seconds (default 1), then the app returns to the front.

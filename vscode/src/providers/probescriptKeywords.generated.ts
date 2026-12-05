@@ -29,6 +29,7 @@ export const PROBESCRIPT_KEYWORDS: readonly string[] = [
   "biometric match",
   "biometric no match",
   "body",
+  "bring the app to the foreground",
   "button",
   "call",
   "called",
@@ -247,6 +248,7 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "before each", insert: "before each" },
   { label: "biometric match", insert: "biometric match" },
   { label: "biometric no match", insert: "biometric no match" },
+  { label: "bring the app to the foreground", insert: "bring the app to the foreground" },
   { label: "call DELETE", insert: "call DELETE \"${1:url}\"" },
   { label: "call GET", insert: "call GET \"${1:https://api.example.com/health}\"" },
   { label: "call POST", insert: "call POST \"${1:url}\" with body \"${2:{...\\}}\"" },
@@ -314,7 +316,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "pause", insert: "pause" },
   { label: "press <key>", insert: "press ${1:key}" },
   { label: "press enter", insert: "press enter" },
+  { label: "press lock, press power, press volume up, press volume down", insert: "press lock, press power, press volume up, press volume down" },
   { label: "press tab", insert: "press tab" },
+  { label: "press volume up", insert: "press volume up" },
   { label: "read", insert: "read \"${1:the code}\" with ai into otp optional" },
   { label: "read with ai into", insert: "read \"${1:the 6-digit OTP code}\" with ai into otp" },
   { label: "recipe", insert: "recipe \"${1:name}\" (param1, param2)" },
@@ -428,4 +432,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "81fbc84ec4e4317d69dd379d3b599d9010f65368bde7d5fed58930df581aa0b6";
+export const SOURCE_SHA256 = "2c6955846eb1cb586667c1694ad0a053b8971900ec4b50a8ca805709d730bb9c";

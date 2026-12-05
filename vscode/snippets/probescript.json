@@ -160,6 +160,13 @@
     ],
     "description": "Home, wait, then the app returns to the front"
   },
+  "Bring the app to the foreground": {
+    "prefix": "foregroundapp",
+    "body": [
+      "bring the app to the foreground"
+    ],
+    "description": "Bring the app to the front without a restart"
+  },
   "Clear keychain": {
     "prefix": "clearkeychain",
     "body": [

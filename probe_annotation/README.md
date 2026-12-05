@@ -85,7 +85,7 @@ Renaming or misspelling `LoginKeys.email` is then an analyzer error and the buil
 
 ## Available steps
 
-There are 98 step classes. Common ones:
+There are 99 step classes. Common ones:
 
 | Step | Emits |
 |---|---|

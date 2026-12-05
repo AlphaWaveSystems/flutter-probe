@@ -369,6 +369,7 @@ press home                         # the Home button: the app goes to the backgr
 press lock                         # lock the device (Maestro pressKey: Lock); Android, and an iOS simulator through the Simulator app
 press power                        # the power key (Android only); press volume up / press volume down are Android only too
 background the app for 3 seconds   # Home, wait, then the app returns to the front
+bring the app to the foreground    # the app comes to the front with no restart: process, agent connection and state stay (FP-262)
 shake                              # shake the device (Android emulator, iOS simulator; fails on a physical device)
 log "checkpoint reached"           # print to test output
 pause                              # 1-second pause

@@ -55,6 +55,7 @@ shake-step | Shake
 pause-step | Pause
 log-step | Log
 background-app-step | BackgroundApp
+foreground-app-step | ForegroundApp
 rotate-step | Rotate
 permission-step | AllowPermission, DenyPermission
 grant-revoke-step | GrantAllPermissions, RevokeAllPermissions

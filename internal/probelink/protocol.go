@@ -389,6 +389,9 @@ const (
 	// Token management
 	MethodSetNextToken = "probe.set_next_token"
 
+	// Launch arguments (FP-262): the CLI tells the agent which arguments it launched the app with
+	MethodSetLaunchArgs = "probe.set_launch_args"
+
 	// New commands (v0.5.7)
 	MethodOpenLink        = "probe.open_link"
 	MethodSetTimeDilation = "probe.set_time_dilation"

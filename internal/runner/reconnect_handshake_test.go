@@ -24,12 +24,19 @@ type fakeAgent struct {
 	version      string
 	capabilities []string
 	actions      chan probelink.Request
+	launchArgs   chan probelink.Request // FP-262: each probe.set_launch_args request, when not nil
 }
 
 func (a fakeAgent) answer(req probelink.Request) probelink.Response {
 	if req.Method == probelink.MethodDeviceAction {
 		select {
 		case a.actions <- req:
+		default:
+		}
+	}
+	if req.Method == probelink.MethodSetLaunchArgs && a.launchArgs != nil {
+		select {
+		case a.launchArgs <- req:
 		default:
 		}
 	}
