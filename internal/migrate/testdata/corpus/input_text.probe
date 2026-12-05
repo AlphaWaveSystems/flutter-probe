@@ -3,4 +3,4 @@
 test "input_text"
   restart the app
   tap on "Search"
-  type "running shoes" into "Search"
+  type "running shoes"

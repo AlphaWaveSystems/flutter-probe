@@ -89,7 +89,7 @@ class ProbeExecutor {
   final Map<String, String> _output = {};
 
   ProbeExecutor(this._send) {
-    _finder.stateReason = (element, state) => _stateCheckFailureReason(element, state, '');
+    _finder.stateReason = (element, state) => _stateFilterReason(element, state);
     _interceptUrlLauncher();
   }
 
@@ -257,6 +257,7 @@ class ProbeExecutor {
         final dir = req.params['direction'] as String;
         final sel = req.params['selector'] as Map<String, dynamic>?;
         final until = req.params['until'] as Map<String, dynamic>?;
+        _settleLooksLeft = 40;
         if (until != null) {
           await _scrollUntil(dir, sel, until);
         } else {
@@ -721,6 +722,30 @@ class ProbeExecutor {
     }
   }
 
+  /// FP-279: waits until the on-screen keyboard has stopped sliding (its inset the same on three looks 50 ms apart; two seconds at most). A scroll sent
+  /// while the keyboard is still coming up is undone by the focused field, which keeps its caret on screen as the view shrinks around it: on an iOS
+  /// simulator every step of `scroll up until` was pushed back for the length of the animation and the 25 steps were spent before the keyboard stopped.
+  /// Nothing is waited for when no keyboard is up or the view is not resized by one.
+  Future<void> _waitForKeyboardToSettle() async {
+    double inset() {
+      try {
+        return WidgetsBinding.instance.platformDispatcher.implicitView?.viewInsets.bottom ?? 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+
+    if (inset() <= 0) return;
+    var last = inset();
+    var stable = 0;
+    for (var i = 0; i < 40 && stable < 3; i++) {
+      await Future.delayed(const Duration(milliseconds: 50));
+      final now = inset();
+      stable = now == last ? stable + 1 : 0;
+      last = now;
+    }
+  }
+
   Offset? _centerOf(Element element) {
     try {
       final box = element.renderObject;
@@ -1035,7 +1060,9 @@ class ProbeExecutor {
         throw ProbeError(ProbeError.widgetNotFound,
             'type: no text field has focus — tap the field first or use `type "..." into <field>`${_visibleHint()}');
       }
-      _enterText(focused, text);
+      // FP-279: inserted at the caret, as the keyboard and Maestro's inputText do, not written over the whole text: `erase 3 characters` and then
+      // `type "XY"` leaves `abcdeXY`, not `XY`. A named field (`type "x" into #f`) still sets the whole text, as documented.
+      _insertText(focused, text);
       return;
     }
     // Find the nearest EditableText in the widget tree near the selector
@@ -1444,6 +1471,20 @@ class ProbeExecutor {
   /// only when [_fieldStateProblem] is null.
   bool _fieldFilled(Element e) => _editablesAtOrBelow(e).single.controller.text.isNotEmpty;
 
+  /// FP-279: why [element] is not in the state [state] a selector's state word asks for, or null when it is. It is `see ... is <state>` with one
+  /// difference for `enabled` and `disabled`: a widget that is not a control the agent reads, and that sits in none, is in neither. `see "Plain" is
+  /// enabled` passes for such a widget, since nothing disables it; a filter must not, or `tap "Save" enabled` would act on a plain label named Save,
+  /// and `tap "Tapped: none" enabled` would pass on a Text.
+  String? _stateFilterReason(Element element, String state) {
+    if (state == 'enabled' || state == 'disabled') {
+      final disabled = _isDisabled(element, controlOnly: true);
+      if (disabled == null) return 'is not a control whose enabled state can be read';
+      if (state == 'enabled') return disabled ? 'is disabled' : null;
+      return disabled ? null : 'is enabled';
+    }
+    return _stateCheckFailureReason(element, state, '');
+  }
+
   /// Evaluates a `see`/`don't see` state check ("enabled", "disabled",
   /// "contains", "focused", "filled", "empty") against [element]. Returns null if the state is
   /// satisfied, or a human-readable reason (for the error message, without
@@ -1704,7 +1745,8 @@ class ProbeExecutor {
     await gesture.up();
   }
 
-  Future<void> _scroll(String direction, Map<String, dynamic>? sel, {ScrollableState? resolved}) async {
+  Future<void> _scroll(String direction, Map<String, dynamic>? sel, {ScrollableState? resolved, bool settleKeyboard = true}) async {
+    if (settleKeyboard) await _waitForKeyboardToSettle();
     // PT-15: `scroll`'s job is "reveal more content," unlike `swipe`, which
     // tests a real gesture interaction (swipe-to-dismiss, swipe-to-refresh,
     // etc.) — it doesn't need to go through the gesture arena at all.
@@ -1726,29 +1768,60 @@ class ProbeExecutor {
     }
 
     final position = scrollable.position;
-    final extent = position.viewportDimension * 0.5;
     // Matches _swipe's verb semantics: 'down'/'right' increase the scroll
     // offset (reveal later content); 'up'/'left' decrease it.
-    final signedDelta = switch (direction) {
-      'up' || 'left' => -extent,
-      _ => extent,
-    };
-    final target = (position.pixels + signedDelta)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-    // jumpTo (not animateTo) — there's no user-facing transition to make
-    // smooth here, and animateTo's Future only resolves once its animation
-    // ticks to completion, which needs real frame scheduling that a test
-    // harness driving this through dispatch() won't naturally provide.
-    //
-    // jumpTo schedules a frame but returns before it runs — the RPC
-    // dispatcher's own _sync.waitForSettled() call right after this returns
-    // isn't enough on its own to guarantee that frame has actually happened
-    // yet (schedulerPhase can still read idle in the gap between
-    // "requested" and "started"), so a rapid sequence of scroll calls could
-    // race ahead of the ListView actually rebuilding to reveal newly
-    // visible rows. Wait for the frame explicitly here instead.
-    scrollable.position.jumpTo(target);
-    await WidgetsBinding.instance.endOfFrame;
+    final towardsStart = direction == 'up' || direction == 'left';
+
+    // One half-viewport step from where the position is now; returns the offset it started from.
+    Future<double> step() async {
+      final extent = position.viewportDimension * 0.5;
+      final from = position.pixels;
+      final target = (from + (towardsStart ? -extent : extent)).clamp(position.minScrollExtent, position.maxScrollExtent);
+      // jumpTo (not animateTo) — there's no user-facing transition to make
+      // smooth here, and animateTo's Future only resolves once its animation
+      // ticks to completion, which needs real frame scheduling that a test
+      // harness driving this through dispatch() won't naturally provide.
+      //
+      // jumpTo schedules a frame but returns before it runs — the RPC
+      // dispatcher's own _sync.waitForSettled() call right after this returns
+      // isn't enough on its own to guarantee that frame has actually happened
+      // yet (schedulerPhase can still read idle in the gap between
+      // "requested" and "started"), so a rapid sequence of scroll calls could
+      // race ahead of the ListView actually rebuilding to reveal newly
+      // visible rows. Wait for the frame explicitly here instead.
+      position.jumpTo(target);
+      await WidgetsBinding.instance.endOfFrame;
+      return from;
+    }
+
+    final viewportBefore = position.viewportDimension;
+    final from = await step();
+    // FP-279: the viewport changed size under the step (the on-screen keyboard coming up shrinks it) and the position moved the wrong way: the focused
+    // field keeps its caret on screen as the view shrinks around it, which undoes the step. The keyboard's animation starts after the step that opened
+    // it has returned, so the inset can still read 0 when the scroll arrives and no wait up front sees it. Wait for the viewport to stop changing and
+    // step again from where it is. A step that moved the right way, or in a view of constant size, is left as it is.
+    final movedWrongWay = towardsStart ? position.pixels > from + 0.5 : position.pixels < from - 0.5;
+    if (movedWrongWay || position.viewportDimension != viewportBefore) {
+      await _waitForViewportToSettle(position);
+      await step();
+    }
+  }
+
+  /// FP-279: the looks of 50 ms the viewport waits of one scroll step may still spend (a `scroll until` shares them across its steps, so a view that never
+  /// stops changing costs two seconds in all, not two seconds a step). Filled at the start of each scroll request.
+  int _settleLooksLeft = 40;
+
+  /// FP-279: waits until the viewport of [position] has had the same size on three looks 50 ms apart (two seconds in all, see [_settleLooksLeft]).
+  Future<void> _waitForViewportToSettle(ScrollPosition position) async {
+    var last = position.viewportDimension;
+    var stable = 0;
+    while (_settleLooksLeft > 0 && stable < 3) {
+      _settleLooksLeft--;
+      await Future.delayed(const Duration(milliseconds: 50));
+      final now = position.viewportDimension;
+      stable = now == last ? stable + 1 : 0;
+      last = now;
+    }
   }
 
   /// FP-13: `scroll <dir> until "X" appears` — scrollIntoView for lazily
@@ -1768,6 +1841,8 @@ class ProbeExecutor {
     // anchor ("Last 30 Days" heading) scrolls away with the content, and
     // re-resolving it every step then fails with "widget not found".
     var scrollable = _findScrollable(sel);
+    // FP-279: a keyboard that is still sliding in pushes every scroll step back (see _waitForKeyboardToSettle); once is enough for the loop.
+    await _waitForKeyboardToSettle();
     for (var i = 0; ; i++) {
       final found = _finder.findElements(until);
       if (found.isNotEmpty) {
@@ -1783,7 +1858,7 @@ class ProbeExecutor {
       if (scrollable != null && !scrollable.mounted) scrollable = null;
       scrollable ??= _findScrollable(sel);
       final before = scrollable?.position.pixels;
-      await _scroll(direction, sel, resolved: scrollable);
+      await _scroll(direction, sel, resolved: scrollable, settleKeyboard: false);
       final after = (scrollable != null && scrollable.mounted ? scrollable : _findScrollable(sel))?.position.pixels;
       // Can't move: check once more (the last scroll may have built rows)
       // and then give up instead of burning the remaining attempts.
@@ -2403,7 +2478,8 @@ class ProbeExecutor {
   ///    step refuses rather than pick by tree order.
   ///  - null when the control to read is one whose state the agent cannot read: a widget named like a control it reads (an
   ///    `ElevatedButton`) that is not that class, as with `package:material_ui` (issue #852). Reading it as enabled was a false pass.
-  bool? _isDisabled(Element e) {
+  ///  - [controlOnly] (FP-279, the state filter): a widget with no control on any of those reads is null, where `see` takes it as enabled.
+  bool? _isDisabled(Element e, {bool controlOnly = false}) {
     final own = _controlDisabled(e.widget);
     if (own != null) return own;
     if (_isLookalike(e.widget, _enabledReadNames)) return null;
@@ -2450,7 +2526,8 @@ class ProbeExecutor {
     });
     if (found != null) return found;
     if (unread) return null;
-    return e.widget is GestureDetector && (e.widget as GestureDetector).onTap == null;
+    if (e.widget is GestureDetector) return (e.widget as GestureDetector).onTap == null;
+    return controlOnly ? null : false;
   }
 
   /// The type name of the first lookalike of [names] below [e] (in its subtree), or null. A control the agent reads that comes first on a

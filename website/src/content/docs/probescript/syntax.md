@@ -104,6 +104,7 @@ store text of #total as amount          # the text a widget shows, in a variable
 store text of "Balance" as bal          # any selector works; a container reads as the texts below it; an obscured field is refused
 copy text of #orderId to clipboard      # the text a widget shows, on the clipboard and in <clipboard> (also: copy #orderId to clipboard)
 erase 5 characters                      # backspace the focused field 5 times (1 to 100); erase characters is 50
+type "XY"                               # no target: inserted at the caret of the focused field (what erase left stays), as Maestro inputText; type "XY" into #f sets the whole text
 assert "<amount>" equals "<expected>"    # compare two texts the script holds: equals, does not equal, contains, does not contain, is empty, is not empty
 assert "<amount>" is not empty
 fail "the total never loaded"           # stop the test, failed, with this message (placeholders expand)
@@ -119,7 +120,7 @@ swipe right on "Menu" from 2 percent    # start 2 percent in from the left edge 
 press backspace                         # delete the character before the caret in the focused field
 scroll down
 scroll up on "ListView"
-scroll down until "Rate this app" appears      # keep scrolling until it is on screen
+scroll down until "Rate this app" appears      # keep scrolling until it is on screen (with the keyboard up too: the step waits for the view to stop moving while the keyboard slides in)
 scroll until #share_button is visible           # direction defaults to down
 drag "Item A" to "Item B"
 ```
@@ -158,7 +159,7 @@ type "x" into "Email" focused
 tap "Save" in #save             # a text AND an id: the text at or inside the widget with that key
 ```
 
-The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`. The state is read as `see ... is <state>` reads it, so a widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in it. If no widget is in the state, the step fails and says how many widgets the selector names without it. `see` keeps `is <state>`, which asserts instead of filtering. The state needs a `probe_agent` that reports `selector_state`.
+The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`. The state is read as `see ... is <state>` reads it, so a widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in it: `tap "Save" enabled` never lands on a plain label that is named Save, and `tap "Tapped: none" enabled` fails. For `enabled` and `disabled` a widget counts only when it is a control the agent reads (a button, a switch, a checkbox, a text field, an icon button, a floating action button, or a `GestureDetector` that is itself the widget the selector names) or sits inside one of the first six; `see "Tapped: none" is enabled` is an assertion, not a filter, and keeps passing for a widget with no control around it. If no widget is in the state, the step fails and says how many widgets the selector names without it. `see` keeps `is <state>`, which asserts instead of filtering. The state needs a `probe_agent` that reports `selector_state`.
 
 ## Several scopes on one selector
 
@@ -435,7 +436,7 @@ The finished name is cleaned, whatever a variable, an environment value or `<ran
 clear app data                     # wipe data and relaunch
 restart the app                    # force-stop and relaunch (preserves data)
 kill the app                       # force-stop only (no relaunch)
-open the app                       # launch the app (CLI-side) and reconnect
+open the app                       # launch the app (CLI-side) and reconnect; the first one of a run brings an app that is already running to the front
 open the app with "-ui_test" "mode=fast"   # restart with launch arguments (added to project.launch_arguments)
 kill the app "com.example.other"   # force-stop another app on the device
 clear app data "com.example.other" # wipe another app's data

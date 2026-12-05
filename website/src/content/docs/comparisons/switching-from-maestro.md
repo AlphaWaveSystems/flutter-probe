@@ -79,7 +79,7 @@ test "Checkout"
   open the app
   tap on "Sign In"
   tap on #email_field
-  type "user@test.com" into #email_field
+  type "user@test.com"
   see #save_button is enabled
   wait until "Order placed" appears within 10 seconds
   scroll down until "Checkout" appears
@@ -93,7 +93,7 @@ test "Checkout"
   take screenshot "cart"
 ```
 
-Note that the converter aims a text entry at the field tapped just before it (`type "..." into #email_field`), because a plain `type` goes to whatever has focus. When text entry is followed by an action on something else, it also adds `close keyboard`, since the soft keyboard can cover the next button.
+Note that `inputText` becomes a plain `type "..."` after the `tap on` that focused the field. A plain `type` inserts at the caret of the focused field, as Maestro's `inputText` does, so a field that already holds text keeps it and `eraseText: 3` then `inputText: XY` leaves the rest plus `XY`; `type "..." into #email_field` would set the whole text instead, so the converter does not write it. When text entry is followed by an action on something else, it also adds `close keyboard`, since the soft keyboard can cover the next button.
 
 ## Command map
 
@@ -117,7 +117,7 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 | `tapOn: {..., repeat: 3, delay: 200}` | `tap on ... 3 times every 200 ms` | `repeat` is the number of taps, `delay` the wait between two in ms (Maestro and ProbeScript both wait 100 ms when it is left out); 1 to 50 taps, 1 to 10000 ms; a repeat on `longPressOn` / `doubleTapOn` is dropped with a warning |
 | `swipe: {start, end, duration}` | `swipe from 90%,50% to 10%,50% over 300 ms` | points of one unit; the duration is 1 to 10000 ms |
 | `longPressOn`, `doubleTapOn` | `long press on`, `double tap on` | |
-| `inputText` | `type "..."` | becomes `type "..." into #id` after a tap on a field |
+| `inputText` | `type "..."` | inserted at the caret of the focused field after the tap, as in Maestro (an agent that does not report `type_at_caret` replaces the whole text and the run warns) |
 | `eraseText`, `eraseText: N` | `erase characters`, `erase N characters` | the focused field is backspaced N times (default 50; Maestro's cap of 100 applies, a larger count is cut to 100 with a warning); the tap before it focuses the field. `clear` still empties the whole field |
 | `copyTextFrom: {id: x}`, `copyTextFrom: {text: "..."}` | `copy text of #x to clipboard`, `copy text of "..." to clipboard` | the text goes on the clipboard and into `<clipboard>`; `${maestro.copiedText}` converts to `<clipboard>`. A `childOf` (at any depth), `containsChild` or `containsDescendants` next to the id or text becomes the scoped selector (`copy text of "Total" in #card to clipboard`). A selector with more keys (`below`, `index`, a regex) stays a TODO |
 | `assertVisible` | `see "..."` | `enabled`, `checked`, `focused` and `selected` filters become `see ... is enabled`, `is checked`, `is focused`, `is selected` (and `is disabled`, `don't see ... is checked`) |
@@ -153,7 +153,7 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 
 Selectors that scope one widget to another convert: `below`, `above`, `leftOf` and `rightOf` become `below`, `above`, `left of`, `right of`; `childOf`, `containsChild` and `containsDescendants` become `in` and `containing`, for example `tap on "Edit" in #card_b` and `tap on #card_a containing "Alpha"`. A `childOf` inside a `childOf` becomes a chain of containers, `tap on "Buy" in #row in #list`, and `containsDescendants` with several entries becomes `tap on #card containing "A" and "B"` (a widget that holds every one of them). A `${NAME}` in an `id` stays in the `#id` (`tap on #card_${N}`) and is filled in when the test runs, as it is in a text; export it, pass `-e NAME=value` or set it under `environment:` in probe.yaml. Note that `childOf` in Maestro means a direct child and `in` matches at any depth. These forms need a `probe_agent` that reports `selector_chains` (a chain or several operands) or `scoped_selectors`; an older agent is refused with a message that says so.
 
-`index` (0-based in Maestro) becomes the ordinal selector (1-based), so `index: 0` is `tap on 1st "Item"` and `index: 2` on an id is `tap on 3rd #card`; it works on `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible` and `assertNotVisible`. An ordinal selector takes no `below`, `in` or state, so `index` next to one of those, or a negative `index`, stays a TODO. A text typed after a tap on an indexed field goes to the focused field (`type "..." into` takes a text or an id, not an ordinal). The `enabled`, `checked`, `focused` and `selected` filters convert on `assertVisible`; a tap, long press, double tap, `extendedWaitUntil` or `scrollUntilVisible` target that carries one, or any of `below`, `above`, `index`, ... where ProbeScript takes only an id or text (`wait until`, `scroll ... until`), keeps the text or id and a TODO names the keys it dropped.
+`index` (0-based in Maestro) becomes the ordinal selector (1-based), so `index: 0` is `tap on 1st "Item"` and `index: 2` on an id is `tap on 3rd #card`; it works on `tapOn`, `longPressOn`, `doubleTapOn`, `assertVisible` and `assertNotVisible`. An ordinal selector takes no `below`, `in` or state, so `index` next to one of those, or a negative `index`, stays a TODO. A text typed after a tap on an indexed field goes to the focused field, like every `inputText`. The `enabled`, `checked`, `focused` and `selected` filters convert on `assertVisible`; a tap, long press, double tap, `extendedWaitUntil` or `scrollUntilVisible` target that carries one, or any of `below`, `above`, `index`, ... where ProbeScript takes only an id or text (`wait until`, `scroll ... until`), keeps the text or id and a TODO names the keys it dropped.
 
 The ProbeScript steps you will use that have no Maestro command to convert from are `store text of #total as amount`, `assert ... equals`, `fail "message"` and `see "Home" is selected`; the [syntax guide](/probescript/syntax/) lists them all.
 

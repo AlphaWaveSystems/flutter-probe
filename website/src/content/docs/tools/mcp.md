@@ -121,7 +121,7 @@ test "reuse a generated id"
   copy text of #orderId to clipboard     # also: copy #orderId to clipboard; the text is in <clipboard> afterwards
   tap on #search_field
   erase 5 characters                     # backspaces the focused field 5 times (1 to 100); erase characters is 50
-  type "<clipboard>"
+  type "<clipboard>"                     # no target: inserted at the caret of the focused field, so what erase left stays (type "x" into #f sets the whole text)
 ```
 
 `write_test` also asserts which tab, navigation destination, chip or list tile is selected, and whether the device is in dark or light mode (needs a `probe_agent` that reports `see_selected`; an older agent is refused with an update message):
