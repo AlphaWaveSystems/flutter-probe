@@ -174,6 +174,9 @@ test "selector forms"
   tap #footer above "Done"
   tap #card_a containing "Alpha"
   see "Row" containing #badge
+  tap "Buy" in #row in #list
+  tap #card containing "A" and "B"
+  tap #card_${N}
 ```
 
 ### Tap and gestures

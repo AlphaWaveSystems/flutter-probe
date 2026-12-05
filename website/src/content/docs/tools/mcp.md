@@ -185,6 +185,17 @@ test "pick by state"
 
 The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`; `see` keeps `is <state>`, which asserts. `migrate_maestro` writes a `tapOn` selector with `enabled`, `checked`, `focused` or `selected` as this form (`enabled: false` is `disabled`), and a selector with a `text` and an `id` as `"Save" in #save`.
 
+`write_test` also takes several scopes on one selector (needs a `probe_agent` that reports `selector_chains`; an older agent is refused with an update message): a container inside a container at any depth, a widget that holds several things, and an id or a text that carries a variable:
+
+```probe
+test "scope a selector"
+  tap "Buy" in #row in #list            # a Buy inside a Row that is inside the list (Maestro's nested childOf)
+  tap #card containing "A" and "B"       # only a card that holds both (containsDescendants with several items)
+  tap #card_${N}                         # the value of N is put in when the test runs, like "${NAME}" in a text
+```
+
+`migrate_maestro` writes a `childOf` inside a `childOf` as the chain, `containsDescendants` with several items as `containing ... and ...`, and an `id` that has a `${NAME}` in it as the `#id`, instead of a TODO.
+
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 
 ```probe

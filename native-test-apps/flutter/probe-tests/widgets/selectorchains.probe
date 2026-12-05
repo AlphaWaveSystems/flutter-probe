@@ -1,0 +1,37 @@
+# Needs the selectorchains build: flutter build ios --simulator --debug --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=selectorchains (see the README).
+# FP-241: selectors with several scopes. Run with: probe test probe-tests/widgets/selectorchains.probe --config probe-tests/probe.yaml --device <serial> -e N=2 -e LIST=wf_chain_list_b
+# The two lists hold a row with the same key and a Buy button each, so only a chain tells them apart.
+
+before each test
+  restart the app
+  wait until #wf_chain_tapped appears
+
+test "three Buy buttons, and a Buy in the row of one list"
+  see exactly 3 "Buy"
+  tap "Buy" in #wf_chain_row in #wf_chain_list_b
+  see exact "Tapped: Buy B"
+
+test "the other list is reached the same way"
+  tap "Buy" in #wf_chain_row in #wf_chain_list_a
+  see exact "Tapped: Buy A"
+
+test "the order of the chain matters: the list is not inside the row"
+  don't see "Buy" in #wf_chain_list_a in #wf_chain_row
+  see "Buy" in #wf_chain_row in #wf_chain_list_a
+
+test "containing with two operands finds the card that holds both"
+  tap #wf_chain_card_both containing "Alpha" and "Beta"
+  see exact "Tapped: Card both"
+
+test "a card that holds only one of them does not match"
+  see #wf_chain_card_alpha containing "Alpha"
+  don't see #wf_chain_card_alpha containing "Alpha" and "Beta"
+  see #wf_chain_card_both containing "Alpha" and "Beta"
+
+test "an id with a variable"
+  tap #wf_chain_item_${N}
+  see exact "Tapped: Item 2"
+
+test "a variable as a container id in a chain"
+  tap "Buy" in #wf_chain_row in #${LIST}
+  see exact "Tapped: Buy B"

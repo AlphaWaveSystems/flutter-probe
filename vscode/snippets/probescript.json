@@ -396,6 +396,16 @@
     "body": "tap \"${1:Save}\" ${2|enabled,disabled,checked,focused,selected,filled,empty|}",
     "description": "Tap the widget that is in a state, to tell duplicated labels apart (needs a probe_agent that reports selector_state)"
   },
+  "Tap in containers": {
+    "prefix": "tapinin",
+    "body": "tap \"${1:Buy}\" in \"${2:Row}\" in #${3:list}",
+    "description": "Tap a widget inside a container that is inside another container, at any depth (needs a probe_agent that reports selector_chains)"
+  },
+  "Containing several": {
+    "prefix": "tapcontainingall",
+    "body": "tap #${1:card_id} containing \"${2:A}\" and \"${3:B}\"",
+    "description": "Tap the widget whose subtree holds all of the texts or #ids (needs a probe_agent that reports selector_chains)"
+  },
   "Containing selector": {
     "prefix": "tapcontaining",
     "body": "tap #${1:card_id} containing \"${2:text}\"",

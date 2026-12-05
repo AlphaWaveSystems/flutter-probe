@@ -558,6 +558,9 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 		}
 		return fmt.Sprintf("Ordinal(%d, %s)", sel.Ordinal, dartString(sel.Text)), nil
 	case parser.SelectorPositional:
+		if sel.Ancestors != "" {
+			return "", gapMapped("a chain of containers (\"Buy\" in \"Row\" in #list): the selector classes take one container")
+		}
 		if sel.TargetID || sel.RefID || sel.Match != "" {
 			return fmt.Sprintf("ScopedSel(%s, ScopeRelation.inside, %s)", operandExpr(sel.Text, sel.TargetID, sel.Match), operandExpr(sel.Container, sel.RefID, "")), nil
 		}
@@ -573,6 +576,9 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 		}
 		return fmt.Sprintf("%s(%s, anchor: %s)", class, dartString(sel.Text), dartString(sel.Anchor)), nil
 	case parser.SelectorContaining:
+		if sel.Also != "" {
+			return "", gapMapped("the several operands of containing ... and ...: the selector classes take one")
+		}
 		return fmt.Sprintf("ScopedSel(%s, ScopeRelation.containing, %s)", operandExpr(sel.Text, sel.TargetID, sel.Match), operandExpr(sel.Anchor, sel.RefID, "")), nil
 	}
 	return "", gapMapped("this selector")

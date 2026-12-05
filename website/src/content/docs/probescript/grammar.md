@@ -91,7 +91,7 @@ INT     = digit , { digit } ;
 FLOAT   = digit , { digit } , "." , digit , { digit } ;
 ORDINAL = digit , { digit } , ( "st" | "nd" | "rd" | "th" ) ;   (* lower case, not followed by another letter *)
 
-ID      = "#" , ( letter | "_" ) , { letter | digit | "_" | ( ( "-" | "." | ":" ) , ( letter | digit | "_" ) ) } ;
+ID      = "#" , ( letter | "_" | env-reference ) , { letter | digit | "_" | env-reference | ( ( "-" | "." | ":" ) , ( letter | digit | "_" ) ) } ;
 TAG     = "@" , { letter | digit | "_" | ( "-" , ( letter | digit | "_" ) ) } ;
 COLON   = ":" ;
 PUNCT   = "(" | ")" | "," | "-" ;
@@ -521,9 +521,9 @@ text-selector    = [ match-mode ] , STRING , [ scoped-suffix ] ;
 match-mode       = "exact" | "regex" ;                              (* how the quoted text is compared; only before a STRING, and case-insensitive as a word *)
 scoped-suffix    = positional-suffix | relational-suffix | containing-suffix ;
 scope-operand    = STRING | ID ;                                    (* the container, the anchor or the inner widget: a text or an #id *)
-positional-suffix = "in" , fillers , scope-operand ;                (* "Price" in "Product Card", "Buy" in #card_a *)
+positional-suffix = "in" , fillers , scope-operand , { "in" , fillers , scope-operand } ;   (* "Price" in "Product Card", "Buy" in #card_a, "Buy" in #row in #list: each further container holds the one before it (FP-241) *)
 relational-suffix = ( "below" | "above" | ( "left" | "right" ) , [ "of" ] ) , fillers , [ scope-operand ] ;   (* the operand may be missing only after a STRING *)
-containing-suffix = "containing" , fillers , scope-operand ;        (* #card containing "Alpha": the widget whose subtree holds the operand *)
+containing-suffix = "containing" , fillers , scope-operand , { "and" , fillers , scope-operand } ;   (* #card containing "Alpha": the widget whose subtree holds the operand; with "and" it holds every one of them (FP-241) *)
 ordinal-selector = ORDINAL , fillers , [ [ match-mode ] , STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
 type-selector    = WORD ;                                           (* widget type name: ElevatedButton *)
 ```
@@ -533,11 +533,12 @@ type-selector    = WORD ;                                           (* widget ty
 - `state-filter`: the widgets the selector names that are not in the state are left out (FP-259), so a duplicated label is told apart by its state: `tap "Save" enabled` taps the enabled one of two "Save" buttons, `tap #agree checked`, `tap "Home" selected`. The state is read as `see ... is <state>` reads it (a button's `onPressed`, a switch or checkbox value, a tab's selection, focus, whether a text field holds a character), so a widget whose state cannot be read is not in it. It composes with the other forms: an ordinal counts only the widgets in the state (`tap 2nd "Item" enabled` is the second enabled one), and a scoped selector filters the widget it names. It filters the widget of `tap`, `long press`, `double tap`, `clear`, `toggle` and the field of `type ... into`; `see` and `don't see` keep `is <state>`, which asserts. A step that finds no widget in the state fails with the number of widgets the selector names without it. An agent has to report the `selector_state` capability; the CLI refuses the step before sending it to an older one.
 - A text AND an id (Maestro's `text` with `id`) is `"Save" in #save`: the text of a widget at or inside the one with that key.
 - `id-selector`: matches `Key('name')` or `Semantics(identifier: 'name')`.
-- `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`.
+- `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`. A further `in` names a container of that container, nearest first: `tap "Buy" in #row in #list` is a "Buy" inside a "Row" that is inside the list, each at any depth (FP-241; Maestro's nested `childOf`, which there means a direct child). An `in` with no text or `#id` after it is not a container (`see "x" in "Page" in webview`).
 - `relational-suffix`: the text (or `#id`) is below / above / left of / right of the anchor, which is a text or an `#id`.
-- `containing-suffix`: the widget (a text or an `#id`) whose subtree holds the operand, a text or an `#id`: `tap #card_a containing "Alpha"`. The widget itself does not count as its own content.
+- `containing-suffix`: the widget (a text or an `#id`) whose subtree holds the operand, a text or an `#id`: `tap #card_a containing "Alpha"`. The widget itself does not count as its own content. A further `and` adds an operand the subtree must hold as well: `tap #card containing "A" and "B"` is a card that holds both, and a card that holds only one of them does not match (FP-241; Maestro's `containsDescendants` with several items).
 - After an `#id`, a suffix with no operand (`see #x in webview`, `see #x below 5 ms`) is not a scoped selector: the line reads as it always did.
-- A scoped selector with an `#id` or `containing` needs an agent that reports the `scoped_selectors` capability; the CLI refuses the step before sending it to an older one.
+- A scoped selector with an `#id` or `containing` needs an agent that reports the `scoped_selectors` capability, and one with several containers or several `containing` operands the `selector_chains` capability; the CLI refuses the step before sending it to an older one.
+- An `#id` may hold `${NAME}` (`tap #card_${N}`, `tap #${ROW_ID}`, `"Buy" in #${ROW_ID}`), put in at run time like the `${NAME}` of a quoted text; the value comes from `-e`, the process environment, `environment:` in probe.yaml or a recipe argument.
 - `ordinal-selector`: the n-th match; it composes with a text, an `#id` or a bare type word.
   A trailing `in "Container"` is parsed but **ignored** by the parser (the container is dropped).
 - `type-selector`: a bare widget-type word (`tap ElevatedButton`). It is **not** written with angle brackets.
@@ -572,6 +573,9 @@ test "selector forms"
   tap #footer above "Done"
   tap #card_a containing "Alpha"
   see "Row" containing #badge
+  tap "Buy" in #row in #list
+  tap #card containing "A" and "B"
+  tap #card_${N}
 ```
 
 ### Modifiers
@@ -1584,10 +1588,10 @@ test "filler words"
 **Environment variables.** At run time `${NAME}` and `${NAME:-default}` inside any quoted text (a `STRING`, including
 selectors) are replaced by the value of `NAME`; the step line prints the template and the value is scrubbed from
 errors. The parser does not see this: a `${...}` is ordinary string content to the grammar. The text the runtime reads
-inside a `STRING` is:
+inside a `STRING` is (an `ID` may hold one too, `#card_${N}` or `#${ROW_ID}`, and a `#` followed by `${` starts an `ID`, not a comment; an id has no space, quote or `{` inside the braces):
 
 ```ebnf
-env-reference = "${" , env-name , [ ":-" , env-default ] , "}" ;   (* only inside the content of a STRING *)
+env-reference = "${" , env-name , [ ":-" , env-default ] , "}" ;   (* inside the content of a STRING, and in an ID (#card_${N}, FP-241) *)
 env-name      = ( letter | "_" ) , { letter | digit | "_" } ;
 env-default   = { any character except "}" } ;                    (* may be empty *)
 ```

@@ -247,7 +247,9 @@ class ProbeFinder {
 
       case 'positional':
         if (container.isNotEmpty) {
-          final containers = _findRef(container, refIsId).where(_isVisible).toList();
+          var containers = _findRef(container, refIsId).where(_isVisible).toList();
+          // FP-241: `"Buy" in #row in #list` — the container must itself sit inside the next one out, and that inside the next, at any depth.
+          containers = _insideChain(containers, _scopeRefs(sel['chain']));
           if (containers.isEmpty) return [];
           final results = <Element>[];
           for (final c in containers) {
@@ -265,7 +267,7 @@ class ProbeFinder {
         return _findRelational(text, relation, anchor, textIsId: textIsId, anchorIsId: refIsId);
 
       case 'containing':
-        return _findContaining(text, anchor, textIsId: textIsId, innerIsId: refIsId);
+        return _findContaining(text, anchor, textIsId: textIsId, innerIsId: refIsId, also: _scopeRefs(sel['also']));
 
       default:
         raw = _primary(() => _findByText(text));
@@ -311,15 +313,57 @@ class ProbeFinder {
 
   /// FP-173: the visible widgets matching [text] whose subtree (below the widget itself) holds a visible widget matching [inner]: the card that
   /// contains a title, the row that contains a button.
-  List<Element> _findContaining(String text, String inner, {bool textIsId = false, bool innerIsId = false}) {
+  ///
+  /// FP-241: with [also] (`#card containing "A" and "B"`) the subtree must hold every one of them, not just the first.
+  List<Element> _findContaining(String text, String inner, {bool textIsId = false, bool innerIsId = false, List<({String text, bool isId})> also = const []}) {
     final outers = _primary(() => _findRef(text, textIsId)).where(_isVisible).toList();
+    final operands = <({String text, bool isId})>[(text: inner, isId: innerIsId), ...also];
     return outers.where((outer) {
-      var found = false;
+      final held = List<bool>.filled(operands.length, false);
       _visitElement(outer, (e) {
-        if (!found && !identical(e, outer) && _matchesRef(e, inner, innerIsId) && _isVisible(e)) found = true;
+        if (identical(e, outer) || !_isVisible(e)) return;
+        for (var i = 0; i < operands.length; i++) {
+          if (!held[i] && _matchesRef(e, operands[i].text, operands[i].isId)) held[i] = true;
+        }
       });
-      return found;
+      return !held.contains(false);
     }).toList();
+  }
+
+  /// FP-241: the operands of the `chain` or `also` field of a selector (a list of `{text, is_id}`), none when it is missing or malformed.
+  List<({String text, bool isId})> _scopeRefs(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <({String text, bool isId})>[];
+    for (final r in raw) {
+      if (r is Map && r['text'] is String) out.add((text: r['text'] as String, isId: r['is_id'] == true));
+    }
+    return out;
+  }
+
+  /// FP-241: the [inner] elements that sit inside a widget the first of [outers] names, which itself sits inside a widget the second names, and so on
+  /// (each step at any depth, never the element itself). The outermost level is settled first, so the order of the chain matters.
+  List<Element> _insideChain(List<Element> inner, List<({String text, bool isId})> outers) {
+    if (outers.isEmpty || inner.isEmpty) return inner;
+    // the widgets of each level, outermost first, kept only when they sit inside a kept widget of the level outside them
+    List<Element>? scope;
+    for (final ref in outers.reversed) {
+      var level = _findRef(ref.text, ref.isId).where(_isVisible).toList();
+      if (scope != null) level = _within(level, scope);
+      if (level.isEmpty) return [];
+      scope = level;
+    }
+    return _within(inner, scope!);
+  }
+
+  /// The elements of [candidates] that are strictly inside one of [scopes].
+  List<Element> _within(List<Element> candidates, List<Element> scopes) {
+    final inside = <Element>{};
+    for (final o in scopes) {
+      _visitElement(o, (e) {
+        if (!identical(e, o)) inside.add(e);
+      });
+    }
+    return candidates.where(inside.contains).toList();
   }
 
   List<Element> _findByText(String text) {

@@ -48,11 +48,11 @@ func TestConvertYAML_ScopedSelectors(t *testing.T) {
 // A scoping selector that ProbeScript has no word for stays reported, never dropped silently.
 func TestConvertYAML_ScopedSelectorsNotConverted(t *testing.T) {
 	for name, yaml := range map[string]string{
-		"several descendants":     "- tapOn: {id: card, containsDescendants: [{text: A}, {text: B}]}",
-		"a nested relation":       "- tapOn: {text: Buy, below: {text: Header, enabled: true}}",
-		"an id with a dash":       "- tapOn: {text: Buy, childOf: {id: my-card}}",
-		"two scoping keys":        "- tapOn: {text: Buy, below: Header, above: Footer}",
-		"a scoping key and index": "- tapOn: {text: Buy, below: Header, index: 1}",
+		"a descendant with a state": "- tapOn: {id: card, containsDescendants: [{text: A}, {text: B, enabled: true}]}",
+		"a nested relation":         "- tapOn: {text: Buy, below: {text: Header, enabled: true}}",
+		"an id with a dash":         "- tapOn: {text: Buy, childOf: {id: my-card}}",
+		"two scoping keys":          "- tapOn: {text: Buy, below: Header, above: Footer}",
+		"a scoping key and index":   "- tapOn: {text: Buy, below: Header, index: 1}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			probe, warns, err := migrate.ConvertYAML("---\n" + yaml + "\n")

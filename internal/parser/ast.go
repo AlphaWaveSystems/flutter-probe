@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 )
@@ -42,6 +43,68 @@ type Selector struct {
 	// The widgets that match the selector and are not in the state are left out, so a duplicated label is told apart by state (and an ordinal counts only
 	// the widgets in the state). One of the StateWords. Omitted from the JSON of a selector that has none.
 	State string `json:",omitempty"`
+
+	// FP-241: more scopes on a scoped selector. Ancestors are the outer containers of a positional selector, nearest first: `"Buy" in #row in #list` has
+	// Container "Row" and Ancestors [#list], so "Buy" counts only inside a "Row" that is itself inside the list, at any depth (Maestro's nested childOf).
+	// Also are the further things the widget of a containing selector must hold: `#card containing "A" and "B"` has Anchor "A" and Also ["B"], and a card
+	// that holds only one of them does not match (Maestro's containsDescendants with several items). Both are omitted from the JSON of a selector without them.
+	Ancestors ScopeRefs `json:",omitempty"`
+	Also      ScopeRefs `json:",omitempty"`
+}
+
+// ScopeRef is an extra operand of a scoped selector (FP-241): a quoted text, or an #id (without the #) when ID is set.
+type ScopeRef struct {
+	Text string `json:"text"`
+	ID   bool   `json:"is_id,omitempty"`
+}
+
+// ScopeRefs is a list of ScopeRef kept as its JSON text (`[{"text":"Row"},{"text":"list","is_id":true}]`), empty for none. A string keeps Selector comparable
+// with ==, as every selector was before FP-241 (the tests, the failed-selector lookup and a map key rely on it), and the same text is what goes on the wire.
+type ScopeRefs string
+
+// NewScopeRefs encodes refs; no refs is the empty value.
+func NewScopeRefs(refs []ScopeRef) ScopeRefs {
+	if len(refs) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(refs)
+	if err != nil { // a slice of strings and booleans always encodes
+		return ""
+	}
+	return ScopeRefs(b)
+}
+
+// List decodes the refs; none for the empty value.
+func (r ScopeRefs) List() []ScopeRef {
+	if r == "" {
+		return nil
+	}
+	var out []ScopeRef
+	if err := json.Unmarshal([]byte(r), &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// With returns r with ref added at the end.
+func (r ScopeRefs) With(ref ScopeRef) ScopeRefs { return NewScopeRefs(append(r.List(), ref)) }
+
+// MarshalJSON writes the list as a JSON array.
+func (r ScopeRefs) MarshalJSON() ([]byte, error) {
+	if r == "" {
+		return []byte("null"), nil
+	}
+	return []byte(r), nil
+}
+
+// UnmarshalJSON reads a JSON array of refs.
+func (r *ScopeRefs) UnmarshalJSON(b []byte) error {
+	var refs []ScopeRef
+	if err := json.Unmarshal(b, &refs); err != nil {
+		return err
+	}
+	*r = NewScopeRefs(refs)
+	return nil
 }
 
 // StateWords are the Selector.State values: the state words of `see ... is <state>` that tell a widget apart without reading text (`contains` is not one).
