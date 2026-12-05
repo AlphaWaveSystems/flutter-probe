@@ -91,7 +91,7 @@ func (l *Lexer) nextLine() error {
 		switch {
 		case ch == '#':
 			// #id selector if immediately followed by letter/underscore; otherwise inline comment
-			if l.pos+1 < len(l.src) && (unicode.IsLetter(l.src[l.pos+1]) || l.src[l.pos+1] == '_') {
+			if l.pos+1 < len(l.src) && (unicode.IsLetter(l.src[l.pos+1]) || l.src[l.pos+1] == '_' || l.atEnvRef(l.pos+1)) {
 				l.lexIDSelector()
 			} else {
 				l.skipToEOL()
@@ -490,9 +490,17 @@ func (l *Lexer) scanName(ids bool) {
 	isName := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
 	for l.pos < len(l.src) {
 		ch := l.src[l.pos]
+		if ids {
+			// FP-241: an #id may hold ${NAME} (#${ROW_ID}, #card_${N}); the value is put in at run time like in a quoted text.
+			if n := l.envRefLen(l.pos); n > 0 {
+				l.pos += n
+				l.col += n
+				continue
+			}
+		}
 		switch {
 		case isName(ch):
-		case (ch == '-' || (ids && (ch == '.' || ch == ':'))) && l.pos+1 < len(l.src) && isName(l.src[l.pos+1]):
+		case (ch == '-' || (ids && (ch == '.' || ch == ':'))) && l.pos+1 < len(l.src) && (isName(l.src[l.pos+1]) || (ids && l.atEnvRef(l.pos+1))):
 		default:
 			return
 		}
@@ -500,6 +508,28 @@ func (l *Lexer) scanName(ids bool) {
 		l.col++
 	}
 }
+
+// envRefLen is the length of the ${NAME} (or ${NAME:-default}) that starts at pos, or 0 when none does. The name holds no space, quote or line break.
+func (l *Lexer) envRefLen(pos int) int {
+	if pos+2 >= len(l.src) || l.src[pos] != '$' || l.src[pos+1] != '{' {
+		return 0
+	}
+	for i := pos + 2; i < len(l.src); i++ {
+		switch r := l.src[i]; {
+		case r == '}':
+			if i == pos+2 {
+				return 0
+			}
+			return i - pos + 1
+		case r == ' ' || r == '\t' || r == '"' || r == '\n' || r == '\r' || r == '{' || r == '#':
+			return 0
+		}
+	}
+	return 0
+}
+
+// atEnvRef reports whether a ${NAME} starts at pos.
+func (l *Lexer) atEnvRef(pos int) bool { return l.envRefLen(pos) > 0 }
 
 func (l *Lexer) lexIDSelector() {
 	startCol := l.col

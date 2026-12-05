@@ -68,6 +68,8 @@ export function GetDeviceView():Promise<main.DeviceViewInfo>;
 
 export function GetStudioPrefs():Promise<main.StudioPrefs>;
 
+export function GetScreenSelectors():Promise<main.ScreenSelectors>;
+
 export function GetWidgetTree():Promise<string>;
 
 export function HTTPExchange(arg1:string,arg2:number):Promise<main.NetDetail>;

@@ -111,4 +111,55 @@ void main() {
     ];
     expect(selectors.length, 12);
   });
+
+  test('the FP-242 forms are const-constructible and keep their defaults', () {
+    const steps = <Step>[
+      PressDeviceKey(DeviceKey.volumeUp),
+      SetDarkMode(true),
+      SetOrientation.landscape(),
+      SetFontScale.factor(1.3),
+      SetFontScale.category('accessibility-large'),
+      ToggleAppearance(),
+      ToggleAirplaneMode(),
+      StartRecording(),
+      StopRecording(),
+      UnsetPermission('camera'),
+      UnsetAllPermissions(),
+      WaitIdle(),
+      Erase(),
+      CopyText(TextSel.exact('Order')),
+      TapAt(ScreenPoint.percent(50, 50), times: 3),
+      DoubleTapAt(ScreenPoint.pixels(1, 2)),
+      LongPressAt(ScreenPoint.pixels(1, 2)),
+      SwipeBetween(ScreenPoint.percent(1, 2), ScreenPoint.percent(3, 4), overMs: 300),
+      Tap(text: 'Save', state: SeeState.enabled, at: ScreenPoint.percent(1, 1)),
+      Swipe.up(on: TextSel('Feed'), startPercent: 80, distancePercent: 30),
+      Scroll.down(until: TextSel('Terms')),
+      Open(appId: 'com.example.other', args: ['a']),
+      Kill(appId: 'com.example.other'),
+      ClearAppData(appId: 'com.example.other'),
+      OpenLink('https://example.com', inApp: true),
+      TakeScreenshot('s', of: IdSel('logo')),
+      CompareScreenshot('s', of: IdSel('logo'), against: 'a.png', withinPercent: 2),
+      WaitUntil.appears('X', matching: '[0-9]+'),
+      If.platform('ios'),
+      If.value('<n>', AssertOp.equals, expected: '3'),
+      Repeat.whileAppears('More', maxTimes: 3),
+      Repeat.untilValue('<n>', AssertOp.isEmpty),
+      Mock.networkFailure(method: HttpMethod.patch, path: '/a'),
+      CallHttp(method: HttpMethod.get, url: 'u', headers: ['A: b']),
+      Travel([Waypoint(1, 2)], overSeconds: 5),
+      RecipeStep('r', named: {'qty': 2}),
+    ];
+    expect(steps.length, 36);
+    // The older forms keep their meaning.
+    expect(const Open().appId, isNull);
+    expect(const Tap(id: 'x').state, SeeState.none);
+    expect(const Swipe.up().startPercent, isNull);
+    expect(const Repeat(2).kind, RepeatKind.counted);
+    expect(const If('X').kind, IfKind.appears);
+    expect(const TextSel('x').mode, TextMode.contains);
+    const sel = ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('A'));
+    expect(sel.relation, ScopeRelation.containing);
+  });
 }

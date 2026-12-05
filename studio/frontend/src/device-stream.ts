@@ -234,6 +234,7 @@ function tickFps(frameMs: number): void {
       const avg = Math.round(frameMsInWindow.reduce((a, b) => a + b, 0) / frameMsInWindow.length);
       const max = Math.max(...frameMsInWindow);
       fpsLabel.textContent = `${framesInWindow} fps · ${avg}ms avg · ${max}ms max`;
+      fpsLabel.title = fpsLabel.textContent; // the header may cut the label short
     }
     framesInWindow = 0;
     frameMsInWindow = [];

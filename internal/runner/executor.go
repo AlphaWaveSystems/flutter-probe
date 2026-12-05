@@ -2659,8 +2659,20 @@ func (e *Executor) resolveSelector(s parser.Selector) parser.Selector {
 	if s.Anchor != "" {
 		s.Anchor = e.resolve(s.Anchor)
 	}
+	// FP-241: the further scopes are text too, so ${NAME} and <var> are put in there as well.
+	s.Ancestors = e.resolveScopeRefs(s.Ancestors)
+	s.Also = e.resolveScopeRefs(s.Also)
 	e.rememberResolved(written, s)
 	return s
+}
+
+// resolveScopeRefs returns refs with the variables of every text put in.
+func (e *Executor) resolveScopeRefs(refs parser.ScopeRefs) parser.ScopeRefs {
+	list := refs.List()
+	for i := range list {
+		list[i].Text = e.resolve(list[i].Text)
+	}
+	return parser.NewScopeRefs(list)
 }
 
 func toSelectorParam(s parser.Selector) probelink.SelectorParam {
@@ -2685,6 +2697,8 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
 		Match:     matchMode(s),
 		State:     s.State,
+		Chain:     probelink.ScopeRefs(s.Ancestors),
+		Also:      probelink.ScopeRefs(s.Also),
 	}
 }
 

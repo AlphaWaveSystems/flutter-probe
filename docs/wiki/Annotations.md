@@ -137,7 +137,7 @@ Invoke from a test with `RecipeStep('sign in', args: ['a@b.com', 'pw'])`.
 
 ## Step DSL — full reference
 
-There are 99 step classes, and every one is `const`
+There are 117 step classes, and every one is `const`
 constructible.
 
 | Class | Emits |
@@ -187,6 +187,25 @@ constructible.
 | `Mock(method: HttpMethod.get, path: '/x', status: 200, body: '{}')` | `when the app calls GET /x` block |
 | `CallHttp(method: HttpMethod.post, url: 'https://x', body: '{}')` | `call POST "https://x" with body "{}"` |
 | `RecipeStep('name', args: [...])` | recipe invocation with quoted args |
+| `PressDeviceKey(DeviceKey.lock)` (also `power`, `volumeUp`, `volumeDown`) | `press lock` / `press power` / `press volume up` / `press volume down` |
+| `TapAt(ScreenPoint.percent(50, 25))` / `TapAt(ScreenPoint.pixels(120, 300), times: 5, everyMs: 200)` / `DoubleTapAt(...)` / `LongPressAt(...)` | `tap at 50%, 25%` / `tap at 120, 300 5 times every 200 ms` / `double tap at ...` / `long press at ...` |
+| `SwipeBetween(ScreenPoint.percent(50, 80), ScreenPoint.percent(50, 20), overMs: 300)` | `swipe from 50%, 80% to 50%, 20% over 300 ms` |
+| `Tap(text: 'Map', at: ScreenPoint.percent(25, 75))` / `Tap(text: 'Item', times: 3, everyMs: 200)` | `tap "Map" at 25%, 75%` / `tap "Item" 3 times every 200 ms` |
+| `Tap(text: 'Save', state: SeeState.enabled)` (also `DoubleTap`, `LongPress`, `Clear`) | `tap "Save" enabled` |
+| `Swipe.up(on: TextSel('Feed'), startPercent: 80, distancePercent: 30)` | `swipe up "Feed" from 80 percent over 30 percent` |
+| `Scroll.down(until: TextSel('Terms'))` | `scroll down until "Terms" appears` |
+| `Erase(5)` / `Erase()` / `CopyText(TextSel('Order'))` | `erase 5 characters` / `erase characters` / `copy text of "Order"` |
+| `SetDarkMode(true)` / `SetOrientation.landscape()` / `SetFontScale.factor(1.3)` / `SetFontScale.category('accessibility-large')` | `set dark mode on` / `set orientation "landscape"` / `set font scale 1.3` / `set font scale "accessibility-large"` |
+| `ToggleAppearance()` / `ToggleAirplaneMode()` / `StartRecording('flow')` / `StopRecording()` | `toggle appearance` / `toggle airplane mode` / `start recording "flow"` / `stop recording` |
+| `UnsetPermission('camera')` / `UnsetAllPermissions()` | `unset permission "camera"` / `unset all permissions` |
+| `WaitIdle()` / `WaitUntil.appears('Order', matching: '[0-9]+')` | `wait until idle` / `wait until "Order" appears matching "[0-9]+"` |
+| `Open(appId: 'com.example.other', args: ['--reset'])` / `Kill(appId: ...)` / `ClearAppData(appId: ...)` / `OpenLink(url, inApp: true)` | `open the app "com.example.other" with "--reset"` / `kill the app "..."` / `clear app data "..."` / `open link "url" in the app` |
+| `TakeScreenshot('logo', of: TextSel('Logo'))` / `CompareScreenshot('logo', of: IdSel('logo'), against: 'base/logo.png', withinPercent: 95)` | `take screenshot "logo" of "Logo"` / `compare screenshot "logo" of #logo against "base/logo.png" within 95 percent` |
+| `If.platform('ios', then: [...])` / `If.value('<n>', AssertOp.equals, expected: '3', then: [...])` / `If.response(SeeResponse.status('/api/me', 200), then: [...])` | `if platform ios` / `if "<n>" equals "3"` / `if response "/api/me" status 200` |
+| `Repeat.whileAppears('Load more', maxTimes: 5, body: [...])` / `Repeat.untilAppears('#done', ...)` / `Repeat.whileValue(...)` / `Repeat.untilValue(...)` | `repeat while "Load more" appears up to 5 times` / `repeat until #done appears` / the same on a held text |
+| `Mock(method: HttpMethod.patch, path: '/x', afterSeconds: 3)` / `Mock.networkFailure(method: HttpMethod.get, path: '/x')` | `when the app calls PATCH "/x"` with `respond with 200 after 3 seconds` / `respond with network failure` |
+| `CallHttp(method: HttpMethod.post, url: '...', headers: ['X-Id: 7'])` / `RecipeStep('add item', named: {'qty': 2})` | `call POST "..." with header "X-Id: 7"` / `add item qty=2` |
+| `Travel([Waypoint(37.77, -122.41), Waypoint(37.78, -122.40)], overSeconds: 10)` | `travel to` with one `lat, lng` line per waypoint, then `over 10 seconds` |
 
 ---
 
@@ -204,7 +223,11 @@ Tap(selector: TypeSel('ElevatedButton'))
 Tap(selector: Ordinal(2, 'Item', container: 'List'))
 Tap(selector: Below('Email', anchor: 'Sign Up'))
 Tap(selector: InContainer('Email', container: 'LoginForm'))
-Tap(selector: L10nSel('saveButton'))  // l10n "saveButton": text from the app's ARB files
+Tap(selector: L10nSel('saveButton'))
+Tap(selector: TextSel.exact('Save'))                                  // exact "Save": the whole text, not a substring
+Tap(selector: TextSel.regex('Item [0-9]+'))                           // regex "Item [0-9]+"
+Tap(selector: ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('Alpha')))  // #card containing "Alpha"
+Tap(selector: ScopedSel(TextSel('Buy'), ScopeRelation.inside, IdSel('card_a')))      // "Buy" in #card_a  // l10n "saveButton": text from the app's ARB files
 ```
 
 ---
@@ -365,7 +388,7 @@ class CheckoutFlow {}
 ```
 
 - **What it is made from.** The migration converts the flow to ProbeScript exactly as it does for `.probe` output, lints that ProbeScript, and then writes it as annotation steps. The summary, the report (`--report`) and the exit code are the same; the lint line numbers refer to that ProbeScript.
-- **Steps with no annotation form.** Some ProbeScript has no annotation class or field yet (the productions listed in `probe_gen/test/grammar_exclusions.txt`: a tap at a screen point, `scroll ... until`, `swipe ... over N percent`, `repeat while`, `if platform`, `wait until idle`, ...). Such a step is never dropped: it stays in the Dart as a `// TODO(migrate):` comment that quotes the step, and the migration prints a warning that names the missing form. The summary counts these under `annotation-gap`, next to the usual TODO categories. `close keyboard` is also left as a TODO comment. The generated `.probe` lacks those steps until you write them or the DSL gains the form.
+- **Steps the migrator does not map.** Every ProbeScript form has an annotation class or field now, so a flow converts without losing a step to a missing form. A step the migrator has no mapping for, such as `close keyboard`, an exact or regex match on an ordinal selector, or a mock delay that is not a whole number of seconds, is never dropped: it stays in the Dart as a `// TODO(migrate):` comment that quotes the step, and the migration prints a warning that names why. The summary counts these under `annotation-gap`. The generated `.probe` lacks those steps until you write them.
 - **Checked offline.** The tests of the migration run `dart analyze` over the generated Dart against `flutter_probe_annotation`, and a fixture of a migrated flow goes through the `flutter_probe_gen` builder test, so the output compiles and generates lintable `.probe`.
 - **Nothing else changes.** Without `--format` the command writes `.probe` files as before. The `migrate_maestro` MCP tool takes the same `format` argument.
 

@@ -93,6 +93,7 @@
           <span id="device-fps" class="fps-label"></span>
           <button id="btn-device-settings" class="btn-mini" aria-expanded="false" title="Dark mode, font size, language, orientation and deep links of the connected emulator or simulator">Settings</button>
           <button id="btn-insert-tap" class="btn-mini" disabled title="Insert a tap step for the selected element (Alt+click an element first) at the cursor">+ tap</button>
+          <button id="btn-insert-see" class="btn-mini" disabled title="Insert a see step for the selected element (Alt+click an element first) at the cursor">+ see</button>
         </div>
         <div id="app-build" class="app-build dim" hidden title="Only the parts the app reported are shown. They are what the app says about its own build; a fork or a custom embedder of Flutter can report other values."></div>
         <div id="device-settings" class="device-settings" hidden></div>
@@ -255,6 +256,11 @@
             <span>Preferred Android serial</span>
             <input id="settings-android" type="text" placeholder="(none)" autocomplete="off" spellcheck="false" />
           </label>
+          <label class="settings-row settings-env" title="The values a test reads as ${NAME}: one NAME=VALUE per line, saved under environment: in probe.yaml. probe test -e NAME=VALUE and the shell's own environment win over them.">
+            <span>Environment</span>
+            <textarea id="settings-environment" rows="4" placeholder="USER_NAME=alice&#10;API_URL=https://staging.example.test" autocomplete="off" autocapitalize="off" spellcheck="false" wrap="off"></textarea>
+          </label>
+          <p class="dim">Saved as plain text in <code>probe.yaml</code>: keep a secret in your shell's environment instead, and read it as <code>${NAME}</code>.</p>
           <fieldset class="settings-ai" id="settings-studio-prefs">
             <legend>Studio on this computer</legend>
             <label class="settings-check"><input id="settings-clear-data-sim" type="checkbox" /> Run <code>clear app data</code> on simulators and emulators without asking</label>

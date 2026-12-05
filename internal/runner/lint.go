@@ -358,6 +358,11 @@ func selectorProblem(sel parser.Selector) string {
 		if sel.Container == "" {
 			return "the container after \"in\" is empty"
 		}
+		for _, r := range sel.Ancestors.List() {
+			if r.Text == "" {
+				return "an outer container after \"in\" is empty"
+			}
+		}
 	case parser.SelectorRelational:
 		if sel.Anchor == "" {
 			return fmt.Sprintf("the %s selector has no anchor text after it", sel.Relation)
@@ -365,6 +370,11 @@ func selectorProblem(sel parser.Selector) string {
 	case parser.SelectorContaining:
 		if sel.Anchor == "" {
 			return "the selector after \"containing\" is empty"
+		}
+		for _, r := range sel.Also.List() {
+			if r.Text == "" {
+				return "the selector after \"and\" is empty"
+			}
 		}
 	}
 	return ""

@@ -185,6 +185,17 @@ test "pick by state"
 
 The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`; `see` keeps `is <state>`, which asserts. `migrate_maestro` writes a `tapOn` selector with `enabled`, `checked`, `focused` or `selected` as this form (`enabled: false` is `disabled`), and a selector with a `text` and an `id` as `"Save" in #save`.
 
+`write_test` also takes several scopes on one selector (needs a `probe_agent` that reports `selector_chains`; an older agent is refused with an update message): a container inside a container at any depth, a widget that holds several things, and an id or a text that carries a variable:
+
+```probe
+test "scope a selector"
+  tap "Buy" in #row in #list            # a Buy inside a Row that is inside the list (Maestro's nested childOf)
+  tap #card containing "A" and "B"       # only a card that holds both (containsDescendants with several items)
+  tap #card_${N}                         # the value of N is put in when the test runs, like "${NAME}" in a text
+```
+
+`migrate_maestro` writes a `childOf` inside a `childOf` as the chain, `containsDescendants` with several items as `containing ... and ...`, and an `id` that has a `${NAME}` in it as the `#id`, instead of a TODO.
+
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 
 ```probe
@@ -1141,7 +1152,7 @@ The full guide to the command map, ids, agent setup and CI is [Switching from Ma
 1. `migrate_maestro` (pass `strict: "true"` to make the call an error when any step was lost or approximated; the result always reports `todo_steps` and `warning_steps`, and names every option key ProbeScript has no form for in a warning) with `yaml` set to the flow (or `source` plus `dry_run: "true"` for a folder) returns the ProbeScript and a verdict per file (`converted`, `converted_with_todos`, `failed`) with its `todo_lines` and warnings. A plain `launchApp` becomes `restart the app` (Maestro stops a running app first) and `retry` with `maxRetries: N` becomes `retry N+1 times` (Maestro counts the repeats after the first run). Every `launchApp` option converts or is flagged: `arguments` become `open the app with "..."` (once per platform in `if platform is ios` / `otherwise`), `clearState`, `clearKeychain`, `permissions` and `appId` become their steps, and what cannot convert (a permission set to `unset`, an argument value that is a list) is a TODO line and a warning
 2. Fix the TODO lines, then `write_test` the result, or call `migrate_maestro` again with `source` and `output` to write the files
 3. For a whole Maestro workspace (a folder with `config.yaml`), pass the folder as `source`: only the flows the config selects convert, and the result carries the `probe_yaml` text and notes. The `probe.yaml` holds `tests.include` (the `flows` globs, `.yaml` read as `.probe`), `tests.execution_order` and `tests.continue_on_failure` (from `executionOrder`), `defaults.include_tags` / `defaults.exclude_tags` and `reports_folder` (from `testOutputDir`); each `config.yaml` key with no `probe.yaml` equivalent (platform and cloud settings, an unknown key) is one note naming it
-4. For annotated Dart instead of `.probe` files (**experimental**), pass `format: "annotations"` (the same as `probe migrate maestro --format annotations`). Each flow becomes a `@ProbeSuite` class of annotation steps (`Tap(text: 'Sign In')`, `See('Home')`, ...) that you put under `lib/` of a package with `flutter_probe_annotation` and `flutter_probe_gen`; `dart run build_runner build` then writes the `.probe` files. A step the annotations have no form for yet (for example a tap at a screen point, or `scroll until`) stays in the Dart as a `// TODO(migrate)` comment, with a warning and a count under `annotation-gap` in the summary. With `yaml` or `dry_run: "true"` each file's `dart` field holds the Dart and `probe` the ProbeScript it was made from
+4. For annotated Dart instead of `.probe` files (**experimental**), pass `format: "annotations"` (the same as `probe migrate maestro --format annotations`). Each flow becomes a `@ProbeSuite` class of annotation steps (`Tap(text: 'Sign In')`, `See('Home')`, ...) that you put under `lib/` of a package with `flutter_probe_annotation` and `flutter_probe_gen`; `dart run build_runner build` then writes the `.probe` files. A step the migrator has no mapping for (for example `close keyboard`) stays in the Dart as a `// TODO(migrate)` comment, with a warning and a count under `annotation-gap` in the summary. With `yaml` or `dry_run: "true"` each file's `dart` field holds the Dart and `probe` the ProbeScript it was made from
 
 ### HTML report from CI results
 

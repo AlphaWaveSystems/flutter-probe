@@ -78,7 +78,8 @@ func TestMigrateMaestro_ExitCodeAndReport(t *testing.T) {
 // an unknown format before anything is converted.
 func TestMigrateMaestro_FormatAnnotations(t *testing.T) {
 	src, out := t.TempDir(), filepath.Join(t.TempDir(), "lib")
-	flow := "- launchApp\n- tapOn: \"Go\"\n- tapOn:\n    point: \"50%,50%\"\n"
+	// The point tap is written as TapAt since FP-242; hideKeyboard is the step the migrator still has no mapping for.
+	flow := "- launchApp\n- tapOn: \"Go\"\n- tapOn:\n    point: \"50%,50%\"\n- hideKeyboard\n"
 	if err := os.WriteFile(filepath.Join(src, "go-flow.yaml"), []byte(flow), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,7 @@ func TestMigrateMaestro_FormatAnnotations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the Dart file must be written: %v", err)
 	}
-	for _, want := range []string{"@ProbeSuite(", "Tap(text: 'Go')", "// TODO(migrate): tap at 50%,50%", "class GoFlow {}"} {
+	for _, want := range []string{"@ProbeSuite(", "Tap(text: 'Go')", "TapAt(ScreenPoint.percent(50.0, 50.0))", "// TODO(migrate): close keyboard", "class GoFlow {}"} {
 		if !strings.Contains(string(dart), want) {
 			t.Errorf("missing %q in:\n%s", want, dart)
 		}

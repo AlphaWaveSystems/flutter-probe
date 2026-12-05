@@ -76,6 +76,9 @@ Status column (filled by a run; see `RESULTS.md` for the dated record): ✅ pass
 | R-09 | Result notes (crash line, timeout, hint) | crash line under the error; timeout + limit; hint only with a lost connection on Android and evidence off; none for passed/skipped; markup is text; not sent to a provider | B | result-notes rn-01..06, Go run_result_test |
 | E-02 | Record | disabled without device (reason shown); records taps into the editor | B/W | ui 24, W-13 |
 | E-03 | Insert tap | + tap writes a selector; refuses control characters (U+2028/2029 and hidden set tracked, see PR queue) | B | device-stream tests |
+| E-03b | Insert see | + see writes `see <selector>` for the same selection, same placement rule as + tap | D | device 36 (shared view), insertStep tests |
+| E-03c | Suggestions from the screen | after tap/see/long press/wait until the list offers `#key` (keys) and quoted texts (texts) of the live screen; `#` keys only, `"` texts only; accepting a text replaces the editor's closing quote; hostile text stays one escaped string; nothing at other places or without a device | D/B | device ss-01, probescript-tests screen-completions/screen-source, Go screen_selectors_test |
+| E-03d | Environment editor | NAME=VALUE lines saved under `environment:`, shown again, a bad line/name refused with its line number and no value, removing the last name removes the block, a change on disk is not overwritten | B | env-editor ee-01..03, Go workspace_env_test |
 | E-04 | Inspector / widget tree | loads after connect; refresh | D/W | device.spec, W-14 |
 | E-05 | Device settings panel | says to connect first; ApplyDeviceSetting refused without connection | B | ui 26/27 |
 
