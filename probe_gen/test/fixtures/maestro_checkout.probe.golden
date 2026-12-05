@@ -7,9 +7,9 @@ test "Checkout with a saved card"
   restart the app
   tap "Sign In"
   tap #email_field
-  type "alice@example.com" into #email_field
+  type "alice@example.com"
   tap #password_field
-  type "hunter2 costs $5" into #password_field
+  type "hunter2 costs $5"
   tap "Continue"
   see "Order summary"
   don't see "Payment failed"

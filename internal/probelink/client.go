@@ -559,6 +559,14 @@ func (c *Client) Tap(ctx context.Context, sel SelectorParam) error {
 }
 
 func (c *Client) TypeText(ctx context.Context, sel SelectorParam, text string) error {
+	if bareTypeSelector(sel) {
+		c.mu.Lock()
+		h := c.handshake
+		c.mu.Unlock()
+		if err := warnBareTypeReplaces(h, sel); err != nil {
+			return err
+		}
+	}
 	_, err := c.Call(ctx, MethodType, TypeParams{Selector: sel, Text: text})
 	return err
 }

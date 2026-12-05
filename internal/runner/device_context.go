@@ -64,6 +64,7 @@ func (dc *DeviceContext) ApplyClearGate(g ClearGate) {
 // that bypass the Dart agent (restart, clear data). These operations kill
 // the running app, so they handle reconnection transparently.
 type DeviceContext struct {
+	launched                atomic.Bool // FP-279: this context has started the app (a restart, a launch); until then the app may sit behind another app (see TakeNeverLaunched)
 	homePressed             atomic.Bool // FP-256: `press home` sent the app to the background; the next `open the app` brings it back (see TakeHomePressed)
 	Manager                 *device.Manager
 	Serial                  string // ADB serial or iOS UDID

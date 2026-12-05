@@ -28,9 +28,10 @@ type MaestroFlow struct {
 // Maestro supports both map and string forms.
 type MaestroStep map[string]interface{}
 
-// convertSeq converts a list of steps. A text-entry step that follows a tap on a
-// field is aimed at that field (`type "x" into #id`, `clear #id`): a plain `type`
-// goes to whatever has focus, which is not reliably the field that was tapped.
+// convertSeq converts a list of steps. `inputText` becomes a plain `type "x"`, which inserts at the caret of the focused field, as Maestro's inputText
+// does (FP-279): the tap before it (kept as `tap on ...`) has focused the field, and `erase N characters` then `type "x"` leaves what is left plus x.
+// `type "x" into #id` is not written, since it replaces the whole text of the field, which a flow that types into a field that already holds text
+// does not expect.
 func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 	var lines, warns []string
 	lastField := ""          // selector of the field tapped just before, e.g. #email_field
@@ -48,8 +49,8 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 			// a text-entry step after a tap that could not be converted has no field to act on
 			line = "# TODO: the previous tapOn was not converted, so no field is focused: " + strings.ReplaceAll(line, "\n", " ")
 			lastField = ""
-		} else if v, ok := step["inputText"].(string); ok && lastField != "" {
-			line = fmt.Sprintf("type %s into %s", quoteVal(v), lastField)
+		} else if _, ok := step["inputText"].(string); ok && lastField != "" {
+			// the text goes to the field the tap focused: the line stays `type "..."` and the field stays the one of the text entries that follow
 		} else if _, ok := step["eraseText"]; (ok || step["_cmd"] == "eraseText") && lastField != "" {
 			// `erase N characters` acts on the focus the tap gave; the field stays the target of the text entry that follows
 		} else {

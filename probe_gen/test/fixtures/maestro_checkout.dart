@@ -12,9 +12,9 @@ import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
         Restart(),
         Tap(text: 'Sign In'),
         Tap(id: 'email_field'),
-        Type('alice@example.com', into: Field(id: 'email_field')),
+        Type('alice@example.com'),
         Tap(id: 'password_field'),
-        Type('hunter2 costs \$5', into: Field(id: 'password_field')),
+        Type('hunter2 costs \$5'),
         // TODO(migrate): close keyboard
         Tap(text: 'Continue'),
         See('Order summary'),
