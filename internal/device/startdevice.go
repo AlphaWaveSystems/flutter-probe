@@ -116,7 +116,8 @@ func avdConfigPath(avd string) string {
 			home = filepath.Join(h, ".android", "avd")
 		}
 	}
-	return filepath.Join(home, avd+".avd", "config.ini")
+	// Only the final element of the name is used, so a name with a separator or ".." cannot leave the AVD folder.
+	return filepath.Join(home, filepath.Base(avd)+".avd", "config.ini")
 }
 
 // avdManagerCreate runs `avdmanager create avd` for a phone image. avdmanager asks whether to make a custom
