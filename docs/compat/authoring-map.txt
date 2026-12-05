@@ -63,9 +63,10 @@ kill-step :: ^kill\b :: :: Kill
 clear-data-step :: ^clear app data\b :: :: ClearAppData
 clear-keychain-step :: ^clear keychain\b :: :: ClearKeychain
 go-back-step :: ^go back\b :: :: GoBack
-press-key-step :: ^press\b :: enter|home :: Press[deprecated]
+press-key-step :: ^press\b :: enter|home|lock|power|volume :: Press[deprecated]
 press-enter-step :: ^press enter\b :: :: Press[deprecated]
 press-home-step :: ^press home\b :: :: Press[deprecated]
+press-device-key-step :: ^press (lock|power|volume)\b :: :: -
 shake-step :: ^shake\b :: :: Shake
 pause-step :: ^pause\b :: :: Pause
 log-step :: ^log\b :: :: Log

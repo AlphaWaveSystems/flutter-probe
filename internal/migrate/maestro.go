@@ -1578,10 +1578,16 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return "press home", "" // FP-179
 			case "tab", "escape", "backspace", "space", "up", "down", "left", "right":
 				return "press " + k, ""
+			case "lock", "power", "volume up", "volume down":
+				// FP-256: a hardware key, pressed from the host. Android takes all four, an iOS simulator takes lock only.
+				if k == "lock" {
+					return "press lock", ""
+				}
+				return "press " + k, "press " + k + " runs on Android only; an iOS simulator has no " + k + " key and the step fails there"
 			default:
-				// ProbeScript has no other key steps; a made-up step would fail as an
+				// ProbeScript has no other key steps (the Android TV remote keys among them); a made-up step would fail as an
 				// unknown recipe call at runtime.
-				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
+				return fmt.Sprintf("# TODO: pressKey %s has no ProbeScript equivalent (ProbeScript has `go back`, `press enter`, `press home`, `press lock`, `press power`, `press volume up`, `press volume down`, and `press` with tab, escape, backspace, space, up, down, left or right)", key),
 					fmt.Sprintf("pressKey %s was not converted", key)
 			}
 
@@ -2511,6 +2517,7 @@ func pressKeyName(key string) string {
 	k := strings.ToLower(strings.TrimSpace(key))
 	k = strings.TrimPrefix(k, "arrow ")
 	k = strings.TrimPrefix(k, "arrow_")
+	k = strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(k)), " ")
 	switch k {
 	case "return":
 		return "enter"

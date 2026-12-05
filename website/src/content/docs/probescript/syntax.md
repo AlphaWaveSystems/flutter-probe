@@ -349,6 +349,8 @@ press enter                        # keyboard action key on the focused field (M
 go back                            # pop the current route (no-op + warning at the root; use "close the app" to exit); takes no arguments, so words after it on the same line are a separate step
 rotate landscape                   # rotate the device (Android, iOS simulator; a physical iPhone warns and skips)
 press home                         # the Home button: the app goes to the background
+press lock                         # lock the device (Maestro pressKey: Lock); Android, and an iOS simulator through the Simulator app
+press power                        # the power key (Android only); press volume up / press volume down are Android only too
 background the app for 3 seconds   # Home, wait, then the app returns to the front
 shake                              # shake the device (Android emulator, iOS simulator; fails on a physical device)
 log "checkpoint reached"           # print to test output

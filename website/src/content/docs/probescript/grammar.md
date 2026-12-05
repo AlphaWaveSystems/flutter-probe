@@ -493,6 +493,7 @@ The first matching row wins.
 | an empty line (NEWLINE) | nothing (ignored) |
 | `press home`: exactly these two words | `press-home-step` |
 | `background` followed by optional fillers and `app` | `background-app-step` (any other line starting with `background` is a recipe call, as before) |
+| `press lock`, `press power`, `press volume up`, `press volume down`: exactly these words and then the end of the line | `press-device-key-step` (before `press-key-step`; a longer line such as `press lock screen` is a recipe call, as before) |
 | `press <key>`: `press` directly followed by one of the eight keys and then the end of the line | `press-key-step` (`press enter` is above); any other line that starts with `press` is a recipe call, as before |
 | anything else, including `pinch`, `sync` outside composite tests, unknown words | `recipe-call-step` |
 
@@ -871,6 +872,8 @@ press-enter-step = "press enter" ;                  (* the keyboard action key o
 shake-step      = "shake" ;
 pause-step      = "pause" ;
 log-step        = "log" , [ STRING ] ;
+press-device-key-step = "press" , device-key ;   (* a hardware key pressed from the host, ending the line: Android takes all four, an iOS simulator takes lock only, a physical iPhone none; the step fails where the key cannot be pressed *)
+device-key = "lock" | "power" | "volume up" | "volume down" ;
 press-home-step = "press home" ;                                    (* the Home button: the app goes to the background *)
 background-app-step = "background" , fillers , "app" , [ "for" , NUMBER , [ "seconds" | "second" ] ] ;   (* Home, wait (default 1 second, at most 600), the app returns to the front without a restart *)
 rotate-step     = "rotate" , fillers , [ WORD | STRING ] ;           (* default: portrait; portrait | landscape | reverse-portrait | reverse-landscape | left | right *)

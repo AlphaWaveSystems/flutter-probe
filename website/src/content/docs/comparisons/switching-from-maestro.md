@@ -119,7 +119,7 @@ The left column is the Maestro command, the right one is what the converter writ
 | `scrollUntilVisible` | `scroll down until "X" appears` | direction is kept; `timeout`, `speed` and `visibilityPercentage` are not |
 | `swipe` (direction) | `swipe left` | `from: {text|id}` becomes `swipe left on "X"` (a `point` inside the element and a direction swipe's `duration` are not kept, with a warning); `start`/`end` points become `swipe from 50%,80% to 50%,20%`, with `duration` as `over N ms`; a `start` without an `end` is a TODO, never a plain swipe |
 | `back` | `go back` | |
-| `pressKey` | `go back`, `press enter`, `press home` | `Tab`, `Escape`, `Backspace`, `Space` and arrows become `press <key>`; any other key is a TODO |
+| `pressKey` | `go back`, `press enter`, `press home`, `press lock`, `press power`, `press volume up`, `press volume down` | `Tab`, `Backspace`, `Escape`, `Space` and arrows become `press <key>`. `Power`, `Volume Up` and `Volume Down` run on Android only (a warning says so; an iOS simulator fails the step) and `Lock` also runs on an iOS simulator. The Android TV remote keys (`Remote Dpad Up`, `Remote Media Play Pause`, `TV Input HDMI 1`, ...) are a TODO comment with a warning |
 | `hideKeyboard` | `close keyboard` | |
 | `waitForAnimationToEnd` | `wait for idle` | |
 | `wait` | `wait N seconds` | |

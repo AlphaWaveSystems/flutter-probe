@@ -2,6 +2,7 @@
 # <production name> | <reason>. A production covered only in part is listed with the part that is missing. FP-224.
 point-step | tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms)
 element-point | the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet
+press-device-key-step | press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256)
 swipe-point-step | "swipe from point to point over N ms": no step class yet
 toggle-appearance-step | toggle appearance: no step class yet (FP-240)
 toggle-airplane-step | toggle airplane mode: no step class yet (FP-240)

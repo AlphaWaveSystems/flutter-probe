@@ -307,7 +307,9 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "pause", insert: "pause" },
   { label: "press <key>", insert: "press ${1:key}" },
   { label: "press enter", insert: "press enter" },
+  { label: "press lock, press power, press volume up, press volume down", insert: "press lock, press power, press volume up, press volume down" },
   { label: "press tab", insert: "press tab" },
+  { label: "press volume up", insert: "press volume up" },
   { label: "read", insert: "read \"${1:the code}\" with ai into otp optional" },
   { label: "read with ai into", insert: "read \"${1:the 6-digit OTP code}\" with ai into otp" },
   { label: "recipe", insert: "recipe \"${1:name}\" (param1, param2)" },
@@ -419,4 +421,4 @@ export const PROBESCRIPT_COMMANDS: readonly { readonly label: string; readonly i
   { label: "within", insert: "wait until \"${1:Done}\" appears within ${2:90} seconds" },
 ];
 
-export const SOURCE_SHA256 = "742a57620370d7dc03e4375d1bf660c93e3f4cdc7a2f222b2016850ea988a4b4";
+export const SOURCE_SHA256 = "4bf553c8eac6cd22f64d08060fef62820b9e0868540191b58258cb3ce0f6b8e8";

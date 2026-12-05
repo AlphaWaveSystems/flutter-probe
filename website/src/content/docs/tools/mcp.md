@@ -173,7 +173,7 @@ test "second app and keychain"
   clear keychain
 ```
 
-`write_test` also writes the Home button, a stay in the background, a rotation and a shake (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning, and `shake` fails on a physical device of either platform):
+`write_test` also writes the Home button, the hardware keys `press lock`, `press power`, `press volume up` and `press volume down` (Android takes all four; an iOS simulator takes `press lock` and fails the other three; a physical iPhone fails all four), a stay in the background, a rotation and a shake (Android, and an iOS simulator through the Simulator app; a physical iPhone skips `rotate` with a warning, and `shake` fails on a physical device of either platform):
 
 ```probe
 test "state survives the background"
@@ -181,6 +181,8 @@ test "state survives the background"
   background the app for 3 seconds
   press home
   open the app
+  press volume up
+  press lock
   rotate portrait
   shake
 ```

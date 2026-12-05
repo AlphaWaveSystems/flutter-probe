@@ -77,11 +77,14 @@ clear keychain                             # iOS simulator: keychain only, app d
 ## Home, background and rotate
 
 ```
-press home                       # the Home button: the app goes to the background
+press home                       # the Home button: the app goes to the background; the next `open the app` brings it back
+press lock                       # lock the device (also press power, press volume up, press volume down; see below)
 background the app for 3 seconds # Home, wait, then the app returns to the front (no restart, state is kept)
 rotate landscape                 # portrait | landscape | reverse-portrait | reverse-landscape | left | right
 shake                            # Android emulator or iOS simulator; fails on a physical device
 ```
+
+`press lock`, `press power`, `press volume up` and `press volume down` press a hardware button from the host (Maestro `pressKey: Lock`, `Power`, `Volume Up`, `Volume Down`). Android takes all four through `adb shell input keyevent`; an iOS simulator takes `press lock` through the Simulator app and fails the other three, a physical iPhone fails all four, and a run without a local device fails the step: it never passes without pressing. After `press home`, `open the app` launches the app again and brings it to the front without a restart; after `press lock` or `press power` the screen stays as it is until you press power again. These steps have been run on an Android 15 emulator only.
 
 `background the app` waits 1 second when no time is given (at most 600). Android uses `input keyevent KEYCODE_HOME` and `rotate` sets the screen rotation through adb (auto-rotate off). An iOS simulator takes `press home` and `background the app` through its home screen; `rotate` turns it through the Simulator app's Rotate Left and Rotate Right shortcuts (simctl has no rotate command; see the iOS page for what it needs). A physical iOS device skips all three with a warning. Rotate has been run on an iOS simulator; the others have not been run on a device yet.
 

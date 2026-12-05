@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
@@ -63,6 +64,7 @@ func (dc *DeviceContext) ApplyClearGate(g ClearGate) {
 // that bypass the Dart agent (restart, clear data). These operations kill
 // the running app, so they handle reconnection transparently.
 type DeviceContext struct {
+	homePressed             atomic.Bool // FP-256: `press home` sent the app to the background; the next `open the app` brings it back (see TakeHomePressed)
 	Manager                 *device.Manager
 	Serial                  string // ADB serial or iOS UDID
 	Platform                device.Platform

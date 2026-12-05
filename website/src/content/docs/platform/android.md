@@ -7,6 +7,10 @@ description: Android emulator setup, ADB integration, and platform-specific conf
 
 `press home` sends `input keyevent KEYCODE_HOME`, `background the app for 3 seconds` does that, waits, and starts the app's launcher activity again so it returns to the front, and `rotate landscape` sets `accelerometer_rotation 0` and `user_rotation` (portrait, landscape, reverse-portrait, reverse-landscape). Emulators and physical devices take all three. `shake` works on an emulator only: it sets the accelerometer through the emulator console (`adb -s emulator-NNNN emu sensor set acceleration x:y:z`), ten swings of 30 m/s² that alternate sides, then the resting value; a physical Android device has no such command, so the step fails and says so. Not yet checked on a physical device.
 
+## Hardware keys
+
+`press lock`, `press power`, `press volume up` and `press volume down` send `input keyevent` to the one device named by its serial: `KEYCODE_SLEEP` (the screen goes off and the device locks), `KEYCODE_POWER` (the power key itself, so a second press wakes the screen), `KEYCODE_VOLUME_UP` and `KEYCODE_VOLUME_DOWN`. Emulators and physical devices take all four. After `press home`, the next `open the app` launches the app's launcher activity again, so the app comes back to the front without a restart. Checked on an Android 15 emulator; not yet on a physical device. The volume key moves the stream Android picks for the moment (media, ringer), and the first press after a pause may only show the volume panel.
+
 ## Requirements
 
 - Android SDK with platform tools (ADB)
