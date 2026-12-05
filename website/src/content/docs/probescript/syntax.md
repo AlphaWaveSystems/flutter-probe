@@ -47,6 +47,9 @@ ProbeScript supports multiple strategies for identifying widgets:
 | Scoped by id | `"text" in #id`, `#id in #id` | `tap "Buy" in #card_b` |
 | Relational | `"text" below/above/left of/right of "anchor"` or `#id` | `tap "Buy" below #header` |
 | Containing | `<selector> containing "text"` or `#id` | `tap #card_a containing "Alpha"` |
+| Containers in containers | `"text" in "Row" in #list` | `tap "Buy" in #row in #list` |
+| Containing several | `<selector> containing "A" and "B"` | `tap #card containing "A" and "B"` |
+| Variable in a selector | `${NAME}` in a text or an `#id` | `tap "${NAME}"`, `tap #card_${N}` |
 
 ## Text Input
 
@@ -156,6 +159,19 @@ tap "Save" in #save             # a text AND an id: the text at or inside the wi
 ```
 
 The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`. The state is read as `see ... is <state>` reads it, so a widget whose state cannot be read (a plain `Text` is neither enabled nor disabled) is not in it. If no widget is in the state, the step fails and says how many widgets the selector names without it. `see` keeps `is <state>`, which asserts instead of filtering. The state needs a `probe_agent` that reports `selector_state`.
+
+## Several scopes on one selector
+
+A scoped selector may go further than one container or one operand (needs a `probe_agent` that reports `selector_chains`; an older agent is refused with an update message):
+
+```
+tap "Buy" in #row in #list              # a Buy inside a Row that is inside the list, each at any depth
+tap #card containing "A" and "B"         # a card that holds both; one that holds only A does not match
+tap #card_${N}                           # the value of N is put in when the test runs
+tap "${NAME}" in #${ROW_ID}              # in the text, the id and the container alike
+```
+
+Each further `in` names a container of the one before it, as many levels as you write, nearest first; it is the way to write Maestro's nested `childOf` (a direct child there, any depth here). Each further `and` adds something the widget's subtree must hold too, the way Maestro's `containsDescendants` lists several. A `${NAME}` takes its value from `probe test -e NAME=value`, the process environment, `environment:` in probe.yaml or a recipe argument, and the step line shows the template, not the value. `probe migrate maestro` writes all of these.
 
 ## Matching text in several languages
 

@@ -537,6 +537,9 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 		}
 		return fmt.Sprintf("Ordinal(%d, %s)", sel.Ordinal, dartString(sel.Text)), nil
 	case parser.SelectorPositional:
+		if sel.Ancestors != "" {
+			return "", gapForm("containing-suffix", "a chain of containers (\"Buy\" in \"Row\" in #list): the selector classes take one container")
+		}
 		if sel.TargetID || sel.RefID {
 			return "", gapForm("containing-suffix", "an #id as an operand of in, below, above, left of and right of: the selector classes take text only")
 		}
@@ -551,7 +554,7 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 		}
 		return fmt.Sprintf("%s(%s, anchor: %s)", class, dartString(sel.Text), dartString(sel.Anchor)), nil
 	case parser.SelectorContaining:
-		return "", gapForm("containing-suffix", "the \"containing\" selector: the selector classes take text only")
+		return "", gapForm("containing-suffix", "the \"containing\" selector (and the several operands of containing ... and ...): the selector classes take text only")
 	}
 	return "", gapMapped("this selector")
 }

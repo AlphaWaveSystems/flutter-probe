@@ -111,7 +111,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `system-wait-step` | yes (1 example) | `WaitSystemDialog` | yes | yes | yes |
 | `take-screenshot-step` | yes (1 example) | `TakeScreenshot` | yes | yes | yes |
 | `tap-native-step` | yes (1 example) | `TapNative` | yes | yes | yes |
-| `tap-step` | yes (1 example) | `Tap` | yes | yes | yes |
+| `tap-step` | yes (2 examples) | `Tap` | yes | yes | yes |
 | `tap-webview-step` | yes (1 example) | `TapInWebView` | yes | yes | yes |
 | `timed-step` | yes (1 example) | `Within` | yes | yes | yes |
 | `toggle-airplane-step` | yes (1 example) | none: toggle airplane mode: no step class yet (FP-240) | yes | yes | yes |

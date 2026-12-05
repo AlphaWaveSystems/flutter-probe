@@ -170,11 +170,19 @@ func selectorText(s parser.Selector) string {
 	case parser.SelectorOrdinal:
 		return fmt.Sprintf("%q (match %d)", s.Text, s.Ordinal)
 	case parser.SelectorPositional:
-		return fmt.Sprintf("%s in %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Container, s.RefID))
+		out := fmt.Sprintf("%s in %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Container, s.RefID))
+		for _, r := range s.Ancestors.List() {
+			out += " in " + scopedOperand(r.Text, r.ID)
+		}
+		return out
 	case parser.SelectorRelational:
 		return fmt.Sprintf("%s %s %s", scopedOperand(s.Text, s.TargetID), s.Relation, scopedOperand(s.Anchor, s.RefID))
 	case parser.SelectorContaining:
-		return fmt.Sprintf("%s containing %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Anchor, s.RefID))
+		out := fmt.Sprintf("%s containing %s", scopedOperand(s.Text, s.TargetID), scopedOperand(s.Anchor, s.RefID))
+		for _, r := range s.Also.List() {
+			out += " and " + scopedOperand(r.Text, r.ID)
+		}
+		return out
 	}
 	return fmt.Sprintf("%q", s.Text)
 }

@@ -2403,11 +2403,15 @@ func (p *Parser) parseSelector() Selector {
 			p.skipFillers()
 			if p.peek().Type == TOKEN_STRING {
 				container := p.advance().Literal
-				return Selector{Kind: SelectorPositional, Text: text, Container: container, Match: match}
+				sel := Selector{Kind: SelectorPositional, Text: text, Container: container, Match: match}
+				p.parseScopeChain(&sel)
+				return sel
 			}
 			if p.peek().Type == TOKEN_ID {
 				container := strings.TrimPrefix(p.advance().Literal, "#")
-				return Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true, Match: match}
+				sel := Selector{Kind: SelectorPositional, Text: text, Container: container, RefID: true, Match: match}
+				p.parseScopeChain(&sel)
+				return sel
 			}
 		}
 		if sel, ok := p.parseScopedSuffix(text, false, true); ok {
@@ -2503,6 +2507,48 @@ func (p *Parser) parseMatchMode() string {
 	return ""
 }
 
+// parseScopeRef reads the quoted text or #id that is the operand of a scope, after any filler words. It returns false and consumes nothing else when neither follows.
+func (p *Parser) parseScopeRef() (ScopeRef, bool) {
+	p.skipFillers()
+	switch p.peek().Type {
+	case TOKEN_STRING:
+		return ScopeRef{Text: p.advance().Literal}, true
+	case TOKEN_ID:
+		return ScopeRef{Text: strings.TrimPrefix(p.advance().Literal, "#"), ID: true}, true
+	}
+	return ScopeRef{}, false
+}
+
+// parseScopeChain reads the further containers of a positional selector (FP-241): `"Buy" in #row in #list`. Each `in` counts only when a quoted text or an #id
+// follows, so `see "x" in "Page" in webview` and every line that has no second container read as they always did.
+func (p *Parser) parseScopeChain(sel *Selector) {
+	for p.peek().Type == TOKEN_IN {
+		saved := p.pos
+		p.advance()
+		r, ok := p.parseScopeRef()
+		if !ok {
+			p.pos = saved
+			return
+		}
+		sel.Ancestors = sel.Ancestors.With(r)
+	}
+}
+
+// parseScopeAlso reads the further operands of a containing selector (FP-241): `#card containing "A" and "B"`. An `and` counts only when a quoted text or an
+// #id follows it, so a line that continues with any other `and` reads as it always did.
+func (p *Parser) parseScopeAlso(sel *Selector) {
+	for p.peek().Type == TOKEN_AND {
+		saved := p.pos
+		p.advance()
+		r, ok := p.parseScopeRef()
+		if !ok {
+			p.pos = saved
+			return
+		}
+		sel.Also = sel.Also.With(r)
+	}
+}
+
 // parseScopedSuffix reads what may follow a selector's first operand (FP-173): `in <ref>`, `below|above|left of|right of <ref>` or `containing <ref>`, where <ref> is a
 // quoted text or an #id. It returns ok false and consumes nothing when the tokens are not one of these forms with a ref, so `see #x in webview` and `... below 5 ms`
 // read as they always have. relationalOnly is set for a quoted first operand, whose `in` form is read by the caller.
@@ -2529,6 +2575,7 @@ func (p *Parser) parseScopedSuffix(text string, targetID, relationalOnly bool) (
 			return restore()
 		}
 		sel.Kind, sel.Container, sel.RefID = SelectorPositional, c, isID
+		p.parseScopeChain(&sel)
 		return sel, true
 	case t.Type == TOKEN_IDENT && strings.EqualFold(t.Literal, "containing"):
 		p.advance()
@@ -2537,6 +2584,7 @@ func (p *Parser) parseScopedSuffix(text string, targetID, relationalOnly bool) (
 			return restore()
 		}
 		sel.Kind, sel.Anchor, sel.RefID = SelectorContaining, c, isID
+		p.parseScopeAlso(&sel)
 		return sel, true
 	case t.Type == TOKEN_BELOW, t.Type == TOKEN_ABOVE, t.Type == TOKEN_LEFT, t.Type == TOKEN_RIGHT:
 		p.advance()

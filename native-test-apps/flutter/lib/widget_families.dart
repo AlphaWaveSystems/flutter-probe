@@ -26,6 +26,7 @@ const widgetFamilies = <String>[
   'points',
   'textmatch',
   'selectorstate',
+  'selectorchains',
 ];
 
 /// The screen of [family], or null when there is none.
@@ -44,6 +45,7 @@ Widget? widgetFamilyScreen(String family) => switch (family) {
   'points' => const PointsFamilyScreen(),
   'textmatch' => const TextMatchFamilyScreen(),
   'selectorstate' => const SelectorStateFamilyScreen(),
+  'selectorchains' => const SelectorChainsFamilyScreen(),
   _ => null,
 };
 
@@ -1935,6 +1937,65 @@ class _SelectorStateFamilyScreenState extends State<SelectorStateFamilyScreen> {
         TextField(key: const ValueKey('wf_state_field_blank'), controller: _blank),
         _state('wf_state_tapped', 'Tapped: $_tapped'),
         _state('wf_state_agree', 'Agree: ${_agreeA ? 'on' : 'off'}/${_agreeB ? 'on' : 'off'}'),
+      ],
+    ),
+  );
+}
+
+/// Selectors with several scopes (FP-241). Two lists hold a row with the same key (`wf_chain_row`) and a Buy button each, and a third Buy sits outside any
+/// list; three cards hold Alpha and Beta, only Alpha, only Beta; three items have the keys `wf_chain_item_1`..`3`. Every action shows what it did as
+/// `Tapped: <what>`.
+class SelectorChainsFamilyScreen extends StatefulWidget {
+  const SelectorChainsFamilyScreen({super.key});
+
+  @override
+  State<SelectorChainsFamilyScreen> createState() => _SelectorChainsFamilyScreenState();
+}
+
+class _SelectorChainsFamilyScreenState extends State<SelectorChainsFamilyScreen> {
+  String _tapped = 'none';
+
+  void _tap(String what) => setState(() => _tapped = what);
+
+  Widget _list(String id, String name) => Column(
+    key: ValueKey(id),
+    children: [
+      Text('List $name'),
+      Column(
+        key: const ValueKey('wf_chain_row'),
+        children: [
+          const Text('Row'),
+          TextButton(onPressed: () => _tap('Buy $name'), child: const Text('Buy')),
+        ],
+      ),
+    ],
+  );
+
+  Widget _card(String id, String what, List<String> texts) => GestureDetector(
+    key: ValueKey(id),
+    onTap: () => _tap(what),
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(children: [for (final t in texts) Padding(padding: const EdgeInsets.only(right: 12), child: Text(t))]),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Selector chains')),
+    body: ListView(
+      children: [
+        _list('wf_chain_list_a', 'A'),
+        _list('wf_chain_list_b', 'B'),
+        TextButton(onPressed: () => _tap('Buy loose'), child: const Text('Buy')),
+        _card('wf_chain_card_both', 'Card both', const ['Alpha', 'Beta']),
+        _card('wf_chain_card_alpha', 'Card alpha', const ['Alpha']),
+        _card('wf_chain_card_beta', 'Card beta', const ['Beta']),
+        for (final n in [1, 2, 3])
+          ElevatedButton(key: ValueKey('wf_chain_item_$n'), onPressed: () => _tap('Item $n'), child: Text('Item number $n')),
+        _state('wf_chain_tapped', 'Tapped: $_tapped'),
       ],
     ),
   );

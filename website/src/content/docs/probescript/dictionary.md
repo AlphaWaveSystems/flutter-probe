@@ -401,12 +401,15 @@ How ProbeScript locates widgets in the Flutter widget tree.
 | Relational | `"Submit" below "Email"` | "Submit" positioned below the "Email" widget (also `above`, `left of`, `right of`) |
 | Relational by id | `"Buy" below #header`, `#footer above "Done"` | The same, where either side is a text or an `#id` |
 | Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
+| Containers in containers | `"Buy" in #row in #list` | A "Buy" inside a "Row" that is inside the list, each at any depth, as many levels as you write (Maestro's nested `childOf`) |
+| Containing several | `#card containing "A" and "B"` | The widget whose subtree holds every operand (a text or an `#id` each); a card with only one of them does not match (Maestro's `containsDescendants` with several items) |
+| Variable in a selector | `tap "${NAME}"`, `tap #card_${N}`, `tap "Buy" in #${ROW_ID}` | `${NAME}` is put in when the test runs, in a text, in an `#id` and in the container or anchor of a scoped selector |
 
 `exact` and `regex` go before a quoted text, on every selector step; the container or anchor of a scoped selector stays a substring. They need a `probe_agent` that reports `text_match`; `probe test --match-whole` makes every plain text selector whole-text.
 
 A state word goes after the selector of an action and keeps only the widgets in that state (`tap 2nd "Item" enabled` counts only the enabled ones). A text AND an id is `"Save" in #save`. The state needs a `probe_agent` that reports `selector_state`; `see` keeps `is <state>`, which asserts.
 
-A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
+A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`, and one with several containers or several `containing` operands a `probe_agent` that reports `selector_chains`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here; a `childOf` inside a `childOf` is a chain), `containsChild` and `containsDescendants` (one item or several) convert to these forms in `probe migrate`. The value of a `${NAME}` comes from `probe test -e NAME=value`, the process environment, `environment:` in probe.yaml or a recipe argument.
 
 ## Filler Words
 

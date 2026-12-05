@@ -666,6 +666,8 @@ var grammarProductionExamples = []productionExample{
 	{production: "tap-step", src: testBody(`tap "Login"`, `tap #login`, `tap ElevatedButton`, `tap 2nd "Add"`,
 		`tap "Edit" in "Settings"`, `tap "S" below "E"`, `tap "S" left of "E"`, `tap "Buy" in #card`, `tap #buy in #card`, `tap "Buy" below #head`, `tap #card containing "A"`, `tap "x" if visible optional`),
 		want: repeat("action:tap", 12)},
+	{production: "tap-step", src: testBody(`tap "Buy" in #row in #list`, `tap #card containing "A" and "B"`, `tap "Buy" in #row in "List" in #page enabled`, `tap #card_${N}`, `tap #${ROW_ID} containing "A" and #star`),
+		want: repeat("action:tap", 5)}, // FP-241: more containers, more containing operands, ${NAME} in an #id
 	{production: "match-mode", src: testBody(`tap exact "A"`, "tap regex \"A \\\\d+\"", `tap 2nd regex "A.*"`, `tap exact "A" in #card`, `tap regex "A" below "B"`, `long press exact "A"`),
 		want: []string{"action:tap", "action:tap", "action:tap", "action:tap", "action:tap", "action:long_press"}},
 	{production: "match-mode", src: testBody(`see exact "A"`, `see exactly 3 regex "A \\d+"`, `don't see regex "A.*"`), want: []string{"assert", "assert", "assert:negated"}},

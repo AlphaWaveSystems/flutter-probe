@@ -124,6 +124,9 @@ func tapFieldSelector(v interface{}) string {
 	return ""
 }
 
+// plainEnvRef is a ${NAME} whose name is a plain identifier.
+var plainEnvRef = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
 // androidIDPrefix is the `package:id/` resource prefix Maestro ids carry on Android.
 var androidIDPrefix = regexp.MustCompile(`^[A-Za-z0-9_.]+:id/`)
 
@@ -137,7 +140,8 @@ func cleanID(id string) (string, bool) {
 	if id == "" {
 		return "", false
 	}
-	for _, r := range id {
+	// FP-241: a ${NAME} in an id stays, `#card_${N}`; the value is put in when the test runs. Only a plain variable name counts (not `${output.x}`).
+	for _, r := range plainEnvRef.ReplaceAllString(id, "") {
 		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
 			return "", false
 		}
@@ -270,6 +274,16 @@ func copyTextFromStep(val interface{}) (string, bool) {
 			return "copy text of " + fmt.Sprintf("%q", lit) + " to clipboard", true
 		}
 	case map[string]interface{}:
+		// FP-241: an id or text that sits inside another widget (childOf, at any depth) or holds others (containsChild, containsDescendants) is written as the
+		// scoped selector, which the copy resolves like any other. below, above, leftOf and rightOf stay a TODO: they depend on where the widgets are drawn.
+		if sel, key, ok := scopedSelector(v); ok && (key == "childOf" || key == "containsChild" || key == "containsDescendants") && !strings.Contains(sel, "${") {
+			for k := range v {
+				if k != "id" && k != "text" && k != key {
+					return "", false // one more key (index, enabled, ...) would be lost
+				}
+			}
+			return "copy text of " + sel + " to clipboard", true
+		}
 		if len(v) != 1 {
 			return "", false
 		}
@@ -1427,16 +1441,66 @@ func scopedSelector(v interface{}) (sel string, key string, ok bool) {
 	}
 	ref := m[key]
 	if list, isList := ref.([]interface{}); isList {
-		if key != "containsDescendants" || len(list) != 1 {
+		if key != "containsDescendants" || len(list) == 0 {
 			return "", "", false
 		}
-		ref = list[0]
+		// FP-241: several descendants are all required, `#card containing "A" and "B"`.
+		ops := make([]string, 0, len(list))
+		for _, item := range list {
+			op, good := scopedOperand(item)
+			if !good {
+				return "", "", false
+			}
+			ops = append(ops, op)
+		}
+		return tgt + " containing " + strings.Join(ops, " and "), key, true
+	}
+	if key == "childOf" {
+		// FP-241: a childOf inside a childOf is a chain of containers, `"Buy" in #row in #list`.
+		ops, good := scopedChain(ref)
+		if !good {
+			return "", "", false
+		}
+		return tgt + " in " + strings.Join(ops, " in "), key, true
 	}
 	op, good := scopedOperand(ref)
 	if !good {
 		return "", "", false
 	}
 	return tgt + " " + scopedSelectorKeys[key] + " " + op, key, true
+}
+
+// scopedChain writes the operands of a childOf selector that may hold another childOf (any depth), nearest first: {id: row, childOf: {id: list}} is
+// ["#row", "#list"]. ok is false when a level has more than an id or a text and its childOf.
+func scopedChain(v interface{}) ([]string, bool) {
+	var ops []string
+	for depth := 0; depth < 16; depth++ {
+		m, isMap := v.(map[string]interface{})
+		if !isMap {
+			op, ok := scopedOperand(v)
+			if !ok {
+				return nil, false
+			}
+			return append(ops, op), true
+		}
+		level := map[string]interface{}{}
+		for k, val := range m {
+			if k != "childOf" {
+				level[k] = val
+			}
+		}
+		op, ok := scopedOperand(level)
+		if !ok {
+			return nil, false
+		}
+		ops = append(ops, op)
+		next, nested := m["childOf"]
+		if !nested {
+			return ops, true
+		}
+		v = next
+	}
+	return nil, false
 }
 
 // selectorOnlyKeys are the Maestro selector keys that narrow which element matches; a ProbeScript step that takes only an id or a text loses them.
