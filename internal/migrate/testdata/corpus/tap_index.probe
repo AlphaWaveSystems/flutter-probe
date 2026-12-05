@@ -2,5 +2,4 @@
 
 test "tap_index"
   restart the app
-  # TODO: selector key(s) index not converted: the step uses only its text or id
-  tap on "Item"
+  tap on 2nd "Item"
