@@ -524,10 +524,10 @@ func (e *Executor) stepDescription(step parser.Step) string {
 		switch s.Verb {
 		case parser.VerbTap:
 			if d := pointDescription(s); d != "" {
-				return d
+				return d + repeatSuffix(s)
 			}
 			if s.Sel != nil {
-				return fmt.Sprintf("tap %q", s.Sel.Text)
+				return fmt.Sprintf("tap %q", s.Sel.Text) + repeatSuffix(s)
 			}
 		case parser.VerbDoubleTap:
 			if d := pointDescription(s); d != "" {
@@ -853,13 +853,15 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		return nil
 
 	case parser.VerbTap:
-		if a.At != nil {
-			return e.pointerStep(ctx, a)
-		}
-		if a.Sel == nil {
-			return fmt.Errorf("tap: missing selector at line %d", a.Line)
-		}
-		return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		return e.repeatTap(ctx, a, func() error {
+			if a.At != nil {
+				return e.pointerStep(ctx, a)
+			}
+			if a.Sel == nil {
+				return fmt.Errorf("tap: missing selector at line %d", a.Line)
+			}
+			return e.client.Tap(ctx, toSelectorParam(e.resolveSelector(*a.Sel)))
+		})
 
 	case parser.VerbDoubleTap:
 		if a.At != nil {

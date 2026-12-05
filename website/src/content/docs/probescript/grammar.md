@@ -561,8 +561,9 @@ accept them is listed on each production.
 ### Tap and gestures
 
 ```ebnf
-tap-step         = "tap" , selector , [ element-point ] , [ if-visible ] , [ optional-mod ] ;
-point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point ;   (* a place on the screen *)
+tap-step         = "tap" , selector , [ element-point ] , [ tap-repeat ] , [ if-visible ] , [ optional-mod ] ;
+point-step       = ( "tap" | "double tap" | "long press" ) , "at" , point , [ tap-repeat ] ;   (* a place on the screen; only `tap at` takes the repeat *)
+tap-repeat       = INT , "times" , [ "every" , INT , "ms" ] ;   (* 2 to 50 taps in all; the wait between two is 1 to 10000 ms, 100 when `every` is left out *)
 element-point    = "at" , percent-point ;                       (* a place inside the target: only percent, because pixels mean nothing inside an element that changes size *)
 point            = percent-point | pixel-point ;
 percent-point    = number , "%" , "," , number , "%" ;           (* a share of the screen (or of the target), each number from 0 to 100 *)

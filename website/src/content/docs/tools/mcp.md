@@ -199,6 +199,8 @@ test "swipe the pager"
   tap at 50%,50%                         # percent of the screen; tap at 120,300 is logical pixels
   long press "Item" at 90%,50%           # a point inside an element, in percent of it
   swipe from 80%,50% to 20%,50% over 400 ms
+  tap "Add" 3 times every 200 ms         # three taps, 200 ms apart (2 to 50 taps; 100 ms when `every` is left out)
+  tap "Map" at 80%,20% 2 times           # a repeat of a point inside an element
 ```
 
 The full workflow this enables: `list_devices` → `start_device` (if needed) → `get_widget_tree` → `write_test` → `run_tests` → `get_report` → `generate_report` — a complete AI-driven test authoring loop, including device bring-up and HTML reporting.
