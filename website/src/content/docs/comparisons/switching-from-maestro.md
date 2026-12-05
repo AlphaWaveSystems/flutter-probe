@@ -227,7 +227,8 @@ A file with an unresolved helper, or one that fails lint, is reported as failed 
 | Task | Maestro side | FlutterProbe |
 |---|---|---|
 | Run a folder | `maestro test .maestro/` | `probe test tests/` |
-| One report format for CI | JUnit output | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`) |
+| One report format for CI | JUnit output (`--format junit`, `--test-suite-name`) | `probe test tests/ --format junit -o reports/results.xml` (also `--format json`; `--test-suite-name "Nightly"` gives one suite of that name, as Maestro's flag does) |
+| An HTML report | `--format html` / `html-detailed` | `probe test tests/ --format html -o report.html` or `--format html-detailed` (one self-contained file, screenshots of failed tests embedded; the detailed page lists every step). The JSON report has a per-step list, the counterpart of Maestro's `commands.json` |
 | Tags | `--include-tags` / `--exclude-tags`, `includeTags` / `excludeTags` in `config.yaml` | `--include-tags smoke` (`--tag` is the same), `--exclude-tags slow`; comma = OR, repeatable, include first then exclude, as Maestro does; `defaults.include_tags` / `defaults.exclude_tags` in `probe.yaml`, and a flag overrides the file. Case and a leading `@` are ignored |
 | Waiting for slow screens | built in | `--implicit-wait 7s` |
 | Retry a flaky test | a retry command in the flow | `--retry-failed 2` re-runs a failing test, the pass is reported with its attempt count |
