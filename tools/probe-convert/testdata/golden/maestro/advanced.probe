@@ -2,7 +2,7 @@
 
 test "advanced"
   open the app
-  # clearState
+  clear app data
   repeat 3 times
     tap on "Next"
     see "Page"

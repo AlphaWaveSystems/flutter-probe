@@ -47,6 +47,9 @@ jobs:
           cache: true
       - name: Run tests
         run: go test -v -race -coverprofile=coverage.out ./...
+      - name: Pact export vs the official Pact verifier
+        # Downloads the pinned pact_verifier_cli (checksummed, see internal/pact/verifier_test.go); "required" fails instead of skipping.
+        run: PROBE_PACT_VERIFIER=required go test -count=1 -run 'OfficialVerifier|PinnedVerifier' -v ./internal/pact
       - name: Upload coverage
         if: always()
         uses: codecov/codecov-action@v7

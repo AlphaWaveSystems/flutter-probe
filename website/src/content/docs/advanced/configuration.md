@@ -294,7 +294,7 @@ contracts:
 
 ### environment
 
-Key-value pairs that every test starts with as variables. Use them as `<NAME>` placeholders in any step:
+Key-value pairs that every test starts with, as `<NAME>` variables and as `${NAME}` environment values. Use them as `<NAME>` placeholders in any step, or as `${NAME}` (with an optional `${NAME:-default}`):
 
 ```yaml
 environment:
@@ -308,7 +308,9 @@ test "sign in"
 ```
 
 - A `with examples` row (or CSV column) of the same name overrides the entry for that row.
-- The entries are not exported to the process environment; `${NAME}` still reads the real environment of the shell.
+- `${NAME}` finds these entries too. Precedence, highest first: `probe test -e NAME=VALUE`, the shell's environment, this block. So a CI job can override a file value with `-e` or `export`, and the file value is the fallback when neither is given. `<NAME>` placeholders see this block and `-e` (a `-e` value wins), not the shell's environment.
+- The entries are not exported to the process environment of the app or of other programs; they exist inside the test run (recipes called with `use` included).
+- Built-ins that need no entry: `${PROBE_DEVICE_ID}` and `${PROBE_SHARD_INDEX}`.
 - A value that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output, like a `${NAME}` value.
 - `probe lint` knows these names, so a `<NAME>` from this section is not reported as undefined.
 
