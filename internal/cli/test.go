@@ -513,12 +513,12 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if len(searchPaths) == 0 {
 		searchPaths = []string{"tests"}
 	}
-	plan, err := planTestFiles(cfg, searchPaths)
+	filePlan, err := planTestFiles(cfg, searchPaths)
 	if err != nil {
 		return fmt.Errorf("collecting test files: %w", err)
 	}
-	files := plan.Files
-	for _, w := range plan.Warnings {
+	files := filePlan.Files
+	for _, w := range filePlan.Warnings {
 		statusWarn(statusW, "%s", w)
 	}
 	if len(files) == 0 {
@@ -584,9 +584,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			return err
 		}
 		files = runner.ShardFiles(files, base, shardIdx, shardTotal)
-		if plan.Ordered > 0 {
+		if filePlan.Ordered > 0 {
 			statusWarn(statusW, "tests.execution_order is not kept with --shard: a shard runs its files in name order")
-			plan.Ordered = 0
+			filePlan.Ordered = 0
 		}
 		if len(files) == 0 {
 			fmt.Fprintf(statusW, "  Shard %s: no files assigned to this shard\n", shardStr)
@@ -631,7 +631,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 	// ── Parallel mode: distribute files across multiple devices ──
 	if parallelMode && !dryRun && cloudProvider == "" {
-		if plan.Ordered > 0 {
+		if filePlan.Ordered > 0 {
 			statusWarn(statusW, "tests.execution_order is not kept with --parallel: the files are spread over the devices")
 		}
 		toolPaths, err := runToolPaths(cfg, adbPath, flutterPath, true)
@@ -1421,8 +1421,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		PerfGate:           perfGate,
 		PerfKeyBase:        perfKeyBase,
 		Files:              files,
-		OrderedFiles:       plan.Ordered,
-		StopOrderOnFailure: plan.StopOnFailed,
+		OrderedFiles:       filePlan.Ordered,
+		StopOrderOnFailure: filePlan.StopOnFailed,
 		Tags:               tags,
 		ExcludeTags:        excludeTags,
 		Timeout:            timeout,
@@ -1431,22 +1431,6 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		Grant:              grantPerms,
 		VideoEnabled:       videoEnabled,
 		VideoDir:           videoDir,
-		Contracts:     pactOut.Builder(),
-		NewRecorder:   newRecorder,
-		MeasureAll:    measureAll || cfg.Perf.MeasureAll,
-		PerfBaseline:  perfBaseline,
-		PerfTolerance: perfTolerance,
-		PerfGate:      perfGate,
-		PerfKeyBase:   perfKeyBase,
-		Files:         files,
-		Tags:          tags,
-		ExcludeTags:   excludeTags,
-		Timeout:       timeout,
-		DryRun:        dryRun,
-		Verbose:       verbose,
-		Grant:         grantPerms,
-		VideoEnabled:  videoEnabled,
-		VideoDir:      videoDir,
 		Analyze:       analyze && !dryRun,
 		AnalyzeSteps:  analyzeSteps && !dryRun,
 	}
