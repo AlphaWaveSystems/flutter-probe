@@ -30,10 +30,10 @@ func TestMergePortArg(t *testing.T) {
 		{"text", "", "abc", "", "whole number from 1 to 65535"},
 		{"a flag smuggled in the port", "", "48700 --yes", "", "whole number from 1 to 65535"},
 		{"a leading zero", "", "048700", "", "whole number from 1 to 65535"},
-		{"flags already name the port", "--agent-port 48701", "48700", "", "use one"},
-		{"flags already name the port with =", "--agent-port=48701", "48700", "", "use one"},
-		{"flags already name --port", "--port 48701", "48700", "", "use one"},
-		{"the flags port alone is left to the CLI", "--agent-port 48701", "", "--agent-port 48701", ""},
+		{"flags already name the port", "--agent-port 48750", "48700", "", "use one"},
+		{"flags already name the port with =", "--agent-port=48750", "48700", "", "use one"},
+		{"flags already name --port", "--port 48750", "48700", "", "use one"},
+		{"the flags port alone is left to the CLI", "--agent-port 48750", "", "--agent-port 48750", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
