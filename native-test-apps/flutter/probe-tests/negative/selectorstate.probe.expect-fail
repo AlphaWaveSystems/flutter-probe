@@ -1,0 +1,19 @@
+# The negative variants of probe-tests/widgets/selectorstate.probe (FP-279): every test below must FAIL. This file does not end in .probe, so `probe test` never
+# picks it up in a directory run. To run it:
+#
+#   cp probe-tests/negative/selectorstate.probe.expect-fail /tmp/selectorstate-negative.probe
+#   probe test /tmp/selectorstate-negative.probe --device <serial> -y       # (the selectorstate build, the same probe.yaml as for selectorstate.probe)
+#
+# Expected: 0 passed, 2 failed, each at its own step with the message in its comment. A plain Text has no enabled state to read, so the state word leaves it out.
+
+before each test
+  restart the app
+  wait until #wf_state_tapped appears
+
+# Expected: tap "Tapped: none" enabled: Widget not found: text("Tapped: none") enabled — 1 widget matches the selector, none of them is enabled
+test "N1 a plain Text is not in the enabled state"
+  tap "Tapped: none" enabled
+
+# Expected: tap "Tapped: none" disabled: Widget not found: text("Tapped: none") disabled — 1 widget matches the selector, none of them is disabled
+test "N2 a plain Text is not in the disabled state either"
+  tap "Tapped: none" disabled

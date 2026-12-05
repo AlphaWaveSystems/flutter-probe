@@ -20,7 +20,7 @@ Common issues and solutions when working with FlutterProbe.
 
 ### "Address already in use" (port 48686)
 
-**Cause**: Another process is bound to port 48686. Common when switching between iOS and Android testing.
+**Cause**: Another process is bound to port 48686. Common when switching between iOS and Android testing. With the default port the CLI already moves off it: an Android device is forwarded on the first free host port, and an iOS simulator is dialed on the port its agent writes (FP-281). You only see this error for a port you pinned (`--agent-port`, `agent.port`), or for a second simulator running an agent from before FP-281 (see the changelog) (pass `--agent-port <its port>`).
 
 **Fix**:
 1. Check what holds the port: `lsof -i :48686`

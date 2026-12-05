@@ -140,6 +140,26 @@ func newHandshakeResult(res PingResult) *HandshakeResult {
 // An agent without it answers that action with ok and presses nothing, so the CLI refuses the step before it sends it.
 const CapabilityPressKey = "press_key"
 
+// CapabilityTypeAtCaret is reported by an agent whose `type "text"` with no target inserts the text at the caret of the focused field, as the keyboard
+// (and Maestro's inputText) does (FP-279). An agent without it replaces the whole text of the field. Nothing is refused without it, since the step
+// worked before and a field that starts empty ends up the same: the CLI warns instead, each time, that the text was replaced.
+const CapabilityTypeAtCaret = "type_at_caret"
+
+// bareTypeSelector reports whether sel is the empty selector a bare `type "text"` sends: no target was named, so the focused field is meant.
+func bareTypeSelector(sel SelectorParam) bool {
+	return sel.Text == "" && (sel.Kind == "" || sel.Kind == "text")
+}
+
+// warnBareTypeReplaces warns when a bare `type "text"` goes to an agent that replaces the field's text instead of inserting at the caret. The
+// returned error is non-nil only in strict mode (--fail-on-warning), as for every warning.
+func warnBareTypeReplaces(h *HandshakeResult, sel SelectorParam) error {
+	if !bareTypeSelector(sel) || (h != nil && slices.Contains(h.Capabilities, CapabilityTypeAtCaret)) {
+		return nil
+	}
+	return forwardWarning("type with no target replaces the whole text of the focused field on this probe_agent; update probe_agent and rebuild the app " +
+		"to insert at the caret (a field that was empty ends up the same)")
+}
+
 // CapabilityWaitsForViewSize is reported by an agent that answers only once the app's view has its real size (issue #793): after a
 // relaunch, a step does not run on a screen laid out at 0×0. Informational: no step needs it, and nothing is refused without it.
 const CapabilityWaitsForViewSize = "waits_for_view_size"

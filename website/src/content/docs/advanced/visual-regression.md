@@ -135,6 +135,33 @@ changed (a comparison with no differing pixel writes none). The image is listed 
 report shows it next to them, for a failed comparison and for one that passed under the threshold; the failure message
 still names its path.
 
+### A missing baseline
+
+A baseline image that does not exist is created from the current screenshot, and the step passes because there is
+nothing to compare with. Probe says so on every such step, on standard error (the MCP tools return it in `warnings`):
+
+```
+⚠  compare screenshot "home": there was no baseline image, so this screenshot was saved as visual-baselines/home.png and NOTHING WAS COMPARED; ...
+```
+
+That is the right behavior while you record baselines and the wrong one in CI, where a baseline nobody committed
+makes every run pass. Maestro's `assertScreenshot` fails there. To get the same, set `visual.require_baseline` in
+`probe.yaml` or pass `--visual-require-baseline`: a `compare screenshot` whose baseline file does not exist then fails
+with `visual: no baseline image at <path>` and writes nothing. Record the baselines with a run without the setting and
+commit them.
+
+```yaml
+visual:
+  require_baseline: true   # default: false
+```
+
+```bash
+probe test tests/ --visual-require-baseline
+```
+
+A migrated Maestro `assertScreenshot` becomes a `compare screenshot ... against "<path>"`, so a Maestro flow that relied
+on the failure of a missing reference image needs this setting to behave the same.
+
 ## Configuration
 
 ### Threshold

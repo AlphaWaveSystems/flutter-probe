@@ -76,6 +76,10 @@ iproxy --help
 
 When targeting a physical device, the CLI runs `iproxy <host-port> <device-port> -u <UDID>` to create a TCP tunnel over USB. The CLI then connects to `ws://127.0.0.1:<host-port>/probe?token=...` just like it would for a simulator.
 
+### Two simulators on one Mac
+
+Every simulator shares the Mac's loopback, so the agents of two running simulators cannot both listen on 48686: the second one takes 48687 (up to 48695). Since the agent that writes `tmp/probe/port` (FP-281) the app tells the CLI which port it really got, next to its token, and `probe test --device <udid>` (also `--devices a,b` and the reconnect after `restart the app`) dials that port, so two simulators need no manual port. An Android emulator running at the same time is forwarded on the first free host port instead. An agent older than this release writes no port file: pin the second simulator with `--agent-port <the PROBE_PORT= value in its log>`. Studio, `probe record` and `probe studio` still use the configured port.
+
 :::note
 `iproxy` is **not** needed for iOS simulators (they share the host loopback network) or Android devices (which use `adb forward` for port forwarding).
 :::

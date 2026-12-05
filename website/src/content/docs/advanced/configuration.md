@@ -67,6 +67,7 @@ video:
 visual:
   threshold: 0.5
   pixel_delta: 8
+  require_baseline: false
 
 tools:
   adb: /usr/local/bin/adb
@@ -149,7 +150,7 @@ Which test files `probe test <dir>` runs, and in which order. The keys follow Ma
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `include` | list of globs | all files, recursively | Globs relative to **each folder** given to `probe test` (`tests/` when none is given). `*` and `?` stay inside one folder, `**` crosses folders, a bare folder name (`auth`) is the files directly inside it. A glob starting with `!` removes the files an include glob selected (the order of the list does not matter). At least one glob without `!` is required, as in Maestro; a list of only `!` globs is refused. A file named on the command line (`probe test tests/wip/x.probe`) is always run |
-| `execution_order` | list of names | — | Files to run first, in this order. A name is a file name without `.probe` (`login`) or a path that ends the file's path (`auth/login`, with or without `.probe`). A name several files share selects all of them; a name no file matches is a warning, not an error. The other files run after them in name order. Not kept with `--shard` or `--parallel` (a warning says so) |
+| `execution_order` | list of names | — | Files to run first, in this order. A name is a file name without `.probe` (`login`) or a path that ends the file's path (`auth/login`, with or without `.probe`). A name several files share selects all of them; a name no file matches is a warning, not an error (an MCP structured result returns it in `warnings`). The other files run after them in name order. Not kept with `--shard` or `--parallel` (a warning says so) |
 | `continue_on_failure` | bool | `true` | `false`: when a test of an ordered file fails, the ordered files after it are skipped (reported as skipped, with the reason) and the files outside `execution_order` still run. Same default as Maestro's `continueOnFailure` |
 
 Differences from Maestro: Maestro's default `flows` is `*` (the top folder only), while without `tests.include` probe runs the whole folder, as it always did; and a Maestro flow may be named in `flowsOrder` by its `name:`, while `execution_order` names files (the converter rewrites such a name to its file).
@@ -169,7 +170,7 @@ WebSocket connection settings:
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `port` | int | `48686` | Host-side WebSocket port |
+| `port` | int | `48686` | Host-side WebSocket port. Left at 48686, a run may move off it when it is taken: an Android device is forwarded on the first free host port from 48686 (the app on the device keeps its own port), an iOS simulator is dialed on the port its agent writes. Any other value is never moved |
 | `device_port` | int | same as `port` | On-device port (allows different host/device ports for parallel testing) |
 | `dial_timeout` | duration | `30s` | WebSocket connection timeout |
 | `ping_interval` | duration | `5s` | WebSocket keepalive interval |
@@ -208,6 +209,7 @@ Device/emulator management:
 |-----|------|---------|-------------|
 | `threshold` | float | `0.5` | Max allowed pixel diff percentage |
 | `pixel_delta` | int | `8` | Per-pixel color delta tolerance |
+| `require_baseline` | bool | `false` | `true`: `compare screenshot` fails when its baseline image does not exist, instead of saving the screenshot as the baseline and passing (`--visual-require-baseline` for one run) |
 
 ### tools
 

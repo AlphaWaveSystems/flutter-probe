@@ -60,7 +60,7 @@ The test fails on purpose: the tap ends the app, so the step that loses its conn
 (SIGABRT)`), a `crash` object in its JSON report, and the exit reason and the crash text under `reports/crash/`. Without the flag the
 run reports only the lost connection (`connection closed`). Not in any CI run: it is run by hand, like the other scenarios here.
 
-On a shared emulator give the agent its own port: `--dart-define=PROBE_PORT=<n>` in the build, and `agent: port: <n>` in
+With two devices on one Mac nothing is needed (the CLI follows the agent's port, FP-281). To choose a port yourself on a shared emulator, give the agent its own: `--dart-define=PROBE_PORT=<n>` in the build, and `agent: port: <n>` in
 `probe.yaml`, the same number in both, since probe forwards that port to the device.
 
 ## The load screen (sustained-load reproduction, PT-25)

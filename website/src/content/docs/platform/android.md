@@ -53,7 +53,7 @@ adb shell am start -n com.example.myapp/.MainActivity
 3. The auth token is extracted from `adb logcat` output matching `PROBE_TOKEN=`
 4. Once authenticated, the CLI dispatches JSON-RPC commands to the Dart agent
 
-By default, both host and device ports are `48686`. For parallel testing, set different host ports per device.
+By default, both host and device ports are `48686`. The host port is shared with every iOS simulator and every other device on the Mac, so while `agent.port` is left at 48686 `probe test` forwards on the first free host port from 48686 upwards (it says `host port 48686 is taken ... forwarding <serial> on port 48688 instead`) and the app on the device keeps listening on 48686; a parallel run (`--parallel`, `--devices`) gives each device its own. It claims the port with `adb forward --no-rebind`, so a forward of another session is never taken over, and it removes only this device's own stale forwards. A port you set (`agent.port` other than 48686, `--agent-port`) is never moved: when it is busy, the error names the holder.
 
 ## Port Forwarding
 
@@ -64,7 +64,7 @@ agent:
   device_port: 48686  # on-device port (what ProbeAgent listens on)
 ```
 
-For parallel testing with multiple devices:
+To pin a host port per device (not needed unless you want fixed numbers):
 
 ```yaml
 # probe.android-1.yaml

@@ -77,8 +77,8 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 | `- inputRandomNumber` | converted | `type "<random.number>"` |  |  |
 | `- inputRandomPersonName` | converted | `type "<random.name>"` |  |  |
 | `- inputRandomText` | converted | `type "<random.text>"` |  |  |
-| `- inputText: "user@test.com"` | converted | `type "user@test.com"` |  | After a tap on a field the text is aimed at that field (`type "..." into #id`). |
-| after a tap on an id<br>`- tapOn:`<br>`    id: email`<br>`- inputText: "user@test.com"` | converted | `tap on #email`<br>`type "user@test.com" into #email` |  |  |
+| `- inputText: "user@test.com"` | converted | `type "user@test.com"` |  | Inserted at the caret of the focused field, as Maestro does (`type "..." into #id` would replace the whole text, so it is not written). |
+| after a tap on an id<br>`- tapOn:`<br>`    id: email`<br>`- inputText: "user@test.com"` | converted | `tap on #email`<br>`type "user@test.com"` |  |  |
 | `- pasteText` | converted | `paste from clipboard`<br>`type "<clipboard>"` |  |  |
 | `- setClipboard: hello` | converted | `copy "hello" to clipboard` |  |  |
 
@@ -166,7 +166,7 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 | Maestro | Level | ProbeScript the converter writes | What the converter says | Notes |
 |---|---|---|---|---|
 | `- addMedia:`<br>`    - photo.png` | converted | `add media "photo.png"` |  |  |
-| `- assertScreenshot:`<br>`    path: home.png`<br>`    thresholdPercentage: 99` | converted | `compare screenshot "home" against "home.png" within 99 percent` |  | A reference image that does not exist is written on the first run instead of failing. |
+| `- assertScreenshot:`<br>`    path: home.png`<br>`    thresholdPercentage: 99` | converted | `compare screenshot "home" against "home.png" within 99 percent` |  | A reference image that does not exist is written on the first run instead of failing, and the step says so; visual.require_baseline: true (or --visual-require-baseline) makes it fail like Maestro. |
 | `- startRecording: checkout` | converted | `start recording "checkout"` |  |  |
 | `- stopRecording` | converted | `stop recording` |  |  |
 | `- takeScreenshot: cart` | converted | `take screenshot "cart"` |  |  |

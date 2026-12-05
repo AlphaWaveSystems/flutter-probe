@@ -2055,6 +2055,11 @@ class _KeyboardFamilyScreenState extends State<KeyboardFamilyScreen> {
             ),
           ),
         ),
+      ],
+    ),
+  );
+}
+
 /// Selectors with several scopes (FP-241). Two lists hold a row with the same key (`wf_chain_row`) and a Buy button each, and a third Buy sits outside any
 /// list; three cards hold Alpha and Beta, only Alpha, only Beta; three items have the keys `wf_chain_item_1`..`3`. Every action shows what it did as
 /// `Tapped: <what>`.

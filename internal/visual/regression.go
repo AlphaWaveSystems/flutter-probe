@@ -27,6 +27,9 @@ type DiffResult struct {
 	ActualSize    image.Point // width and height of the capture compared with it
 	Passed        bool
 	Threshold     float64
+	// Created is true when there was no baseline and this screenshot was saved as the baseline: nothing was compared, and the
+	// result is Passed only because there was nothing to differ from (FP-280).
+	Created bool
 }
 
 // Comparator compares screenshots against stored baselines.
@@ -37,6 +40,9 @@ type Comparator struct {
 	Threshold   float64 // max allowed diff % (e.g. 0.5 = 0.5%)
 	PixelDelta  int     // per-pixel color distance threshold (0–255); 0 uses default of 8
 	ProjectDir  string  // the folder an explicit baseline path is relative to (FP-263); empty means the working directory
+	// RequireBaseline makes a missing baseline an error instead of saving the screenshot as the baseline (FP-280): a CI run
+	// then fails on a baseline nobody committed, like Maestro's assertScreenshot. visual.require_baseline in probe.yaml, --visual-require-baseline.
+	RequireBaseline bool
 }
 
 // Options are the per-step settings of one comparison (FP-263). The zero value is the plain `compare screenshot "name"`.
@@ -206,6 +212,10 @@ func (c *Comparator) CompareWith(name string, actualPath string, opts Options) (
 
 	// First run: save as baseline
 	if _, err := os.Stat(baselinePath); os.IsNotExist(err) {
+		if c.RequireBaseline {
+			return nil, fmt.Errorf("visual: no baseline image at %s, and visual.require_baseline (--visual-require-baseline) is set, so the screenshot is not saved as one; "+
+				"record the baseline with a run without the setting and commit it, or copy a reference image there", baselinePath)
+		}
 		if err := copyFile(actualPath, baselinePath); err != nil {
 			return nil, fmt.Errorf("visual: save baseline: %w", err)
 		}
@@ -222,6 +232,7 @@ func (c *Comparator) CompareWith(name string, actualPath string, opts Options) (
 			DiffPercent:  0,
 			Passed:       true,
 			Threshold:    maxDiff,
+			Created:      true,
 		}, nil
 	}
 

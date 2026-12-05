@@ -43,15 +43,20 @@ func reportWarning(raw json.RawMessage) error {
 	if json.Unmarshal(raw, &r) != nil || r.Warning == "" {
 		return nil
 	}
+	return forwardWarning(r.Warning)
+}
+
+// forwardWarning hands a warning to the registered handler and, in strict mode, turns it into an error.
+func forwardWarning(msg string) error {
 	warnMu.RLock()
 	f := warningSink
 	strict := strictWarnings
 	warnMu.RUnlock()
 	if f != nil {
-		f(r.Warning)
+		f(msg)
 	}
 	if strict {
-		return fmt.Errorf("agent warning treated as an error (--fail-on-warning): %s", r.Warning)
+		return fmt.Errorf("agent warning treated as an error (--fail-on-warning): %s", msg)
 	}
 	return nil
 }

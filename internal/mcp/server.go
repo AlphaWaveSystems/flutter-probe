@@ -215,6 +215,7 @@ var tools = []mcpTool{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"device":  {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"port":    {Type: "string", Description: portPropDescription},
 				"format":  {Type: "string", Description: "\"json\" returns the tree as JSON ({\"widgets\":[{\"type\",\"key\",\"children\"}]}, the same as `probe hierarchy --format json`); default \"text\", the agent's one-line-per-widget dump"},
 				"compact": {Type: "string", Description: "\"true\" returns only the widgets with a key and the controls and text widgets (Text, TextField, buttons, AppBar, Scaffold, ...), one per line as Type or Type key=<key>, nested by the kept widgets; a widget without a key prints no key. Default: the full tree"},
 			},
@@ -241,6 +242,7 @@ Supports the full ProbeScript syntax:
   Reading text:    store text of #total as amount (or store text of "Balance" as bal); use it later as <amount>. Needs a probe_agent that reports read_text
   Clipboard text:  copy text of #orderId to clipboard (or copy #orderId to clipboard, copy text of "Order id" to clipboard) puts the text a widget shows on the device clipboard and into <clipboard>, like Maestro copyTextFrom; copy "literal" to clipboard still copies a fixed text. Needs a probe_agent that reports read_text
   Erasing:         erase 5 characters backspaces the focused field 5 times (1 to 100); erase characters is 50, like Maestro eraseText. Needs a probe_agent that reports press_key
+  Typing:          type "XY" with no target inserts at the caret of the focused field, as Maestro inputText does, so erase 3 characters then type "XY" leaves what is left plus XY; type "XY" into #field sets the whole text of that field. An agent that does not report type_at_caret replaces the whole text and the run warns
   Scoped taps:     tap "Buy" in #card_a (a text or #id inside a container); tap "Buy" below #header (also above, left of, right of; an anchor is a text or #id); tap #card_a containing "Alpha" (the widget whose subtree holds a text or #id). Use them where the same text repeats in a list. Needs a probe_agent that reports scoped_selectors
   Several scopes:  tap "Buy" in #row in #list (a container inside a container, at any depth, nearest first; Maestro's nested childOf); tap #card containing "A" and "B" (a widget that holds every one of them; Maestro's containsDescendants with several items); an #id may carry a variable, tap #card_${N} or tap #${ROW_ID}, and the text of any selector may too, tap "${NAME}" (the value comes from -e, the environment or probe.yaml environment:, or a recipe argument). Needs a probe_agent that reports selector_chains
   App targets:     open the app with "-ui_test" "mode=fast" restarts the app with launch arguments (iOS process arguments; Android "key=value" string extras, a bare key is a true boolean extra; also set project.launch_arguments in probe.yaml for every launch). kill the app "com.other.app", clear app data "com.other.app" and open the app "com.other.app" act on another app on the device (an id is a bundle id or package name). clear keychain resets the keychain of an iOS simulator only and keeps the app data. After a launch with arguments the app reads them through ProbeLaunchArguments of flutter_probe_agent (current, has, value, listenable, waitFor): the agent cannot read process arguments or intent extras itself, so the CLI reports them after it connects
@@ -415,6 +417,10 @@ Supports the full ProbeScript syntax:
                      against "refs/home.png" to name the baseline image (a .png
                      inside the project folder) and within 95 percent for how
                      much of the picture must be unchanged (default: visual.threshold).
+                     A baseline that does not exist is created from the screenshot and
+                     the step PASSES with a warning that nothing was compared; pass
+                     --visual-require-baseline in flags (or visual.require_baseline: true
+                     in probe.yaml) to fail instead, like Maestro.
                      take screenshot "card" of "Card" also saves the picture cropped to that widget.
   Recipes:         recipe "name"(params) — reusable step sequences. A call gives
                      arguments by position (sign in as "a@b.co" with "pw") or by
@@ -443,6 +449,7 @@ Supports the full ProbeScript syntax:
 				"script": {Type: "string", Description: "Full ProbeScript content to run (e.g. 'test \"check\"\n  see \"Welcome\"')"},
 				"flags":  {Type: "string", Description: "Extra probe test flags (e.g. --timeout 10s, or -e USER=ana to set ${USER} for the script; a value has no spaces, use ${NAME:-default} in the script for a default)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
+				"port":   {Type: "string", Description: portPropDescription},
 				"format": {Type: "string", Description: formatPropDescription},
 			},
 		},
@@ -468,8 +475,9 @@ Key flags for the flags parameter:
   -e NAME=VALUE               set ${NAME} for the steps (repeatable, no spaces in the value; wins over the shell and probe.yaml environment:); a step may say ${NAME:-default}
   --shard-root <dir>          directory the shard keys are taken from (the same in every shard job)
   --host <ip> --token <tok>   WiFi mode for physical devices
-  --agent-port 48700          agent port (alias of --port); pair with the app's
-                               --dart-define=PROBE_PORT=48700 so simulators don't collide
+  --agent-port 48700          agent port (alias of --port); usually not needed: an iOS simulator is dialed on
+                               the port its own agent reports and an Android device on the first free host port
+                               from 48686, so two devices run at once. The port argument is the same value
   --grant notifications,camera  pre-grant OS permissions before the first test
                                (Android: pm grant; iOS simulator: simctl privacy; iOS
                                notifications: a watcher taps Allow when the alert appears)
@@ -497,7 +505,7 @@ Key flags for the flags parameter:
 
 For composite multi-device tests use the composite_devices parameter.
 
-Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts, crash (with --crash-evidence, a failed test whose app died: kind, summary, pid, files; the crash text and the log of the test are among the artifacts)}]}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
+Pass format "json" for a structured result instead of terminal text: {success, exit_code, total, passed, failed, skipped, duration_ms, results:[{name, file, status passed|failed|skipped, duration_ms, error, device, attempts, timed_out, source (the Dart file:line a generated test comes from), artifacts, crash (with --crash-evidence, a failed test whose app died: kind, summary, pid, files; the crash text and the log of the test are among the artifacts)}], warnings (the warnings the CLI printed, when there are any: a tests.execution_order name that matches no file, a compare screenshot that created its baseline and compared nothing)}. When the run produced no report (the CLI refused to start, or --output sent it to a file), the result has success, exit_code, error and the last lines of output.
 
 Clearing app data (the clear app data step) in a parallel or composite run needs the consent that the --yes flag gives. This tool does not carry that consent: a run started here (--parallel, composite_devices, several devices) refuses the clear on every device unless that device is one the person has allowed to be wiped without a question in their own settings (probe prefs). A --yes or -y in any argument is refused. The refused step fails with the hint to pass --yes, which the person runs from a terminal.
 
@@ -597,6 +605,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 				"name":   {Type: "string", Description: "Screenshot name (default: mcp_capture)"},
 				"device": {Type: "string", Description: "Target device id (serial or UDID; default: first available)"},
 				"source": {Type: "string", Description: "auto (default: the device's whole screen on a simulator or emulator, the Flutter surface elsewhere) | device | app (the Flutter surface only)"},
+				"port":   {Type: "string", Description: portPropDescription},
 			},
 		},
 	},
@@ -813,6 +822,15 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		args = map[string]string{}
 	}
 
+	// FP-281: the port argument of the tools that talk to the agent becomes --agent-port of the probe test they run.
+	if portTools[params.Name] {
+		merged, err := mergePortArg(args["flags"], args["port"])
+		if err != nil {
+			return errResp(req.ID, -32602, err.Error())
+		}
+		args["flags"] = merged
+	}
+
 	switch params.Name {
 	case "list_devices":
 		return s.listDevices(req.ID)
@@ -831,7 +849,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "set_permissions":
 		return s.setPermissions(req.ID, params.Arguments)
 	case "get_widget_tree":
-		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true", args["format"])
+		return s.getWidgetTree(req.ID, args["device"], args["compact"] == "true", args["format"], portOnlyFlags(args["port"]))
 	case "read_test":
 		return s.readTest(req.ID, args["path"])
 	case "write_test":
@@ -885,6 +903,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
 		return s.takeScreenshot(req.ID, args["name"], args["device"], args["source"])
+		return s.takeScreenshot(req.ID, args["name"], args["device"], portOnlyFlags(args["port"]))
 	case "studio_open_workspace", "studio_list_devices", "studio_connect", "studio_run_file", "studio_run_script", "studio_cancel",
 		"studio_run_state", "studio_results", "studio_screenshot", "studio_widget_tree", "studio_ui_state",
 		"studio_list_dir", "studio_read_file", "studio_disconnect":
@@ -990,12 +1009,12 @@ func (s *Server) migrateMaestro(id any, source, output, inlineYAML, format strin
 }
 
 // getWidgetTree is get_widget_tree; compact reduces the dump to keyed widgets and controls (compactWidgetTree).
-func (s *Server) getWidgetTree(id any, deviceID string, compact bool, format string) *mcpResponse {
+func (s *Server) getWidgetTree(id any, deviceID string, compact bool, format, portFlags string) *mcpResponse {
 	if format != "" && format != "text" && format != "json" {
 		return errResp(id, -32602, "format must be \"text\" or \"json\"")
 	}
 	script := "test \"mcp_widget_tree\"\n  dump widget tree\n"
-	out, err := s.runInlineScript(script, "", deviceID)
+	out, err := s.runInlineScript(script, portFlags, deviceID)
 	if err != nil {
 		return textResp(id, out, err)
 	}
@@ -1115,7 +1134,7 @@ func (s *Server) runScript(id any, script, flags, deviceID string) *mcpResponse 
 }
 
 // formatPropDescription documents the format argument of the run tools.
-const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device). The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
+const formatPropDescription = "\"json\" returns a structured result: success, exit_code, total, passed, failed, skipped, duration_ms and one entry per test (name, file, status, duration_ms, error, device) and warnings when the CLI printed any. The run gets --format json; a --format other than json in flags is refused. Default: text, the CLI's terminal output"
 
 // testRunProps are the arguments shared by run_tests and start_tests.
 var testRunProps = map[string]mcpProp{
@@ -1125,6 +1144,7 @@ var testRunProps = map[string]mcpProp{
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
 	"test_output_dir":   {Type: "string", Description: "Folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history): probe test --test-output-dir, like Maestro's. Overrides reports_folder of probe.yaml (default: reports). Which files run, and in which order, is set by tests.include and tests.execution_order in probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
+	"port":              {Type: "string", Description: portPropDescription},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available). With --shard-split/--shard-all in flags: a comma-separated list of the N devices to use (a,b)"},
 	"format":            {Type: "string", Description: formatPropDescription},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
@@ -1254,6 +1274,7 @@ func (s *Server) generateTest(id any, prompt, output string) *mcpResponse {
 }
 
 func (s *Server) takeScreenshot(id any, rawName, deviceID, source string) *mcpResponse {
+func (s *Server) takeScreenshot(id any, rawName, deviceID, portFlags string) *mcpResponse {
 	name := mcpShotName(rawName)
 	flags, err := screenshotSourceFlag(source)
 	if err != nil {
@@ -1265,6 +1286,7 @@ func (s *Server) takeScreenshot(id any, rawName, deviceID, source string) *mcpRe
 	}
 	started := time.Now()
 	cmdOut, _ := run(mcpShotScript(name), flags, deviceID)
+	cmdOut, _ := run(mcpShotScript(name), portFlags, deviceID)
 
 	f, latestPath, err := findMCPScreenshot(filepath.Join("reports", "screenshots"), name, started)
 	if err != nil {
@@ -1815,4 +1837,56 @@ func jsonResp(id any, value any) *mcpResponse {
 			"content": []map[string]any{{"type": "text", "text": string(data)}},
 		},
 	}
+}
+
+// portPropDescription documents the port argument of the tools that talk to the agent (FP-281).
+const portPropDescription = "Agent port as a number in text (--agent-port of the CLI). Leave it out: an iOS simulator is dialed on the port its own agent reports (the agent of a second simulator moves up from 48686), and an Android device is forwarded on the first free host port from 48686, so two devices run at once without a port. Pass it only to pin one (the app built with --dart-define=PROBE_PORT=<n>); a pinned port that is busy is an error that names the holder. Not combinable with --agent-port or --port in flags"
+
+// portTools are the tools whose port argument is turned into --agent-port.
+var portTools = map[string]bool{"get_widget_tree": true, "take_screenshot": true, "run_script": true, "run_tests": true, "start_tests": true}
+
+// parsePortArg checks the port argument: a whole number from 1 to 65535 (an empty one is none). The error text is what the client sees.
+func parsePortArg(port string) (int, error) {
+	port = strings.TrimSpace(port)
+	if port == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+		return 0, fmt.Errorf("port must be a whole number from 1 to 65535, got %q", boundedArg(port))
+	}
+	return n, nil
+}
+
+// boundedArg shortens a client-supplied value before it goes into an error text.
+func boundedArg(s string) string {
+	if len(s) > 40 {
+		return s[:40] + "..."
+	}
+	return s
+}
+
+// portOnlyFlags is the --agent-port flag for a port argument, or "" for none or an invalid one (the dispatcher has refused an invalid one already).
+func portOnlyFlags(port string) string {
+	n, err := parsePortArg(port)
+	if err != nil || n == 0 {
+		return ""
+	}
+	return "--agent-port " + strconv.Itoa(n)
+}
+
+// mergePortArg adds --agent-port for the port argument to the flags string. A flags string that already names the port (--agent-port or --port, with or without
+// =) is refused with the port argument: two answers to one question.
+func mergePortArg(flags, port string) (string, error) {
+	n, err := parsePortArg(port)
+	if err != nil || n == 0 {
+		return flags, err
+	}
+	for _, f := range strings.Fields(flags) {
+		name, _, _ := strings.Cut(f, "=")
+		if name == "--agent-port" || name == "--port" {
+			return "", fmt.Errorf("the port argument and %s in flags both set the agent port: use one", name)
+		}
+	}
+	return strings.TrimSpace(flags + " --agent-port " + strconv.Itoa(n)), nil
 }

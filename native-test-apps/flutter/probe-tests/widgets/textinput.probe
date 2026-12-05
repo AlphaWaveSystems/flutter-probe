@@ -121,3 +121,21 @@ test "erase characters removes up to 50 characters"
   erase characters
   see "Target: 01234567890123456789"
   don't see "Target: 012345678901234567890123"
+
+# FP-279: `type "text"` with no target inserts at the caret of the focused field (Maestro's inputText), so what is left after `erase` stays.
+# `type "text" into #field` sets the whole text. Needs a probe_agent that reports type_at_caret; an older one replaces the text and warns.
+test "a type with no target adds to the text that is left after an erase"
+  scroll down until #wf_target_field appears
+  type "abcdefgh" into #wf_target_field
+  erase 3 characters
+  type "XY"
+  see "Target: abcdeXY"
+  see #wf_target_field matching "^abcdeXY$"
+
+test "a type with no target adds to a field that already holds text, type into replaces it"
+  scroll down until #wf_target_field appears
+  type "abc" into #wf_target_field
+  type "def"
+  see "Target: abcdef"
+  type "xyz" into #wf_target_field
+  see "Target: xyz"

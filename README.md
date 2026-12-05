@@ -653,7 +653,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--exclude-tags <tags>` | — | Skip tests with any of these tags (comma-separated, repeatable), applied after the include tags. `defaults.exclude_tags` sets a default |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |
-| `--agent-port <n>` | `48686` | Agent port (alias of `--port`); pair with the app's `--dart-define=PROBE_PORT=<n>` so two simulators can't collide. A failed dial names the process holding the port |
+| `--agent-port <n>` | `48686` | Agent port (alias of `--port`). Leave it out and two devices run at once: an iOS simulator is dialed on the port its own agent reports, an Android device is forwarded on the first free host port from 48686. Pin it (with the app's `--dart-define=PROBE_PORT=<n>`) only to choose; a pinned port that is busy is an error that names the holder |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera` (Android `pm grant`, iOS simulator `simctl privacy`; iOS notifications: a watcher taps Allow when the alert appears) |
 | `--ai-triage` | off | Optional: after the run, explain failures with the configured `ai:` model (advisory; never changes results) |
 | `--analyze` | off | Optional, opt in: after each test that passes, the vision model of the `ai:` block reviews its final screen for spelling, layout and UI defects and an HTML report is written (`analysis.html` in the reports folder). Needs `ai:` in `probe.yaml` (`provider: local` keeps screenshots on your machine); `ai.redact` regions are blacked out before sending. Advisory; never changes results or the exit code. `--analyze-steps` also reviews the screen after every step (at most 20 screens per test); `--analyze-report FILE` sets the report path |
@@ -819,6 +819,7 @@ Configure sensitivity in `probe.yaml`:
 visual:
   threshold: 0.5    # max % of pixels allowed to differ
   pixel_delta: 8    # per-pixel color tolerance (0–255)
+  require_baseline: false  # true: a missing baseline image fails the step instead of being created (CI)
 ```
 
 ## AI-Powered Visual Assertions

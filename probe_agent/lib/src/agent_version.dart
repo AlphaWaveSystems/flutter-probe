@@ -26,5 +26,6 @@ const List<String> probeAgentCapabilities = [
   'selector_state',
   'swipe_from',
   'text_match',
+  'type_at_caret',
   'waits_for_view_size',
 ];
