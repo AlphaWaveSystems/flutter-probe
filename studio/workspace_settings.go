@@ -31,6 +31,9 @@ type WorkspaceSettings struct {
 	AndroidDeviceID         string `json:"androidDeviceId"`         // probe.yaml: device.android_device_id
 	AIContextRunResults     bool   `json:"aiContextRunResults"`     // probe.yaml: studio.ai_context.run_results (off unless set)
 	AIContextWidgetTree     bool   `json:"aiContextWidgetTree"`     // probe.yaml: studio.ai_context.widget_tree (off unless set)
+	// Environment is probe.yaml's environment: block, the ${NAME} values a run reads below the shell's own environment and -e (FP-270). Save
+	// writes only the names that differ from Base, one line each, and leaves the rest of the block (and its comments) as it is.
+	Environment map[string]string `json:"environment,omitempty"`
 	// IOSDeviceIDProblem says why the iOS device in probe.yaml is refused (it is not a UDID): the form shows the value and this, so it can be
 	// fixed here; a run refuses that probe.yaml until then. Load sets it; Save ignores it.
 	IOSDeviceIDProblem string `json:"iosDeviceIdProblem,omitempty"`
@@ -71,6 +74,7 @@ func (a *App) LoadWorkspaceSettings(workspace string) (WorkspaceSettings, error)
 		AndroidDeviceID:         cfg.Device.AndroidDeviceID,
 		AIContextRunResults:     ai.RunResults,
 		AIContextWidgetTree:     ai.WidgetTree,
+		Environment:             copyEnvironment(cfg.Env),
 		IOSDeviceIDProblem:      problem,
 	}, nil
 }
@@ -123,6 +127,15 @@ func (a *App) SaveWorkspaceSettings(workspace string, s WorkspaceSettings) error
 	// device.ios_device_id follows the CLI's rule (config load): a simulator UDID or a device UDID, or nothing.
 	if id := strings.TrimSpace(s.IOSDeviceID); s.IOSDeviceID != base.IOSDeviceID && id != "" && !ios.ValidSimulatorUDID(id) && !ios.ValidDeviceUDID(id) {
 		return fmt.Errorf("iosDeviceId %q is not a UDID: use the UDID of a simulator or of a device, as `probe device list` shows it", id)
+	}
+	envSet, envDrop, err := environmentChanges(s.Environment, base.Environment)
+	if err != nil {
+		return err
+	}
+	for _, name := range append(append([]string(nil), envDrop...), envNamesSorted(envSet)...) {
+		if diskRead && !sameEnvEntry(disk.Environment, base.Environment, name) {
+			return fmt.Errorf("probe.yaml changed on disk since the form was loaded (the environment variable %s): close Settings and open it again, then make the change again", name)
+		}
 	}
 	type edit struct {
 		name    string
@@ -179,6 +192,16 @@ func (a *App) SaveWorkspaceSettings(workspace string, s WorkspaceSettings) error
 			err = y.set(e.value, e.path...)
 		}
 		if err != nil {
+			return err
+		}
+	}
+	for _, name := range envDrop {
+		if err := y.remove("environment", name); err != nil {
+			return err
+		}
+	}
+	for _, name := range envNamesSorted(envSet) {
+		if err := y.set(envSet[name], "environment", name); err != nil {
 			return err
 		}
 	}

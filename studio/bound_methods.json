@@ -616,6 +616,22 @@
    ]
   },
   {
+   "method": "GetScreenSelectors",
+   "category": "device",
+   "does": "The texts and keys on the connected app's screen, for the editor's suggestions.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [
+    "devices"
+   ],
+   "confirm": "none",
+   "tests": [
+    "TestGetScreenSelectorsNeedsAConnectionAndAnAgentThatReports"
+   ]
+  },
+  {
    "method": "HTTPExchange",
    "category": "device",
    "does": "One recorded HTTP exchange of the app, redacted and cut.",

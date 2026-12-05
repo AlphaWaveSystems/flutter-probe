@@ -1111,6 +1111,22 @@ export namespace main {
 	        this.fill = source["fill"];
 	    }
 	}
+	export class ScreenSelectors {
+	    texts: string[];
+	    keys: string[];
+	    partial: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ScreenSelectors(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.texts = source["texts"];
+	        this.keys = source["keys"];
+	        this.partial = source["partial"];
+	    }
+	}
 	export class SelectorFix {
 	    id: string;
 	    suggestion: string;
@@ -1375,6 +1391,7 @@ export namespace main {
 	    androidDeviceId: string;
 	    aiContextRunResults: boolean;
 	    aiContextWidgetTree: boolean;
+	    environment?: {[key: string]: string};
 	    iosDeviceIdProblem?: string;
 	    base?: WorkspaceSettings;
 	
@@ -1394,6 +1411,7 @@ export namespace main {
 	        this.androidDeviceId = source["androidDeviceId"];
 	        this.aiContextRunResults = source["aiContextRunResults"];
 	        this.aiContextWidgetTree = source["aiContextWidgetTree"];
+	        this.environment = source["environment"];
 	        this.iosDeviceIdProblem = source["iosDeviceIdProblem"];
 	        this.base = this.convertValues(source["base"], WorkspaceSettings);
 	    }

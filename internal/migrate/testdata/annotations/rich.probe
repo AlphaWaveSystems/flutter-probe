@@ -99,6 +99,50 @@ test "everything the migration writes"
     wait 1 seconds
   if platform is android
     tap "Allow"
+  press lock
+  press volume down
+  set font scale 1.3
+  set font scale "accessibility-large"
+  toggle appearance
+  toggle airplane mode
+  start recording "flow"
+  stop recording
+  unset permission "camera"
+  unset all permissions
+  erase 5 characters
+  copy text of "Order"
+  tap "Save" enabled
+  tap exact "Save"
+  tap regex "Item [0-9]+"
+  tap #card containing "Alpha"
+  tap "Buy" in #card_a
+  tap "Map" at 25%, 75%
+  tap "Item" 3 times every 200 ms
+  double tap at 10%, 20%
+  long press at 10%, 20%
+  swipe from 50%, 80% to 50%, 20% over 300 ms
+  swipe right on "Menu" from 2 percent over 30 percent
+  open the app "com.other.app"
+  open the app with "--reset"
+  kill the app "com.other.app"
+  clear app data "com.other.app"
+  take screenshot "cart" of "Cart"
+  compare screenshot "cart" of "Cart" against "refs/cart.png" within 95 percent
+  wait until "Total" appears matching "[0-9]+"
+  repeat until #done appears up to 3 times
+    wait 1 seconds
+  if "<n>" equals "3"
+    tap "Three"
+  if response "/api/me" json "data.plan" equals "pro"
+    tap "Premium"
+  otherwise
+    tap "Upgrade"
+  travel to
+    37.7749, -122.4194
+    37.7849, -122.4094
+  over 10 seconds
+  when the app calls PATCH "/api/profile"
+    respond with network failure after 2 seconds
   close keyboard
   open link "https://example.com" in the app
   # TODO: something the converter could not do

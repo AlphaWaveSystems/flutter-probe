@@ -85,7 +85,7 @@ Renaming or misspelling `LoginKeys.email` is then an analyzer error and the buil
 
 ## Available steps
 
-There are 99 step classes. Common ones:
+There are 117 step classes. Common ones:
 
 | Step | Emits |
 |---|---|
@@ -105,8 +105,16 @@ There are 99 step classes. Common ones:
 | `TapInWebView(css: '#pay')` / `TapNative('X')` / `TapSystemDialog('Allow')` | `tap css:"#pay" in webview` / `tap native "X"` / `tap "Allow" in system dialog` |
 | `SeeResponse.status('/api/me', 200)` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `see response "/api/me" status 200` / `see memory below 300 MB` |
 | `SetLanguage('de')` / `Tap(selector: L10nSel('key'))` / `ProbeSuite(uses: [...])` | `set language "de"` / `tap l10n "key"` / `use "..."` |
+| `PressDeviceKey(DeviceKey.lock)` / `TapAt(ScreenPoint.percent(50, 25))` / `SwipeBetween(a, b, overMs: 300)` | `press lock` / `tap at 50%, 25%` / `swipe from ... to ... over 300 ms` |
+| `Tap(text: 'Save', state: SeeState.enabled)` / `Tap(text: 'Map', at: ScreenPoint.percent(25, 75))` / `Tap(text: 'Item', times: 3)` | `tap "Save" enabled` / `tap "Map" at 25%, 75%` / `tap "Item" 3 times` |
+| `TextSel.exact('Save')` / `TextSel.regex('Item [0-9]+')` / `ScopedSel(IdSel('card'), ScopeRelation.containing, TextSel('A'))` | `exact "Save"` / `regex "Item [0-9]+"` / `#card containing "A"` |
+| `Swipe.up(on: TextSel('Feed'), startPercent: 80, distancePercent: 30)` / `Scroll.down(until: TextSel('End'))` | `swipe up "Feed" from 80 percent over 30 percent` / `scroll down until "End" appears` |
+| `SetFontScale.factor(1.3)` / `SetDarkMode(true)` / `ToggleAppearance()` / `StartRecording('flow')` / `UnsetPermission('camera')` / `WaitIdle()` / `Erase(5)` / `CopyText(TextSel('X'))` | `set font scale 1.3` / `set dark mode on` / `toggle appearance` / `start recording "flow"` / `unset permission "camera"` / `wait until idle` / `erase 5 characters` / `copy text of "X"` |
+| `Open(appId: 'com.other')` / `Kill(appId: ...)` / `OpenLink(url, inApp: true)` / `TakeScreenshot('a', of: IdSel('logo'))` / `CompareScreenshot('a', against: 'b.png', withinPercent: 95)` | `open the app "com.other"` / `kill the app "..."` / `open link "url" in the app` / `take screenshot "a" of #logo` / `compare screenshot "a" against "b.png" within 95 percent` |
+| `If.platform('ios')` / `If.value('<n>', AssertOp.equals, expected: '3')` / `If.response(SeeResponse.status('/api/me', 200))` / `Repeat.whileAppears('More')` / `Repeat.untilValue(...)` | `if platform ios` / `if "<n>" equals "3"` / `if response ... status 200` / `repeat while "More" appears` / `repeat until "<n>" ...` |
+| `Mock(method: HttpMethod.patch, path: '/x', afterSeconds: 3)` / `Mock.networkFailure(...)` / `CallHttp(..., headers: ['X-Id: 7'])` / `Travel([Waypoint(1, 2)], overSeconds: 10)` / `RecipeStep('add', named: {'qty': 2})` | `respond with 200 after 3 seconds` / `respond with network failure` / `with header "X-Id: 7"` / `travel to` block / `add qty=2` |
 
-See the full step reference in the package source under `lib/src/steps.dart`. ProbeScript forms with no annotation yet are listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` in the repository; a repository test fails when a grammar production has neither a step class (`probe_gen/test/grammar_annotation_map.txt`) nor a line in that file.
+See the full step reference in the package source under `lib/src/steps.dart`. Every production of the ProbeScript grammar has an annotation form (FP-242): a repository test fails when a grammar production has neither a step class (`probe_gen/test/grammar_annotation_map.txt`) nor a line, with the reason, in `probe_gen/test/grammar_exclusions.txt` (empty today).
 
 ## Migrating Maestro flows
 

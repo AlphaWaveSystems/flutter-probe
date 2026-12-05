@@ -33,6 +33,35 @@ test.describe("Studio with a device", () => {
     }
   });
 
+  test("ss-01 after tap and see the editor suggests the texts and keys on the screen", async ({ page }) => {
+    await openStudio(page);
+    await connect(page);
+    const widget = page.locator("#editor .suggest-widget");
+    await page.locator("#editor .view-lines").click();
+    await page.keyboard.press("Meta+a");
+    await page.keyboard.press("Backspace");
+    // after `tap ` and a `#`: the keys of the fixture's screen
+    await page.keyboard.type("tap #counter");
+    await expect(widget).toContainText("#counter_button", { timeout: 15_000 });
+    await expect(widget).toContainText("on screen · key");
+    await page.screenshot({ path: path.join(path.dirname(workspace), "ss-01-keys.png") });
+    await page.keyboard.press("Escape");
+    // after `see "`: the texts, quoted by the lexer's rules; accepting one writes a complete step
+    await page.keyboard.press("Meta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type('see "Tap M');
+    await expect(widget).toContainText('"Tap Me"', { timeout: 15_000 });
+    await page.screenshot({ path: path.join(path.dirname(workspace), "ss-01-texts.png") });
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#editor .view-lines")).toContainText('see "Tap Me"');
+    await expect(page.locator("#editor .view-lines")).not.toContainText('see "Tap Me""'); // the editor's closing quote was replaced, not doubled
+    // anywhere else the screen is not offered
+    await page.keyboard.press("Meta+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("open the app ");
+    await expect(widget).not.toContainText("on screen");
+  });
+
   test("10 the device picker lists the named simulator", async ({ page }) => {
     await openStudio(page);
     await page.click("#btn-refresh");
@@ -182,6 +211,11 @@ test.describe("Studio with the shared device view", () => {
     await expect(page.locator("#btn-insert-tap")).toBeEnabled();
     await page.locator("#btn-insert-tap").click();
     await expect(page.locator("#editor .view-lines")).toContainText("tap #counter_button");
+    // "+ see" writes a see step for the same selection, on a new line below
+    await expect(page.locator("#btn-insert-see")).toBeEnabled();
+    await page.locator("#btn-insert-see").click();
+    await expect(page.locator("#editor .view-lines")).toContainText("see #counter_button");
+    await page.screenshot({ path: path.join(path.dirname(workspace), "ss-36-insert.png") });
     // The selector chip covers the bottom of the screen: dismiss it before using the navigation bar.
     await page.locator("#device-view button", { hasText: "Clear" }).click();
 

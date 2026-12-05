@@ -14,8 +14,8 @@
 # scripts/authoring_surfaces_test.go checks this file: every class named exists, every concrete step class is named by some line, every
 # production it names exists in grammar.md and every step production of grammar.md has a line.
 tap-step :: ^tap\b :: native|\bat\b|webview|system dialog :: Tap
-point-step :: ^(tap|double tap|long press) at\b :: :: -
-swipe-point-step :: ^swipe from\b :: :: -
+point-step :: ^(tap|double tap|long press) at\b :: :: TapAt,DoubleTapAt,LongPressAt
+swipe-point-step :: ^swipe from\b :: :: SwipeBetween
 tap-native-step :: ^tap native\b :: :: TapNative
 long-press-step :: ^long press\b :: \bat\b :: LongPress
 double-tap-step :: ^double tap\b :: \bat\b :: DoubleTap
@@ -43,7 +43,7 @@ read-ai-step :: ^read\b.*with ai :: :: ReadWithAi
 wait-duration-step :: ^wait (\d|n\b) :: :: WaitFor
 wait-until-step :: ^wait until\b :: webview|any of|idle|network|system dialog|response :: WaitUntil
 wait-any-step :: ^wait until any of\b :: :: WaitUntilAnyOf
-wait-idle-step :: ^wait (until )?idle\b :: :: ?
+wait-idle-step :: ^wait (until )?idle\b :: :: WaitIdle
 wait-animations-step :: ^wait (for )?animation :: :: WaitForAnimations
 wait-network-step :: ^wait (until|for) network\b :: :: WaitForNetworkIdle
 wait-id-step :: ^wait #\w :: :: ?
@@ -66,7 +66,7 @@ go-back-step :: ^go back\b :: :: GoBack
 press-key-step :: ^press\b :: enter|home|lock|power|volume :: Press[deprecated]
 press-enter-step :: ^press enter\b :: :: Press[deprecated]
 press-home-step :: ^press home\b :: :: Press[deprecated]
-press-device-key-step :: ^press (lock|power|volume)\b :: :: -
+press-device-key-step :: ^press (lock|power|volume)\b :: :: PressDeviceKey
 shake-step :: ^shake\b :: :: Shake
 pause-step :: ^pause\b :: :: Pause
 log-step :: ^log\b :: :: Log
@@ -74,27 +74,27 @@ background-app-step :: ^background\b :: :: BackgroundApp
 foreground-app-step :: ^bring\b :: :: ForegroundApp
 rotate-step :: ^rotate\b :: :: Rotate
 permission-step :: ^(allow|deny) permission\b :: :: AllowPermission,DenyPermission
-unset-permission-step :: ^unset (all )?permission :: :: -
+unset-permission-step :: ^unset (all )?permission :: :: UnsetPermission,UnsetAllPermissions
 grant-revoke-step :: ^(grant|revoke)\b :: :: GrantAllPermissions,RevokeAllPermissions
-copy-text-step :: ^copy (the )?(text of|#) :: :: -
+copy-text-step :: ^copy (the )?(text of|#) :: :: CopyText
 copy-step :: ^copy\b :: text of|#\w :: CopyToClipboard
 paste-step :: ^paste\b :: :: PasteFromClipboard
-erase-step :: ^erase\b :: :: -
+erase-step :: ^erase\b :: :: Erase
 set-location-step :: ^set location\b :: :: SetLocation
 set-language-step :: ^set language\b :: :: SetLanguage
 set-appearance-step :: ^set appearance\b :: :: SetAppearance
 set-airplane-step :: ^set airplane\b :: :: SetAirplaneMode
-set-dark-mode-step :: ^set dark mode\b :: :: -
-set-orientation-step :: ^set orientation\b :: :: -
-set-font-scale-step :: ^set font scale\b :: :: -
-toggle-appearance-step :: ^toggle appearance\b :: :: -
-toggle-airplane-step :: ^toggle airplane mode\b :: :: -
-start-recording-step :: ^start recording\b :: :: -
-stop-recording-step :: ^stop recording\b :: :: -
+set-dark-mode-step :: ^set dark mode\b :: :: SetDarkMode
+set-orientation-step :: ^set orientation\b :: :: SetOrientation
+set-font-scale-step :: ^set font scale\b :: :: SetFontScale
+toggle-appearance-step :: ^toggle appearance\b :: :: ToggleAppearance
+toggle-airplane-step :: ^toggle airplane mode\b :: :: ToggleAirplaneMode
+start-recording-step :: ^start recording\b :: :: StartRecording
+stop-recording-step :: ^stop recording\b :: :: StopRecording
 verify-browser-step :: ^verify external browser\b :: :: VerifyExternalBrowser
 add-media-step :: ^add media\b :: :: AddMedia
 take-screenshot-step :: ^take screenshot\b :: \bof ["#]|^take screenshot of\b :: TakeScreenshot
-screenshot-crop :: ^take screenshot\b.*\bof\b :: :: -
+screenshot-crop :: ^take screenshot\b.*\bof\b :: :: TakeScreenshot
 compare-screenshot-step :: ^compare screenshot\b :: :: CompareScreenshot
 dump-tree-step :: ^dump\b :: :: DumpWidgetTree
 save-logs-step :: ^save (device )?logs\b :: :: SaveLogs
@@ -115,18 +115,18 @@ see-response-step :: ^see response\b :: :: SeeResponse
 store-response-step :: ^store response\b :: :: StoreResponse
 see-requests-step :: ^see (exactly|no)\b.*request :: :: SeeRequests
 clear-requests-step :: ^clear recorded request :: :: ClearRecordedRequests
-travel-step :: ^travel\b :: :: -
+travel-step :: ^travel\b :: :: Travel
 recipe-call-step :: ? :: :: RecipeStep
 sync-step :: ^sync\b :: :: Sync
 composite-def :: ^composite test\b :: :: OnDevice
 optional-mod :: \boptional$ :: :: Optional
 timed-step :: \bwithin (\d|n\b) :: :: Within
 if-visible :: \bif visible$ :: :: ?
-element-point :: \bat \d+% :: :: -
-swipe-start :: \bfrom \d+ percent :: :: -
-swipe-distance :: \bover \d+ percent :: :: -
-waypoint-line :: ? :: :: -
-containing-suffix :: \bcontaining\b :: :: -
-match-mode :: \b(exact|regex) " :: :: -
-state-filter :: ^(tap|long press|double tap|clear|toggle|type) .*\b(enabled|disabled|checked|focused|selected|filled|empty)\b :: :: -
+element-point :: \bat \d+% :: :: Tap,DoubleTap,LongPress
+swipe-start :: \bfrom \d+ percent :: :: Swipe
+swipe-distance :: \bover \d+ percent :: :: Swipe
+waypoint-line :: ? :: :: Travel
+containing-suffix :: \bcontaining\b :: :: ScopedSel
+match-mode :: \b(exact|regex) " :: :: TextSel
+state-filter :: ^(tap|long press|double tap|clear|toggle|type) .*\b(enabled|disabled|checked|focused|selected|filled|empty)\b :: :: Tap,DoubleTap,LongPress,Clear
 (none) :: :: :: Pinch[deprecated; the parser has no pinch step]

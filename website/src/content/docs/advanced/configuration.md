@@ -332,6 +332,7 @@ test "sign in"
 - Built-ins that need no entry: `${PROBE_DEVICE_ID}`, `${PROBE_SHARD_INDEX}` and `${PROBE_SHARD_COUNT}` (the shard of a `--shard N/M`, `--shard-split N` or `--shard-all N` run; unset when the run is not sharded).
 - A value that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output, like a `${NAME}` value.
 - `probe lint` knows these names, so a `<NAME>` from this section is not reported as undefined.
+- Probe Studio edits this block in Workspace settings (**Environment**, one `NAME=VALUE` per line), see [Probe Studio](/tools/studio/).
 
 ## Platform-Specific Configs
 

@@ -195,6 +195,10 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .dim { color: var(--fg-dim); }
 .dirty-marker { color: var(--warn); font-size: 10px; }
 .fps-label { font-size: 10px; color: var(--fg-dim); text-transform: none; letter-spacing: 0; }
+/* The device pane's header holds the label, Settings, + tap and + see: the buttons keep their one line, the label gives way. */
+#device-pane .pane-title { gap: 6px; }
+#device-pane .pane-title .btn-mini { flex: none; white-space: nowrap; }
+#device-pane .pane-title .fps-label { flex: 1 1 0; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ------------------------------------------------------------------
    File browser
@@ -491,6 +495,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   border-radius: var(--radius); color: var(--fg-strong); font-size: 12px;
 }
 .settings-row input { min-width: 0; width: 100%; }
+.settings-row textarea {
+  padding: 6px 10px; box-sizing: border-box; min-width: 0; width: 100%; resize: vertical;
+  background: var(--bg-1); border: 1px solid var(--border-strong);
+  border-radius: var(--radius); color: var(--fg-strong);
+  font-family: ui-monospace, SF Mono, Menlo, monospace; font-size: 12px;
+}
+.settings-row.settings-env { align-items: start; }
 /* The settings card grows with the AI section, so it scrolls instead of leaving the window. */
 #settings-overlay .overlay-card { width: min(540px, 92vw); max-height: 90vh; overflow-y: auto; }
 .settings-form fieldset {

@@ -23,6 +23,7 @@ import (
 const (
 	grammarPageRel     = "website/src/content/docs/probescript/grammar.md"
 	annotationStepsRel = "probe_annotation/lib/src/steps.dart"
+	annotationSelsRel  = "probe_annotation/lib/src/selectors.dart" // FP-242: selector forms (match modes, scopes) are classes here
 	annotationMapRel   = "probe_gen/test/grammar_annotation_map.txt"
 	exclusionsRel      = "probe_gen/test/grammar_exclusions.txt"
 )
@@ -116,7 +117,7 @@ func checkAnnotationCoverage(grammarMD, stepsDart, mapText, exclusionText string
 		for _, c := range strings.Split(list, ",") {
 			c = strings.TrimSpace(c)
 			if !classes[c] {
-				problems = append(problems, fmt.Sprintf("%s: %q maps to %q, which is not a class in steps.dart", annotationMapRel, prod, c))
+				problems = append(problems, fmt.Sprintf("%s: %q maps to %q, which is not a class in steps.dart or selectors.dart", annotationMapRel, prod, c))
 			}
 		}
 	}
@@ -144,7 +145,7 @@ func checkAnnotationCoverage(grammarMD, stepsDart, mapText, exclusionText string
 
 func TestEveryGrammarProductionHasAnAnnotationFormOrAnExclusion(t *testing.T) {
 	grammar := readRepoFile(t, grammarPageRel)
-	steps := readRepoFile(t, annotationStepsRel)
+	steps := readRepoFile(t, annotationStepsRel) + "\n" + readRepoFile(t, annotationSelsRel)
 	mapText := readRepoFile(t, annotationMapRel)
 	excl := readRepoFile(t, exclusionsRel)
 	for _, p := range checkAnnotationCoverage(grammar, steps, mapText, excl) {
@@ -157,7 +158,7 @@ func TestEveryGrammarProductionHasAnAnnotationFormOrAnExclusion(t *testing.T) {
 // check has gone blind.
 func TestGrammarAnnotationCoverageCatchesDrift(t *testing.T) {
 	grammar := readRepoFile(t, grammarPageRel)
-	steps := readRepoFile(t, annotationStepsRel)
+	steps := readRepoFile(t, annotationStepsRel) + "\n" + readRepoFile(t, annotationSelsRel)
 	mapText := readRepoFile(t, annotationMapRel)
 	excl := readRepoFile(t, exclusionsRel)
 
@@ -182,7 +183,7 @@ func TestGrammarAnnotationCoverageCatchesDrift(t *testing.T) {
 		{"a repeated mapping", grammar, steps, mapText + "tap-step | Tap\n", excl, `"tap-step" is listed twice`},
 		{"a mapped step is dropped", grammar, steps, strings.Replace(mapText, "toggle-step | Toggle\n", "", 1), excl, `"toggle-step" has no annotation form`},
 		{"a class is removed from the sources", grammar, strings.Replace(steps, "class Toggle extends Step", "class Flip extends Step", 1), mapText, excl, `"Toggle", which is not a class`},
-		{"an excluded production is dropped", grammar, steps, mapText, strings.Replace(excl, "travel-step |", "travel-gone |", 1), `"travel-gone" is not a production`},
+		{"a production moved from the map to the exclusions", grammar, steps, strings.Replace(mapText, "travel-step | Travel\n", "", 1), excl, `"travel-step" has no annotation form`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -194,6 +195,18 @@ func TestGrammarAnnotationCoverageCatchesDrift(t *testing.T) {
 			}
 			t.Errorf("the check did not report %q; it reported %v", c.want, problems)
 		})
+	}
+}
+
+// FP-242: the exclusions file is empty now, so the one path that lets a production without a class pass must be tested on a copy.
+func TestAnExclusionWithAReasonStillCoversAProduction(t *testing.T) {
+	grammar := readRepoFile(t, grammarPageRel)
+	steps := readRepoFile(t, annotationStepsRel) + "\n" + readRepoFile(t, annotationSelsRel)
+	mapText := readRepoFile(t, annotationMapRel)
+	excl := readRepoFile(t, exclusionsRel)
+	without := strings.Replace(mapText, "travel-step | Travel\n", "", 1)
+	if p := checkAnnotationCoverage(grammar, steps, without, excl+"travel-step | no class yet\n"); len(p) != 0 {
+		t.Errorf("a production with a reason in the exclusions must pass: %v", p)
 	}
 }
 

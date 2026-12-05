@@ -94,6 +94,12 @@ void main() {
   test('compiles and generates the output of probe migrate maestro --format annotations',
       () => runGolden('maestro_checkout'));
 
+  test('the forms the grammar had and the annotations did not (FP-242)',
+      () => runGolden('annotation_forms'));
+
+  test('the new forms at their boundaries, with quotes and next to modifiers (FP-242)',
+      () => runGolden('annotation_forms_edges'));
+
   test('press emits the eight keys, enter and home',
       () => runGolden('press_keys'));
 
@@ -474,6 +480,58 @@ class B {}
     stepTest("SetLanguage('')"): ['SetLanguage', 'language is empty'],
     stepTest("Tap(selector: L10nSel(''))"): ['Tap', 'empty key'],
     "$imp@ProbeSuite(uses: [''])\nclass U {}\n": ['ProbeSuite', 'use path is empty'],
+    // Forms added for FP-242
+    stepTest("SetOrientation('sideways')"): ['SetOrientation', 'orientation "sideways"'],
+    stepTest('SetFontScale.factor(5)'): ['SetFontScale', 'factor is 5.0'],
+    stepTest("SetFontScale.category('')"): ['SetFontScale', 'category is empty'],
+    stepTest("StartRecording('')"): ['StartRecording', 'name is empty'],
+    stepTest("UnsetPermission('')"): ['UnsetPermission', 'name is empty'],
+    stepTest('Erase(0)'): ['Erase', 'count is 0'],
+    stepTest('Erase(101)'): ['Erase', 'count is 101'],
+    stepTest('TapAt(ScreenPoint.percent(101, 0))'): ['TapAt', 'x is 101'],
+    stepTest('TapAt(ScreenPoint.pixels(-1, 0))'): ['TapAt', 'x is -1'],
+    stepTest('TapAt(ScreenPoint.pixels(1, 1), times: 1)'): ['TapAt', 'times is 1'],
+    stepTest('TapAt(ScreenPoint.pixels(1, 1), times: 2, everyMs: 0)'):
+        ['TapAt', 'everyMs is 0'],
+    stepTest('TapAt(ScreenPoint.pixels(1, 1), everyMs: 50)'):
+        ['TapAt', 'everyMs needs times'],
+    stepTest('SwipeBetween(ScreenPoint.percent(1, 1), ScreenPoint.pixels(1, 1))'):
+        ['SwipeBetween', 'same unit'],
+    stepTest('SwipeBetween(ScreenPoint.pixels(1, 1), ScreenPoint.pixels(2, 2), overMs: 0)'):
+        ['SwipeBetween', 'overMs is 0'],
+    stepTest("Tap(text: 'x', at: ScreenPoint.pixels(1, 1))"): ['Tap', 'percent only'],
+    stepTest('Swipe.up(startPercent: 10)'): ['Swipe', 'startPercent needs an on'],
+    stepTest("Swipe.up(on: TextSel('a'), startPercent: 0)"): ['Swipe', 'startPercent is 0'],
+    stepTest("Swipe.up(on: TextSel('a'), distancePercent: 101)"):
+        ['Swipe', 'distancePercent is 101'],
+    stepTest("Scroll.down(until: TypeSel('Foo'))"): ['Scroll', 'until takes a text or an id'],
+    stepTest("Open(appId: '')"): ['Open', 'appId is empty'],
+    stepTest("Kill(appId: '')"): ['Kill', 'appId is empty'],
+    stepTest("ClearAppData(appId: '')"): ['ClearAppData', 'appId is empty'],
+    stepTest("CompareScreenshot('a', withinPercent: 101)"):
+        ['CompareScreenshot', 'withinPercent is 101'],
+    stepTest("CompareScreenshot('a', withinPercent: 0)"):
+        ['CompareScreenshot', 'above 0'],
+    stepTest("Tap(text: 'a', times: 1)"): ['Tap', 'times is 1'],
+    stepTest("Tap(text: 'a', everyMs: 50)"): ['Tap', 'everyMs needs times'],
+    stepTest("Tap(text: 'a', times: 3, everyMs: 10001)"): ['Tap', 'everyMs is 10001'],
+    stepTest("CompareScreenshot('a', against: '')"): ['CompareScreenshot', 'against is empty'],
+    stepTest("WaitUntil.appears('a', matching: '')"): ['WaitUntil', 'matching is empty'],
+    stepTest("If.platform('windows')"): ['If', 'platform "windows" is not android or ios'],
+    stepTest("Repeat.whileAppears('x', maxTimes: 0)"): ['Repeat', 'maxTimes is 0'],
+    stepTest("Repeat.untilAppears('')"): ['Repeat', 'target is empty'],
+    stepTest("Mock(method: HttpMethod.get, path: '/a', afterSeconds: 0)"):
+        ['Mock', 'afterSeconds is 0'],
+    stepTest("CallHttp(method: HttpMethod.get, url: 'u', headers: ['no colon'])"):
+        ['CallHttp', 'header "no colon"'],
+    stepTest('Travel([])'): ['Travel', 'at least one waypoint'],
+    stepTest('Travel([Waypoint(91, 0)])'): ['Travel', 'lat is 91.0'],
+    stepTest('Travel([Waypoint(0, 0)], overSeconds: 0)'): ['Travel', 'overSeconds is 0'],
+    stepTest("RecipeStep('a', named: {'bad name': 1})"): ['RecipeStep', 'argument name "bad name"'],
+    stepTest("RecipeStep('a', named: {'x': true})"): ['RecipeStep', 'string or a number'],
+    stepTest("Tap(selector: ScopedSel(TypeSel('X'), ScopeRelation.inside, TextSel('y')))"):
+        ['Tap', 'ScopedSel takes a text or an id, not TypeSel'],
+    stepTest('Optional(Travel([Waypoint(0, 0)]))'): ['Optional', 'Travel cannot be optional'],
     // Composite tests
     "$imp@ProbeCompositeTest(name: 'c', devices: [Device('a b')])\nclass C {}\n":
         ['ProbeCompositeTest', 'device alias "a b"'],

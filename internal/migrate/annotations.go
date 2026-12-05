@@ -413,7 +413,6 @@ var (
 	gapMapped = func(what string) *annotationGap {
 		return &annotationGap{reason: "the migrator does not map " + what + " to an annotation step yet"}
 	}
-	gapForm = func(key, reason string) *annotationGap { return &annotationGap{key: key, reason: reason} }
 )
 
 // expr is the Dart expression of a step as lines, or the reason it has none.
@@ -457,9 +456,9 @@ func (w *annWriter) expr(s parser.Step, depth int) ([]string, *annotationGap) {
 	case parser.DartBlock:
 		return one("RunDart(%s)", dartString(st.Code)), nil
 	case parser.TravelStep:
-		return nil, gapForm("travel-step", "GPS route with waypoints and \"over N seconds\": no step class yet")
+		return travel(st)
 	case parser.MockBlock:
-		return nil, gapForm("mock-step", "a network mock: Mock has no fields for every part of it yet")
+		return mock(st)
 	case parser.SyncStep, parser.DeviceStep:
 		return nil, gapMapped("a multi-device step")
 	}
@@ -509,10 +508,10 @@ func selectorArgs(sel *parser.Selector) (string, *annotationGap) {
 	if sel == nil {
 		return "", gapMapped("a step with no target")
 	}
-	switch sel.Kind {
-	case parser.SelectorText:
+	switch {
+	case sel.Kind == parser.SelectorText && sel.Match == "":
 		return "text: " + dartString(sel.Text), nil
-	case parser.SelectorID:
+	case sel.Kind == parser.SelectorID:
 		return "id: " + dartString(strings.TrimPrefix(sel.Text, "#")), nil
 	}
 	expr, gap := selectorExpr(*sel)
@@ -522,16 +521,38 @@ func selectorArgs(sel *parser.Selector) (string, *annotationGap) {
 	return "selector: " + expr, nil
 }
 
+// textSelExpr writes the quoted text of a selector with its match mode: TextSel('x'), TextSel.exact('x') or TextSel.regex('x').
+func textSelExpr(text, match string) string {
+	switch match {
+	case parser.MatchExact:
+		return "TextSel.exact(" + dartString(text) + ")"
+	case parser.MatchRegex:
+		return "TextSel.regex(" + dartString(text) + ")"
+	}
+	return "TextSel(" + dartString(text) + ")"
+}
+
+// operandExpr writes the text or the #id of a scoped selector (the target, the container, the anchor) as a selector object.
+func operandExpr(text string, isID bool, match string) string {
+	if isID {
+		return "IdSel(" + dartString(strings.TrimPrefix(text, "#")) + ")"
+	}
+	return textSelExpr(text, match)
+}
+
 // selectorExpr writes a selector as a Selector object.
 func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 	switch sel.Kind {
 	case parser.SelectorText:
-		return "TextSel(" + dartString(sel.Text) + ")", nil
+		return textSelExpr(sel.Text, sel.Match), nil
 	case parser.SelectorID:
 		return "IdSel(" + dartString(strings.TrimPrefix(sel.Text, "#")) + ")", nil
 	case parser.SelectorType:
 		return "TypeSel(" + dartString(sel.Text) + ")", nil
 	case parser.SelectorOrdinal:
+		if sel.Match != "" {
+			return "", gapMapped("an exact or regex match on an ordinal selector")
+		}
 		if sel.Container != "" {
 			return fmt.Sprintf("Ordinal(%d, %s, container: %s)", sel.Ordinal, dartString(sel.Text), dartString(sel.Container)), nil
 		}
@@ -542,19 +563,23 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 		}
 		if sel.TargetID || sel.RefID {
 			return "", gapForm("containing-suffix", "an #id as an operand of in, below, above, left of and right of: the selector classes take text only")
+		if sel.TargetID || sel.RefID || sel.Match != "" {
+			return fmt.Sprintf("ScopedSel(%s, ScopeRelation.inside, %s)", operandExpr(sel.Text, sel.TargetID, sel.Match), operandExpr(sel.Container, sel.RefID, "")), nil
 		}
 		return fmt.Sprintf("InContainer(%s, container: %s)", dartString(sel.Text), dartString(sel.Container)), nil
 	case parser.SelectorRelational:
-		if sel.TargetID || sel.RefID {
-			return "", gapForm("containing-suffix", "an #id as an operand of in, below, above, left of and right of: the selector classes take text only")
-		}
+		relation := map[string]string{"below": "below", "above": "above", "left_of": "leftOf", "right_of": "rightOf"}[sel.Relation]
 		class := map[string]string{"below": "Below", "above": "Above", "left_of": "LeftOf", "right_of": "RightOf"}[sel.Relation]
 		if class == "" {
 			return "", gapMapped("the relation " + sel.Relation)
 		}
+		if sel.TargetID || sel.RefID || sel.Match != "" {
+			return fmt.Sprintf("ScopedSel(%s, ScopeRelation.%s, %s)", operandExpr(sel.Text, sel.TargetID, sel.Match), relation, operandExpr(sel.Anchor, sel.RefID, "")), nil
+		}
 		return fmt.Sprintf("%s(%s, anchor: %s)", class, dartString(sel.Text), dartString(sel.Anchor)), nil
 	case parser.SelectorContaining:
 		return "", gapForm("containing-suffix", "the \"containing\" selector (and the several operands of containing ... and ...): the selector classes take text only")
+		return fmt.Sprintf("ScopedSel(%s, ScopeRelation.containing, %s)", operandExpr(sel.Text, sel.TargetID, sel.Match), operandExpr(sel.Anchor, sel.RefID, "")), nil
 	}
 	return "", gapMapped("this selector")
 }
@@ -563,6 +588,9 @@ func selectorExpr(sel parser.Selector) (string, *annotationGap) {
 func fieldExpr(sel parser.Selector) (string, *annotationGap) {
 	switch sel.Kind {
 	case parser.SelectorText:
+		if sel.Match != "" {
+			return selectorExpr(sel)
+		}
 		return "Field(text: " + dartString(sel.Text) + ")", nil
 	case parser.SelectorID:
 		return "Field(id: " + dartString(strings.TrimPrefix(sel.Text, "#")) + ")", nil
@@ -570,38 +598,63 @@ func fieldExpr(sel parser.Selector) (string, *annotationGap) {
 	return selectorExpr(sel)
 }
 
-// matchModeGap is the gap for a selector that says how its text is compared (`exact "..."`, `regex "..."`): the selector classes write a substring
-// match only, so the mode would be lost without it.
-func matchModeGap(sel *parser.Selector) *annotationGap {
-	if sel != nil && sel.Match != "" {
-		return gapForm("match-mode", "the exact and regex text modes: the selector classes compare a substring only")
-	}
+// stateArg is the `, state: SeeState.x` argument for the state word after a selector (`tap "Save" enabled`), or "".
+func stateArg(sel *parser.Selector) string {
 	if sel != nil && sel.State != "" {
-		return gapForm("state-filter", "a state filter after the selector (tap \"Save\" enabled): the selector classes have no state")
+		return ", state: SeeState." + sel.State
 	}
-	return nil
+	return ""
+}
+
+// pointExpr writes a point as a ScreenPoint.
+func pointExpr(p *parser.Point) string {
+	if p.Percent {
+		return fmt.Sprintf("ScreenPoint.percent(%s, %s)", dartNumber(p.X), dartNumber(p.Y))
+	}
+	return fmt.Sprintf("ScreenPoint.pixels(%s, %s)", dartNumber(p.X), dartNumber(p.Y))
 }
 
 func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
-	if gap := matchModeGap(a.Sel); gap != nil {
-		return nil, gap
-	}
-	if gap := matchModeGap(a.To); gap != nil {
-		return nil, gap
-	}
-	if gap := matchModeGap(a.Until); gap != nil {
-		return nil, gap
-	}
+	// tapLike writes tap, double tap, long press and clear: the target, its state word, a place inside it, the repeat and `if visible`.
 	tapLike := func(class string, ifVisible bool) ([]string, *annotationGap) {
-		if a.At != nil {
-			if a.Sel == nil {
-				return nil, gapForm("point-step", "tap, double tap and long press \"at\" a screen point: no step class yet")
+		if a.Sel == nil {
+			if a.At == nil {
+				return nil, gapMapped("a step with no target")
 			}
-			return nil, gapForm("element-point", "the \"at N%, N%\" suffix: no field on Tap, LongPress and DoubleTap yet")
+			point := pointExpr(a.At)
+			switch class {
+			case "Tap":
+				args := point
+				if a.Repeat > 1 {
+					args += fmt.Sprintf(", times: %d", a.Repeat)
+					if a.EveryMs > 0 {
+						args += fmt.Sprintf(", everyMs: %d", a.EveryMs)
+					}
+				}
+				return one("TapAt(%s)", args), nil
+			case "DoubleTap":
+				return one("DoubleTapAt(%s)", point), nil
+			case "LongPress":
+				return one("LongPressAt(%s)", point), nil
+			}
+			return nil, gapMapped("a point on " + class)
 		}
 		args, gap := selectorArgs(a.Sel)
 		if gap != nil {
 			return nil, gap
+		}
+		args += stateArg(a.Sel)
+		if a.At != nil {
+			if !a.At.Percent {
+				return nil, gapMapped("a pixel point inside a widget (only percent is read there)")
+			}
+			args += ", at: " + pointExpr(a.At)
+		}
+		if class == "Tap" && a.Repeat > 1 {
+			args += fmt.Sprintf(", times: %d", a.Repeat)
+			if a.EveryMs > 0 {
+				args += fmt.Sprintf(", everyMs: %d", a.EveryMs)
+			}
 		}
 		if ifVisible && a.IfVisible {
 			args += ", ifVisible: true"
@@ -610,13 +663,17 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 	}
 	switch a.Verb {
 	case parser.VerbOpen:
-		if a.AppID != "" || len(a.Args) > 0 {
-			return nil, gapForm("open-app-step", "\"open the app\" for another app id and launch arguments: Open takes no arguments")
+		var args []string
+		if a.AppID != "" {
+			args = append(args, "appId: "+dartString(a.AppID))
 		}
-		return one("Open()"), nil
+		if len(a.Args) > 0 {
+			args = append(args, "args: "+dartStringList(a.Args))
+		}
+		return one("Open(%s)", strings.Join(args, ", ")), nil
 	case parser.VerbOpenLink:
 		if a.DeepLink {
-			return nil, gapForm("open-link-step", "the \"in the app\" suffix: OpenLink has no field for it")
+			return one("OpenLink(%s, inApp: true)", dartString(a.Name)), nil
 		}
 		return one("OpenLink(%s)", dartString(a.Name)), nil
 	case parser.VerbClose:
@@ -628,12 +685,12 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 		return one("Restart()"), nil
 	case parser.VerbKill:
 		if a.AppID != "" {
-			return nil, gapForm("kill-step", "killing another app by id: Kill takes no argument")
+			return one("Kill(appId: %s)", dartString(a.AppID)), nil
 		}
 		return one("Kill()"), nil
 	case parser.VerbClearAppData:
 		if a.AppID != "" {
-			return nil, gapForm("clear-data-step", "clearing another app's data by id: ClearAppData takes no argument")
+			return one("ClearAppData(appId: %s)", dartString(a.AppID)), nil
 		}
 		return one("ClearAppData()"), nil
 	case parser.VerbClearKeychain:
@@ -656,7 +713,11 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 	case parser.VerbPressHome:
 		return one("Press('home')"), nil
 	case parser.VerbPressDeviceKey:
-		return nil, gapMapped("press " + a.Name + " (a hardware key of the device, which the annotation DSL has no Press key for)")
+		key, ok := map[string]string{"lock": "lock", "power": "power", "volume up": "volumeUp", "volume down": "volumeDown"}[a.Name]
+		if !ok {
+			return nil, gapMapped("press " + a.Name)
+		}
+		return one("PressDeviceKey(DeviceKey.%s)", key), nil
 	case parser.VerbPressKey:
 		return one("Press(%s)", dartString(a.Name)), nil
 	case parser.VerbType:
@@ -673,35 +734,48 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 		}
 		return optionalIf("Type("+args+")", a.Optional), nil
 	case parser.VerbSwipe, parser.VerbScroll:
+		if a.Verb == parser.VerbSwipe && (a.At != nil || a.EndAt != nil) {
+			if a.At == nil || a.EndAt == nil || a.At.Percent != a.EndAt.Percent {
+				return nil, gapMapped("a swipe between points that do not both have a unit")
+			}
+			args := pointExpr(a.At) + ", " + pointExpr(a.EndAt)
+			if a.DurationMs > 0 {
+				args += fmt.Sprintf(", overMs: %d", a.DurationMs)
+			}
+			return one("SwipeBetween(%s)", args), nil
+		}
 		class := "Swipe"
 		if a.Verb == parser.VerbScroll {
 			class = "Scroll"
-			if a.Until != nil {
-				return nil, gapForm("scroll-step", "the \"until <target> appears\" part of a scroll: Scroll has no until field yet")
-			}
-		} else {
-			if a.At != nil || a.EndAt != nil {
-				return nil, gapForm("swipe-point-step", "\"swipe from point to point over N ms\": no step class yet")
-			}
-			if a.StartPercent != 0 {
-				return nil, gapForm("swipe-start", "the \"from N percent\" part of a swipe: Swipe has no start field yet")
-			}
-			if a.Percent != 0 {
-				return nil, gapForm("swipe-distance", "the \"over N percent\" part of a swipe: Swipe has no distance field yet")
-			}
 		}
 		dir := string(a.Direction)
 		if dir != "up" && dir != "down" && dir != "left" && dir != "right" {
 			return nil, gapMapped("a " + string(a.Verb) + " direction")
 		}
-		if a.Sel == nil {
-			return one("%s.%s()", class, dir), nil
+		var args []string
+		if a.Sel != nil {
+			on, gap := selectorExpr(*a.Sel)
+			if gap != nil {
+				return nil, gap
+			}
+			args = append(args, "on: "+on)
 		}
-		on, gap := selectorExpr(*a.Sel)
-		if gap != nil {
-			return nil, gap
+		if a.Verb == parser.VerbScroll && a.Until != nil {
+			until, gap := selectorExpr(*a.Until)
+			if gap != nil {
+				return nil, gap
+			}
+			args = append(args, "until: "+until)
 		}
-		return one("%s.%s(on: %s)", class, dir, on), nil
+		if a.Verb == parser.VerbSwipe {
+			if a.StartPercent != 0 {
+				args = append(args, fmt.Sprintf("startPercent: %d", a.StartPercent))
+			}
+			if a.Percent != 0 {
+				args = append(args, fmt.Sprintf("distancePercent: %d", a.Percent))
+			}
+		}
+		return one("%s.%s(%s)", class, dir, strings.Join(args, ", ")), nil
 	case parser.VerbDrag:
 		if a.Sel == nil || a.To == nil {
 			return nil, gapMapped("a drag with no target")
@@ -766,18 +840,65 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 	case parser.VerbForegroundApp:
 		return one("ForegroundApp()"), nil
 	case parser.VerbTakeShot:
+		args := dartString(a.Name)
 		if a.Sel != nil {
-			return nil, gapForm("screenshot-crop", "the \"of <selector>\" crop: TakeScreenshot takes a name only")
+			of, gap := selectorExpr(*a.Sel)
+			if gap != nil {
+				return nil, gap
+			}
+			args += ", of: " + of
 		}
-		return one("TakeScreenshot(%s)", dartString(a.Name)), nil
+		return one("TakeScreenshot(%s)", args), nil
 	case parser.VerbCompareShot:
+		args := dartString(a.Name)
 		if a.Sel != nil {
-			return nil, gapForm("compare-screenshot-step", "the \"of <selector>\" scope: CompareScreenshot takes a name only")
+			of, gap := selectorExpr(*a.Sel)
+			if gap != nil {
+				return nil, gap
+			}
+			args += ", of: " + of
 		}
-		if a.BaselinePath != "" || a.MatchPercent > 0 {
-			return nil, gapForm("compare-screenshot-step", "the \"against\" baseline path and the \"within N percent\" match: CompareScreenshot takes a name only")
+		if a.BaselinePath != "" {
+			args += ", against: " + dartString(a.BaselinePath)
 		}
-		return one("CompareScreenshot(%s)", dartString(a.Name)), nil
+		if a.MatchPercent > 0 {
+			args += ", withinPercent: " + dartNumber(a.MatchPercent)
+		}
+		return one("CompareScreenshot(%s)", args), nil
+	case parser.VerbSetFontScale:
+		if f, err := strconv.ParseFloat(a.Name, 64); err == nil {
+			return one("SetFontScale.factor(%s)", dartNumber(f)), nil
+		}
+		return one("SetFontScale.category(%s)", dartString(a.Name)), nil
+	case parser.VerbToggleAppearance:
+		return one("ToggleAppearance()"), nil
+	case parser.VerbToggleAirplaneMode:
+		return one("ToggleAirplaneMode()"), nil
+	case parser.VerbStartRecording:
+		if a.Name == "" {
+			return one("StartRecording()"), nil
+		}
+		return one("StartRecording(%s)", dartString(a.Name)), nil
+	case parser.VerbStopRecording:
+		return one("StopRecording()"), nil
+	case parser.VerbUnsetPermission:
+		return one("UnsetPermission(%s)", dartString(a.Name)), nil
+	case parser.VerbUnsetAllPerms:
+		return one("UnsetAllPermissions()"), nil
+	case parser.VerbErase:
+		if a.Count == 0 {
+			return one("Erase()"), nil
+		}
+		return one("Erase(%d)", a.Count), nil
+	case parser.VerbCopyText:
+		if a.Sel == nil {
+			return nil, gapMapped("a copy of text with no target")
+		}
+		sel, gap := selectorExpr(*a.Sel)
+		if gap != nil {
+			return nil, gap
+		}
+		return one("CopyText(%s)", sel), nil
 	case parser.VerbDumpTree:
 		return one("DumpWidgetTree()"), nil
 	case parser.VerbSaveLogs:
@@ -810,8 +931,8 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 }
 
 func (w *annWriter) assert(a parser.AssertStep) ([]string, *annotationGap) {
-	if gap := matchModeGap(&a.Sel); gap != nil {
-		return nil, gap
+	if a.Sel.State != "" {
+		return nil, gapMapped("a state word on an assertion (see has its own `is <state>` check)")
 	}
 	neg := a.Negated
 	switch {
@@ -930,18 +1051,19 @@ func (w *annWriter) wait(st parser.WaitStep) ([]string, *annotationGap) {
 	case parser.WaitDuration:
 		return one("WaitFor.duration(%s)", dartNumber(st.Duration)), nil
 	case parser.WaitAppears, parser.WaitDisappears:
-		if st.Pattern != "" {
-			return nil, gapForm("wait-until-step", "the \"appears matching\" regular expression: WaitUntil has no matching field yet")
-		}
 		verb := "appears"
 		if st.Kind == parser.WaitDisappears {
 			verb = "disappears"
 		}
+		matching := ""
+		if st.Pattern != "" {
+			matching = ", matching: " + dartString(st.Pattern)
+		}
 		// The parser keeps the # of an id; a quoted text that starts with # is told apart by the quotes in the source line.
 		if strings.HasPrefix(st.Target, "#") && !w.quoted(st.Line) {
-			return optionalIf("WaitUntil.id"+strings.ToUpper(verb[:1])+verb[1:]+"("+dartString(strings.TrimPrefix(st.Target, "#"))+")", st.Optional), nil
+			return optionalIf("WaitUntil.id"+strings.ToUpper(verb[:1])+verb[1:]+"("+dartString(strings.TrimPrefix(st.Target, "#"))+matching+")", st.Optional), nil
 		}
-		return optionalIf("WaitUntil."+verb+"("+dartString(st.Target)+")", st.Optional), nil
+		return optionalIf("WaitUntil."+verb+"("+dartString(st.Target)+matching+")", st.Optional), nil
 	case parser.WaitPageLoad:
 		return optionalIf("WaitForPageLoad()", st.Optional), nil
 	case parser.WaitNetworkIdle:
@@ -949,7 +1071,7 @@ func (w *annWriter) wait(st parser.WaitStep) ([]string, *annotationGap) {
 	case parser.WaitAnimations:
 		return optionalIf("WaitForAnimations()", st.Optional), nil
 	case parser.WaitIdle:
-		return nil, gapForm("wait-idle-step", "\"wait until idle\" (and \"wait idle\"): no step class yet")
+		return one("WaitIdle()"), nil
 	case parser.WaitAny:
 		return optionalIf("WaitUntilAnyOf("+dartStringList(st.Any)+")", st.Optional), nil
 	case parser.WaitWebView:
@@ -1076,28 +1198,172 @@ func (w *annWriter) blockWith(class string, lead []string, parts []bodyPart, dep
 	return out
 }
 
+// assertOp is the AssertOp a value comparison names, and whether it takes the expected text.
+func assertOp(v parser.ValueOp) (op string, hasRight bool, ok bool) {
+	switch v {
+	case parser.ValueEquals:
+		return "equals", true, true
+	case parser.ValueNotEquals:
+		return "notEquals", true, true
+	case parser.ValueContains:
+		return "contains", true, true
+	case parser.ValueNotContains:
+		return "notContains", true, true
+	case parser.ValueEmpty:
+		return "isEmpty", false, true
+	case parser.ValueNotEmpty:
+		return "isNotEmpty", false, true
+	}
+	return "", false, false
+}
+
+// responseExpr writes the check of `if response <ref> <check>` as the SeeResponse that states it.
+func responseExpr(r *parser.ResponseCond) (string, *annotationGap) {
+	method := ""
+	if r.Ref.Method != "" {
+		method = ", method: " + dartString(strings.ToLower(r.Ref.Method))
+	}
+	path := dartString(r.Ref.Pattern)
+	c := r.Check
+	switch c.Kind {
+	case parser.CheckStatus:
+		return fmt.Sprintf("SeeResponse.status(%s, %d%s)", path, c.Status, method), nil
+	case parser.CheckTime:
+		return fmt.Sprintf("SeeResponse.belowMs(%s, %d%s)", path, c.Status, method), nil
+	case parser.CheckContains:
+		return fmt.Sprintf("SeeResponse.contains(%s, %s%s)", path, dartString(c.Text), method), nil
+	case parser.CheckJSONEquals:
+		return fmt.Sprintf("SeeResponse.jsonEquals(%s, %s, %s%s)", path, dartString(c.Text), dartString(c.Equals), method), nil
+	case parser.CheckJSONExists:
+		return fmt.Sprintf("SeeResponse.jsonExists(%s, %s%s)", path, dartString(c.Text), method), nil
+	case parser.CheckJSONType:
+		typ := c.Equals
+		if typ == "null" {
+			typ = "nullValue"
+		}
+		not := ""
+		if c.Not {
+			not = ", not: true"
+		}
+		return fmt.Sprintf("SeeResponse.jsonIsType(%s, %s, JsonType.%s%s%s)", path, dartString(c.Text), typ, not, method), nil
+	case parser.CheckContract:
+		return fmt.Sprintf("SeeResponse.matchesContract(%s%s)", path, method), nil
+	}
+	return "", gapMapped("this response check")
+}
+
 func (w *annWriter) conditional(c parser.ConditionalStep, depth int) ([]string, *annotationGap) {
-	if c.Response != nil {
-		return nil, gapForm("if-step", "only the text \"appears\" condition is covered; the \"response ...\" condition has no form")
-	}
-	if c.Platform != "" {
-		return nil, gapForm("if-step", "only the text \"appears\" condition is covered; the \"platform ...\" condition has no form")
-	}
-	if c.Value != nil {
-		return nil, gapForm("if-step", "only the text \"appears\" condition is covered; the comparison of two texts has no form")
-	}
 	parts := []bodyPart{{"then", c.Then}}
 	if len(c.Else) > 0 {
 		parts = append(parts, bodyPart{"otherwise", c.Else})
+	}
+	switch {
+	case c.Response != nil:
+		expr, gap := responseExpr(c.Response)
+		if gap != nil {
+			return nil, gap
+		}
+		return w.blockWith("If.response", []string{expr}, parts, depth), nil
+	case c.Platform != "":
+		return w.blockWith("If.platform", []string{dartString(c.Platform)}, parts, depth), nil
+	case c.Value != nil:
+		op, hasRight, ok := assertOp(c.Value.Op)
+		if !ok {
+			return nil, gapMapped("this value check")
+		}
+		lead := []string{dartString(c.Value.Left), "AssertOp." + op}
+		if hasRight {
+			lead = append(lead, "expected: "+dartString(c.Value.Right))
+		}
+		return w.blockWith("If.value", lead, parts, depth), nil
 	}
 	return w.blockWith("If", []string{dartString(c.Condition)}, parts, depth), nil
 }
 
 func (w *annWriter) loop(l parser.LoopStep, depth int) ([]string, *annotationGap) {
-	if l.Condition != "" || l.Value != nil {
-		return nil, gapForm("repeat-step", "only the counted form is covered; \"repeat while\" and \"repeat until\" have no form")
+	if l.Condition == "" && l.Value == nil {
+		return w.block("Repeat", []string{strconv.Itoa(l.Count)}, "body", l.Body, depth), nil
 	}
-	return w.block("Repeat", []string{strconv.Itoa(l.Count)}, "body", l.Body, depth), nil
+	kind := "while"
+	if l.Until {
+		kind = "until"
+	}
+	var lead []string
+	if l.Value != nil {
+		op, hasRight, ok := assertOp(l.Value.Op)
+		if !ok {
+			return nil, gapMapped("this value check")
+		}
+		lead = []string{dartString(l.Value.Left), "AssertOp." + op}
+		if hasRight {
+			lead = append(lead, "expected: "+dartString(l.Value.Right))
+		}
+		kind += "Value"
+	} else {
+		// Repeat reads a target that starts with # as a widget id, so a quoted text that starts with # has no form.
+		if strings.HasPrefix(l.Condition, "#") && w.quoted(l.Line) {
+			return nil, gapMapped("a repeat on a quoted text that starts with #")
+		}
+		lead = []string{dartString(l.Condition)}
+		kind += "Appears"
+	}
+	if l.Max > 0 && l.Max != parser.DefaultLoopMax {
+		lead = append(lead, fmt.Sprintf("maxTimes: %d", l.Max))
+	}
+	return w.blockWith("Repeat."+kind, lead, []bodyPart{{"body", l.Body}}, depth), nil
+}
+
+// travel writes a GPS route as Travel([Waypoint(lat, lng), ...], overSeconds: N).
+func travel(t parser.TravelStep) ([]string, *annotationGap) {
+	stops := make([]string, 0, len(t.Waypoints))
+	for _, wp := range t.Waypoints {
+		lat, err1 := strconv.ParseFloat(strings.TrimSpace(wp.Lat), 64)
+		lng, err2 := strconv.ParseFloat(strings.TrimSpace(wp.Lng), 64)
+		if err1 != nil || err2 != nil {
+			return nil, gapMapped("a route with a waypoint that is not a number")
+		}
+		stops = append(stops, fmt.Sprintf("Waypoint(%s, %s)", dartNumber(lat), dartNumber(lng)))
+	}
+	if len(stops) == 0 {
+		return nil, gapMapped("a route with no waypoint")
+	}
+	args := "[" + strings.Join(stops, ", ") + "]"
+	if t.Duration > 0 {
+		args += ", overSeconds: " + dartNumber(t.Duration)
+	}
+	return one("Travel(%s)", args), nil
+}
+
+// mock writes a network mock as Mock(...) or Mock.networkFailure(...).
+func mock(m parser.MockBlock) ([]string, *annotationGap) {
+	method := strings.ToLower(m.Method)
+	if method == "" {
+		method = "get"
+	}
+	switch method {
+	case "get", "post", "put", "delete", "patch", "head", "options":
+	default:
+		return nil, gapMapped("the mock method " + m.Method)
+	}
+	args := "method: HttpMethod." + method + ", path: " + dartString(m.Path)
+	if !m.Fail {
+		if m.Status != 0 && m.Status != 200 {
+			args += fmt.Sprintf(", status: %d", m.Status)
+		}
+		if m.Body != "" {
+			args += ", body: " + dartString(m.Body)
+		}
+	}
+	if m.DelayMs > 0 {
+		if m.DelayMs%1000 != 0 {
+			return nil, gapMapped("a mock delay that is not a whole number of seconds")
+		}
+		args += fmt.Sprintf(", afterSeconds: %d", m.DelayMs/1000)
+	}
+	if m.Fail {
+		return one("Mock.networkFailure(%s)", args), nil
+	}
+	return one("Mock(%s)", args), nil
 }
 
 func (w *annWriter) timed(t parser.TimedStep, depth int) ([]string, *annotationGap) {
@@ -1114,7 +1380,7 @@ func (w *annWriter) timed(t parser.TimedStep, depth int) ([]string, *annotationG
 // withinOK reports whether a one-line step may take a `within` budget: everything but recipe calls, blocks and the modifiers.
 func withinOK(expr string) bool {
 	switch className(expr) {
-	case "RecipeStep", "If", "Repeat", "Retry", "RunDart", "Mock", "OnDevice", "Sync", "Optional", "Within":
+	case "RecipeStep", "If", "Repeat", "Retry", "RunDart", "Mock", "OnDevice", "Sync", "Optional", "Within", "Travel":
 		return false
 	}
 	return true

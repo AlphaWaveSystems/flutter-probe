@@ -23,57 +23,57 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `assert-value-step` | yes (1 example) | `AssertValue` | yes | yes | no |
 | `background-app-step` | yes (1 example) | `BackgroundApp` | yes | no | yes |
 | `biometric-step` | yes (1 example) | `BiometricMatch`, `BiometricNoMatch` | no | yes | yes |
-| `clear-data-step` | yes (1 example) | `ClearAppData`; partial: clearing another app's data by id: ClearAppData takes no argument | no | yes | yes |
+| `clear-data-step` | yes (1 example) | `ClearAppData` | no | yes | yes |
 | `clear-keychain-step` | yes (1 example) | `ClearKeychain` | yes | yes | yes |
 | `clear-requests-step` | yes (1 example) | `ClearRecordedRequests` | no | yes | yes |
 | `clear-step` | yes (1 example) | `Clear` | yes | yes | yes |
 | `close-step` | yes (1 example) | `Close` | no | yes | yes |
-| `compare-screenshot-step` | yes (1 example) | `CompareScreenshot`; partial: the "of <selector>" scope, the "against" baseline path and "within N percent": CompareScreenshot takes a name only (FP-263) | yes | yes | yes |
+| `compare-screenshot-step` | yes (1 example) | `CompareScreenshot` | yes | yes | yes |
 | `composite-def` | yes (1 example) | `OnDevice` | yes | yes | yes |
-| `containing-suffix` | defined; no parser example of its own | none: the "containing" selector and an #id as the operand of in, below, above, left of and right of: the relational selector classes take text only | yes | no | yes |
+| `containing-suffix` | defined; no parser example of its own | `ScopedSel` | yes | no | yes |
 | `copy-step` | yes (1 example) | `CopyToClipboard` | yes | yes | yes |
-| `copy-text-step` | yes (1 example) | none: copy text of a widget to the clipboard: no step class yet (FP-250) | yes | yes | yes |
+| `copy-text-step` | yes (1 example) | `CopyText` | yes | yes | yes |
 | `dart-step` | yes (1 example) | `RunDart` | yes | yes | yes |
 | `deliver-signal-step` | yes (1 example) | `DeliverSignal` | yes | yes | yes |
 | `dont-see-step` | yes (1 example) | `DontSee`, `DontSeeAnyOf` | yes | yes | yes |
 | `double-tap-step` | yes (1 example) | `DoubleTap` | yes | yes | yes |
 | `drag-step` | yes (1 example) | `Drag` | yes | yes | yes |
 | `dump-tree-step` | yes (1 example) | `DumpWidgetTree` | no | yes | yes |
-| `element-point` | yes (1 example) | none: the "at N%, N%" suffix of tap, long press and double tap: no field on Tap, LongPress and DoubleTap yet | yes | no | no |
+| `element-point` | yes (1 example) | `Tap`, `DoubleTap`, `LongPress` | yes | no | no |
 | `enroll-biometric-step` | yes (1 example) | `EnrollBiometric` | no | yes | yes |
-| `erase-step` | yes (1 example) | none: erase N characters: no step class yet (FP-250) | yes | yes | yes |
+| `erase-step` | yes (1 example) | `Erase` | yes | yes | yes |
 | `fail-step` | yes (1 example) | `Fail` | yes | yes | no |
 | `foreground-app-step` | yes (1 example) | `ForegroundApp` | yes | yes | no |
 | `go-back-step` | yes (1 example) | `GoBack` | no | yes | yes |
 | `grant-revoke-step` | yes (1 example) | `GrantAllPermissions`, `RevokeAllPermissions` | no | yes | yes |
 | `http-call-step` | yes (1 example) | `CallHttp` | yes | yes | yes |
-| `if-step` | yes (1 example) | `If`; partial: only the text "appears" condition is covered; the "response ...", "platform ..." and text comparison (`if "<n>" equals "3"`) conditions have no form | yes | yes | yes |
+| `if-step` | yes (1 example) | `If` | yes | yes | yes |
 | `if-visible` | defined; no parser example of its own | not assessed | yes | yes | yes |
-| `kill-step` | yes (1 example) | `Kill`; partial: killing another app by id: Kill takes no argument | no | yes | yes |
+| `kill-step` | yes (1 example) | `Kill` | no | yes | yes |
 | `log-step` | yes (1 example) | `Log` | yes | yes | yes |
 | `long-press-step` | yes (1 example) | `LongPress` | yes | yes | yes |
-| `match-mode` | yes (3 examples) | none: the exact and regex text modes of a selector: the selector classes compare a substring only | yes | no | yes |
-| `mock-step` | yes (1 example) | `Mock`; partial: the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them | yes | yes | yes |
-| `open-app-step` | yes (1 example) | `Open`; partial: "open the app" for another app id and launch arguments: Open takes no arguments | yes | yes | yes |
-| `open-link-step` | yes (1 example) | `OpenLink`; partial: the "in the app" suffix: OpenLink has no field for it | yes | yes | yes |
+| `match-mode` | yes (3 examples) | `TextSel` | yes | no | yes |
+| `mock-step` | yes (1 example) | `Mock` | yes | yes | yes |
+| `open-app-step` | yes (1 example) | `Open` | yes | yes | yes |
+| `open-link-step` | yes (1 example) | `OpenLink` | yes | yes | yes |
 | `optional-mod` | defined; no parser example of its own | `Optional` | yes | yes | yes |
 | `paste-step` | yes (1 example) | `PasteFromClipboard` | no | yes | yes |
 | `pause-step` | yes (1 example) | `Pause` | no | yes | yes |
 | `permission-step` | yes (1 example) | `AllowPermission`, `DenyPermission` | yes | yes | yes |
-| `point-step` | yes (1 example) | none: tap, double tap and long press "at" a screen point: no step class yet (needs a Point type with percent and pixel forms) | no | no | no |
-| `press-device-key-step` | yes (1 example) | none: press lock, power, volume up and volume down: the hardware keys of the device have no annotation step; Press takes the keys of the focused field, enter and home (FP-256) | no | yes | no |
+| `point-step` | yes (1 example) | `TapAt`, `DoubleTapAt`, `LongPressAt` | no | no | no |
+| `press-device-key-step` | yes (1 example) | `PressDeviceKey` | no | yes | no |
 | `press-enter-step` | yes (1 example) | `Press` (deprecated) | no | yes | yes |
 | `press-home-step` | yes (1 example) | `Press` (deprecated) | yes | no | yes |
 | `press-key-step` | yes (1 example) | `Press` (deprecated) | yes | yes | no |
 | `read-ai-step` | yes (1 example) | `ReadWithAi` | yes | yes | yes |
 | `recipe-call-step` | yes (1 example) | `RecipeStep` | not assessed | not assessed | not assessed |
-| `repeat-step` | yes (1 example) | `Repeat`; partial: only the counted form is covered; "repeat while" and "repeat until" (on a screen text or a comparison) have no form | yes | yes | yes |
+| `repeat-step` | yes (1 example) | `Repeat` | yes | yes | yes |
 | `restart-step` | yes (1 example) | `Restart` | no | yes | yes |
 | `retry-step` | yes (1 example) | `Retry` | yes | yes | yes |
 | `rotate-step` | yes (1 example) | `Rotate` | no | yes | yes |
 | `save-logs-step` | yes (1 example) | `SaveLogs` | no | yes | yes |
-| `screenshot-crop` | yes (1 example) | none: the "of <selector>" crop of take screenshot: TakeScreenshot takes a name only (FP-263) | yes | yes | yes |
-| `scroll-step` | yes (1 example) | `Scroll`; partial: the "until <target> appears" part of a scroll: Scroll has no until field yet | yes | yes | yes |
+| `screenshot-crop` | yes (1 example) | `TakeScreenshot` | yes | yes | yes |
+| `scroll-step` | yes (1 example) | `Scroll` | yes | yes | yes |
 | `see-appearance-step` | yes (1 example) | `SeeAppearance` | no | yes | yes |
 | `see-metric-step` | yes (1 example) | `SeeMetric` | yes | yes | yes |
 | `see-native-step` | yes (1 example) | `SeeNative`, `DontSeeNative` | yes | yes | yes |
@@ -83,24 +83,24 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `see-webview-step` | yes (1 example) | `SeeInWebView`, `DontSeeInWebView` | yes | yes | yes |
 | `set-airplane-step` | yes (1 example) | `SetAirplaneMode` | yes | yes | no |
 | `set-appearance-step` | yes (1 example) | `SetAppearance` | yes | yes | no |
-| `set-dark-mode-step` | yes (1 example) | none: set dark mode on\|off: the Maestro spelling of set appearance, the annotation SetAppearance writes the canonical form (FP-255) | no | yes | yes |
-| `set-font-scale-step` | yes (1 example) | none: set font scale: no step class yet (FP-255) | yes | yes | yes |
+| `set-dark-mode-step` | yes (1 example) | `SetDarkMode` | no | yes | yes |
+| `set-font-scale-step` | yes (1 example) | `SetFontScale` | yes | yes | yes |
 | `set-language-step` | yes (1 example) | `SetLanguage` | yes | yes | yes |
 | `set-location-step` | yes (1 example) | `SetLocation` | yes | yes | yes |
-| `set-orientation-step` | yes (1 example) | none: set orientation: the Maestro spelling of rotate, the annotation Rotate writes the canonical form (FP-255) | no | yes | yes |
+| `set-orientation-step` | yes (1 example) | `SetOrientation` | no | yes | yes |
 | `shake-step` | yes (1 example) | `Shake` | no | yes | yes |
 | `start-measuring-step` | yes (1 example) | `StartMeasuring` | yes | yes | yes |
-| `start-recording-step` | yes (1 example) | none: start recording: no step class yet (FP-240) | yes | yes | yes |
-| `state-filter` | yes (2 examples) | none: a state word after the selector (tap "Save" enabled): the selector classes have no state | yes | no | yes |
+| `start-recording-step` | yes (1 example) | `StartRecording` | yes | yes | yes |
+| `state-filter` | yes (2 examples) | `Tap`, `DoubleTap`, `LongPress`, `Clear` | yes | no | yes |
 | `stop-measuring-step` | yes (1 example) | `StopMeasuring` | no | yes | yes |
-| `stop-recording-step` | yes (1 example) | none: stop recording: no step class yet (FP-240) | no | yes | yes |
+| `stop-recording-step` | yes (1 example) | `StopRecording` | no | yes | yes |
 | `store-response-step` | yes (1 example) | `StoreResponse` | yes | yes | yes |
 | `store-step` | yes (1 example) | `Store` | yes | yes | yes |
 | `store-text-step` | yes (1 example) | `StoreText` | yes | yes | yes |
 | `store-webview-step` | yes (1 example) | `StoreWebViewText` | yes | yes | yes |
-| `swipe-distance` | defined; no parser example of its own | none: the "over N percent" part of a swipe: Swipe has no distance field yet | yes | no | yes |
-| `swipe-point-step` | yes (1 example) | none: "swipe from point to point over N ms": no step class yet | yes | no | no |
-| `swipe-start` | defined; no parser example of its own | none: the "from N percent" part of a swipe: Swipe has no start field yet | yes | no | no |
+| `swipe-distance` | defined; no parser example of its own | `Swipe` | yes | no | yes |
+| `swipe-point-step` | yes (1 example) | `SwipeBetween` | yes | no | no |
+| `swipe-start` | defined; no parser example of its own | `Swipe` | yes | no | no |
 | `swipe-step` | yes (1 example) | `Swipe` | yes | yes | yes |
 | `sync-step` | yes (1 example) | `Sync` | yes | yes | yes |
 | `system-dismiss-step` | yes (1 example) | `DismissSystemDialog` | no | yes | yes |
@@ -114,26 +114,26 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `tap-step` | yes (2 examples) | `Tap` | yes | yes | yes |
 | `tap-webview-step` | yes (1 example) | `TapInWebView` | yes | yes | yes |
 | `timed-step` | yes (1 example) | `Within` | yes | yes | yes |
-| `toggle-airplane-step` | yes (1 example) | none: toggle airplane mode: no step class yet (FP-240) | yes | yes | yes |
-| `toggle-appearance-step` | yes (1 example) | none: toggle appearance: no step class yet (FP-240) | yes | yes | yes |
+| `toggle-airplane-step` | yes (1 example) | `ToggleAirplaneMode` | yes | yes | yes |
+| `toggle-appearance-step` | yes (1 example) | `ToggleAppearance` | yes | yes | yes |
 | `toggle-step` | yes (1 example) | `Toggle` | yes | yes | yes |
-| `travel-step` | yes (1 example) | none: GPS route with waypoints and "over N seconds": no step class yet | no | yes | yes |
+| `travel-step` | yes (1 example) | `Travel` | no | yes | yes |
 | `type-native-step` | yes (1 example) | `TypeNative` | yes | yes | yes |
 | `type-step` | yes (1 example) | `Type` | yes | yes | yes |
 | `type-webview-step` | yes (1 example) | `TypeInWebView` | yes | yes | yes |
-| `unset-permission-step` | yes (1 example) | none: unset permission and unset all permissions: no step class yet (FP-257) | yes | yes | yes |
+| `unset-permission-step` | yes (1 example) | `UnsetPermission`, `UnsetAllPermissions` | yes | yes | yes |
 | `verify-browser-step` | yes (1 example) | `VerifyExternalBrowser` | no | yes | yes |
 | `wait-animations-step` | yes (1 example) | `WaitForAnimations` | no | yes | yes |
 | `wait-any-step` | yes (1 example) | `WaitUntilAnyOf` | yes | yes | yes |
 | `wait-duration-step` | yes (1 example) | `WaitFor` | yes | yes | yes |
 | `wait-id-step` | yes (1 example) | not assessed | no | no | yes |
-| `wait-idle-step` | yes (1 example) | not assessed; partial: "wait until idle" (and "wait idle"): no step class yet | no | no | yes |
+| `wait-idle-step` | yes (1 example) | `WaitIdle` | no | no | yes |
 | `wait-network-step` | yes (1 example) | `WaitForNetworkIdle` | no | yes | yes |
 | `wait-page-step` | yes (1 example) | `WaitForPageLoad` | no | yes | yes |
 | `wait-response-step` | yes (1 example) | `WaitForResponse` | yes | yes | yes |
-| `wait-until-step` | yes (1 example) | `WaitUntil`; partial: the "appears matching" regular expression: WaitUntil has no matching field yet | yes | yes | yes |
+| `wait-until-step` | yes (1 example) | `WaitUntil` | yes | yes | yes |
 | `wait-webview-step` | yes (1 example) | `WaitUntilInWebView` | yes | yes | yes |
-| `waypoint-line` | defined; no parser example of its own | none: part of travel-step: no step class yet | not assessed | not assessed | not assessed |
+| `waypoint-line` | defined; no parser example of its own | `Travel` | not assessed | not assessed | not assessed |
 
 ## Annotation classes that no production writes
 

@@ -1,0 +1,67 @@
+import 'package:flutter_probe_annotation/flutter_probe_annotation.dart';
+
+// FP-242 edge cases: boundary values, quoting of the new string fields, and the forms next to the modifiers.
+@ProbeSuite(
+  recipes: [
+    ProbeRecipe('add item', params: ['size', 'ratio'], steps: [Log('added')]),
+  ],
+  tests: [
+    ProbeTest('boundaries', steps: [
+      TapAt(ScreenPoint.percent(0, 0)),
+      TapAt(ScreenPoint.percent(100, 100)),
+      TapAt(ScreenPoint.pixels(0, 0), times: 2, everyMs: 1),
+      TapAt(ScreenPoint.pixels(5, 5), times: 50, everyMs: 10000),
+      SwipeBetween(ScreenPoint.percent(0, 100), ScreenPoint.percent(100, 0), overMs: 1),
+      SwipeBetween(ScreenPoint.pixels(1, 2), ScreenPoint.pixels(3, 4), overMs: 10000),
+      Swipe.up(on: TextSel('Feed'), startPercent: 1, distancePercent: 100),
+      Erase(1),
+      Erase(100),
+      CompareScreenshot('edge', withinPercent: 100),
+      CompareScreenshot('edge', withinPercent: 0.5),
+      SetFontScale.factor(0.5),
+      SetFontScale.factor(3),
+      Travel([Waypoint(-90, -180), Waypoint(90, 180)], overSeconds: 0.5),
+      Travel([Waypoint(0, 0)], overSeconds: 2.5),
+      Mock(method: HttpMethod.get, path: '/a', afterSeconds: 1),
+    ]),
+    ProbeTest('quoting', steps: [
+      Open(appId: 'com.example.app', args: ['say "hi"', r'back\slash', 'two words']),
+      StartRecording('a "quoted" name'),
+      UnsetPermission('location always'),
+      TapAt(ScreenPoint.percent(1, 1)),
+      Tap(selector: TextSel.regex(r'Order \d+ "x"')),
+      Tap(selector: TextSel.exact('She said "no"')),
+      WaitUntil.appears('Total', matching: r'\$[0-9]+\.[0-9]{2}'),
+      TakeScreenshot('say "cheese"', of: TextSel.exact('Logo "mark"')),
+      CompareScreenshot('x', against: 'base lines/a "b".png'),
+      CopyText(TextSel.regex('[a-z]+')),
+      If.value('<note>', AssertOp.contains, expected: 'a "b" c', then: [Log('hit')]),
+      Repeat.whileValue('<n>', AssertOp.notContains, expected: r'\"', body: [Log('x')]),
+      SetFontScale.category('accessibility-extra-large'),
+      CallHttp(
+          method: HttpMethod.get,
+          url: 'https://example.com',
+          headers: ['X-Note: say "hi"']),
+      RecipeStep('add item', named: {'size': 'L "big"', 'ratio': 1.5}),
+      Mock.networkFailure(method: HttpMethod.get, path: '/a "b"'),
+    ]),
+    ProbeTest('modifiers and neighbours', steps: [
+      Optional(Tap(text: 'Save', state: SeeState.enabled, at: ScreenPoint.percent(10, 20), times: 3, ifVisible: true)),
+      Within(Tap(id: 'go', state: SeeState.focused), seconds: 5),
+      Within(WaitIdle(), seconds: 5),
+      Optional(WaitUntil.appears('X', matching: 'y')),
+      Optional(Clear(text: 'Note', state: SeeState.filled)),
+      Optional(DoubleTap(text: 'Row', at: ScreenPoint.percent(1, 2))),
+      Tap(selector: ScopedSel(TextSel.exact('Buy'), ScopeRelation.below, TextSel('Price')), state: SeeState.enabled),
+      Tap(selector: ScopedSel(IdSel('a'), ScopeRelation.leftOf, IdSel('b'))),
+      Tap(selector: ScopedSel(Field(id: 'a'), ScopeRelation.above, Field(text: 'b'))),
+      Type('x', into: TextSel.exact('Name')),
+      Drag(from: TextSel.exact('A'), to: ScopedSel(IdSel('t'), ScopeRelation.containing, TextSel('B'))),
+      If.platform('android', then: [If.platform('ios', then: [Log('never')])]),
+      Retry(2, body: [Tap(text: 'Pay', times: 2)]),
+      Repeat(2, body: [Repeat.untilAppears('Done', maxTimes: 2, body: [Erase(3)])]),
+      Swipe.down(on: ScopedSel(IdSel('list'), ScopeRelation.inside, TextSel('Page')), distancePercent: 20),
+    ]),
+  ],
+)
+class AnnotationFormsEdges {}
