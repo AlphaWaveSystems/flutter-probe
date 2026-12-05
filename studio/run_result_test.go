@@ -54,27 +54,49 @@ func TestRunResultForCopiesTheCrashLineTheTimeoutAndTheHint(t *testing.T) {
 	}
 }
 
-// The hint says how to find out why the app died, only when it would help: a lost-connection failure on Android with evidence off and none attached.
-func TestCrashHintOnlyForALostConnectionOnAndroidWithEvidenceOff(t *testing.T) {
-	lost := runner.TestResult{Error: lostConnection()}
+// The hint says how to find out why the app died, only when it would help: a lost-connection failure, on a device the engine collects crash evidence from (Android, or
+// an iOS simulator: the same rule as collectSimCrashOnce), with evidence off and none attached. It goes through runResultFor with a real connection, as a run does.
+func TestCrashHintForADeviceThatHasCrashEvidence(t *testing.T) {
+	const simUDID = "0123ABCD-0123-4123-8123-0123456789AB"
+	const physicalUDID = "00008110-001A2B3C4D5E6F78"
+	lost := runner.TestResult{TestName: "t", Error: lostConnection()}
+	android := func(dc *runner.DeviceContext) *connection {
+		return &connection{platform: device.PlatformAndroid, deviceCtx: dc}
+	}
+	ios := func(dc *runner.DeviceContext) *connection {
+		return &connection{platform: device.PlatformIOS, deviceCtx: dc}
+	}
 	for _, tc := range []struct {
 		name     string
 		res      runner.TestResult
-		platform device.Platform
+		conn     *connection
 		evidence bool
 		want     bool
 	}{
-		{"lost connection, android, evidence off", lost, device.PlatformAndroid, false, true},
-		{"evidence is on", lost, device.PlatformAndroid, true, false},
-		{"ios has no crash evidence", lost, device.PlatformIOS, false, false},
-		{"an ordinary failure", runner.TestResult{Error: errors.New("Expected to see \"x\"")}, device.PlatformAndroid, false, false},
-		{"no error", runner.TestResult{}, device.PlatformAndroid, false, false},
-		{"it passed", runner.TestResult{Passed: true, Error: lostConnection()}, device.PlatformAndroid, false, false},
-		{"it was skipped", runner.TestResult{Skipped: true, Error: lostConnection()}, device.PlatformAndroid, false, false},
-		{"evidence came with it", runner.TestResult{Error: lostConnection(), Crash: crashReport("x")}, device.PlatformAndroid, false, false},
+		{"android, lost connection, evidence off", lost, android(nil), false, true},
+		{"android phone (physical) has evidence too", lost, android(&runner.DeviceContext{IsPhysical: true, Serial: "R58M123"}), false, true},
+		{"ios simulator", lost, ios(&runner.DeviceContext{Serial: simUDID}), false, true},
+		{"ios simulator, lower case id", lost, ios(&runner.DeviceContext{Serial: strings.ToLower(simUDID)}), false, true},
+		{"physical ios: no evidence, no hint", lost, ios(&runner.DeviceContext{IsPhysical: true, Serial: physicalUDID}), false, false},
+		{"physical ios with an id shaped like a simulator's", lost, ios(&runner.DeviceContext{IsPhysical: true, Serial: simUDID}), false, false},
+		{"ios whose id is not a simulator's", lost, ios(&runner.DeviceContext{Serial: physicalUDID}), false, false},
+		{"ios with no device context", lost, ios(nil), false, false},
+		{"a platform Studio does not know (a WiFi connection, anything that is not a phone)", lost, &connection{platform: device.Platform(""), platformUnknown: true, deviceCtx: &runner.DeviceContext{Serial: simUDID}}, false, false},
+		{"a platform that is neither", lost, &connection{platform: device.Platform("web"), deviceCtx: &runner.DeviceContext{Serial: simUDID}}, false, false},
+		{"android, evidence is on", lost, android(nil), true, false},
+		{"ios simulator, evidence is on", lost, ios(&runner.DeviceContext{Serial: simUDID}), true, false},
+		{"an ordinary failure on a simulator", runner.TestResult{TestName: "t", Error: errors.New("Expected to see \"x\"")}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
+		{"no error", runner.TestResult{TestName: "t"}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
+		{"it passed", runner.TestResult{TestName: "t", Passed: true, Error: lostConnection()}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
+		{"it was skipped", runner.TestResult{TestName: "t", Skipped: true, Error: lostConnection()}, android(nil), false, false},
+		{"evidence came with it", runner.TestResult{TestName: "t", Error: lostConnection(), Crash: crashReport("x")}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
 	} {
-		if got := wantsCrashHint(tc.res, tc.platform, tc.evidence); got != tc.want {
-			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		tc.conn.cfg = &config.Config{}
+		tc.conn.cfg.Defaults.CrashEvidence = tc.evidence
+		a := &App{}
+		a.SetWorkspace("/work/space")
+		if got := a.runResultFor(tc.res, tc.conn).CrashHint; got != tc.want {
+			t.Errorf("%s: hint = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
