@@ -383,6 +383,11 @@
     "body": "tap regex \"${1:Item .*}\"",
     "description": "Tap the widget whose whole text matches the regular expression, like a Maestro text selector; a backslash is written twice in the string (needs a probe_agent that reports text_match)"
   },
+  "Tap by state": {
+    "prefix": "tapstate",
+    "body": "tap \"${1:Save}\" ${2|enabled,disabled,checked,focused,selected,filled,empty|}",
+    "description": "Tap the widget that is in a state, to tell duplicated labels apart (needs a probe_agent that reports selector_state)"
+  },
   "Containing selector": {
     "prefix": "tapcontaining",
     "body": "tap #${1:card_id} containing \"${2:text}\"",

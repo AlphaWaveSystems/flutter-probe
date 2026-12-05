@@ -89,6 +89,7 @@ class ProbeExecutor {
   final Map<String, String> _output = {};
 
   ProbeExecutor(this._send) {
+    _finder.stateReason = (element, state) => _stateCheckFailureReason(element, state, '');
     _interceptUrlLauncher();
   }
 
@@ -2085,7 +2086,7 @@ class ProbeExecutor {
     if (elements.isEmpty) {
       throw ProbeError(
         ProbeError.widgetNotFound,
-        'Widget not found: ${_selDesc(sel)}${_visibleHint()}',
+        'Widget not found: ${_selDesc(sel)}${_stateHint(sel)}${_visibleHint()}',
       );
     }
     return elements.first;
@@ -2122,11 +2123,28 @@ class ProbeExecutor {
   String _selDesc(Map<String, dynamic> sel) {
     final kind = sel['kind'] ?? 'text';
     final text = '${sel['text'] ?? ''}';
+    final state = sel['state_filter'] as String? ?? '';
+    final suffix = state.isEmpty ? '' : ' $state';
     // An id selector's text already carries its leading '#' ("#settings_screen"):
     // show it once, as written in the test, not as id("#settings_screen").
-    if (kind == 'id') return text.startsWith('#') ? text : '#$text';
+    if (kind == 'id') return '${text.startsWith('#') ? text : '#$text'}$suffix';
     final mode = sel['match'] as String? ?? '';
-    return '$kind(${mode.isEmpty ? '' : '$mode '}"$text")';
+    return '$kind(${mode.isEmpty ? '' : '$mode '}"$text")$suffix';
+  }
+
+  /// FP-259: for a selector with a state filter that found nothing, how many widgets the selector names without the state, so a failed
+  /// `tap "Save" enabled` says that "Save" is on screen but is not enabled. Empty for a selector without a state, and when nothing matches anyway.
+  String _stateHint(Map<String, dynamic> sel) {
+    final state = sel['state_filter'] as String? ?? '';
+    if (state.isEmpty) return '';
+    try {
+      final without = Map<String, dynamic>.of(sel)..remove('state_filter');
+      final n = _finder.findElements(without).length;
+      if (n == 0) return '';
+      return ' — $n widget${n == 1 ? '' : 's'} match${n == 1 ? 'es' : ''} the selector, none of them is $state';
+    } catch (_) {
+      return '';
+    }
   }
 
   /// The on/off value of the checkable control a selector matched: the element

@@ -508,7 +508,7 @@ Record part of a test with `start recording "checkout"` and `stop recording`: th
 
 One suite for every language. Select by `#key` (language-independent); use `--match-loose` (or `defaults.match: loose`) to fold
 case, accents, typographic apostrophes and whitespace in text selectors (`anderungen SPEICHERN` matches `Änderungen speichern`);
-list alternatives with `see any of "Save", "Speichern"`. A text selector is a substring (`tap "Item 1"` also taps "Item 10"); `tap exact "Item 1"` matches the whole text and `tap regex "Item \\d+"` a regular expression over the whole text, like Maestro (`--match-whole` makes every text selector whole-text). System dialogs are resolved by button **role**. On iOS,
+list alternatives with `see any of "Save", "Speichern"`. A text selector is a substring (`tap "Item 1"` also taps "Item 10"); `tap exact "Item 1"` matches the whole text and `tap regex "Item \\d+"` a regular expression over the whole text, like Maestro (`--match-whole` makes every text selector whole-text). `tap "Save" enabled` or `tap #agree checked` picks the widget that is in a state when a label appears twice. System dialogs are resolved by button **role**. On iOS,
 `tap "Don't Allow" in system dialog` finds the decline button in the 55 locales of the iOS 26.5 runtime, and on Android
 permission dialogs that use the stock permission controller ids work in any language (OEM permission screens without those ids are not covered). `deny permission "notifications"` answers an alert with Allow and Don't Allow
 buttons; it has not been run against a real notification alert in every language.

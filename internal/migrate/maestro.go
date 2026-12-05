@@ -868,7 +868,7 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 	var line string
 	var warn string
 	if key, on, ok := stateFilter(step); ok {
-		sel := quoteVal(step["assertVisible"])
+		sel := selectorVal(step["assertVisible"])
 		switch key {
 		case "enabled":
 			if on {
@@ -1318,6 +1318,9 @@ func droppedSelectorKeys(step MaestroStep) []string {
 		if !ok {
 			continue
 		}
+		if stateKey, _, isState := actionStateKey(m); isState && key != "assertVisible" && key != "assertNotVisible" {
+			convertedKey = stateKey // FP-259: written as a state word after the selector
+		}
 		_, hasID := m["id"].(string)
 		_, hasText := m["text"].(string)
 		if !hasID && !hasText {
@@ -1506,7 +1509,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: tapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"tapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("tap on %s", selectorVal(val)), ""
+			return fmt.Sprintf("tap on %s", actionSelectorVal(val)), ""
 
 		case "longPressOn":
 			if line, warn, handled := tapPointOrRepeat("longPressOn", "long press", val); handled {
@@ -1519,7 +1522,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: longPressOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"longPressOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("long press on %s", selectorVal(val)), ""
+			return fmt.Sprintf("long press on %s", actionSelectorVal(val)), ""
 
 		case "doubleTapOn":
 			if line, warn, handled := tapPointOrRepeat("doubleTapOn", "double tap", val); handled {
@@ -1532,7 +1535,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				return fmt.Sprintf("# TODO: doubleTapOn used a relative point (%s) — ProbeScript is selector-only, no coordinate-tap equivalent; pick a real selector for this element", point),
 					"doubleTapOn used a relativePoint selector (no coordinate-tap equivalent in ProbeScript)"
 			}
-			return fmt.Sprintf("double tap on %s", selectorVal(val)), ""
+			return fmt.Sprintf("double tap on %s", actionSelectorVal(val)), ""
 
 		case "inputText":
 			return fmt.Sprintf("type %s", quoteVal(val)), ""
@@ -2524,12 +2527,92 @@ func convertStringStep(cmd string) (string, string) {
 	}
 }
 
-// selectorVal writes a step's selector: the scoped form when it has one (FP-173), else what quoteVal writes.
+// selectorVal writes a step's selector: the scoped form when it has one (FP-173), the text inside the id when it has both (FP-259), else what quoteVal
+// writes.
 func selectorVal(v interface{}) string {
 	if sel, _, ok := scopedSelector(v); ok {
 		return sel
 	}
+	if sel, ok := textAndIDSelector(v); ok {
+		return sel
+	}
 	return quoteVal(v)
+}
+
+// textAndIDSelector writes a Maestro selector that names a text and an id (`{text: Save, id: save}`, both must hold for one element) as `"Save" in #save`: the
+// text of a widget at or inside the one with that key. ok is false for any other selector. Before FP-259 the text was dropped and the id alone was written.
+func textAndIDSelector(v interface{}) (string, bool) {
+	m, isMap := v.(map[string]interface{})
+	if !isMap {
+		return "", false
+	}
+	text, hasText := m["text"].(string)
+	id, hasID := m["id"].(string)
+	if !hasText || text == "" || !hasID {
+		return "", false
+	}
+	clean, ok := cleanID(id)
+	if !ok {
+		return "", false
+	}
+	return fmt.Sprintf("%q in #%s", text, clean), true
+}
+
+// stateSelectorWords maps the Maestro state selectors of tapOn, longPressOn and doubleTapOn onto the ProbeScript state word that filters a selector by it
+// (FP-259), for the value that has a word. `enabled: false` is `disabled`; `checked`, `focused` and `selected` have a word for true only.
+func stateSelectorWord(key string, on bool) (string, bool) {
+	switch key {
+	case "enabled":
+		if on {
+			return "enabled", true
+		}
+		return "disabled", true
+	case "checked", "focused", "selected":
+		return key, on
+	}
+	return "", false
+}
+
+// actionStateKey returns the one Maestro state key (enabled, checked, focused, selected) of an action selector map that ProbeScript writes as a state word,
+// and the word. ok is false when the map holds none, more than one (a step has one state word), a value that is not a boolean, or a boolean with no word.
+func actionStateKey(v interface{}) (key, word string, ok bool) {
+	m, isMap := v.(map[string]interface{})
+	if !isMap {
+		return "", "", false
+	}
+	if _, hasID := m["id"].(string); !hasID {
+		if t, hasText := m["text"].(string); !hasText || t == "" {
+			return "", "", false
+		}
+	}
+	for _, k := range []string{"enabled", "checked", "focused", "selected"} {
+		if _, present := m[k]; !present {
+			continue
+		}
+		if key != "" {
+			return "", "", false
+		}
+		b, isBool := m[k].(bool)
+		if !isBool {
+			return "", "", false
+		}
+		w, has := stateSelectorWord(k, b)
+		if !has {
+			return "", "", false
+		}
+		key, word = k, w
+	}
+	return key, word, key != ""
+}
+
+// actionSelectorVal writes the selector of a tapOn, longPressOn or doubleTapOn: selectorVal, then the state word of its enabled, checked, focused or selected key
+// (FP-259), so `tapOn: {text: Save, enabled: true}` is `tap on "Save" enabled`.
+func actionSelectorVal(v interface{}) string {
+	sel := selectorVal(v)
+	if _, word, ok := actionStateKey(v); ok {
+		return sel + " " + word
+	}
+	return sel
 }
 
 func quoteVal(v interface{}) string {

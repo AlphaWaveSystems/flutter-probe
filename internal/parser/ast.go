@@ -37,7 +37,15 @@ type Selector struct {
 	// MatchExact is the whole text; MatchRegex is a regular expression that must match the whole text (Maestro's text selector). It applies to the
 	// quoted Text of the selector only, never to a container or an anchor. Omitted from the JSON of a selector that does not use it.
 	Match string `json:",omitempty"`
+
+	// FP-259: a state the matched widget must be in, written after the selector of an action: `tap "Save" enabled`, `tap #agree checked`, `tap "Home" selected`.
+	// The widgets that match the selector and are not in the state are left out, so a duplicated label is told apart by state (and an ordinal counts only
+	// the widgets in the state). One of the StateWords. Omitted from the JSON of a selector that has none.
+	State string `json:",omitempty"`
 }
+
+// StateWords are the Selector.State values: the state words of `see ... is <state>` that tell a widget apart without reading text (`contains` is not one).
+var StateWords = []string{"enabled", "disabled", "checked", "focused", "selected", "filled", "empty"}
 
 // The Selector.Match modes, written `exact "..."` and `regex "..."` before a quoted text.
 const (

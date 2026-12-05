@@ -87,6 +87,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `shake-step` | yes (1 example) | `Shake` | no | yes | yes |
 | `start-measuring-step` | yes (1 example) | `StartMeasuring` | yes | yes | yes |
 | `start-recording-step` | yes (1 example) | none: start recording: no step class yet (FP-240) | yes | yes | yes |
+| `state-filter` | yes (2 examples) | none: a state word after the selector (tap "Save" enabled): the selector classes have no state | yes | no | yes |
 | `stop-measuring-step` | yes (1 example) | `StopMeasuring` | no | yes | yes |
 | `stop-recording-step` | yes (1 example) | none: stop recording: no step class yet (FP-240) | no | yes | yes |
 | `store-response-step` | yes (1 example) | `StoreResponse` | yes | yes | yes |
@@ -134,5 +135,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-111 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+112 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

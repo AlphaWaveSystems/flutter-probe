@@ -153,6 +153,18 @@ test "pick the right item"
 
 `probe test --match-whole` (or `defaults.match: whole`) makes every text selector without a mode of its own whole-text. `migrate_maestro` converts a Maestro text selector that is a regular expression (`tapOn: "Item.*"`, `assertVisible: "Order #\\d+"`) to the `regex` form instead of a TODO.
 
+`write_test` also takes a state after the selector of an action (needs a `probe_agent` that reports `selector_state`; an older agent is refused with an update message). The widgets the selector names that are not in the state are left out, so a duplicated label is told apart by its state:
+
+```probe
+test "pick by state"
+  tap "Save" enabled                     # the enabled one of two Save buttons
+  tap #agree checked
+  tap 2nd "Item" enabled                 # counts only the enabled ones
+  tap "Save" in #save                    # a text AND an id: the text at or inside the widget with that key
+```
+
+The words are `enabled`, `disabled`, `checked`, `focused`, `selected`, `filled` and `empty`, on `tap`, `long press`, `double tap`, `clear`, `toggle` and `type ... into`; `see` keeps `is <state>`, which asserts. `migrate_maestro` writes a `tapOn` selector with `enabled`, `checked`, `focused` or `selected` as this form (`enabled: false` is `disabled`), and a selector with a `text` and an `id` as `"Save" in #save`.
+
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 
 ```probe

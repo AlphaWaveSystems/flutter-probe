@@ -124,4 +124,5 @@ swipe-distance :: \bover \d+ percent :: :: -
 waypoint-line :: ? :: :: -
 containing-suffix :: \bcontaining\b :: :: -
 match-mode :: \b(exact|regex) " :: :: -
+state-filter :: ^(tap|long press|double tap|clear|toggle|type) .*\b(enabled|disabled|checked|focused|selected|filled|empty)\b :: :: -
 (none) :: :: :: Pinch[deprecated; the parser has no pinch step]

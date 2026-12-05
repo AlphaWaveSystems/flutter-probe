@@ -789,7 +789,7 @@ func (p *Parser) parseActionTap() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "tap")
 	if err != nil {
 		return nil, err
@@ -828,12 +828,16 @@ func (p *Parser) parseActionType() (Step, error) {
 	var sel *Selector
 	// "into the 'Field' field"
 	if p.atTargetStart() {
-		s := p.parseSelector()
+		s := p.parseActionSelector()
 		sel = &s
 	}
 	// Skip trailing noise like "field", "button"
 	for p.peek().Type == TOKEN_FIELD || p.peek().Type == TOKEN_BUTTON {
 		p.advance()
+	}
+	// `type "x" into "Email" field focused`: the state may also follow the noise word.
+	if sel != nil {
+		p.parseStateFilter(sel)
 	}
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
@@ -963,7 +967,7 @@ func (p *Parser) parseActionLongPress() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "long press")
 	if err != nil {
 		return nil, err
@@ -984,7 +988,7 @@ func (p *Parser) parseActionDoubleTap() (Step, error) {
 		return st, err
 	}
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	at, err := p.parseElementPoint(line, "double tap")
 	if err != nil {
 		return nil, err
@@ -1175,7 +1179,7 @@ func (p *Parser) parseActionClear() (Step, error) {
 	line := p.peek().Line
 	p.advance() // clear
 	p.skipFillers()
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	ifVis := p.checkIfVisible()
 	opt := p.checkOptional()
 	p.consumeNewline()
@@ -1396,7 +1400,7 @@ func (p *Parser) parseActionToggle() (Step, error) {
 	// a no-op — so even the accepted forms never actually toggled anything.
 	// Parse a real selector (text, #id, ordinal, ...) instead; the executor
 	// dispatches it as a tap, which is how a Switch actually toggles.
-	sel := p.parseSelector()
+	sel := p.parseActionSelector()
 	p.consumeNewline()
 	return ActionStep{Verb: VerbToggle, Sel: &sel, Line: line}, nil
 }
@@ -2352,6 +2356,45 @@ func (p *Parser) parseSelector() Selector {
 
 	// Fallback
 	return Selector{Kind: SelectorText, Text: ""}
+}
+
+// parseActionSelector reads the selector of an action step and then the state the widget has to be in, if one is written (FP-259): `tap "Save" enabled`,
+// `tap #agree checked`, `type "x" into "Email" focused`. Only the actions that act on one widget use it: `see` keeps its own `is <state>` check, which asserts
+// instead of filtering.
+func (p *Parser) parseActionSelector() Selector {
+	sel := p.parseSelector()
+	p.parseStateFilter(&sel)
+	return sel
+}
+
+// parseStateFilter reads one state word (enabled, disabled, checked, focused, selected, filled, empty) that follows a selector into sel.State, and consumes
+// nothing when the next token is not one. Before FP-259 such a word after an action's selector was a stray recipe call (an error at lint), so no script that
+// worked reads differently.
+func (p *Parser) parseStateFilter(sel *Selector) {
+	if sel.State != "" {
+		return
+	}
+	state := ""
+	switch p.peek().Type {
+	case TOKEN_ENABLED:
+		state = "enabled"
+	case TOKEN_DISABLED:
+		state = "disabled"
+	case TOKEN_CHECKED:
+		state = "checked"
+	case TOKEN_FOCUSED:
+		state = "focused"
+	case TOKEN_IDENT:
+		switch strings.ToLower(p.peek().Literal) {
+		case "selected", "filled", "empty":
+			state = strings.ToLower(p.peek().Literal)
+		}
+	}
+	if state == "" {
+		return
+	}
+	p.advance()
+	sel.State = state
 }
 
 // atMatchMode reports whether the next tokens are a match mode word (`exact` or `regex`) followed by a quoted text. Consumes nothing.
