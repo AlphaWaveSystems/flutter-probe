@@ -124,11 +124,19 @@ Packages with their own version line (not the CLI version): `flutter_probe_annot
 `publish-pub-dev.yml` skips it, so a package whose contents changed since its version was last set stays at the old contents forever (both sat at 0.9.9
 from 2026-05-13 until 0.10.0). Before the tag:
 
-- Run `scripts/check-pub-version-bump.sh`. It fails for a package whose contents changed after the commit that last changed its `version:` line. More than
-  `lib/` ships (`probe_gen/build.yaml` is the builder definition, and the pubspec's dependency ranges, environment and description are what a consumer
-  resolves), so every file of the package directory counts, and every line of `pubspec.yaml`, except `CHANGELOG.md`, `README.md`, `test/` and the `version:`
-  line itself. A new `example/` directory would count, since pub publishes it.
-  `scripts/release.sh` runs it for a stable version and stops. The fix is a bump in the release PR: set the new version in the pubspec, add a
+- Run `scripts/check-pub-version-bump.sh`. It fails for a package whose contents changed after the version was first set. The baseline is the
+  oldest commit on the first-parent history of the pubspec whose version VALUE is the current one, so a change of spacing, a comment or the position
+  of the line is not a bump, and a value that changed and changed back (0.10.0, 0.10.1, 0.10.0) is judged from its first appearance, because pub.dev
+  may already hold that version with the contents of that time. More than `lib/` ships (`probe_gen/build.yaml` is the builder definition, and the
+  pubspec's dependency ranges, environment and description are what a consumer resolves), so every file of the package directory counts, and the
+  whole `pubspec.yaml` (a changed version line with the same value is a pubspec change), except `CHANGELOG.md`, `README.md` and `test/`. A new
+  `example/` directory would count, since pub publishes it. The version line must be exactly `version: X.Y.Z` (a `-pre-release` and a `+build`
+  suffix are allowed, one space, no comment), and the pubspec must have exactly one line that starts with `version:` in column 0; anything else is
+  an error. The rule assumes the packages change by squash merge, one commit per pull request: a merge commit that brings a bump and a later edit
+  fails closed (it asks for one more bump), never a silent skip. The check judges the committed state of the commit HEAD points at and prints which
+  one; `scripts/release.sh` runs it for a stable version on a clean tree, notes when HEAD does not contain `origin/main`, and stops on a failure. The
+  workflow below, which judges the tagged commit, is the authority. A comparison with the archive pub.dev holds is a possible follow-up, not done.
+  The fix is a bump in the release PR: set the new version in the pubspec, add a
   section to the package CHANGELOG, and set the `flutter_probe_annotation: ^X.Y.Z` / `flutter_probe_gen: ^X.Y.Z` install snippets
   (`scripts/docs_annotations_test.go` checks them against the pubspecs).
 - `probe_gen` needs `flutter_probe_annotation` 0.10.x, never older than 0.10.0: its constraint is `">=X.Y.Z <X.(Y+1).0"` for the annotation version `X.Y.Z`

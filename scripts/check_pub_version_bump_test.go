@@ -268,6 +268,130 @@ func TestPubVersionBump(t *testing.T) {
 		}
 	})
 
+	t.Run("a spacing change of the version line does not move the baseline", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed without a bump\n")
+		r.commit("fix alpha")
+		if _, code := runBump(t, r.dir, "alpha"); code != 1 {
+			t.Fatalf("before the reformat: exit %d, want 1", code)
+		}
+		r.write("alpha/pubspec.yaml", strings.Replace(pubspec("alpha", "1.0.0", "first"), "version: 1.0.0", "version:   1.0.0", 1))
+		r.commit("reformat the version line")
+		if out, code := runBump(t, r.dir, "alpha"); code != 2 || !strings.Contains(out, "exactly") {
+			t.Fatalf("the reformatted line must be refused, exit %d:\n%s", code, out)
+		}
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first"))
+		r.commit("put the line back")
+		if out, code := runBump(t, r.dir, "alpha"); code != 1 || !strings.Contains(out, "alpha/lib/a.dart") {
+			t.Fatalf("the line put back is not a bump: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a version line that is moved is a pubspec change, not a bump", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first")+"environment:\n  sdk: \">=3.3.0 <4.0.0\"\n")
+		r.commit("add an environment")
+		r.write("alpha/pubspec.yaml", "version: 1.0.0\nname: alpha\ndescription: first\nenvironment:\n  sdk: \">=3.3.0 <4.0.0\"\n")
+		r.commit("move the version line to the top")
+		out, code := runBump(t, r.dir, "alpha")
+		if code != 1 || !strings.Contains(out, "alpha/pubspec.yaml") {
+			t.Fatalf("exit %d, want 1 naming the pubspec:\n%s", code, out)
+		}
+	})
+
+	t.Run("an edit of a comment on the version line is refused, and removing it again passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", strings.Replace(pubspec("alpha", "1.0.0", "first"), "version: 1.0.0", "version: 1.0.0 # release", 1))
+		r.commit("comment the version")
+		if out, code := runBump(t, r.dir, "alpha"); code != 2 || !strings.Contains(out, "exactly") {
+			t.Fatalf("a comment on the line: exit %d:\n%s", code, out)
+		}
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first"))
+		r.commit("remove the comment")
+		if out, code := runBump(t, r.dir, "alpha"); code != 0 {
+			t.Fatalf("the pubspec is as it was and nothing else changed: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("two version lines are refused", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first")+"version: 9.9.9\n")
+		r.commit("a second version line")
+		if out, code := runBump(t, r.dir, "alpha"); code != 2 || !strings.Contains(out, "exactly one") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+		// An indented line is not a version line of the pubspec (it is a key of a nested map) and is not counted.
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first")+"dependencies:\n  dep:\n    version: 2.0.0\n")
+		r.commit("a nested version key")
+		if out, code := runBump(t, r.dir, "alpha"); code != 1 || strings.Contains(out, "exactly one") {
+			t.Fatalf("a nested key is a pubspec change (exit 1), not a second version line: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a malformed version is refused", func(t *testing.T) {
+		for _, bad := range []string{"1.0", "abc", "v1.0.0", "1.0.0.0", "1.0.0 ", "01.0.0x", "1.0.0-", "1.0.0+"} {
+			r := newPubRepo(t)
+			r.write("alpha/pubspec.yaml", "name: alpha\ndescription: first\nversion: "+bad+"\n")
+			r.commit("version " + bad)
+			if out, code := runBump(t, r.dir, "alpha"); code != 2 || !strings.Contains(out, "exactly") {
+				t.Errorf("%q: exit %d, want 2:\n%s", bad, code, out)
+			}
+		}
+	})
+
+	t.Run("a value that changed and changed back keeps the baseline of its first appearance", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/lib/a.dart", "// a changed with the bump\n")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.1", "first"))
+		r.commit("bump to 1.0.1")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.0.0", "first"))
+		r.commit("back to 1.0.0")
+		out, code := runBump(t, r.dir, "alpha")
+		if code != 1 || !strings.Contains(out, "alpha/lib/a.dart") {
+			t.Fatalf("1.0.0 was published with other contents: exit %d, want 1:\n%s", code, out)
+		}
+	})
+
+	t.Run("a pre-release or build suffix is a value like any other", func(t *testing.T) {
+		for _, v := range []string{"1.1.0-next.1", "1.1.0+3", "1.1.0-next.1+3"} {
+			r := newPubRepo(t)
+			r.write("alpha/lib/a.dart", "// a changed\n")
+			r.write("alpha/pubspec.yaml", pubspec("alpha", v, "first"))
+			r.commit("bump to " + v)
+			if out, code := runBump(t, r.dir, "alpha"); code != 0 || !strings.Contains(out, "ok   alpha "+v) {
+				t.Errorf("%s: exit %d:\n%s", v, code, out)
+			}
+			r.write("alpha/lib/a.dart", "// a changed again\n")
+			r.commit("fix without a bump")
+			if _, code := runBump(t, r.dir, "alpha"); code != 1 {
+				t.Errorf("%s: a change after it: exit %d, want 1", v, code)
+			}
+		}
+	})
+
+	t.Run("the first appearance of a value may have had spacing or a comment", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("gamma/pubspec.yaml", "name: gamma\nversion:   2.0.0 # first\n")
+		r.write("gamma/lib/g.dart", "// g\n")
+		r.commit("add gamma, with a loose version line")
+		r.write("gamma/lib/g.dart", "// g changed without a bump\n")
+		r.commit("fix gamma")
+		r.write("gamma/pubspec.yaml", "name: gamma\nversion: 2.0.0\n")
+		r.commit("tidy the version line of gamma")
+		out, code := runBump(t, r.dir, "gamma")
+		if code != 1 || !strings.Contains(out, "gamma/lib/g.dart") {
+			t.Fatalf("2.0.0 was first set before the fix: exit %d, want 1:\n%s", code, out)
+		}
+	})
+
+	t.Run("the output says which commit was judged", func(t *testing.T) {
+		r := newPubRepo(t)
+		out, _ := runBump(t, r.dir, "alpha")
+		if !strings.Contains(out, "judging main at") || !strings.Contains(out, "initial") {
+			t.Fatalf("no ref in the output:\n%s", out)
+		}
+	})
+
 	t.Run("a package with no version line is an error", func(t *testing.T) {
 		r := newPubRepo(t)
 		r.write("gamma/pubspec.yaml", "name: gamma\n")

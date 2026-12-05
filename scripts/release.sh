@@ -38,6 +38,11 @@ fi
 # A stable release publishes flutter_probe_annotation and flutter_probe_gen too, but pub.dev refuses a version it already has and the publish
 # workflow skips it, so a package whose contents changed without a version bump would silently stay at the old code. Stop here instead.
 if [[ "$VERSION" != *-next.* ]]; then
+  # The tree is clean (checked above); the check judges the commit HEAD points at and prints it. Say so when that is not main's head: the
+  # publish workflow, which runs the same check on the tag, is the authority.
+  if git rev-parse --verify -q origin/main >/dev/null && ! git merge-base --is-ancestor origin/main HEAD; then
+    echo "Note: HEAD ($(git rev-parse --short HEAD)) does not contain origin/main ($(git rev-parse --short origin/main)); the check judges HEAD only."
+  fi
   if ! "$REPO_ROOT/scripts/check-pub-version-bump.sh" "$REPO_ROOT"; then
     echo "Error: bump the version of the package(s) above first (docs/ops/release-pipeline.md, the release PR checklist)."
     exit 1
