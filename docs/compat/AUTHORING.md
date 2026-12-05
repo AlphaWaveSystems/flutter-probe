@@ -132,6 +132,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-106 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
-108 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+109 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.
