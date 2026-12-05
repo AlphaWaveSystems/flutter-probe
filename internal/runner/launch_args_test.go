@@ -2,12 +2,15 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 )
 
 func TestValidAppIDAndLaunchArgs(t *testing.T) {
@@ -164,4 +167,69 @@ func TestLaunchStepsCloudModeAndValidation(t *testing.T) {
 	if handled, err := e.otherAppStep(ctx, parser.ActionStep{Verb: parser.VerbKill, AppID: "com.example.app"}); handled || err != nil {
 		t.Errorf("naming the app under test is the plain step: handled=%v err=%v", handled, err)
 	}
+}
+
+func TestForegroundAppStepInCloudModeSkips(t *testing.T) {
+	e := &Executor{vars: map[string]string{}}
+	if err := e.runAction(context.Background(), parser.ActionStep{Verb: parser.VerbForegroundApp}); err != nil {
+		t.Fatalf("cloud mode must skip, got %v", err)
+	}
+	if got := e.stepDescription(parser.ActionStep{Verb: parser.VerbForegroundApp}); got != "bring the app to the foreground" {
+		t.Errorf("description = %q", got)
+	}
+}
+
+// TestReconnectReportsLaunchArgsToTheAgent: after a relaunch with arguments, the new connection tells the agent what the OS was given, over the
+// websocket and over HTTP; with no arguments nothing is sent.
+func TestReconnectReportsLaunchArgsToTheAgent(t *testing.T) {
+	for _, useHTTP := range []bool{false, true} {
+		for _, tc := range []struct {
+			name string
+			args []string
+			want string // "" = nothing is sent
+		}{
+			{"arguments", []string{"-ui_test", "mode=fast"}, `{"args":["-ui_test","mode=fast"]}`},
+			{"none", nil, ""},
+		} {
+			name := tc.name + "/ws"
+			if useHTTP {
+				name = tc.name + "/http"
+			}
+			t.Run(name, func(t *testing.T) {
+				agent := fakeAgent{version: "0.34.0", launchArgs: make(chan probelink.Request, 4)}
+				dc := reconnectTestContext(serveFakeAgent(t, agent, useHTTP), useHTTP)
+				dc.launchedWith = tc.args
+				client, err := dc.ReconnectWithToken(context.Background(), "0123456789abcdef0123456789abcdef")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer client.Close()
+				select {
+				case req := <-agent.launchArgs:
+					if tc.want == "" {
+						t.Fatalf("nothing must be sent, got %s", req.Params)
+					}
+					if string(req.Params) != tc.want {
+						t.Errorf("params = %s, want %s", req.Params, tc.want)
+					}
+				default:
+					if tc.want != "" {
+						t.Fatal("the agent was not told the launch arguments")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestReportLaunchArgsIgnoresAnAgentThatDoesNotKnowTheMethod(t *testing.T) {
+	dc := &DeviceContext{launchedWith: []string{"a=1"}}
+	dc.ReportLaunchArgs(context.Background(), failingClient{}) // must not panic or fail the step
+	dc.ReportLaunchArgs(context.Background(), nil)
+}
+
+type failingClient struct{ probelink.ProbeClient }
+
+func (failingClient) Call(context.Context, string, any) (json.RawMessage, error) {
+	return nil, errors.New("method not found")
 }

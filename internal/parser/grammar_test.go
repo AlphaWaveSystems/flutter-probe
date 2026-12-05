@@ -842,6 +842,7 @@ var grammarProductionExamples = []productionExample{
 			}
 		}},
 	{production: "background-app-step", src: testBody(`background the app`, `background app for 3 seconds`), want: repeat("action:background_app", 2)},
+	{production: "foreground-app-step", src: testBody(`bring the app to the foreground`, `bring app to the front`, `bring the app foreground`), want: repeat("action:foreground_app", 3)},
 	{production: "clear-keychain-step", src: testBody(`clear keychain`), want: []string{"action:clear_keychain"}},
 	{production: "go-back-step", src: testBody(`go back`), want: []string{"action:go_back"}},
 	{production: "press-key-step", src: testBody(`press tab`, `press backspace`, `press enter`), want: []string{"action:press_key", "action:press_key", "action:press_enter"},

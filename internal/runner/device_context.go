@@ -85,6 +85,7 @@ type DeviceContext struct {
 	DriverPort              int           // iOS system-dialog driver port (0 = derived from the simulator UDID)
 	CLIVersion              string        // running probe binary's version, sent during the reconnect handshake
 	LaunchArgs              []string      // launch_arguments of probe.yaml: passed to every launch of the app (iOS: process arguments; Android: intent extras)
+	launchedWith            []string      // FP-262: the launch arguments the OS was last given by startApp, reported to the agent after a connect
 	Language                string        // app language set by `set language` / --locale ("" = device default)
 
 	// CrashEvidence turns on crash evidence for this run (defaults.crash_evidence, --crash-evidence): see crash_evidence.go. CrashADB runs its adb commands (nil uses
@@ -917,6 +918,7 @@ func (dc *DeviceContext) handshakeNewClient(ctx context.Context, client probelin
 	if w := probelink.AppIDMismatchWarning(handshake, dc.AppID, dc.Platform.AppIDIsCaseInsensitive()); w != "" {
 		fmt.Printf("  \033[33m⚠\033[0m  %s\n", sysdialog.ScrubKnown(w))
 	}
+	dc.ReportLaunchArgs(ctx, client) // FP-262: after a relaunch with arguments, the app can read them
 	return nil
 }
 

@@ -179,6 +179,7 @@ const (
 	VerbPressHome       ActionVerb = "press_home"       // FP-179: the Home button: the app goes to the background
 	VerbPressDeviceKey  ActionVerb = "press_device_key" // FP-256: press lock|power|volume up|volume down on the device; Name = the key
 	VerbBackgroundApp   ActionVerb = "background_app"   // FP-179: Home, wait DurationMs, bring the app back to the front
+	VerbForegroundApp   ActionVerb = "foreground_app"   // FP-262: bring the app under test to the front without a restart
 	VerbClearKeychain   ActionVerb = "clear_keychain"   // FP-178: reset the iOS simulator keychain only, leaving the app data alone
 	VerbAllowPermission ActionVerb = "allow_permission"
 	VerbDenyPermission  ActionVerb = "deny_permission"

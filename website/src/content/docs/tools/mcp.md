@@ -190,6 +190,7 @@ test "second app and keychain"
 test "state survives the background"
   rotate landscape
   background the app for 3 seconds
+  bring the app to the foreground
   press home
   open the app
   press volume up

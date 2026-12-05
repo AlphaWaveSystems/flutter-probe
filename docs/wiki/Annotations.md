@@ -137,7 +137,7 @@ Invoke from a test with `RecipeStep('sign in', args: ['a@b.com', 'pw'])`.
 
 ## Step DSL — full reference
 
-There are 98 step classes, and every one is `const`
+There are 99 step classes, and every one is `const`
 constructible.
 
 | Class | Emits |

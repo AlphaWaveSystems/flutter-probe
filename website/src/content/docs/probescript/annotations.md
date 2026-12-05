@@ -5,7 +5,7 @@ description: Declare ProbeScript tests as Dart annotations on your Flutter widge
 
 Annotations let you keep test definitions next to the widget code they exercise. Two Dart packages handle the loop:
 
-- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 98 step classes and 11 selector classes.
+- **[`flutter_probe_annotation`](https://pub.dev/packages/flutter_probe_annotation)** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 99 step classes and 11 selector classes.
 - **[`flutter_probe_gen`](https://pub.dev/packages/flutter_probe_gen)** — `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
 Selectors live in the same file as the widget that owns them, so a renamed button or translated label is easy to update together with its test. What `flutter analyze` checks is the shape of a test: a step class or argument name that does not exist (`Tapp(...)`, `Tap(txt: ...)`) or an argument of the wrong type is an error. It does not check what the strings mean: ids, labels and field names are plain strings, not bound to your widgets' keys or text, so a wrong id or a renamed label still fails only when the test runs, unless the id is a shared `const` that the widget also uses (see [Bind ids to your widget keys](#bind-ids-to-your-widget-keys)). The generator also fails the build for a step it cannot resolve.
@@ -137,7 +137,7 @@ The emitted `.probe` block uses the standard `composite test` / `devices` / `syn
 
 ## Step DSL — full coverage
 
-There are 98 step classes, each a `const` Dart class. Common ones:
+There are 99 step classes, each a `const` Dart class. Common ones:
 
 | Class | Emits |
 |---|---|
@@ -190,7 +190,7 @@ There are 98 step classes, each a `const` Dart class. Common ones:
 | `StoreResponse('/api/me', 'data.plan', as: 'plan')` / `SeeRequests.exactly(1, '/api/me')` / `SeeRequests.none('/api/x')` / `ClearRecordedRequests()` | `store response ...` / `see exactly 1 request ...` / `see no requests ...` / `clear recorded requests` |
 | `StartMeasuring(name: 'checkout')` / `StopMeasuring()` / `SeeMetric(Metric.memory, 300, unit: MetricUnit.mb)` | `start measuring "checkout"` / `stop measuring` / `see memory below 300 MB` |
 | `SetLanguage('de')` / `SetAppearance(Appearance.dark)` / `SetAirplaneMode(on: true)` / `SeeAppearance(Appearance.dark)` | `set language "de"` / `set appearance dark` / `set airplane mode on` / `see appearance dark` |
-| `ClearKeychain()` / `BackgroundApp(seconds: 3)` / `AddMedia('fixtures/photo.jpg')` | `clear keychain` / `background the app for 3 seconds` / `add media "fixtures/photo.jpg"` |
+| `ClearKeychain()` / `BackgroundApp(seconds: 3)` / `ForegroundApp()` / `AddMedia('fixtures/photo.jpg')` | `clear keychain` / `background the app for 3 seconds` / `bring the app to the foreground` / `add media "fixtures/photo.jpg"` |
 | `ProbeSuite(uses: ['recipes/auth.probe'])` | `use "recipes/auth.probe"` at the top of the file |
 
 The steps above marked as added after 0.9.9 are unreleased. A few ProbeScript forms still have no annotation (point taps, `swipe from ... to`,

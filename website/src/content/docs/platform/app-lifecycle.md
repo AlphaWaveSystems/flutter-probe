@@ -74,6 +74,31 @@ clear keychain                             # iOS simulator: keychain only, app d
 
 `project.launch_arguments` in `probe.yaml` lists arguments for every launch of the app. On iOS they are process arguments (simulator and physical device); on Android each is an intent extra of `am start`: `key=value` a string extra, a bare `key` a true boolean one. The agent stays connected to the app under test, so the steps naming another app are limited to launch, kill and clear data. `clear keychain` only works on an iOS simulator and resets the keychain of all apps there; Android and physical iOS devices skip it with a warning.
 
+### Reading the launch arguments in the app
+
+The Dart side of an app cannot read them: `main(args)`, `Platform.executableArguments` and `Platform.environment` are empty for the process arguments of an iOS app (checked on an iOS simulator) and for the intent extras of an Android activity, and the agent is pure Dart with no native code. So after a launch that passed arguments, the CLI tells the agent what it passed as soon as it connects, and the app reads them from `ProbeLaunchArguments` in `flutter_probe_agent` (the agent release after 0.33.0; an older agent ignores the report and the app sees none):
+
+```dart
+import 'package:flutter_probe_agent/flutter_probe_agent.dart';
+
+ProbeLaunchArguments.current;            // ['mode=fast', 'debug'] (empty until reported, and for an app started by hand)
+ProbeLaunchArguments.has('debug');       // true: the whole argument, or the key of a key=value one
+ProbeLaunchArguments.value('mode');      // 'fast'; '' for a bare key; null when not passed
+ProbeLaunchArguments.listenable;         // a ValueListenable: rebuild a widget when they arrive
+await ProbeLaunchArguments.waitFor();    // the arguments, or [] after 10 seconds
+```
+
+The arguments arrive a moment after `main` ran (the CLI reports them on its connection), so do not read them once at the top of `main`: listen, or wait. They are what the CLI gave the OS, on Android only those that are valid extra keys. A launch from the CLI with no arguments, or by hand, reports none.
+
+## Bring the app to the foreground
+
+```
+press home
+bring the app to the foreground   # also: bring the app to the front
+```
+
+Brings the app under test to the front without stopping it: the process, the agent connection and the app's state stay (`open the app` does not do this: it asks the agent to open a screen, and after `kill the app` it relaunches). The launcher is started again with no launch arguments, so the arguments of the last launch are kept. Run on an Android emulator and an iOS simulator; a physical iOS device uses `devicectl device process launch` and has not been run. Skipped with a warning in cloud mode.
+
 ## Home, background and rotate
 
 ```

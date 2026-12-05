@@ -603,6 +603,8 @@ func (e *Executor) stepDescription(step parser.Step) string {
 			return "clear keychain"
 		case parser.VerbPressHome:
 			return "press home"
+		case parser.VerbForegroundApp:
+			return "bring the app to the foreground"
 		case parser.VerbPressDeviceKey:
 			return "press " + s.Name
 		case parser.VerbBackgroundApp:
@@ -991,6 +993,12 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		}
 		return e.deviceCtx.PressHome(ctx)
 
+	case parser.VerbForegroundApp:
+		if e.deviceCtx == nil {
+			fmt.Println("    \033[33m⚠\033[0m  Skipping bring the app to the foreground (cloud mode)")
+			return nil
+		}
+		return e.deviceCtx.BringToForeground(ctx)
 	case parser.VerbPressDeviceKey:
 		// Like rotate and shake (FP-248): without a device there is no button to press, and the step fails rather than pass.
 		if e.deviceCtx == nil {

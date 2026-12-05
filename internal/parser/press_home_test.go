@@ -55,3 +55,35 @@ func TestBackgroundLineErrorsAndRecipes(t *testing.T) {
 }
 
 func parseStrict(src string) (*parser.Program, error) { return parser.ParseFile(src) }
+
+func TestForegroundApp(t *testing.T) {
+	for _, step := range []string{
+		"bring the app to the foreground", "bring app to the foreground", "bring the app to the front",
+		"bring the app foreground", "Bring The App To The Foreground",
+	} {
+		prog, err := parseStrict("test \"t\"\n  " + step + "\n  see \"x\"\n")
+		if err != nil {
+			t.Fatalf("%q: %v", step, err)
+		}
+		a, ok := prog.Tests[0].Body[0].(parser.ActionStep)
+		if !ok || a.Verb != parser.VerbForegroundApp || a.Line != 2 {
+			t.Fatalf("%q: got %#v", step, prog.Tests[0].Body[0])
+		}
+		if len(prog.Tests[0].Body) != 2 {
+			t.Fatalf("%q: the step must end at its line, got %d steps", step, len(prog.Tests[0].Body))
+		}
+	}
+}
+
+func TestForegroundLineStaysARecipeForOtherWords(t *testing.T) {
+	// other words after bring, a quoted word, or a longer line stay recipe calls, as before
+	for _, src := range []string{"bring the app", "bring the app to the foreground now", `bring the app to "foreground"`, "bring me coffee", "bring"} {
+		prog, err := parseStrict("test \"t\"\n  " + src + "\n")
+		if err != nil {
+			t.Fatalf("%q: %v", src, err)
+		}
+		if a, ok := prog.Tests[0].Body[0].(parser.ActionStep); ok && a.Verb == parser.VerbForegroundApp {
+			t.Errorf("%q must stay a recipe call", src)
+		}
+	}
+}

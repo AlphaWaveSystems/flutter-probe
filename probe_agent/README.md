@@ -198,6 +198,19 @@ optional `ProbeAdvertiser` hook that you implement in your app (no mDNS plugin i
 | Red screen after closing a dialog on 0.10 – 0.14 | Fixed in 0.15.0: upgrade. |
 | Version-mismatch warning | Use the same minor version of the CLI and the agent. |
 
+## Launch arguments
+
+`open the app with "mode=fast" "debug"` and `project.launch_arguments` start the app with launch arguments. Dart cannot read them itself, so the CLI reports them to the agent after it connects and the app reads them with `ProbeLaunchArguments`:
+
+```dart
+ProbeLaunchArguments.value('mode');   // 'fast' (null when not passed, '' for a bare key)
+ProbeLaunchArguments.has('debug');    // true
+ProbeLaunchArguments.listenable;      // a ValueListenable<List<String>>: rebuild when they arrive
+await ProbeLaunchArguments.waitFor(); // the arguments, or [] after 10 seconds
+```
+
+They arrive a moment after `main`, so listen or wait instead of reading once at startup. An app started by hand has none.
+
 ## Features
 
 - **WebSocket + HTTP transports** — persistent connection for simulators, stateless HTTP for physical devices
