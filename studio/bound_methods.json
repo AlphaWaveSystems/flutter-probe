@@ -461,7 +461,7 @@
   {
    "method": "ExportRunResults",
    "category": "writesOutside",
-   "does": "Saves the last run's results as JSON or JUnit to a path chosen in a native dialog.",
+   "does": "Saves the last run's results as JSON, JUnit or HTML (plain or detailed) to a path chosen in a native dialog.",
    "callers": [
     "window"
    ],
@@ -472,7 +472,9 @@
    "tests": [
     "TestExportRefusals",
     "TestExportCancelledWritesNothing",
-    "TestExportRefusesAPathItCannotUse"
+    "TestExportRefusesAPathItCannotUse",
+    "TestExportHTMLRefusesAWrongExtensionAndWritesNothing",
+    "TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrASimulator"
    ]
   },
   {

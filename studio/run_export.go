@@ -11,14 +11,15 @@ import (
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
+	htmlreport "github.com/alphawavesystems/flutter-probe/internal/report"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
-// Exporting the results of the last run as a JSON or JUnit file.
+// Exporting the results of the last run as a JSON, JUnit or HTML file.
 //
 // The file is written only to a path the person picks in the native save dialog. The bound method takes the format and nothing else, so the
 // window cannot name a path; the path is whatever the dialog returned. The content is made by the engine's own reporters (the ones
-// `probe test --format json|junit` uses), from the results the engine returned for the run, never from the window's copy of the text, so a
+// `probe test --format json|junit|html|html-detailed` uses), from the results the engine returned for the run, never from the window's copy of the text, so a
 // file from Studio and a file from the CLI are the same report, with the engine's cleaning of properties and artifact paths and the crash,
 // timeout and attempt fields it writes. Nothing in it is sent anywhere.
 
@@ -73,11 +74,13 @@ var exportFormats = map[string]struct {
 	ext    string
 	label  string
 }{
-	"json":  {runner.FormatJSON, ".json", "JSON report (*.json)"},
-	"junit": {runner.FormatJUnit, ".xml", "JUnit XML report (*.xml)"},
+	"json":          {runner.FormatJSON, ".json", "JSON report (*.json)"},
+	"junit":         {runner.FormatJUnit, ".xml", "JUnit XML report (*.xml)"},
+	"html":          {runner.FormatHTML, ".html", "HTML report (*.html)"},
+	"html-detailed": {runner.FormatHTMLDetailed, ".html", "Detailed HTML report (*.html)"},
 }
 
-// ExportRunResults saves the results of the last finished run as a JSON or JUnit report ("json" or "junit"): a native save dialog opens, and
+// ExportRunResults saves the results of the last finished run as a JSON, JUnit or HTML report ("json", "junit", "html" or "html-detailed"): a native save dialog opens, and
 // the report is written to the path it returns. It takes no path. Cancelling the dialog saves nothing and is not an error. It refuses while a
 // run is going, before any run has finished, over the headless bridge (there is no dialog there), and a name whose extension does not match
 // the format (the dialog's own overwrite question covers only the name the person picked, so Studio never changes it).
@@ -85,7 +88,7 @@ func (a *App) ExportRunResults(format string) (ExportOutcome, error) {
 	// (A run that was stopped leaves nothing to export: see keepForExport.)
 	f, ok := exportFormats[format]
 	if !ok {
-		return ExportOutcome{}, fmt.Errorf("unknown export format %q: use json or junit", format)
+		return ExportOutcome{}, fmt.Errorf("unknown export format %q: use json, junit, html or html-detailed", format)
 	}
 	if a.runActive() {
 		return ExportOutcome{}, errors.New("a run is going: export its results when it has finished")
@@ -100,6 +103,14 @@ func (a *App) ExportRunResults(format string) (ExportOutcome, error) {
 	rep.SetMetadata(meta)
 	if f.format == runner.FormatJUnit {
 		rep.SetJUnitOptions(runner.JUnitOptions{Base: workspace})
+	}
+	if f.format == runner.FormatHTML || f.format == runner.FormatHTMLDetailed {
+		// The renderer of `probe test --format html`, with the project name it uses; the images come only from files the workspace or a simulator holds.
+		rep.SetHTMLRenderer(htmlreport.RenderRun(a.exportProjectName()))
+		if roots := confinedRoots(workspace); len(roots) == 1 {
+			rep.SetOutputDir(roots[0])
+		}
+		results = exportConfined(results, workspace)
 	}
 	if err := rep.Report(results); err != nil {
 		return ExportOutcome{}, fmt.Errorf("making the %s report: %w", format, err)
@@ -118,6 +129,14 @@ func (a *App) ExportRunResults(format string) (ExportOutcome, error) {
 		return ExportOutcome{}, err
 	}
 	return ExportOutcome{Saved: true, Name: filepath.Base(path), Tests: len(results)}, nil
+}
+
+// exportProjectName is the name the HTML report shows: project.name of the workspace's probe.yaml, as `probe test` does, else "FlutterProbe".
+func (a *App) exportProjectName() string {
+	if cfg, err := a.workspaceConfig(); err == nil && cfg != nil && cfg.Project.Name != "" {
+		return cfg.Project.Name
+	}
+	return "FlutterProbe"
 }
 
 // pickSavePath asks for a file name with the native save dialog (or the test's stand-in). Empty means the person cancelled.

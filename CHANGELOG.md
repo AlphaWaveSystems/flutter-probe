@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Studio: **Export HTML** and **Export detailed HTML** save the results of the last run as the page `probe test --format html` and `--format html-detailed` write (FP-296). The page is made by the renderer the CLI installs, through the engine's reporter, from the results the engine returned, so for the same run it is the same page (only the "Generated" time differs); the project name on it is `project.name` of `probe.yaml`. Like **Export JSON** and **Export JUnit**, the file goes where the native save dialog says, a name that does not end in `.html` is refused, the file is replaced in one step, and nothing is written for a run that was stopped or has no result. Studio puts an image into the page only when its file is inside the open workspace or a simulator's data folder, because the path of a screenshot in a Studio run comes from the app under test (`probe test` copies those files into its reports folder first, with a check that Studio's run does not do); any other path is left out of the page, not read, and the paths that stay are relative to the workspace. The reporters write error and step text as the engine made it: the engine masks typed text where it makes the text, and the export neither adds nor removes masking. No report format named `annotations` exists in the CLI at this release (`probe test --format` is terminal, junit, json, html, html-detailed), so Studio has no such export.
+
 ### Changed
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
