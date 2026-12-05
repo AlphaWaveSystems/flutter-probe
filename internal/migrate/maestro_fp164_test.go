@@ -26,9 +26,10 @@ func TestConvertYAML_InlineRunFlowFP164(t *testing.T) {
 	if _, err := parser.ParseFile(probe); err != nil {
 		t.Errorf("strict parse: %v\n%s", err, probe)
 	}
-	_, warns, _ = migrate.ConvertYAML("- runFlow:\n    env:\n      A: b\n    commands:\n      - tapOn: \"Go\"\n")
-	if !strings.Contains(strings.Join(warns, ";"), "env") {
-		t.Errorf("inline env should warn: %v", warns)
+	// FP-260: inline commands with env are no longer dropped with a warning; they become a recipe called with the env as named arguments
+	probe, warns, _ = migrate.ConvertYAML("- runFlow:\n    env:\n      A: b\n    commands:\n      - tapOn: \"Go\"\n")
+	if len(warns) != 0 || !strings.Contains(probe, `with A="b"`) {
+		t.Errorf("inline env should be passed on without a warning: %v\n%s", warns, probe)
 	}
 }
 
