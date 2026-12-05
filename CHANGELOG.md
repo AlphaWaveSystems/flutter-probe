@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
+- Studio: **Save as step** writes PATCH, HEAD and OPTIONS requests (it refused them) and the headers typed in the Send panel as `with header "Name: value"`. The value of a credential header (Authorization, Proxy-Authorization, Cookie, an API key or a token header) is always a `${PROBE_SAVED_NAME}` variable, never the value; a name that is not a token or looks like a credential, a control or invisible character and a `${NAME}` or `<name>` in a header stop the save. The README and the Studio page said the step had no headers and only four methods; they now say what it does. (FP-291)
 
 ### Fixed
 
