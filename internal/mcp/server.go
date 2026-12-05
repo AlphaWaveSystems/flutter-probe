@@ -468,6 +468,7 @@ Key flags for the flags parameter:
   --retry-failed N            re-run a failing test up to N extra times
   --ai-heal                   optional: add an advisory selector_proposal to each selector step that ran into its timeout in the JSON report
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
+  --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
   --video                     record device screen during the run
   --stream                    emit one ndjson line per test as it completes (requires --format json)

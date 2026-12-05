@@ -70,6 +70,7 @@ Studio's AI chat reads the same `ai:` block as the CLI, and these rules apply to
 | Feature | Command | Needs vision |
 |---|---|---|
 | Explain failures | `probe test --ai-triage`, `probe triage --input reports/results.json`, MCP `triage_failure` | no |
+| Review passing tests for defects | `probe test --analyze` | yes |
 | Propose a selector for a failed step | `probe test --ai-heal --format json` | no |
 | Generate tests | `probe generate prompt -p "..."`, `probe generate from-recording ...` | no |
 | Screen assertions | `see "the total looks correct" with ai` | yes, or text mode |
@@ -96,6 +97,37 @@ When failures come from a CI run, triage the saved report later:
 probe test tests/ --format json -o reports/results.json
 probe triage --input reports/results.json -o reports/triage.md
 ```
+
+### AI review of passing tests (`--analyze`)
+
+```bash
+probe test tests/ --analyze
+```
+
+Opt in, and bring your own model: nothing is sent unless you pass `--analyze` and the `ai:` block of
+`probe.yaml` names a provider. With `provider: local` (LM Studio, Ollama or any OpenAI-compatible server)
+the screenshots go to that server and nowhere else; with `openai` or `anthropic` they go to that vendor with
+your own key. There is no FlutterProbe-hosted service in between.
+
+After a test passes, its final screen is reviewed by the model for spelling and grammar mistakes, text or
+elements that are cut off, overlapping or misaligned, and other visual defects. The findings are written to
+one self-contained HTML page, `<reports>/analysis.html` (or the file of `--analyze-report`), with the
+screenshot the model saw next to each list of findings, grouped as Spelling, Layout and UI. The terminal gets
+one summary line. It is the counterpart of Maestro's `--analyze`, with a model you choose instead of a hosted one.
+
+- `--analyze-steps` also reviews the screen after every step of the test body: at most 20 screens per test,
+  and a screen that is identical to the previous one is not sent again.
+- It reviews passing tests only: a failed test already has its failure. A test that passes is still reported
+  as passed whatever the model says. The review is advice, a model can be wrong or miss a problem, and it never
+  changes a result or the exit code.
+- Redaction is the one of the other pixel-based AI steps: the `ai.redact` widgets are blacked out in the
+  screenshot before it is sent, the report shows that redacted image, and a resolved environment value in the
+  model's answer is masked. The request goes to the configured endpoint only and does not follow redirects.
+- It needs a model that can see images (`ai.vision` not `false`; see `probe ai doctor`). A model server that
+  is down or answers with something that is not a review is recorded on the report as "not reviewed" and the
+  test run is unaffected; it is asked once per test, not once per step.
+- `probe test --dry-run` runs nothing and so reviews nothing. Composite (multi-device) tests are not reviewed.
+- Through MCP, pass `--analyze` in the `flags` of `run_tests` and read the report file.
 
 ### Selector proposals for failed steps
 

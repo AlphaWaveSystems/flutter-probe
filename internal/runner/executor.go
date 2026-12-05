@@ -59,6 +59,11 @@ type Executor struct {
 	aiProvider           ai.VisionProvider  // nil unless ai.provider/ai.api_key are both set and valid
 	aiConfigErr          error              // set by SetAI when ai.provider has an unrecognized value
 	aiText               ai.TextCompleter   // set only when ai.vision: false (text-only `with ai`)
+	analyzeOn            bool               // `probe test --analyze`: screens of this attempt are reviewed by the AI model
+	analyzeStopped       bool               // a review failed, so the rest of the attempt sends nothing more
+	analyzeHashed        bool               // analyzeLast holds the hash of the last screen sent
+	analyzeLast          [32]byte
+	analysis             []ScreenAnalysis
 	selectorFailures     []selectorFailure  // failed selector steps of this executor, for FailedSelector
 	resolvedSelectors    []resolvedSelector // selectors the running step resolved, cleared when the step ends
 	maxReconnectAttempts int                // max auto-reconnect attempts per call (default 4)
