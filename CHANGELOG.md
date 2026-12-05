@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`--crash-evidence` covers an iOS simulator, keeps the log of the test, and the crash files are artifacts (FP-266)**: with `--crash-evidence` (or `defaults.crash_evidence`), a failed test whose app died now also gets, on Android, the device's log from the start of the test to the failure (`logcat.txt`, read once with `adb logcat -d -T`, masked; the agent's session token is masked) and, on an iOS simulator, the crash report the system wrote for the app (found in `~/Library/Logs/DiagnosticReports` by bundle id and the simulator's UDID, never by file name), its crashed thread, and the simulator's log of the app's process (`simulator.log`). The app's death on a simulator is detected from the simulator's own process list (a dead app is not listed). The report can land 5 to 12 s after the death, so a dead app with no report yet is looked at for up to 30 s. The crash files are now listed among the test's `artifacts` (JSON, `--junit-artifacts`, the MCP result), the JUnit failure text and the HTML report show the one-line cause, and the MCP `run_tests` JSON result carries the `crash` object. Still opt-in; a passing test and a failed test with no death are unchanged, and a physical iPhone has no crash evidence (nothing reads its crash reports yet). Not built: a hang (ANR dialog) check, and the system's ANR trace file, which needs root.
+
 ### Fixed
 
 - **A test run can no longer change the Mac's own language or system settings (FP-276)**: while a device language was being tested, a preferences write that went through the host's preferences daemon switched a developer's laptop to French. FlutterProbe sets a simulator's language only by editing that simulator's own preferences file with `plutil`, and a new test (`scripts/host_prefs_guard_test.go`) fails the build on any command in the repo's source or scripts that writes the host's preferences, runs `systemsetup`, `networksetup` or `languagesetup`, or scripts System Settings.

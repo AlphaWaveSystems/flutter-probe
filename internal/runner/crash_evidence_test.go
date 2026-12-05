@@ -181,7 +181,8 @@ func TestCollectCrashFindsARealJavaCrash(t *testing.T) {
 		t.Errorf("line = %q", r.Line())
 	}
 	// the commands: the device named on every call, read-only, in this order
-	want := []string{"date", "exit-info", "logcat", "pidof"}
+	// the last call is the log slice of the test's seconds (logcat -d -v threadtime -T <start>), read once the death is known
+	want := []string{"date", "exit-info", "logcat", "pidof", "logcat"}
 	got := []string{}
 	for _, c := range a.calls {
 		if c[0] != "-s" || c[1] != ceSerial {
@@ -262,8 +263,10 @@ func TestCollectCrashWaitsBrieflyForTheEntry(t *testing.T) {
 	if r.Line() != "the app died during this test: the app process was gone and the device listed no exit for it yet" {
 		t.Errorf("line = %q", r.Line())
 	}
-	if a.words("logcat") != 0 {
-		t.Error("the crash buffer was read with no process to read it for")
+	for _, c := range a.calls {
+		if len(c) > 3 && c[2] == "logcat" && c[3] == "-b" {
+			t.Error("the crash buffer was read with no process to read it for")
+		}
 	}
 	// a cancelled context stops the waiting
 	ctx, cancel := context.WithCancel(context.Background())

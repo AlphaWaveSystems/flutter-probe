@@ -370,3 +370,7 @@ If a native notification permission dialog appears and blocks the Flutter UI, yo
 ### Data clearing on iOS
 
 `clear app data` deletes the container subdirectories (Documents, Library, tmp) rather than uninstalling the app. Path validation prevents accidental deletion of non-container paths.
+
+## Crash evidence on a simulator
+
+With `--crash-evidence` (or `defaults.crash_evidence: true`), a test that fails because the app died keeps why: the crash report the system wrote for the app (matched by bundle id and the simulator's UDID in `~/Library/Logs/DiagnosticReports`), its crashed thread, and the simulator's log of the app's process, as `crash.txt` and `simulator.log` under the reports folder and among the test's artifacts. The system writes the report 5 to 12 seconds after the death, so a failed test can take that long to finish. A physical iPhone has no crash evidence: probe does not read a device's crash reports.

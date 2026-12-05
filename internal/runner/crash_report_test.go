@@ -250,7 +250,7 @@ func TestAFailedTestWithADeadAppWritesItsEvidence(t *testing.T) {
 		return r.runSingleTest(context.Background(), prog, prog.Tests[0], "x.probe", nil, -1), a
 	}
 	res, _ := run(true, "test \"checkout dies\"\n  press enter\n")
-	if res.Passed || res.Crash == nil || res.Crash.Kind != device.ExitCrash || len(res.Crash.Files) != 2 {
+	if res.Passed || res.Crash == nil || res.Crash.Kind != device.ExitCrash || len(res.Crash.Files) != 3 { // exit.txt, crash.txt and the log of the test (logcat.txt)
 		t.Fatalf("result = passed %v, crash %+v", res.Passed, res.Crash)
 	}
 	for _, f := range res.Crash.Files {
@@ -263,7 +263,7 @@ func TestAFailedTestWithADeadAppWritesItsEvidence(t *testing.T) {
 	}
 	rep := &Reporter{outputDir: reports}
 	b, _ := json.Marshal(rep.buildJSONReport([]TestResult{res}))
-	if !strings.Contains(string(b), `"files":["crash/checkout_dies-`+crashFolderName("x.probe", "checkout dies", 1)[len("checkout_dies-"):]+`/exit.txt","crash/checkout_dies-`+crashFolderName("x.probe", "checkout dies", 1)[len("checkout_dies-"):]+`/crash.txt"]`) {
+	if !strings.Contains(string(b), `"files":["crash/checkout_dies-`+crashFolderName("x.probe", "checkout dies", 1)[len("checkout_dies-"):]+`/exit.txt","crash/checkout_dies-`+crashFolderName("x.probe", "checkout dies", 1)[len("checkout_dies-"):]+`/crash.txt","crash/checkout_dies-`+crashFolderName("x.probe", "checkout dies", 1)[len("checkout_dies-"):]+`/logcat.txt"]`) {
 		t.Errorf("report = %s", b)
 	}
 	// opt-in off: no evidence, no folder entry for this test beyond the first run's

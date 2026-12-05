@@ -30,7 +30,7 @@ const reportMixed = `{
   "metadata": {"os": "darwin"},
   "results": [
     {"name": "sign in", "file": "tests/a.probe", "passed": true, "skipped": false, "duration_ms": 1000},
-    {"name": "checkout", "file": "tests/b.probe", "passed": false, "skipped": false, "duration_ms": 5000, "error": "step 3: see \"Done\" timed out", "attempts": 2, "timed_out": true, "source_file": "lib/checkout.dart", "source_line": 42, "device_id": "emulator-5554", "artifacts": ["shots/checkout.png"], "perf": [{"x": 1}]},
+    {"name": "checkout", "file": "tests/b.probe", "passed": false, "skipped": false, "duration_ms": 5000, "error": "step 3: see \"Done\" timed out", "attempts": 2, "timed_out": true, "source_file": "lib/checkout.dart", "source_line": 42, "device_id": "emulator-5554", "artifacts": ["shots/checkout.png"], "crash": {"kind": "native_crash", "gone": true, "pid": 3682, "summary": "Fatal signal 6 (SIGABRT)"}, "perf": [{"x": 1}]},
     {"name": "legacy", "file": "tests/c.probe", "passed": false, "skipped": true, "duration_ms": 0}
   ]
 }
@@ -303,5 +303,25 @@ func TestMCPGuideStructuredExample(t *testing.T) {
 				t.Errorf("the guide shows result key %q that no result entry has", k)
 			}
 		}
+	}
+}
+
+// The run result of a failed test whose app died carries the report's crash object and the crash files among its artifacts.
+func TestStructuredRunCarriesTheCrashEvidence(t *testing.T) {
+	report := `{"generated_at":"2026-12-04T10:00:00Z","total_tests":1,"passed":0,"failed":1,"skipped":0,"results":[` +
+		`{"name":"dies","file":"a.probe","passed":false,"error":"connection closed","artifacts":["crash/dies-1/crash.txt","crash/dies-1/logcat.txt"],` +
+		`"crash":{"kind":"native_crash","gone":true,"pid":3682,"summary":"Fatal signal 6 (SIGABRT)","files":["crash/dies-1/crash.txt","crash/dies-1/logcat.txt"]}},` +
+		`{"name":"fine","file":"a.probe","passed":true}]}`
+	res := structuredRun(report, 1, nil)
+	results := res["results"].([]map[string]any)
+	crash, ok := results[0]["crash"].(map[string]any)
+	if !ok || crash["kind"] != "native_crash" || crash["summary"] != "Fatal signal 6 (SIGABRT)" {
+		t.Fatalf("crash = %v", results[0]["crash"])
+	}
+	if arts, _ := results[0]["artifacts"].([]string); len(arts) != 2 || arts[1] != "crash/dies-1/logcat.txt" {
+		t.Errorf("artifacts = %v", results[0]["artifacts"])
+	}
+	if _, has := results[1]["crash"]; has {
+		t.Error("a passing test has a crash key")
 	}
 }

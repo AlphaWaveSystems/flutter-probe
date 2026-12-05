@@ -54,7 +54,7 @@ probe test probe-tests/crash/forced_crash.probe --config probe.yaml --device <se
 ```
 
 The test fails on purpose: the tap ends the app, so the step that loses its connection to the agent fails. With `--crash-evidence`
-(Android only) the failed test keeps why: one line for the test (`the app died during this test: native_crash (pid …): Fatal signal 6
+(Android, and an iOS simulator built with `flutter build ios --simulator --debug` and the same defines) the failed test keeps why: one line for the test (`the app died during this test: native_crash (pid …): Fatal signal 6
 (SIGABRT)`), a `crash` object in its JSON report, and the exit reason and the crash text under `reports/crash/`. Without the flag the
 run reports only the lost connection (`connection closed`). Not in any CI run: it is run by hand, like the other scenarios here.
 
