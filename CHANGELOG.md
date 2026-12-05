@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
 
+### Fixed
+
+- Studio: the editor no longer shows `tap #login-btn` as a comment. A `#` is a comment only before a space, a tab or the end of the line, which is how the runner reads it; any other `#` starts an `#id` selector and gets its own colour. The highlighter's rules moved to `src/probescript/tokenizer.ts` so a test can run them.
+
 ## [0.34.0] - 2026-12-05
 
 0.34.0 brings FlutterProbe close to Maestro's feature set, publishes a Maestro compatibility table that a test checks against the converter, and makes steps that passed when a person could not have done them fail. Read **Changed (behaviour)** before you upgrade: several steps that used to pass now fail, one step (`type` with no target) edits text differently, and screenshots on a simulator or emulator show more of the screen. The entries below, under Added and Fixed, carry the details of each ticket.

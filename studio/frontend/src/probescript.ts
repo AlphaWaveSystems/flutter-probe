@@ -8,6 +8,7 @@
 import * as monaco from "monaco-editor";
 import { COMMANDS, KEYWORDS } from "./probescript/dictionary.generated";
 import { completionSpecs, hoverMarkdown } from "./probescript/dictionary";
+import { probeMonarch } from "./probescript/tokenizer";
 
 export const PROBESCRIPT_LANGUAGE_ID = "probescript";
 
@@ -35,68 +36,7 @@ export function registerProbeScript(): void {
     ],
   });
 
-  monaco.languages.setMonarchTokensProvider(PROBESCRIPT_LANGUAGE_ID, {
-    defaultToken: "",
-    tokenPostfix: ".probe",
-
-    keywords: [
-      "test", "recipe", "use", "before", "after", "each", "all", "on", "failure",
-      "if", "else", "repeat", "times", "with", "examples", "from",
-      "tap", "double", "long", "press", "type", "clear", "swipe", "scroll",
-      "see", "wait", "for", "until", "open", "link", "restart", "kill",
-      "app", "data", "permission", "allow", "deny", "set", "location",
-      "store", "as", "verify", "external", "browser", "opened",
-      "call", "GET", "POST", "PUT", "DELETE", "body",
-      "below", "above", "left", "right", "of",
-      "is", "focused", "selected", "filled", "empty", "visible", "present",
-      "take", "screenshot", "called",
-      "animations", "to", "end",
-      "copy", "paste", "clipboard",
-    ],
-
-    operators: ["@"],
-
-    tokenizer: {
-      root: [
-        // Comments
-        [/#.*$/, "comment"],
-
-        // Strings
-        [/"([^"\\]|\\.)*$/, "string.invalid"],
-        [/"/, { token: "string.quote", bracket: "@open", next: "@string" }],
-
-        // Variables: <name>, ${name}
-        [/<[a-zA-Z_][\w.]*>/, "variable"],
-        [/\$\{[a-zA-Z_][\w.]*\}/, "variable"],
-
-        // Tags: @smoke, @critical
-        [/@[a-zA-Z_][\w-]*/, "annotation"],
-
-        // Test / recipe declarations get a brighter color via "type"
-        [/^\s*(test|recipe)\b/, "type"],
-
-        // Numbers
-        [/-?\d+(\.\d+)?/, "number"],
-
-        // Keywords
-        [/[a-zA-Z_][\w-]*/, {
-          cases: {
-            "@keywords": "keyword",
-            "@default": "identifier",
-          },
-        }],
-
-        // Whitespace
-        [/[ \t\r\n]+/, ""],
-      ],
-
-      string: [
-        [/[^\\"]+/, "string"],
-        [/\\./, "string.escape"],
-        [/"/, { token: "string.quote", bracket: "@close", next: "@pop" }],
-      ],
-    },
-  });
+  monaco.languages.setMonarchTokensProvider(PROBESCRIPT_LANGUAGE_ID, probeMonarch);
 
   // Completions, hover text and snippets come from the generated dictionary (scripts/gen-probescript-dictionary.mjs).
   const specs = completionSpecs(COMMANDS, KEYWORDS);
