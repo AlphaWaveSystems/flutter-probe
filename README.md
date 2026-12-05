@@ -615,7 +615,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe test --format json -o results.json` | Output JSON results |
 | `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
 | `probe record` | Record interactions → generate ProbeScript |
-| `probe report --input results.json` | Generate HTML report |
+| `probe report --input results.json` | Generate HTML report (`--format html-detailed` adds every test's step list); `probe test --format html -o report.html` writes the same self-contained page straight from a run |
 | `probe device list` | List connected devices and simulators |
 | `probe device view --device <id>` | Interactive device view over a local WebSocket (preview; used by the VS Code device view) |
 | `probe studio` | Open interactive widget tree inspector |
@@ -701,7 +701,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
-| `generate_report` | Generate a standalone HTML test report from a JSON results file. |
+| `generate_report` | Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. |
 | `triage_failure` | OPTIONAL and advisory: explain the failed tests in a JSON results file using the AI model configured in probe.yaml (ai: block — a local OpenAI-compatible model such as Ollama or LM Studio works with no API key). |
 | `system_dialog` | Inspect and answer OS-level system dialogs that live outside the Flutter app and are invisible to get_widget_tree: iOS permission alerts, the StoreKit "Sign in to Apple Account" sheet, the app's iOS share (activity) sheet, Android permission dialogs. |
 | `record` | Record user interactions with the running Flutter app and generate a .probe test file. |
