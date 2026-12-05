@@ -190,7 +190,7 @@ defaults:
   video: false             # enable per-test video recording
 ```
 
-The `-o` flag directory takes precedence over `reports_folder` when specified.
+The `-o` flag directory takes precedence over `reports_folder` when specified. `probe test --test-output-dir DIR` sets the artifact folder for one run (screenshots, videos, recordings, crash evidence), over `reports_folder`, over the default `reports`, as Maestro's flag does over its `testOutputDir`.
 
 ## Video Recording Notes
 

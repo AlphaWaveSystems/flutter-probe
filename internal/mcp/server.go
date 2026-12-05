@@ -459,6 +459,7 @@ Key flags for the flags parameter:
   --contracts-out DIR         write a Pact v3 contract per provider (a JSON file each) into DIR from the app's real, non-mocked HTTP exchanges in the tests that passed; credentials are redacted, response values are synthetic examples checked by type (exact only where a test compared them with json "path" equals)
   --record                    record each step locally (screenshots, widget trees and app-client HTTP exchanges); recordings are never uploaded
   --record-dir DIR            recording base directory (default: reports_folder/recordings)
+  --test-output-dir DIR       folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides reports_folder (also the test_output_dir parameter)
   --perf-baseline FILE        fail tests whose measurements regress against FILE (--perf-update-baseline writes it, --perf-tolerance 20)
   --perf-metrics LIST         metrics that gate (default memory,cpu,slow_frames,frame_time,data on physical devices, memory,cpu,data on emulators/simulators; all = also memory_growth,cpu_peak,frame_max)
   --perf-ignore LIST          metrics to leave out of the comparison; --perf-key-base DIR makes baseline keys relative to DIR
@@ -538,7 +539,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "migrate_maestro",
-		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id and the includeTags, excludeTags and executionOrder as notes in the result.`,
+		Description: `Convert Maestro YAML flows to ProbeScript .probe files. Walks directories recursively (feature-subdirectory suites are the real-world norm) and mirrors the source layout in the output directory. Supports Maestro 2.x syntax (launchApp with all its options: appId, clearState, clearKeychain, stopApp, permissions and arguments, which become open the app with "..." written once per platform; a plain launchApp becomes restart the app because Maestro stops a running app first; retry maxRetries N becomes retry N+1 times because Maestro counts the repeats after the first run; setPermissions, retry, assertScreenshot, extendedWaitUntil, scrollUntilVisible, eraseText, ...); constructs with no ProbeScript equivalent (e.g. relativePoint coordinate taps) become clearly-flagged TODO comments plus a warning rather than silently corrupted output. Conversion warnings (unsupported commands, dropped options) are returned in the result as "warning:" lines; nothing is written to stdout besides JSON-RPC. Every output file is linted with the real lint; the result gives a per-file verdict (converted, converted_with_todos, failed), a summary of the TODOs left by category and the same JSON report the CLI writes with --report, with each file's TODO lines. Pass yaml for inline YAML (returns the ProbeScript, writes nothing) or dry_run "true" to write nothing. Pass format "annotations" (experimental) to get annotated Dart for flutter_probe_annotation instead of .probe files: one .dart file per flow with a @ProbeSuite, the tests, recipes and hooks as annotation steps (put the files under lib/ of a package with flutter_probe_annotation and flutter_probe_gen, then run dart run build_runner build to write the .probe); a step the annotations have no form for becomes a TODO(migrate) comment plus a warning and is counted in the report, and with dry_run or yaml each file's dart field holds the Dart. A directory with a config.yaml is a Maestro workspace: its flows globs (and ! exclusions) pick the flows, flow tags become @tags, onFlowStart and onFlowComplete become before each test and after each test hooks, and a probe.yaml is written to the output directory (never over an existing one) with the app id, the flows globs as tests.include, executionOrder as tests.execution_order and tests.continue_on_failure, includeTags and excludeTags as defaults.include_tags and defaults.exclude_tags, and testOutputDir as reports_folder; every config.yaml key without a probe.yaml equivalent (platform, cloud and notification settings, unknown keys) is one note in the result and one comment line in the file, never dropped silently.`,
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -1087,6 +1088,7 @@ var testRunProps = map[string]mcpProp{
 	"tag":               {Type: "string", Description: "Only run tests with this tag (e.g. smoke); several tags separated by commas; case and a leading @ are ignored. Same as include_tags"},
 	"include_tags":      {Type: "string", Description: "Only run tests carrying any of these tags (comma-separated = OR, e.g. smoke,critical); case and a leading @ are ignored; overrides defaults.include_tags of probe.yaml"},
 	"exclude_tags":      {Type: "string", Description: "Skip tests carrying any of these tags (comma-separated, e.g. wip,slow); applied after the include tags; overrides defaults.exclude_tags of probe.yaml"},
+	"test_output_dir":   {Type: "string", Description: "Folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history): probe test --test-output-dir, like Maestro's. Overrides reports_folder of probe.yaml (default: reports). Which files run, and in which order, is set by tests.include and tests.execution_order in probe.yaml"},
 	"flags":             {Type: "string", Description: "Additional probe test flags (see description for key options)"},
 	"device":            {Type: "string", Description: "Primary device id (serial or UDID; default: first available)"},
 	"format":            {Type: "string", Description: formatPropDescription},
@@ -1104,7 +1106,7 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
-	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["flags"], args["device"], args["composite_devices"]); err != nil {
+	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["test_output_dir"], args["flags"], args["device"], args["composite_devices"]); err != nil {
 		return nil, err
 	}
 	cmdArgs := []string{"test"}
@@ -1119,6 +1121,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	}
 	if args["exclude_tags"] != "" {
 		cmdArgs = append(cmdArgs, "--exclude-tags", args["exclude_tags"])
+	}
+	if args["test_output_dir"] != "" {
+		cmdArgs = append(cmdArgs, "--test-output-dir", args["test_output_dir"])
 	}
 	if args["flags"] != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(args["flags"])...)

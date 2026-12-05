@@ -155,12 +155,13 @@ func TestWorkspaceMigrationHooksTagsProbeYAMLAndOriginalsUntouched(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(py), "app: com.example.app") || !strings.Contains(string(py), "--exclude-tags slow") ||
-		!strings.Contains(string(py), "--tag smoke") || !strings.Contains(string(py), "executionOrder") {
-		t.Errorf("probe.yaml:\n%s", py)
+	for _, want := range []string{"app: com.example.app", "include_tags:\n    - smoke", "exclude_tags:\n    - slow", "execution_order:\n    - login", "continue_on_failure: false", "- '!wip/*'"} {
+		if !strings.Contains(string(py), want) {
+			t.Errorf("probe.yaml lacks %q:\n%s", want, py)
+		}
 	}
-	if len(rep.Notes) != 3 {
-		t.Errorf("notes = %v", rep.Notes)
+	if len(rep.Notes) != 0 {
+		t.Errorf("every key of this config converts, notes = %v", rep.Notes)
 	}
 	after := checksums(t, root)
 	for p, sum := range before {

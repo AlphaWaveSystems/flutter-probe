@@ -115,6 +115,7 @@ func init() {
 	registerTagFlags(f)
 	f.BoolP("watch", "w", false, "not implemented: probe test refuses it (it used to be accepted and ignored)")
 	_ = f.MarkHidden("watch")
+	registerTestOutputDirFlag(f)
 	f.String("shard", "", `run a subset of test files, format: N/M (e.g. "1/3" runs shard 1 of 3)`)
 	f.String("shard-root", "", "directory a shard's file keys are taken relative to (default: the --config directory, or PROBE_SHARD_ROOT); give the same one in every shard job")
 	f.String("format", "terminal", "output format: terminal | junit | json | html | html-detailed (html is one self-contained file with the screenshots of failed tests inside it; html-detailed adds every test's step list and all screenshots; write it with -o)")
@@ -355,6 +356,10 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		return err
 	}
 
+	if err := applyTestOutputDir(cmd, cfg); err != nil {
+		return err
+	}
+
 	verbose, _ := cmd.Flags().GetBool("verbose")
 	format, _ := cmd.Flags().GetString("format")
 	outFile, _ := cmd.Flags().GetString("output")
@@ -496,9 +501,13 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if len(searchPaths) == 0 {
 		searchPaths = []string{"tests"}
 	}
-	files, err := runner.CollectFiles(searchPaths)
+	plan, err := planTestFiles(cfg, searchPaths)
 	if err != nil {
 		return fmt.Errorf("collecting test files: %w", err)
+	}
+	files := plan.Files
+	for _, w := range plan.Warnings {
+		statusWarn(statusW, "%s", w)
 	}
 	if len(files) == 0 {
 		fmt.Fprintln(statusW, msgNoProbeFiles)
@@ -554,6 +563,10 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			return err
 		}
 		files = runner.ShardFiles(files, base, shardIdx, shardTotal)
+		if plan.Ordered > 0 {
+			statusWarn(statusW, "tests.execution_order is not kept with --shard: a shard runs its files in name order")
+			plan.Ordered = 0
+		}
 		if len(files) == 0 {
 			fmt.Fprintf(statusW, "  Shard %s: no files assigned to this shard\n", shardStr)
 			return nil
@@ -594,6 +607,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 
 	// ── Parallel mode: distribute files across multiple devices ──
 	if parallelMode && !dryRun && cloudProvider == "" {
+		if plan.Ordered > 0 {
+			statusWarn(statusW, "tests.execution_order is not kept with --parallel: the files are spread over the devices")
+		}
 		toolPaths, err := runToolPaths(cfg, adbPath, flutterPath, true)
 		if err != nil {
 			return err
@@ -1352,22 +1368,24 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		pactOut = nil // nothing runs, so nothing is recorded
 	}
 	opts := runner.RunOptions{
-		Contracts:     pactOut.Builder(),
-		NewRecorder:   newRecorder,
-		MeasureAll:    measureAll || cfg.Perf.MeasureAll,
-		PerfBaseline:  perfBaseline,
-		PerfTolerance: perfTolerance,
-		PerfGate:      perfGate,
-		PerfKeyBase:   perfKeyBase,
-		Files:         files,
-		Tags:          tags,
-		ExcludeTags:   excludeTags,
-		Timeout:       timeout,
-		DryRun:        dryRun,
-		Verbose:       verbose,
-		Grant:         grantPerms,
-		VideoEnabled:  videoEnabled,
-		VideoDir:      videoDir,
+		Contracts:          pactOut.Builder(),
+		NewRecorder:        newRecorder,
+		MeasureAll:         measureAll || cfg.Perf.MeasureAll,
+		PerfBaseline:       perfBaseline,
+		PerfTolerance:      perfTolerance,
+		PerfGate:           perfGate,
+		PerfKeyBase:        perfKeyBase,
+		Files:              files,
+		OrderedFiles:       plan.Ordered,
+		StopOrderOnFailure: plan.StopOnFailed,
+		Tags:               tags,
+		ExcludeTags:        excludeTags,
+		Timeout:            timeout,
+		DryRun:             dryRun,
+		Verbose:            verbose,
+		Grant:              grantPerms,
+		VideoEnabled:       videoEnabled,
+		VideoDir:           videoDir,
 	}
 	opts.Env, opts.ShardIndex = runEnv, shardIndex
 
@@ -1862,4 +1880,3 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 	}
 	return serial, platform, nil
 }
-
