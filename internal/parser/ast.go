@@ -804,10 +804,26 @@ func stepsUseAI(steps []Step) bool {
 // ---- HTTPCallStep ----
 
 type HTTPCallStep struct {
-	Method string // GET, POST, PUT, DELETE
-	URL    string
-	Body   string // optional request body
-	Line   int
+	Method  string // GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS
+	URL     string
+	Body    string      // optional request body
+	Headers []string    `json:",omitempty"` // `with header "Name: value"`, in the order written (FP-261)
+	Form    []CallField `json:",omitempty"` // `with field` / `with file`: a multipart/form-data body, in the order written (FP-261)
+	Stores  []CallStore `json:",omitempty"` // `and store json "path" as name`: values taken from the response (FP-261)
+	Line    int
+}
+
+// CallField is one part of a multipart call: a text field, or a file read from the path when File is set.
+type CallField struct {
+	Name  string
+	Value string // the text, or the path of the file
+	File  bool   `json:",omitempty"`
+}
+
+// CallStore stores the JSON value at Path of a call's response body in the variable Var.
+type CallStore struct {
+	Path string
+	Var  string
 }
 
 func (h HTTPCallStep) nodeType() string { return "http_call" }

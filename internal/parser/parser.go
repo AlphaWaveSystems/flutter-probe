@@ -2934,6 +2934,10 @@ func (p *Parser) parseHTTPCall() (Step, error) {
 	case TOKEN_DELETE:
 		method = "DELETE"
 		p.advance()
+	default:
+		if lit := strings.ToLower(p.peek().Literal); p.peek().Type == TOKEN_IDENT && (lit == "patch" || lit == "head" || lit == "options") {
+			method = strings.ToUpper(p.advance().Literal)
+		}
 	}
 	p.skipFillers()
 
@@ -2942,24 +2946,91 @@ func (p *Parser) parseHTTPCall() (Step, error) {
 	if p.peek().Type == TOKEN_STRING {
 		url = p.advance().Literal
 	}
-	p.skipFillers()
 
-	// Optional: with body "..."
-	body := ""
-	if p.peek().Type == TOKEN_WITH {
+	step := HTTPCallStep{Method: method, URL: url, Line: line}
+	hasBody := false
+	// Parts: `with body "..."`, `with header "Name: value"`, `with field "name" "value"`, `with file "name" "path"`,
+	// `and store json "path" as name`; `and` or `with` before each, in any order.
+	for {
+		p.skipFillers()
+		if p.peek().Type != TOKEN_WITH && p.peek().Type != TOKEN_AND {
+			break
+		}
 		p.advance()
 		p.skipFillers()
-		if p.peek().Type == TOKEN_BODY {
+		switch {
+		case p.peek().Type == TOKEN_BODY || p.peek().Type == TOKEN_STRING:
+			if p.peek().Type == TOKEN_BODY {
+				p.advance()
+				p.skipFillers()
+			}
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted body after \"body\" (call POST \"url\" with body \"{}\")", line)
+			}
+			if hasBody {
+				return nil, fmt.Errorf("line %d: a call has one body", line)
+			}
+			hasBody = true
+			step.Body = p.advance().Literal
+		case p.peekLiteral("header") && p.peek().Type != TOKEN_STRING:
 			p.advance()
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted \"Name: value\" after \"header\" (call GET \"url\" with header \"Accept: text/plain\")", line)
+			}
+			h := p.advance().Literal
+			if i := strings.Index(h, ":"); i < 1 || strings.TrimSpace(h[:i]) == "" {
+				return nil, fmt.Errorf("line %d: a header is written \"Name: value\", got a header without a name or a colon", line)
+			}
+			step.Headers = append(step.Headers, h)
+		case (p.peekLiteral("field") || p.peekLiteral("file")) && p.peek().Type != TOKEN_STRING:
+			isFile := p.peekLiteral("file")
+			word := strings.ToLower(p.advance().Literal)
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected the form field name in quotes after %q (call POST \"url\" with %s \"name\" \"...\")", line, word, word)
+			}
+			name := p.advance().Literal
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				what := "the value"
+				if isFile {
+					what = "the path of the file"
+				}
+				return nil, fmt.Errorf("line %d: expected %s in quotes after the %s name %q", line, what, word, name)
+			}
+			step.Form = append(step.Form, CallField{Name: name, Value: p.advance().Literal, File: isFile})
+		case p.peek().Type == TOKEN_STORE:
+			p.advance()
+			p.skipFillers()
+			if !p.peekLiteral("json") || p.peek().Type == TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected json \"path\" after store (call GET \"url\" and store json \"data.id\" as id)", line)
+			}
+			p.advance()
+			p.skipFillers()
+			if p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a quoted JSON path after \"json\"", line)
+			}
+			path := p.advance().Literal
+			p.skipFillers()
+			if p.peek().Type == TOKEN_AS {
+				p.advance()
+			}
+			p.skipFillers()
+			if p.peek().Type != TOKEN_IDENT && p.peek().Type != TOKEN_STRING {
+				return nil, fmt.Errorf("line %d: expected a variable name after \"as\"", line)
+			}
+			step.Stores = append(step.Stores, CallStore{Path: path, Var: p.advance().Literal})
+		default:
+			return nil, fmt.Errorf("line %d: after \"with\" or \"and\" a call takes body, header, field, file or store json (got %q)", line, p.peek().Literal)
 		}
-		p.skipFillers()
-		if p.peek().Type == TOKEN_STRING {
-			body = p.advance().Literal
-		}
+	}
+	if hasBody && len(step.Form) > 0 {
+		return nil, fmt.Errorf("line %d: a call sends a body or form parts (field, file), not both", line)
 	}
 
 	p.consumeNewline()
-	return HTTPCallStep{Method: method, URL: url, Body: body, Line: line}, nil
+	return step, nil
 }
 
 // ---- Composite test parsers ----

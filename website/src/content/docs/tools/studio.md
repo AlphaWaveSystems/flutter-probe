@@ -70,7 +70,7 @@ Limits: only `http` and `https`, no user name or password in the address, no `Ho
 
 ### Save as step
 
-**Save as step** inserts the typed request into the open file as a [`call` step](/probescript/grammar/#http-calls): `call POST "https://host/path?id=${PROBE_SAVED_ID}" with body "{...}"`. It uses only what the grammar has: the methods GET, POST, PUT and DELETE (a PATCH, HEAD or OPTIONS request cannot be saved, and Studio says so), and a body of text. It sends nothing and asks nothing, and the file is saved with the editor's own save.
+**Save as step** inserts the typed request into the open file as a [`call` step](/probescript/grammar/#http-calls): `call POST "https://host/path?id=${PROBE_SAVED_ID}" with body "{...}"`. It uses only what the grammar has: the methods GET, POST, PUT and DELETE (a PATCH, HEAD or OPTIONS request cannot be saved from here, and Studio says so, although a hand-written `call PATCH` step runs), and a body of text. It sends nothing and asks nothing, and the file is saved with the editor's own save.
 
 - **Where it goes.** Under the line the cursor is on, inside the test (or recipe or hook) the cursor is in, at the indent of the steps there. With no file open, a read-only file, a cursor that is not inside a test, or a step that would add a parse error at that place, nothing is inserted and Studio says why.
 - **Headers are not saved.** The step has no way to carry them, and `probe test` sends a body as `application/json`.

@@ -481,7 +481,10 @@ test "http calls"
   call GET "https://api.example.com/health"
   call POST "https://api.example.com/seed" with body "{\"env\":\"test\"}"
   call PUT "https://api.example.com/users/1" with body "{\"name\":\"updated\"}"
+  call PATCH "https://api.example.com/users/1" with header "Authorization: Bearer <token>" and body "{\"name\":\"new\"}"
   call DELETE "https://api.example.com/sessions"
+  call POST "https://api.example.com/login" with body "{\"user\":\"a\"}" and store json "data.token" as token
+  call POST "https://api.example.com/avatar" with header "X-Token: <token>" and field "caption" "me" and file "avatar" "fixtures/me.png"
   see "<response.status>"
 ```
 

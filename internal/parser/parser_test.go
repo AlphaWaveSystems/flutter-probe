@@ -1,6 +1,7 @@
 package parser_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -2212,6 +2213,77 @@ func TestParser_HTTPCallDELETE(t *testing.T) {
 	}
 	if h.Method != "DELETE" {
 		t.Errorf("method: %q", h.Method)
+	}
+}
+
+func TestParser_HTTPCallParts(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want parser.HTTPCallStep
+	}{
+		{"patch", `call PATCH "u" with body "{}"`, parser.HTTPCallStep{Method: "PATCH", URL: "u", Body: "{}"}},
+		{"patch lower case", `call patch "u"`, parser.HTTPCallStep{Method: "PATCH", URL: "u"}},
+		{"head", `call HEAD "u"`, parser.HTTPCallStep{Method: "HEAD", URL: "u"}},
+		{"options", `call OPTIONS "u"`, parser.HTTPCallStep{Method: "OPTIONS", URL: "u"}},
+		{"no method is GET", `call "u"`, parser.HTTPCallStep{Method: "GET", URL: "u"}},
+		{"bare body", `call POST "u" with "x"`, parser.HTTPCallStep{Method: "POST", URL: "u", Body: "x"}},
+		{"headers in order", `call GET "u" with header "A: 1" and header "B: x: y"`,
+			parser.HTTPCallStep{Method: "GET", URL: "u", Headers: []string{"A: 1", "B: x: y"}}},
+		{"header, body, header", `call POST "u" with header "A: 1" with body "b" and header "C: 3"`,
+			parser.HTTPCallStep{Method: "POST", URL: "u", Body: "b", Headers: []string{"A: 1", "C: 3"}}},
+		{"multipart", `call POST "u" with field "t" "v" and file "f" "a/b.png" and field "u" "w"`,
+			parser.HTTPCallStep{Method: "POST", URL: "u", Form: []parser.CallField{{Name: "t", Value: "v"}, {Name: "f", Value: "a/b.png", File: true}, {Name: "u", Value: "w"}}}},
+		{"store json", `call GET "u" and store json "data.id" as id and store json "x[0]" as "y"`,
+			parser.HTTPCallStep{Method: "GET", URL: "u", Stores: []parser.CallStore{{Path: "data.id", Var: "id"}, {Path: "x[0]", Var: "y"}}}},
+		{"everything", `call POST "u" with header "A: 1" and field "t" "v" and store json "k" as k`,
+			parser.HTTPCallStep{Method: "POST", URL: "u", Headers: []string{"A: 1"}, Form: []parser.CallField{{Name: "t", Value: "v"}}, Stores: []parser.CallStore{{Path: "k", Var: "k"}}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			prog := mustParse(t, "test \"t\"\n  "+tc.line+"\n")
+			assertStepCount(t, prog.Tests[0].Body, 1)
+			got, ok := prog.Tests[0].Body[0].(parser.HTTPCallStep)
+			if !ok {
+				t.Fatalf("got %T, want HTTPCallStep", prog.Tests[0].Body[0])
+			}
+			got.Line = 0
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A part the call cannot read is an error, never a part that is silently dropped (a header lost that way sends a request the test did not ask for).
+func TestParser_HTTPCallPartErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want string
+	}{
+		{"unknown part", `call GET "u" with cookie "a=b"`, "after \"with\" or \"and\""},
+		{"header without a string", `call GET "u" with header`, "Name: value"},
+		{"header without a colon", `call GET "u" with header "Accept"`, "Name: value"},
+		{"header without a name", `call GET "u" with header ": x"`, "Name: value"},
+		{"field without a value", `call POST "u" with field "a"`, "after the field name"},
+		{"file without a path", `call POST "u" with file "a"`, "path of the file"},
+		{"field without a name", `call POST "u" with field`, "form field name"},
+		{"body and form", `call POST "u" with body "x" and field "a" "b"`, "not both"},
+		{"form and body", `call POST "u" with field "a" "b" and body "x"`, "not both"},
+		{"two bodies", `call POST "u" with body "x" and body "y"`, "one body"},
+		{"body without a string", `call POST "u" with body`, "quoted body"},
+		{"store without json", `call GET "u" and store "x" as y`, "json"},
+		{"store json without a path", `call GET "u" and store json as y`, "JSON path"},
+		{"store json without a name", `call GET "u" and store json "a" as`, "variable name"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parser.ParseFile("test \"t\"\n  " + tc.line + "\n")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+		})
 	}
 }
 

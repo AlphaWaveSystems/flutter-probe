@@ -180,7 +180,7 @@ func TestSaveStepChecksStandOnTheirOwn(t *testing.T) {
 		t.Error("leftover")
 	}
 	for name, c := range map[string]struct{ line, method, url, body string }{
-		"a method the grammar has no word for": {`call PATCH "https://a.example.test/x"`, "PATCH", "https://a.example.test/x", ""},
+		"a method the grammar has no word for": {`call TRACE "https://a.example.test/x"`, "TRACE", "https://a.example.test/x", ""},
 		"another body":                         {`call POST "https://a.example.test/x" with body "b"`, "POST", "https://a.example.test/x", "a"},
 		"another address":                      {`call GET "https://a.example.test/y"`, "GET", "https://a.example.test/x", ""},
 		"another method":                       {`call GET "https://a.example.test/x"`, "POST", "https://a.example.test/x", ""},

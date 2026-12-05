@@ -102,6 +102,16 @@ test "show the total"
   see "Total: <amount>"
 ```
 
+`write_test` also sends HTTP calls with headers, `PATCH`, `multipart/form-data` parts and values taken out of the JSON response (the call runs on the CLI; a part ProbeScript cannot read, such as a header without a colon, is refused when the file is written):
+
+```probe
+test "log in, then upload"
+  call POST "https://api.example.com/login" with body "{\"user\":\"a\"}" and store json "data.token" as token
+  call PATCH "https://api.example.com/users/1" with header "Authorization: Bearer <token>" and body "{\"name\":\"new\"}"
+  call POST "https://api.example.com/avatar" with header "X-Token: <token>" and field "caption" "me" and file "avatar" "fixtures/me.png"
+  see "<response.status>"
+```
+
 `write_test` also copies a widget's text to the clipboard and erases characters from the focused field, the forms Maestro calls `copyTextFrom` and `eraseText` (the copy needs a `probe_agent` that reports `read_text`, the erase one that reports `press_key`; an older agent is refused with an update message):
 
 ```probe

@@ -197,6 +197,10 @@ Make HTTP requests from the CLI (not the device).
 | `call POST` | `call POST "url" with body "{...}"` | Send a POST request with JSON body |
 | `call PUT` | `call PUT "url" with body "{...}"` | Send a PUT request |
 | `call DELETE` | `call DELETE "url"` | Send a DELETE request |
+| `call PATCH` | `call PATCH "url" with body "{...}"` | Send a PATCH request (`HEAD` and `OPTIONS` too) |
+| `with header` | `call GET "url" with header "Name: value"` | Add a request header (repeat with `and header "..."`) |
+| `with field` / `with file` | `call POST "url" with field "n" "v" and file "f" "path.png"` | Send a `multipart/form-data` body (text fields and files) |
+| `and store json` | `call GET "url" and store json "data.id" as id` | Keep a value of the JSON response in `<id>` |
 
 Response variables: `<response.status>` (HTTP status code), `<response.body>` (response body).
 

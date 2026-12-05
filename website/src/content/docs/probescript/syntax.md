@@ -775,12 +775,29 @@ Make real HTTP requests to APIs (runs on the CLI, not the device):
 call GET "https://api.example.com/health"
 call POST "https://api.example.com/seed" with body "{\"env\":\"test\"}"
 call PUT "https://api.example.com/users/1" with body "{\"name\":\"updated\"}"
+call PATCH "https://api.example.com/users/1" with body "{\"name\":\"new\"}"
 call DELETE "https://api.example.com/sessions"
+```
+
+`PATCH`, `HEAD` and `OPTIONS` work like the others. Add request headers with `with header "Name: value"` (repeat with `and header "..."`), and take values out of a JSON response with `and store json "path" as name`:
+
+```
+call POST "https://api.example.com/login" with body "{\"user\":\"a\"}" and store json "data.token" as token
+call GET "https://api.example.com/me" with header "Authorization: Bearer <token>" and header "Accept: application/json"
+```
+
+Upload a form (`multipart/form-data`) with `field` (text) and `file` (the path of a file) parts, in the order written; a call sends a body or form parts, not both:
+
+```
+call POST "https://api.example.com/avatar" with field "caption" "me" and file "avatar" "fixtures/me.png"
 ```
 
 Responses are stored in variables:
 - `<response.status>` — HTTP status code (e.g., `200`)
 - `<response.body>` — response body as a string
+- `and store json "data.id" as id` — the value at a dotted JSON path of the response body (`items[0].id` for lists), as `<id>`; the step fails when the path is not in the body
+
+A header, field, file path or JSON path may use `<variable>`s, as the url and body do. Calls do not fail on an error status: check `<response.status>` yourself. The full syntax is in the [grammar](/probescript/grammar/#http-calls).
 
 ## Data Generators
 

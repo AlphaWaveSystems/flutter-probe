@@ -317,6 +317,19 @@ func eraseTextStep(val interface{}) (string, string) {
 	return fmt.Sprintf("erase %d characters", n), ""
 }
 
+// httpCallHint says what to write for the HTTP requests (`http.get`, `http.post`, `http.request`, ...) a Maestro script makes.
+const httpCallHint = "an `http.*` request becomes `call GET|POST|PUT|PATCH|DELETE \"url\" with header \"Name: value\" and body \"...\"` (`with field`/`with file` for multipartForm, `and store json \"path\" as name` keeps a value of the JSON response)"
+
+var httpScriptRe = regexp.MustCompile(`\bhttp\s*\.\s*(get|post|put|patch|delete|request)\b`)
+
+// httpScriptHint is the hint to append to the TODO of a script that makes an HTTP request, and nothing for a script that does not.
+func httpScriptHint(src string) string {
+	if httpScriptRe.MatchString(src) {
+		return "; " + httpCallHint
+	}
+	return ""
+}
+
 // scriptTarget names the file of a runScript value (`runScript: a.js` or `{file: a.js}`).
 func scriptTarget(val interface{}) string {
 	switch v := val.(type) {
@@ -1968,7 +1981,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 		case "evalScript":
 			src, _ := val.(string)
 			src = strings.Join(strings.Fields(src), " ")
-			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store \"value\" as name`, or compute it in a `run dart:` block: %s", src),
+			return fmt.Sprintf("# TODO: evalScript (JavaScript) is not converted — ProbeScript has no JavaScript: keep a constant with `store \"value\" as name`, or compute it in a `run dart:` block%s: %s", httpScriptHint(src), src),
 				"evalScript requires manual conversion"
 
 		case "runScript":

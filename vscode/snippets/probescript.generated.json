@@ -14,6 +14,11 @@
     "body": "allow permission \"${1:camera}\"",
     "description": "Grant a specific permission"
   },
+  "and store json": {
+    "prefix": "call GET \"url\" and store json \"data.id\" as id",
+    "body": "call GET \"${1:url}\" and store json \"${2:data.id}\" as id",
+    "description": "Keep a value of the JSON response in <id>"
+  },
   "call DELETE": {
     "prefix": "call DELETE \"url\"",
     "body": "call DELETE \"${1:url}\"",
@@ -23,6 +28,11 @@
     "prefix": "call GET \"https://api.example.com/health\"",
     "body": "call GET \"${1:https://api.example.com/health}\"",
     "description": "Send a GET request"
+  },
+  "call PATCH": {
+    "prefix": "call PATCH \"url\" with body \"{...}\"",
+    "body": "call PATCH \"${1:url}\" with body \"${2:{...\\}}\"",
+    "description": "Send a PATCH request (HEAD and OPTIONS too)"
   },
   "call POST": {
     "prefix": "call POST \"url\" with body \"{...}\"",
@@ -403,5 +413,15 @@
     "prefix": "with examples from \"file.csv\"",
     "body": "with examples from \"${1:file.csv}\"",
     "description": "Load examples from a CSV file"
+  },
+  "with field / with file": {
+    "prefix": "call POST \"url\" with field \"n\" \"v\" and file \"f\" \"path.png\"",
+    "body": "call POST \"${1:url}\" with field \"${2:n}\" \"${3:v}\" and file \"${4:f}\" \"${5:path.png}\"",
+    "description": "Send a multipart/form-data body (text fields and files)"
+  },
+  "with header": {
+    "prefix": "call GET \"url\" with header \"Name: value\"",
+    "body": "call GET \"${1:url}\" with header \"${2:Name: value}\"",
+    "description": "Add a request header (repeat with and header \"...\")"
   }
 }
