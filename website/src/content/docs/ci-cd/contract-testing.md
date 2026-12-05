@@ -7,6 +7,8 @@ description: How to take the Pact v3 files written by probe test --contracts-out
 
 **Status: NOT run end to end.** No Pact Broker, no PactFlow account and no provider verifier were available when this page was written, so none of the workflows below has been run. The commands and options were checked against the Pact documentation (docs.pact.io and the PactFlow guides) on 2026-12-04, and a test checks that the example files parse, use only options that exist in the FlutterProbe CLI and in the Pact documentation, write no secret and cannot push or merge. Run each one once on a throwaway pull request before you rely on it, and check the options against `--help` of the tool version you pin: the Pact tools change.
 
+**What was checked with the official verifier (FP-243).** The Pact files that `--contracts-out` writes are verified in FlutterProbe's own CI with the official `pact_verifier_cli` (Pact Foundation, `pact-reference`, v1.5.1, downloaded as a pinned and checksummed release): a test builds a pact from a set of exchanges (objects, arrays, scalars, null, decimals, encoded paths and queries, JSON and form bodies, a 204, a 404, a second provider), starts a small local provider that answers with the real responses, and the verifier reads every file, replays every request and passes. The same test fails when the provider changes a type, drops a field, changes the status, an asserted value or the content type. That proves the files load and verify in the official tool against a stand-in provider. It does **not** prove the broker, `can-i-deploy` or PactFlow steps, or a verification against your own backend.
+
 ## Two ways to check an API, and which to use
 
 | | Consumer-driven (Pact Broker) | Bi-directional (PactFlow) |
@@ -25,6 +27,7 @@ Before either, FlutterProbe can check the OpenAPI file on its own, with no broke
 - **The agent records `dart:io` traffic only.** A request made through a platform channel, a WebView or a native SDK is not in the file.
 - **The agent keeps the last 300 exchanges** and **64 KiB of each body**. A longer body is written without a body and is not checked; an older exchange is gone.
 - Only exchanges of tests that **passed** and were **not mocked** are written. Credentials are redacted; no `Authorization` header, cookie or API key reaches the file.
+- A JSON member whose name holds a quote (`it's`) or is empty is **left out** of the example body (and counted in the run output): the official Pact path syntax has no escape for it, so a matching rule for it would make the file unreadable for the verifier.
 - Response values are synthetic examples checked by type. A value is exact only where your test asserted it with `json "path" equals "..."`.
 - There are **no provider states**. The verifier replays each request as it is against the real backend, so a path with an id needs that id on staging.
 

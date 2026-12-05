@@ -185,6 +185,30 @@ func cleanText(s string, keepLines bool) string {
 	return redactShapes(RedactCredentials(ScrubPersonal(WithoutInvisible(strings.ToValidUTF8(s, "?"), keepLines))))
 }
 
+// cleanRoute is cleanText for an http(s) URL without its query, where `/users/<x>` and `/home/<x>` are routes (the way ScrubPersonalText
+// reads text): this account's own home folder and an email address are replaced, besides the credential shapes. A filesystem path
+// pasted into the path, which shows as an empty segment before it (`//Users/alice/x`), is still replaced, and the slash stays, so the
+// URL keeps its shape.
+func cleanRoute(s string) string {
+	s = redactShapes(RedactCredentials(ScrubPersonalText(WithoutInvisible(strings.ToValidUTF8(s, "?"), false))))
+	at := strings.Index(s, "://") + 3
+	end := strings.IndexByte(s[at:], '/')
+	if end < 0 {
+		return s
+	}
+	end += at
+	return s[:end] + pastedHome.ReplaceAllString(s[end:], "/~")
+}
+
+// pastedHome is a home folder after an empty path segment: the segment's slash and the folder's own.
+var pastedHome = regexp.MustCompile(`(?i)/(?:/(?:users|home)/[^/\s"'<>]+|/(?:var/)?root\b)`)
+
+// isWebURL says whether s is an absolute http or https URL (what a Pact provider can be).
+func isWebURL(s string) bool {
+	l := strings.ToLower(s)
+	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+}
+
 // shortText is cleanText cut to max characters. The raw text is bounded first (16 times the cut, at most 8 KB), so a very long value
 // does not cost more than a short one.
 func shortText(s string, max int) string {
@@ -234,6 +258,11 @@ func redactURLKeeping(raw string, keepOrdinary bool) string {
 		s, query = s[:i], s[i+1:]
 	}
 	out := cleanText(s, false)
+	if keepOrdinary && isWebURL(s) {
+		// A recording or a contract keeps the route: /users/42/profile is an endpoint, not the home folder of an account named 42. The
+		// folder of this account is still replaced, and so are emails and credential shapes.
+		out = cleanRoute(s)
+	}
 	if query != "" {
 		parts := strings.Split(query, "&")
 		for i, p := range parts {

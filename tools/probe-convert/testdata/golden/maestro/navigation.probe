@@ -12,7 +12,7 @@ test "navigation"
   long press on "Profile"
   see "Edit Profile"
   close keyboard
-  # scrollDown
+  scroll down
   tap on "Logout"
   see "Sign In"
   take screenshot "after_logout"

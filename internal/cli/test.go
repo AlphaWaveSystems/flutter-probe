@@ -130,6 +130,7 @@ func init() {
 	f.Duration("implicit-wait", 0, "retry tap/type/see steps whose target is not on screen yet for up to this long before failing (Maestro-style implicit waiting); 0 uses probe.yaml defaults.implicit_wait, default off")
 	f.String("locale", "", `run the app in this language (BCP-47, e.g. "de", "pt-BR", "ar"; "system" = device default). Android 13+ and iOS simulators; the device language itself is unchanged`)
 	f.String("locales", "", `run the whole suite once per language (comma-separated, e.g. "de,ja,ar"), each in its own run; -o report files get the tag in their name`)
+	f.StringArrayP("env", "e", nil, "set NAME=VALUE for ${NAME} in steps (repeatable); wins over the shell's environment and probe.yaml environment:. Note: a value on the command line is visible in the process list, so pass a secret through the shell environment instead")
 	f.Duration("test-timeout", 0, "wall-clock limit per test attempt (also defaults.test_timeout): a test that runs past it fails with \"test exceeded <limit>\" and the run goes on. 0 turns it off. Each retry and each data-driven row gets its own limit")
 	f.Bool("clear-data-before-each-test", false, "wipe the app's data and relaunch before every test, so each starts from a clean state (also defaults.clear_data_before_each_test). Asked once per run: --yes, or \"probe prefs set clear-data-without-asking on\" on a simulator or emulator, answers it")
 	f.Int("retry-failed", 0, "re-run a failing test up to N extra times before reporting it failed (also defaults.retry_failed_tests); a pass on a retry is reported with its attempt count")
@@ -485,6 +486,11 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		timeout = cfg.Defaults.Timeout
 	}
 
+	runEnv, shardIndex, err := testEnvOptions(cmd)
+	if err != nil {
+		return err
+	}
+
 	// Collect test files
 	searchPaths := args
 	if len(searchPaths) == 0 {
@@ -657,6 +663,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			Verbose:     verbose,
 			Grant:       grantPerms,
 		}
+		opts.Env, opts.ShardIndex = runEnv, shardIndex
 
 		// The person's setting is read once for the run, and every lane answers `clear app data` from that one reading.
 		clearPrefs, clearPrefsWarning := userprefs.Check()
@@ -1362,6 +1369,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		VideoEnabled:  videoEnabled,
 		VideoDir:      videoDir,
 	}
+	opts.Env, opts.ShardIndex = runEnv, shardIndex
 
 	if recording != nil {
 		opts.NewRecorder = func(string) runner.StepRecorder {

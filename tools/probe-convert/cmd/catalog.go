@@ -68,7 +68,7 @@ func printCatalogSummary() {
 	fmt.Printf("  %s\n", ui.C(ui.Bold, "Grammar Construct Catalog"))
 	fmt.Println("  " + strings.Repeat("─", 70))
 	fmt.Printf("  %-27s %6s  %5s  %7s  %6s  %8s\n",
-		"Language", "Total", "Full", "Partial", "Manual", "Coverage")
+		"Language", "Total", "Full", "Partial", "Manual", "Of listed")
 	fmt.Println("  " + strings.Repeat("─", 70))
 
 	for _, lang := range catalog.All() {
@@ -103,7 +103,7 @@ func printLanguageCatalog(lang catalog.Language) {
 	if total > 0 {
 		coverage = (full + partial) * 100 / total
 	}
-	fmt.Printf("  Version: %s  |  %d constructs  |  %d%% coverage\n", lang.Version, total, coverage)
+	fmt.Printf("  Version: %s  |  %d constructs  |  %d%% of the listed constructs convert (not of the whole language)\n", lang.Version, total, coverage)
 	fmt.Println()
 
 	// Structure EBNF
