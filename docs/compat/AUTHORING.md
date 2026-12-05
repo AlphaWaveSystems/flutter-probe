@@ -52,6 +52,7 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 | `kill-step` | yes (1 example) | `Kill`; partial: killing another app by id: Kill takes no argument | no | yes | yes |
 | `log-step` | yes (1 example) | `Log` | yes | yes | yes |
 | `long-press-step` | yes (1 example) | `LongPress` | yes | yes | yes |
+| `match-mode` | yes (3 examples) | none: the exact and regex text modes of a selector: the selector classes compare a substring only | yes | no | yes |
 | `mock-step` | yes (1 example) | `Mock`; partial: the "network failure" and "after N seconds" parts of respond, and the methods patch, head and options: Mock has no fields for them | yes | yes | yes |
 | `open-app-step` | yes (1 example) | `Open`; partial: "open the app" for another app id and launch arguments: Open takes no arguments | yes | yes | yes |
 | `open-link-step` | yes (1 example) | `OpenLink`; partial: the "in the app" suffix: OpenLink has no field for it | yes | yes | yes |
@@ -133,5 +134,5 @@ A cell is a fact about presence, not about quality: a snippet, a dictionary row 
 
 - `Pinch` (deprecated; the parser has no pinch step)
 
-110 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
+111 productions are listed: every `-step` production of the grammar except the ones that only group others (`block-step`, `line-step`, `system-dialog-step`, `wait-optional-step`, `wait-step`), and the
 modifier, suffix and composite productions the exclusions file names.

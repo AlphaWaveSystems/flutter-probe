@@ -379,6 +379,20 @@ An obscured (password) field is refused, never read. An agent that does not repo
 | `#card containing "Alpha"`, `"Row" containing #badge` | the visible widgets whose subtree (not the widget itself) holds a visible match for the operand | `containing` | same |
 
 An agent that does not report `scoped_selectors` is refused before anything is sent (`internal/probelink/scoped_selector_test.go`). Not run on a device yet: the cover is the widget-level fixture test.
+## Text match modes (FP-258)
+
+How the text of a selector is compared with what a widget shows. The default is unchanged: a case-sensitive substring (folded with `--match-loose`).
+
+| Selector | Finds | Widgets read | Agent | Cover |
+|---|---|---|---|---|
+| `"Item 1"` (default) | a widget whose text contains the string: "Item 1" and "Item 10" | `Text`, `RichText`, an unobscured `EditableText`; when nothing shows the text, a `Tooltip` message or a `Semantics` label | `text` | `probe_agent/test/text_match_test.dart` |
+| `exact "Item 1"` | a widget whose whole text is the string: "Item 1" only | the same, whole text (`Text.data`, the plain text of a `RichText`, the value of the field, the tooltip or label) | `text` with `match: exact` | same |
+| `regex "Item \\d+"` | a widget whose whole text matches the expression (`^(?:...)$`, `.` also matches a line break); a pattern that is no expression fails the step | the same | `text` with `match: regex` | same |
+| `2nd regex "..."`, `regex "..." in "Container"`, `below`, `containing` | the mode applies to the selector's own text; the container, the anchor and the inner operand stay substrings | the same | `ordinal`, `positional`, `relational`, `containing` with `match` | same (ordinal, anchor) |
+| `--match-whole` / `defaults.match: whole` | every text selector without a mode of its own is `exact`; ids and widget types are not text | | the CLI sends `match: exact` | `internal/runner/text_match_test.go` |
+
+The value of an obscured (password) field is never matched, in any mode. `--match-loose` makes `exact` compare folded text and `regex` ignore case (the pattern itself is not folded). `wait until ... appears` and `if ... appears` take a text and `matching`, not the modes. An agent that does not report `text_match` is refused before anything is sent (`internal/probelink/text_match_test.go`). Fixture screen: `textmatch` of `native-test-apps/flutter` (`--dart-define=PROBE_FIXTURE_WIDGETS=textmatch`), rows "Item 1", "Item 2", "Item 10", "My Item 3", "Order #42" and "Order #4a"; `native-test-apps/flutter/probe-tests/widgets/textmatch.probe` passed 9 of 9 on an Android 15 (API 35) emulator, where a plain `see exactly 2 "Item 1"` finds both "Item 1" and "Item 10", `exact` and `regex` tell them apart, and `tap exact "Item 10"` taps the right row. Not run on iOS; the widget-level test (`probe_agent/test/text_match_test.dart`) does not depend on the platform.
+
 ## Selected state and appearance (FP-175)
 
 | Step | Reads | Agent | Cover |

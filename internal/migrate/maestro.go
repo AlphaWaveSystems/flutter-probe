@@ -911,7 +911,11 @@ func (c *converter) convertStep(step MaestroStep) (string, string) {
 		warn = w
 	}
 	if pat := regexSelector(step); pat != "" && !isPlainWaitAlternation(step) {
-		note := fmt.Sprintf("# TODO: Maestro matches %q as a regular expression; ProbeScript matches text literally here — rewrite it to one literal text (or use `see ... matching`)", pat)
+		if withMode, ok := regexModeLine(step, line, pat); ok {
+			// FP-258: the text selector is a regular expression in Maestro, and `regex "..."` compares the whole text the same way.
+			return withMode, warn
+		}
+		note := fmt.Sprintf("# TODO: Maestro matches %q as a regular expression; ProbeScript matches text literally here — rewrite it to one literal text (or use `see regex \"...\"`)", pat)
 		line = note + "\n" + line
 		w := fmt.Sprintf("selector %q is a regex in Maestro and a literal text in ProbeScript", pat)
 		if warn != "" {
@@ -1189,6 +1193,9 @@ func normalizeStepText(step MaestroStep) {
 	if set == nil || text == "" || plainAlternation(text) != nil {
 		return
 	}
+	if oneSidedWildcard(text) {
+		return // `Item.*` keeps its anchor: the converter writes it as a `regex` selector
+	}
 	if lit, ok := literalText(text); ok && lit != text {
 		set(lit)
 	}
@@ -1399,13 +1406,47 @@ func seeAnyLine(step MaestroStep) (string, bool) {
 // classes, quantifiers, a wildcard in the middle).
 func regexSelector(step MaestroStep) string {
 	text, _ := stepText(step)
-	if text == "" {
-		return ""
-	}
-	if _, ok := literalText(text); ok {
+	if !isRegexText(text) {
 		return ""
 	}
 	return text
+}
+
+// isRegexText reports whether a Maestro text selector means more than the literal text it shows. Maestro compares the whole text with the
+// expression, so a leading and a trailing `.*` together (`.*Continue.*`) are the same as a substring and are not regex here, but `Item.*` (starts with)
+// and `.*Item` (ends with) are, as is anything with a class, an alternation or a quantifier.
+func isRegexText(text string) bool {
+	if text == "" || strings.HasPrefix(text, "#") {
+		return false
+	}
+	if _, ok := literalText(text); !ok {
+		return true
+	}
+	return oneSidedWildcard(text)
+}
+
+// oneSidedWildcard reports whether a text has a `.*` at one end only (an unescaped one). That is a "starts with" or "ends with", which a substring
+// match would widen.
+func oneSidedWildcard(text string) bool {
+	lead := strings.HasPrefix(text, ".*")
+	trail := strings.HasSuffix(text, ".*") && !strings.HasSuffix(text, `\.*`) && len(text) > 2
+	return lead != trail && text != ".*"
+}
+
+// regexModeLine writes the `regex` mode before the quoted text of a converted tapOn / assertVisible / assertNotVisible line. ok is false when the
+// step is not one of these or the line does not hold the quoted pattern, and the caller keeps its TODO.
+func regexModeLine(step MaestroStep, line, pat string) (string, bool) {
+	switch {
+	case step["tapOn"] != nil, step["assertVisible"] != nil, step["assertNotVisible"] != nil:
+	default:
+		return "", false
+	}
+	quoted := fmt.Sprintf("%q", pat)
+	i := strings.Index(line, quoted)
+	if i < 0 {
+		return "", false
+	}
+	return line[:i] + "regex " + line[i:], true
 }
 
 // plainAlternation splits "A|B|C" into its alternatives when every alternative

@@ -513,17 +513,19 @@ selector         = fillers , ( ordinal-selector | id-selector | text-selector | 
 target-selector  = id-selector | text-selector ;      (* the only forms accepted by type, swipe, scroll and "until" *)
 
 id-selector      = ID , [ scoped-suffix ] ;                          (* #buy in "Alpha", #buy below #header, #card containing "Alpha" *)
-text-selector    = STRING , [ scoped-suffix ] ;
+text-selector    = [ match-mode ] , STRING , [ scoped-suffix ] ;
+match-mode       = "exact" | "regex" ;                              (* how the quoted text is compared; only before a STRING, and case-insensitive as a word *)
 scoped-suffix    = positional-suffix | relational-suffix | containing-suffix ;
 scope-operand    = STRING | ID ;                                    (* the container, the anchor or the inner widget: a text or an #id *)
 positional-suffix = "in" , fillers , scope-operand ;                (* "Price" in "Product Card", "Buy" in #card_a *)
 relational-suffix = ( "below" | "above" | ( "left" | "right" ) , [ "of" ] ) , fillers , [ scope-operand ] ;   (* the operand may be missing only after a STRING *)
 containing-suffix = "containing" , fillers , scope-operand ;        (* #card containing "Alpha": the widget whose subtree holds the operand *)
-ordinal-selector = ORDINAL , fillers , [ STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
+ordinal-selector = ORDINAL , fillers , [ [ match-mode ] , STRING | ID | WORD ] , [ "in" , fillers , [ STRING ] ] ;
 type-selector    = WORD ;                                           (* widget type name: ElevatedButton *)
 ```
 
-- `text-selector`: matches a widget whose text contains the string.
+- `text-selector`: matches a widget whose text contains the string (case-sensitive; `--match-loose` folds case, accents and whitespace).
+- `match-mode`: how the quoted text of the selector is compared (FP-258). `exact "Item 1"` matches a widget whose whole text is `Item 1` (so it does not find `Item 10`); `regex "Item \\d+"` matches a widget whose whole text matches the regular expression, as Maestro's text selector does (full match, `.` also matches a line break). The word counts as a mode only when a quoted text follows it, so `tap regex` with nothing after it reads as before. It applies to the selector's own text, never to the container or the anchor of a scoped selector, which stay substrings; it composes with `2nd`, `in`, `below` and the other forms, and with `see exactly N` and every action verb. In a ProbeScript string a backslash is written twice (`"\\d"` is the expression `\d`) and `\"` is a quote. A pattern that is no valid regular expression fails the step with the reason. `--match-loose` makes both modes ignore case. `--match-whole` (`defaults.match: whole`) turns every text selector that has no mode of its own into `exact`. The modes need an agent that reports the `text_match` capability; the CLI refuses the step before sending it to an older one. They are not available on `wait until` or `if ... appears`, which keep `appears matching "<regex>"`.
 - `id-selector`: matches `Key('name')` or `Semantics(identifier: 'name')`.
 - `positional-suffix`: the text (or `#id`) must be inside the container widget, which is a text or an `#id`.
 - `relational-suffix`: the text (or `#id`) is below / above / left of / right of the anchor, which is a text or an `#id`.
@@ -547,6 +549,9 @@ test "selector forms"
   tap "Submit" above "Footer"
   tap "Cancel" left of "Submit"
   tap "Help" right of "Submit"
+  tap exact "Item 1"
+  tap regex "Item \\d+"
+  tap 2nd regex "Order #\\d+"
   tap "Buy" in #card_a
   tap #buy_b in #card_b
   tap "Buy" below #header
@@ -663,7 +668,7 @@ state-check   = "enabled" | "disabled" | "checked" | "focused" | "selected" | "f
 - At most **one** `state-check` is allowed, optionally followed by one `matching` pattern (a regular expression).
 - `with ai` is only valid on `see`; `don't see ... with ai` is a parse error. Quote the sentence as the selector text.
 - `with ai` is written in lower case and needs an `ai:` block in `probe.yaml`.
-- A text selector matches substrings. For an exact count or zero-state check, anchor the pattern: `see "0 ml" matching "^0 ml$"`. `probe lint` warns, without failing, about a count or zero-state check that has no anchored `matching` pattern.
+- A text selector matches substrings. For an exact count or zero-state check, write `see exact "0 ml"` (or `regex "..."`), or anchor the pattern: `see "0 ml" matching "^0 ml$"`. `probe lint` warns, without failing, about a count or zero-state check that has no anchored `matching` pattern.
 
 ```probe
 test "assertions"
@@ -681,6 +686,9 @@ test "assertions"
   see "Email" matching ".*@.*"
   see "Price" contains "$" matching "[0-9]+"
   see "0 ml" matching "^0 ml$"
+  see exact "0 ml"
+  see regex "Item \\d+"
+  see exactly 3 regex "Item \\d+"
   see exactly 3 "Item"
   see any of "Create Your Account", "Confirm Your Details"
   don't see any of "Error", "Failed"

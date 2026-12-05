@@ -129,6 +129,8 @@ test "buy the second card"
   tap "Buy" in #card_b                   # the same text in every card: scope it to one
   tap "Buy" below #header                # also above, left of, right of
   tap #card_a containing "Alpha"         # the widget whose subtree holds a text or an #id
+```
+
 `write_test` also checks values the test holds, and stops a test on purpose:
 
 ```probe
@@ -138,6 +140,18 @@ test "total matches"
   assert "<amount>" equals "42"          # or contains, does not equal, does not contain, is empty
   fail "unreachable"                     # stops the test, failed, with this message
 ```
+
+`write_test` also says how a text selector compares (needs a `probe_agent` that reports `text_match`; an older agent is refused with an update message). A plain text is a substring, so `tap "Item 1"` also taps "Item 10". `exact` matches the whole text, `regex` a regular expression that has to match the whole text, as Maestro's text selector does. A backslash is written twice in a ProbeScript string:
+
+```probe
+test "pick the right item"
+  tap exact "Item 1"                     # not "Item 10"
+  tap regex "Item \\d+"                  # the whole text matches Item, a space and digits
+  see exactly 3 regex "Order #\\d+"
+  tap 2nd regex "Item \\d+"
+```
+
+`probe test --match-whole` (or `defaults.match: whole`) makes every text selector without a mode of its own whole-text. `migrate_maestro` converts a Maestro text selector that is a regular expression (`tapOn: "Item.*"`, `assertVisible: "Order #\\d+"`) to the `regex` form instead of a TODO.
 
 `write_test` also lets a wait, response or AI step fail gracefully, and retries a state check inside a time budget:
 

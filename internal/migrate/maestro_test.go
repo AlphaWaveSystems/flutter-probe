@@ -609,18 +609,20 @@ func TestConvertYAML_LiteralRegexForms(t *testing.T) {
 - extendedWaitUntil:
     visible: "No offers at this time\\.|Subscribe Now"
 - assertVisible: "Joined .*!"
+- extendedWaitUntil:
+    visible: "Got.*it"
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`see "Professional Profile"`, `see "Comments (1)"`,
-		`wait until any of "No offers at this time.", "Subscribe Now" appears`} {
+		`wait until any of "No offers at this time.", "Subscribe Now" appears`, `see regex "Joined .*!"`} {
 		if !strings.Contains(probe, want) {
 			t.Errorf("missing %q in:\n%s", want, probe)
 		}
 	}
 	if strings.Count(probe, "# TODO") != 1 || len(warns) != 1 {
-		t.Errorf("only the mid-wildcard selector should keep a TODO, got %d TODO, warns %v:\n%s", strings.Count(probe, "# TODO"), warns, probe)
+		t.Errorf("only the wait on a regex should keep a TODO, got %d TODO, warns %v:\n%s", strings.Count(probe, "# TODO"), warns, probe)
 	}
 }
 

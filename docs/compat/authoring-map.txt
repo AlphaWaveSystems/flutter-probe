@@ -123,4 +123,5 @@ swipe-start :: \bfrom \d+ percent :: :: -
 swipe-distance :: \bover \d+ percent :: :: -
 waypoint-line :: ? :: :: -
 containing-suffix :: \bcontaining\b :: :: -
+match-mode :: \b(exact|regex) " :: :: -
 (none) :: :: :: Pinch[deprecated; the parser has no pinch step]

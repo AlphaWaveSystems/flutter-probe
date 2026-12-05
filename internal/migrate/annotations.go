@@ -567,7 +567,25 @@ func fieldExpr(sel parser.Selector) (string, *annotationGap) {
 	return selectorExpr(sel)
 }
 
+// matchModeGap is the gap for a selector that says how its text is compared (`exact "..."`, `regex "..."`): the selector classes write a substring
+// match only, so the mode would be lost without it.
+func matchModeGap(sel *parser.Selector) *annotationGap {
+	if sel != nil && sel.Match != "" {
+		return gapForm("match-mode", "the exact and regex text modes: the selector classes compare a substring only")
+	}
+	return nil
+}
+
 func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
+	if gap := matchModeGap(a.Sel); gap != nil {
+		return nil, gap
+	}
+	if gap := matchModeGap(a.To); gap != nil {
+		return nil, gap
+	}
+	if gap := matchModeGap(a.Until); gap != nil {
+		return nil, gap
+	}
 	tapLike := func(class string, ifVisible bool) ([]string, *annotationGap) {
 		if a.At != nil {
 			if a.Sel == nil {
@@ -780,6 +798,9 @@ func (w *annWriter) action(a parser.ActionStep) ([]string, *annotationGap) {
 }
 
 func (w *annWriter) assert(a parser.AssertStep) ([]string, *annotationGap) {
+	if gap := matchModeGap(&a.Sel); gap != nil {
+		return nil, gap
+	}
 	neg := a.Negated
 	switch {
 	case a.Appearance != "":

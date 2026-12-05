@@ -32,7 +32,18 @@ type Selector struct {
 	// selector written before them serializes as it did.
 	TargetID bool `json:",omitempty"` // Text is an #id (without the #), for a positional, relational or containing selector
 	RefID    bool `json:",omitempty"` // Container (positional) or Anchor (relational, containing) is an #id (without the #)
+
+	// FP-258: how the quoted Text is compared with a widget's text. Empty is the default, a substring (case-sensitive, or folded with --match-loose).
+	// MatchExact is the whole text; MatchRegex is a regular expression that must match the whole text (Maestro's text selector). It applies to the
+	// quoted Text of the selector only, never to a container or an anchor. Omitted from the JSON of a selector that does not use it.
+	Match string `json:",omitempty"`
 }
+
+// The Selector.Match modes, written `exact "..."` and `regex "..."` before a quoted text.
+const (
+	MatchExact = "exact"
+	MatchRegex = "regex"
+)
 
 // ---- Target for wait/assertion state checks ----
 

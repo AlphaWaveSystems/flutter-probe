@@ -52,7 +52,7 @@ Commands that verify the state of the UI.
 
 | Command | Syntax | Description |
 |---|---|---|
-| `see` | `see "Text"` | Assert that text is visible on screen. A text selector matches substrings; use `see matching` for an exact count or zero-state check. The value of an obscured (password) field is never matched |
+| `see` | `see "Text"` | Assert that text is visible on screen. A text selector matches substrings; use `see exact "..."` (or `see matching`) for an exact count or zero-state check. The value of an obscured (password) field is never matched |
 | `don't see` | `don't see "Text"` | Assert that text is NOT visible (`dont see` is accepted too) |
 | `see native` | `see native "..."` | Assert a native (non-Flutter) UI element matching the query is present — matched by uiautomator's text or resource-id. Android only; treated as "not found" on other platforms |
 | `don't see native` | `don't see native "..."` | Assert a native UI element matching the query is NOT present |
@@ -381,12 +381,16 @@ How ProbeScript locates widgets in the Flutter widget tree.
 |---|---|---|
 | Text | `"Login"` | Widget whose text contains "Login" |
 | Key | `#sign_in_button` | Widget with `Key('sign_in_button')` or `Semantics(identifier: 'sign_in_button')` |
+| Whole text | `exact "Item 1"` | A widget whose whole text is `Item 1`; a plain `"Item 1"` also finds "Item 10" |
+| Regular expression | `regex "Item \\d+"` | A widget whose whole text matches the regular expression, like Maestro's text selector; a backslash is written twice in a ProbeScript string |
 | Ordinal | `2nd "Item"` | The 2nd widget matching "Item" (also composes with a key: `1st #card_id`) |
 | Positional | `"Price" in "Product Card"` | "Price" text within a "Product Card" container |
 | Positional by id | `"Buy" in #card_a`, `#buy_b in #card_b` | A text or an `#id` within a container that is a text or an `#id` |
 | Relational | `"Submit" below "Email"` | "Submit" positioned below the "Email" widget (also `above`, `left of`, `right of`) |
 | Relational by id | `"Buy" below #header`, `#footer above "Done"` | The same, where either side is a text or an `#id` |
 | Containing | `#card_a containing "Alpha"`, `"Row" containing #badge` | The widget (a text or an `#id`) whose subtree holds the operand (a text or an `#id`); the widget itself does not count |
+
+`exact` and `regex` go before a quoted text, on every selector step; the container or anchor of a scoped selector stays a substring. They need a `probe_agent` that reports `text_match`; `probe test --match-whole` makes every plain text selector whole-text.
 
 A selector with an `#id` operand or `containing` needs a `probe_agent` that reports `scoped_selectors`; an older agent is refused before the step is sent. Maestro's `below`, `above`, `leftOf`, `rightOf`, `childOf` (a direct child there, any depth here), `containsChild` and a one-element `containsDescendants` convert to these forms in `probe migrate`.
 

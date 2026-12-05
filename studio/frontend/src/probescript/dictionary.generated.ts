@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "3bed7493739361e8e8c107e05edbcf8e0c347bed84fb42e9336f1c4d4979b0b0";
+export const SOURCE_SHA256 = "2c6955846eb1cb586667c1694ad0a053b8971900ec4b50a8ca805709d730bb9c";
 
 export const COMMANDS = [
   {
@@ -206,7 +206,7 @@ export const COMMANDS = [
   {
     "command": "see",
     "syntax": "see \"Text\"",
-    "description": "Assert that text is visible on screen. A text selector matches substrings; use `see matching` for an exact count or zero-state check. The value of an obscured (password) field is never matched",
+    "description": "Assert that text is visible on screen. A text selector matches substrings; use `see exact \"...\"` (or `see matching`) for an exact count or zero-state check. The value of an obscured (password) field is never matched",
     "category": "Assertions"
   },
   {

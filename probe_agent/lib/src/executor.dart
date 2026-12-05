@@ -2125,7 +2125,8 @@ class ProbeExecutor {
     // An id selector's text already carries its leading '#' ("#settings_screen"):
     // show it once, as written in the test, not as id("#settings_screen").
     if (kind == 'id') return text.startsWith('#') ? text : '#$text';
-    return '$kind("$text")';
+    final mode = sel['match'] as String? ?? '';
+    return '$kind(${mode.isEmpty ? '' : '$mode '}"$text")';
   }
 
   /// The on/off value of the checkable control a selector matched: the element

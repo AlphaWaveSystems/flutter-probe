@@ -2542,7 +2542,20 @@ func toSelectorParam(s parser.Selector) probelink.SelectorParam {
 		TextIsID:  s.TargetID,
 		RefIsID:   s.RefID,
 		Loose:     LooseMatching() && s.Kind != parser.SelectorID,
+		Match:     matchMode(s),
 	}
+}
+
+// matchMode is the comparison mode a selector sends to the agent: its own `exact` or `regex`, else the whole-text mode `--match-whole` turns on for the
+// plain text selectors. An #id and a widget type are never compared as text, so they carry none.
+func matchMode(s parser.Selector) string {
+	if s.Match != "" {
+		return s.Match
+	}
+	if WholeMatching() && s.Kind != parser.SelectorID && s.Kind != parser.SelectorType {
+		return parser.MatchExact
+	}
+	return ""
 }
 
 // shownDiff is the diff image path for an error message, or a plain "none" when no file was written.

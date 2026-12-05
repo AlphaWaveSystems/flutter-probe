@@ -315,6 +315,65 @@ func TestWriteTestRepeatedTap(t *testing.T) {
 	}
 }
 
+// FP-258: write_test's description and mcp.md show the text modes, migrate_maestro's description says what a regular-expression selector becomes, and
+// the tools do what they say: write_test accepts the forms and keeps them, migrate_maestro writes the regex form.
+func TestTextModesThroughTheMCP(t *testing.T) {
+	for _, tool := range tools {
+		switch tool.Name {
+		case "write_test":
+			for _, w := range []string{`tap exact "Item 1"`, `tap regex "Item \\d+"`, "text_match", "--match-whole"} {
+				if !strings.Contains(tool.Description, w) {
+					t.Errorf("write_test description does not contain %q", w)
+				}
+			}
+		case "migrate_maestro":
+			if !strings.Contains(tool.Description, `tap on regex "Item.*"`) {
+				t.Error("migrate_maestro description does not say a regular-expression selector becomes the regex form")
+			}
+		}
+	}
+	raw, err := os.ReadFile("../../website/src/content/docs/tools/mcp.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{`tap exact "Item 1"`, `tap regex "Item \\d+"`, "text_match", "--match-whole"} {
+		if !strings.Contains(string(raw), w) {
+			t.Errorf("mcp.md does not contain %q", w)
+		}
+	}
+
+	dir := isolate(t)
+	script := "test \"pick\"\n  tap exact \"Item 1\"\n  tap regex \"Item \\\\d+\"\n  see exactly 3 regex \"Order #\\\\d+\"\n"
+	path := dir + "/tests/pick.probe"
+	if text, isErr := annCall(t, "write_test", map[string]any{"path": path, "content": script}); isErr {
+		t.Fatalf("write_test refused the text modes: %s", text)
+	}
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, err := parser.ParseFile(string(written))
+	if err != nil {
+		t.Fatalf("the written script does not parse: %v", err)
+	}
+	if a, ok := prog.Tests[0].Body[1].(parser.ActionStep); !ok || a.Sel.Match != parser.MatchRegex || a.Sel.Text != `Item \d+` {
+		t.Errorf("the regex mode was lost on the way: %+v", prog.Tests[0].Body[1])
+	}
+
+	text, isErr := annCall(t, "migrate_maestro", map[string]any{"yaml": "- tapOn: \"Item.*\"\n- tapOn: \"Order #\\\\d+\"\n- assertVisible: \"Item \\\\d+\"\n"})
+	if isErr {
+		t.Fatalf("migrate_maestro: %s", text)
+	}
+	for _, w := range []string{`tap on regex \"Item.*\"`, `tap on regex \"Order #\\\\d+\"`, `see regex \"Item \\\\d+\"`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("migrate_maestro result does not contain %s:\n%s", w, text)
+		}
+	}
+	if strings.Contains(text, "# TODO") {
+		t.Errorf("migrate_maestro left a TODO for a regex selector:\n%s", text)
+	}
+}
+
 // write_test's description shows how to copy a widget's text to the clipboard and erase characters (FP-250), and the tool takes both end to end.
 func TestWriteTestShowsAndAcceptsCopyTextAndErase(t *testing.T) {
 	for _, tool := range tools {
