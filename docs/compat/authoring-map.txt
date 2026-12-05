@@ -73,8 +73,10 @@ background-app-step :: ^background\b :: :: BackgroundApp
 rotate-step :: ^rotate\b :: :: Rotate
 permission-step :: ^(allow|deny) permission\b :: :: AllowPermission,DenyPermission
 grant-revoke-step :: ^(grant|revoke)\b :: :: GrantAllPermissions,RevokeAllPermissions
-copy-step :: ^copy\b :: :: CopyToClipboard
+copy-text-step :: ^copy (the )?(text of|#) :: :: -
+copy-step :: ^copy\b :: text of|#\w :: CopyToClipboard
 paste-step :: ^paste\b :: :: PasteFromClipboard
+erase-step :: ^erase\b :: :: -
 set-location-step :: ^set location\b :: :: SetLocation
 set-language-step :: ^set language\b :: :: SetLanguage
 set-appearance-step :: ^set appearance\b :: :: SetAppearance

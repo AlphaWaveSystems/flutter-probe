@@ -383,6 +383,14 @@ test "clipboard"
 ```
 
 ```probe
+test "copy a generated id and type it elsewhere"
+  copy text of #orderId to clipboard
+  tap on #search_field
+  erase 5 characters
+  type "<clipboard>"
+```
+
+```probe
 test "location and media"
   set location 37.7749, -122.4194
   set language "de"

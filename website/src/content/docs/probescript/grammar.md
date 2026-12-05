@@ -425,7 +425,7 @@ line-step  = tap-webview-step | tap-native-step | tap-step | type-webview-step |
            | open-app-step | open-link-step | close-step | restart-step | kill-step | clear-data-step | clear-keychain-step
            | go-back-step | press-enter-step | press-key-step | press-home-step | background-app-step | shake-step | pause-step | log-step | rotate-step
            | permission-step | grant-revoke-step
-           | copy-step | paste-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
+           | copy-text-step | copy-step | paste-step | erase-step | set-location-step | set-language-step | set-appearance-step | set-airplane-step
            | toggle-appearance-step | toggle-airplane-step | start-recording-step | stop-recording-step
            | verify-browser-step | add-media-step
            | take-screenshot-step | compare-screenshot-step | dump-tree-step | save-logs-step
@@ -476,6 +476,8 @@ The first matching row wins.
 | `close`, `restart`, `kill`, `go back`, `press enter`, `shake`, `pause`, `log`, `rotate` | the step of the same name |
 | `allow`, `deny`, `allow permission`, `deny permission` | `permission-step` |
 | `grant`, `revoke`, `grant all permissions`, `revoke all permissions` | `grant-revoke-step` |
+| `copy` followed by `text of` and a selector, or by an `#id` | `copy-text-step` (checked before `copy-step`) |
+| `erase` followed by an optional number and `characters`, then the end of the line | `erase-step` (any other line that starts with `erase` is a recipe call, as before) |
 | `copy`, `paste`, `set location`, `set language`, `set appearance`, `set airplane mode`, `toggle appearance`, `toggle airplane mode`, `start recording`, `stop recording`, `verify external browser`, `add media` | the step of the same name |
 | `take`, `compare`, `dump`, `save` | `take-screenshot-step`, `compare-screenshot-step`, `dump-tree-step`, `save-logs-step` |
 | `store` followed by `text` and a `css:"..."` (or a quoted text) and `in webview` | `store-webview-step` (checked before `store-step`) |
@@ -882,6 +884,8 @@ grant-revoke-step = ( "grant all permissions" | "revoke all permissions" | "gran
                     [ "all" ] , fillers , [ "permission" | "permissions" ] ;
 
 copy-step            = "copy" , fillers , [ STRING ] , rest-of-line ;    (* "to clipboard" is swallowed *)
+copy-text-step       = "copy" , fillers , ( "text" , "of" , fillers , selector | ID ) , fillers , [ "clipboard" ] ;   (* FP-250: the text a widget shows goes on the device clipboard and into <clipboard>, as Maestro's copyTextFrom; nothing else may follow the selector; needs an agent that reports `read_text` *)
+erase-step           = "erase" , [ NUMBER ] , ( "characters" | "character" | "chars" | "char" ) ;   (* FP-250: backspaces the focused field NUMBER times (1 to 100, default 50 like Maestro's eraseText); a line that is erase and anything else is a recipe call *)
 paste-step           = "paste" , rest-of-line ;                         (* "from clipboard" is swallowed *)
 set-location-step    = "set location" , fillers , coordinate ;
 set-language-step    = "set language" , fillers , STRING ;               (* "de", "pt-BR", "system" *)
@@ -960,6 +964,14 @@ test "clipboard"
   copy "user@example.com" to clipboard
   paste from clipboard
   type "<clipboard>" into "Email"
+```
+
+```probe
+test "copy a generated id and type it elsewhere"
+  copy text of #orderId to clipboard
+  tap on #search_field
+  erase 5 characters
+  type "<clipboard>"
 ```
 
 ```probe
@@ -1431,7 +1443,7 @@ random           = "random.email" | "random.name" | "random.phone" | "random.uui
 | recipe parameter | by position from the quoted arguments of the call |
 | `with examples` column | one value per row, by column header |
 | `store "v" as name`, `read ... into name` | assigned when the step runs |
-| `paste from clipboard` | `"<clipboard>"` |
+| `paste from clipboard`, `copy text of ... to clipboard` | `"<clipboard>"` |
 | `call ...` | `"<response.status>"`, `"<response.body>"` |
 | `"<random.*>"` | generated fresh each time the string is resolved |
 

@@ -184,6 +184,10 @@ class _TextInputFamilyScreenState extends State<TextInputFamilyScreen> {
   String _password = '';
   String _multi = '';
   String _cupertino = '';
+  String _target = '';
+  // A different id on every launch, so a test cannot hard-code it: it has to read it from the screen (FP-250).
+  final String _generatedId =
+      'ORD-${(DateTime.now().millisecondsSinceEpoch % 100000).toString().padLeft(5, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +276,20 @@ class _TextInputFamilyScreenState extends State<TextInputFamilyScreen> {
           _state(
             'wf_cupertino_state',
             'Cupertino: ${_cupertino.isEmpty ? '(empty)' : _cupertino}',
+          ),
+          // FP-250: a generated id to read (store text of, copy text of) and a field to use it in (erase N characters).
+          _state('wf_generated_id', _generatedId),
+          _s(
+            'wf_target_field',
+            (k) => TextField(
+              key: k,
+              decoration: const InputDecoration(hintText: 'Target'),
+              onChanged: (v) => setState(() => _target = v),
+            ),
+          ),
+          _state(
+            'wf_target_state',
+            'Target: ${_target.isEmpty ? '(empty)' : _target}',
           ),
           // A screen height plus 600 dp of space: the list builds only what is within 250 dp of the screen, so the widget below is not built on any screen size, and a
           // test scrolls to it (docs/compat/MATRIX.md, the scroll cell).

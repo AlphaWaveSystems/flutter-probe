@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"gopkg.in/yaml.v3"
 )
 
@@ -46,7 +47,7 @@ func (c *converter) convertSeq(steps []MaestroStep) ([]string, []string) {
 		} else if v, ok := step["inputText"].(string); ok && lastField != "" {
 			line = fmt.Sprintf("type %s into %s", quoteVal(v), lastField)
 		} else if _, ok := step["eraseText"]; (ok || step["_cmd"] == "eraseText") && lastField != "" {
-			line, warn = "clear "+lastField, "eraseText approximated as clear (whole field, not N characters from cursor)"
+			// `erase N characters` acts on the focus the tap gave; the field stays the target of the text entry that follows
 		} else {
 			lastField = ""
 		}
@@ -249,6 +250,64 @@ func copyTarget(val interface{}) string {
 		}
 	}
 	return "(selector)"
+}
+
+// copyTextFromStep converts copyTextFrom with an id or a text selector (nothing else on it) to `copy text of <selector> to clipboard`: the text goes on the
+// clipboard and into <clipboard>, which is what maestro.copiedText holds in Maestro. A selector with more keys (below, index, regex, ...) would be read
+// as something it is not, so it stays a TODO.
+func copyTextFromStep(val interface{}) (string, bool) {
+	switch v := val.(type) {
+	case string:
+		if lit, ok := literalText(v); ok && !strings.Contains(lit, "${") && strings.TrimSpace(lit) != "" {
+			return "copy text of " + fmt.Sprintf("%q", lit) + " to clipboard", true
+		}
+	case map[string]interface{}:
+		if len(v) != 1 {
+			return "", false
+		}
+		if id, ok := v["id"].(string); ok && plainIDRE.MatchString(id) {
+			return "copy text of #" + id + " to clipboard", true
+		}
+		if t, ok := v["text"].(string); ok {
+			if lit, ok := literalText(t); ok && !strings.Contains(lit, "${") && strings.TrimSpace(lit) != "" {
+				return "copy text of " + fmt.Sprintf("%q", lit) + " to clipboard", true
+			}
+		}
+	}
+	return "", false
+}
+
+// plainIDRE is an id the `#id` form can carry: letters, digits, underscore, dash and dot.
+var plainIDRE = regexp.MustCompile(`^[A-Za-z0-9_.\-]+$`)
+
+// eraseTextStep converts eraseText. Maestro backspaces N characters (default 50, at most 100) from the focused field, which is `erase N characters`. A
+// count above 100 is cut to 100 with a warning, as Maestro cuts it; a count that is not a plain number stays a TODO.
+func eraseTextStep(val interface{}) (string, string) {
+	n := 0
+	switch v := val.(type) {
+	case nil:
+	case int:
+		n = v
+	case float64:
+		n = int(v)
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return fmt.Sprintf("# TODO: eraseText %s — erase takes a plain number of characters (erase 5 characters)", v), "eraseText with a computed count requires manual conversion"
+		}
+		n = parsed
+	default:
+		return "# TODO: eraseText — erase takes a plain number of characters (erase 5 characters)", "eraseText requires manual conversion"
+	}
+	switch {
+	case n <= 0 && val == nil:
+		return "erase characters", ""
+	case n < 1:
+		return "erase characters", "eraseText with a count below 1 is erased as the default 50 characters, as Maestro does"
+	case n > parser.MaxEraseCount:
+		return fmt.Sprintf("erase %d characters", parser.MaxEraseCount), fmt.Sprintf("eraseText %d is cut to %d characters, the most Maestro erases in one step", n, parser.MaxEraseCount)
+	}
+	return fmt.Sprintf("erase %d characters", n), ""
 }
 
 // scriptTarget names the file of a runScript value (`runScript: a.js` or `{file: a.js}`).
@@ -671,7 +730,7 @@ var exprRE = regexp.MustCompile(`\$\{([^}]*)\}`)
 var literalExprRE = regexp.MustCompile(`^\s*(?:'([^']*)'|"([^"]*)"|(-?[0-9]+(?:\.[0-9]+)?))\s*$`)
 
 // fixExpressions handles ${...} references that are not plain environment names. A literal
-// ('abc', 42) is folded to its value. Anything else is JavaScript (output.x, maestro.copiedText,
+// ('abc', 42) is folded to its value, and maestro.copiedText becomes <clipboard>. Anything else is JavaScript (output.x,
 // 'a' + Math.random()), which ProbeScript cannot evaluate, so its line becomes a TODO instead of
 // a literal environment lookup that would never match.
 func fixExpressions(line string) (string, []string) {
@@ -687,6 +746,9 @@ func fixExpressions(line string) (string, []string) {
 			inner = strings.ReplaceAll(inner, `\"`, `"`) // quoted in a generated string
 			if plainIdentRE.MatchString(inner) {
 				return m
+			}
+			if strings.TrimSpace(inner) == "maestro.copiedText" {
+				return "<clipboard>" // FP-250: what copyTextFrom copied is what `copy text of ...` leaves in <clipboard>
 			}
 			if g := literalExprRE.FindStringSubmatch(inner); g != nil {
 				return g[1] + g[2] + g[3]
@@ -1451,12 +1513,7 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 			return fmt.Sprintf("scroll %s until %s appears", dir, target), warn
 
 		case "eraseText":
-			// Maestro's eraseText backspaces N characters from the cursor
-			// position; ProbeScript's `clear` empties the whole focused
-			// field. Close enough for the common "guard against stale
-			// pre-fill" pattern this is usually used for, but not identical
-			// — flagging so migrated tests get a manual once-over.
-			return "clear", "eraseText approximated as clear (whole field, not N characters from cursor)"
+			return eraseTextStep(val)
 
 		case "extendedWaitUntil":
 			m, ok := val.(map[string]interface{})
@@ -1702,6 +1759,9 @@ func (c *converter) convertStepInner(step MaestroStep) (string, string) {
 				"assertTrue requires manual conversion"
 
 		case "copyTextFrom":
+			if line, ok := copyTextFromStep(val); ok {
+				return line, ""
+			}
 			return fmt.Sprintf("# TODO: copyTextFrom %s — read the text with `run dart:` and keep it with `store \"...\" as name`", copyTarget(val)),
 				"copyTextFrom requires manual conversion"
 
@@ -2340,7 +2400,7 @@ func convertStringStep(cmd string) (string, string) {
 	case "scrollUp":
 		return "scroll up", ""
 	case "eraseText":
-		return "clear", "eraseText approximated as clear (whole field, not N characters from cursor)"
+		return eraseTextStep(nil)
 	case "pasteText":
 		return "paste from clipboard", ""
 	case "assertNoDefectsWithAI":

@@ -16,7 +16,7 @@ func TestConvertYAML_JavaScriptExpressionsFP165(t *testing.T) {
 		envWarn    string // expected in the env warning ("" = no env warning at all)
 	}{
 		{"output var is a TODO", "- tapOn: ${output.name}\n", []string{"is a JavaScript expression", "# TODO"}, []string{"uses Maestro env"}, ""},
-		{"copiedText is a TODO", "- inputText: ${maestro.copiedText}\n", []string{"${maestro.copiedText} is a JavaScript expression"}, []string{"uses Maestro env"}, ""},
+		{"copiedText becomes the clipboard", "- inputText: ${maestro.copiedText}\n", []string{`type "<clipboard>"`}, []string{"JavaScript expression", "uses Maestro env"}, ""},
 		{"expression with Math", "- inputText: ${'a' + Math.random()}\n", []string{"JavaScript expression"}, []string{"uses Maestro env"}, ""},
 		{"string literal folds", "- inputText: ${'hello'}\n", []string{`type "hello"`}, []string{"TODO", "uses Maestro env"}, ""},
 		{"number literal folds", "- inputText: ${42}\n", []string{`type "42"`}, []string{"TODO"}, ""},
@@ -31,8 +31,9 @@ func TestConvertYAML_JavaScriptExpressionsFP165(t *testing.T) {
 		{"assertTrue dotted stays a TODO", "- assertTrue: ${output.x == 'a'}\n", []string{"# TODO: assertTrue"}, nil, ""},
 		{"assertTrue with an operator stays a TODO", "- assertTrue: ${A > 1}\n", []string{"# TODO: assertTrue"}, nil, ""},
 		{"evalScript names the closest feature", "- evalScript: ${output.x = 'a'}\n", []string{"store \"value\" as name", "run dart:"}, []string{"uses Maestro env"}, ""},
-		{"copyTextFrom by id", "- copyTextFrom:\n    id: price\n", []string{"# TODO: copyTextFrom #price"}, nil, ""},
-		{"copyTextFrom by text", "- copyTextFrom:\n    text: Total\n", []string{`copyTextFrom "Total"`}, nil, ""},
+		{"copyTextFrom by id", "- copyTextFrom:\n    id: price\n", []string{"copy text of #price to clipboard"}, []string{"TODO"}, ""},
+		{"copyTextFrom by text", "- copyTextFrom:\n    text: Total\n", []string{`copy text of "Total" to clipboard`}, []string{"TODO"}, ""},
+		{"copyTextFrom with a position stays a TODO", "- copyTextFrom:\n    id: price\n    below: Total\n", []string{"# TODO: copyTextFrom #price"}, []string{"copy text of"}, ""},
 		{"copyTextFrom with an unquoted expression parses", "- copyTextFrom: ${x}\n", []string{"copyTextFrom ${x}"}, nil, ""},
 		{"unquoted value with a colon-space parses", "- evalScript: ${output.o = {a: 1}}\n", []string{"evalScript"}, nil, ""},
 	}
