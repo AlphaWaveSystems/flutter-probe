@@ -1,0 +1,263 @@
+[
+  {
+    "name": "an id is a selector",
+    "line": "  tap #save",
+    "ids": [
+      "#save"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a first character # at the start of the line is a comment",
+    "line": "#save",
+    "ids": [],
+    "comment": "#save"
+  },
+  {
+    "name": "a first non-blank # is a whole-line comment",
+    "line": "    #save",
+    "ids": [],
+    "comment": "#save"
+  },
+  {
+    "name": "a comment line with words",
+    "line": "  #note text",
+    "ids": [],
+    "comment": "#note text"
+  },
+  {
+    "name": "a comment after a step",
+    "line": "  tap \"x\"  # note",
+    "ids": [],
+    "comment": "# note"
+  },
+  {
+    "name": "a # before a space is a comment",
+    "line": "  tap # x",
+    "ids": [],
+    "comment": "# x"
+  },
+  {
+    "name": "a # at the end of the line is a comment",
+    "line": "  tap #",
+    "ids": [],
+    "comment": "#"
+  },
+  {
+    "name": "a # before a digit is a comment",
+    "line": "  tap #1abc",
+    "ids": [],
+    "comment": "#1abc"
+  },
+  {
+    "name": "a # before a hyphen is a comment",
+    "line": "  tap #-x",
+    "ids": [],
+    "comment": "#-x"
+  },
+  {
+    "name": "a # before a dot is a comment",
+    "line": "  tap #.x",
+    "ids": [],
+    "comment": "#.x"
+  },
+  {
+    "name": "a # before a colon is a comment",
+    "line": "  tap #:x",
+    "ids": [],
+    "comment": "#:x"
+  },
+  {
+    "name": "a # before a quote is a comment",
+    "line": "  tap #\"x\"",
+    "ids": [],
+    "comment": "#\"x\""
+  },
+  {
+    "name": "a # before a brace is a comment",
+    "line": "  tap #{x}",
+    "ids": [],
+    "comment": "#{x}"
+  },
+  {
+    "name": "a second # right after the first is a comment",
+    "line": "  tap ##save",
+    "ids": [],
+    "comment": "##save"
+  },
+  {
+    "name": "an unclosed ${ is not a reference, so it is a comment",
+    "line": "  tap #${N",
+    "ids": [],
+    "comment": "#${N"
+  },
+  {
+    "name": "an id ends before a trailing hyphen",
+    "line": "  tap #save-",
+    "ids": [
+      "#save"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id ends before a trailing dot",
+    "line": "  tap #a.",
+    "ids": [
+      "#a"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id ends before a trailing colon",
+    "line": "  tap #row:",
+    "ids": [
+      "#row"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id ends before a doubled separator",
+    "line": "  tap #a--b",
+    "ids": [
+      "#a"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id ends before two different separators",
+    "line": "  tap #a-.b",
+    "ids": [
+      "#a"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id may hold hyphen, dot and colon before name characters",
+    "line": "  tap #a-b.c:d",
+    "ids": [
+      "#a-b.c:d"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id may hold a ${NAME} part",
+    "line": "  tap #card_${N}",
+    "ids": [
+      "#card_${N}"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id may be only a ${NAME}",
+    "line": "  tap #${ROW}",
+    "ids": [
+      "#${ROW}"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a ${NAME:-default} part is part of the id",
+    "line": "  tap #${ROW:-x}",
+    "ids": [
+      "#${ROW:-x}"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a separator before a ${NAME} counts",
+    "line": "  tap #save-${N}",
+    "ids": [
+      "#save-${N}"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a second # after an id starts a second id",
+    "line": "  tap #save#x",
+    "ids": [
+      "#save",
+      "#x"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a non-ASCII letter starts an id",
+    "line": "  tap #é",
+    "ids": [
+      "#é"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a non-ASCII letter and a separator",
+    "line": "  tap #ключ-13",
+    "ids": [
+      "#ключ-13"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an underscore starts an id",
+    "line": "  tap #_ok",
+    "ids": [
+      "#_ok"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a # inside a string stays in the string",
+    "line": "  tap \"#save\"",
+    "ids": [],
+    "comment": null
+  },
+  {
+    "name": "a # inside a string then a real id",
+    "line": "  type \"a#b\" into #field",
+    "ids": [
+      "#field"
+    ],
+    "comment": null
+  },
+  {
+    "name": "an id then a comment",
+    "line": "  tap #save # why",
+    "ids": [
+      "#save"
+    ],
+    "comment": "# why"
+  },
+  {
+    "name": "an id then a string",
+    "line": "  tap #save \"x\"",
+    "ids": [
+      "#save"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a # inside a ${...} part ends the reference, so the # is a comment",
+    "line": "  tap #${a#b}",
+    "ids": [],
+    "comment": "#${a#b}"
+  },
+  {
+    "name": "a space inside a ${...} part is not a reference",
+    "line": "  tap #${a b}",
+    "ids": [],
+    "comment": "#${a b}"
+  },
+  {
+    "name": "an empty ${} is not a reference",
+    "line": "  tap #${}",
+    "ids": [],
+    "comment": "#${}"
+  },
+  {
+    "name": "an id may end in a digit",
+    "line": "  tap #row3",
+    "ids": [
+      "#row3"
+    ],
+    "comment": null
+  }
+]

@@ -5,6 +5,7 @@ import type { languages } from "monaco-editor";
 export const probeMonarch: languages.IMonarchLanguage = {
   defaultToken: "",
   tokenPostfix: ".probe",
+  unicode: true,
 
   keywords: [
     "test", "recipe", "use", "before", "after", "each", "all", "on", "failure",
@@ -25,9 +26,14 @@ export const probeMonarch: languages.IMonarchLanguage = {
 
   tokenizer: {
     root: [
-      // Comments: a # before a space, a tab or the end of the line. Any other # starts an #id selector, the way the runner reads it.
-      [/#(?=[ \t]|$).*$/, "comment"],
-      [/#[\w.:-]+/, "selector"],
+      // The lexer (internal/parser/lexer.go) is the truth for what a # means. A # that is the first non-blank character of a line starts a
+      // comment line. In the middle of a line a # starts an #id only before a letter, an underscore or a ${NAME}; anything else from the # to
+      // the end of the line is a comment (`tap #1abc`, `tap #-x`, `tap # note`). An id is letters, digits and underscores and ${NAME}
+      // parts, with a single - . or : allowed only before a name character or a ${NAME} (so `#save-` is the id `#save`, then a plain `-`);
+      // a second # right after an id starts the next id. The literal carries the u flag for \p{L} and \p{Nd} (TypeScript requires it); Monarch compiles every rule with the language flags, so `unicode: true` (set above) is what makes it work.
+      [/^\s*#.*$/, "comment"],
+      [/#(?:\$\{[^\s"{}#]+\}|[\p{L}_])(?:\$\{[^\s"{}#]+\}|[\p{L}\p{Nd}_]|[-.:](?=\$\{[^\s"{}#]+\}|[\p{L}\p{Nd}_]))*/u, "selector"],
+      [/#.*$/, "comment"],
 
       // Strings
       [/"([^"\\]|\\.)*$/, "string.invalid"],

@@ -1,47 +1,59 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { probeMonarch } from "../src/probescript/tokenizer.ts";
 import { significant, tokenize } from "./monarch-lite.ts";
 
 const toks = (line: string) => significant(tokenize(probeMonarch as never, line));
-const find = (line: string, text: string) => toks(line).find((t) => t.text === text);
 
-// A # starts a comment only before a space, a tab or the end of the line; the runner reads it the same way (studio/replace_line.go hasComment).
-describe("# is a comment or the start of an #id selector", () => {
-  it("`tap #login-btn` has a selector token and no comment", () => {
-    const t = toks("tap #login-btn");
-    assert.deepEqual(t.map((x) => x.token), ["keyword", "selector"]);
-    assert.equal(t[1].text, "#login-btn");
+// What a # means on a line follows the lexer (internal/parser/lexer.go), which is the truth for what runs: a first non-blank # is a whole-line
+// comment; in the middle of a line a # starts an #id only before a letter, an underscore or ${NAME}, and anything else from the # to the end of the line
+// is a comment. The Go test TestLexerReadsHashTheWayTheHighlighterDoes feeds the same table to the real lexer, so the two cannot drift.
+interface HashCase {
+  name: string;
+  line: string;
+  ids: string[];
+  comment: string | null;
+}
+
+const table: HashCase[] = JSON.parse(readFileSync(new URL("../../../testdata/probescript-hash.json", import.meta.url), "utf8"));
+
+describe("# is a comment or the start of an #id, as the lexer reads it", () => {
+  it("the table has the forms of the lexer", () => {
+    assert.ok(table.length >= 30);
+    assert.ok(table.some((c) => c.comment !== null) && table.some((c) => c.ids.length > 1));
   });
 
-  it("a comment after a step is a comment", () => {
-    const t = toks('tap "x"  # note');
-    assert.equal(find('tap "x"  # note', "# note")?.token, "comment");
-    assert.equal(t.filter((x) => x.token === "comment").length, 1);
+  for (const c of table) {
+    it(c.name, () => {
+      const t = toks(c.line);
+      assert.deepEqual(
+        t.filter((x) => x.token === "selector").map((x) => x.text),
+        c.ids,
+        `selectors of ${JSON.stringify(c.line)}`,
+      );
+      const comments = t.filter((x) => x.token === "comment");
+      if (c.comment === null) {
+        assert.equal(comments.length, 0, `no comment in ${JSON.stringify(c.line)}`);
+      } else {
+        assert.equal(comments.length, 1, `one comment in ${JSON.stringify(c.line)}`);
+        assert.equal(comments[0].text.trim(), c.comment);
+        // The comment runs to the end of the line.
+        assert.equal(c.line.trimEnd().endsWith(c.comment), true);
+        assert.equal(t[t.length - 1], comments[0], "nothing follows the comment");
+      }
+    });
+  }
+
+  it("a # inside a string is never a comment or a selector, and a string after an id is a string", () => {
+    const t = toks('  type "a#b" into #field');
+    assert.equal(t.filter((x) => x.token === "comment").length, 0);
+    assert.deepEqual(t.filter((x) => x.token === "selector").map((x) => x.text), ["#field"]);
+    assert.equal(toks('  tap "#save"').some((x) => x.token === "selector"), false);
   });
 
-  it("a # at the end of a line, and one before a tab, are comments", () => {
-    assert.equal(find("tap #", "#")?.token, "comment");
-    assert.equal(find("see \"x\" #\tnote", "#\tnote")?.token, "comment");
-  });
-
-  it("a whole-line comment is one comment", () => {
-    assert.deepEqual(toks("# FlutterProbe Studio"), [{ text: "# FlutterProbe Studio", token: "comment" }]);
-  });
-
-  it("a # inside a string stays in the string", () => {
-    const t = toks('tap "#login-btn"');
-    assert.ok(t.every((x) => x.token !== "comment" && x.token !== "selector"), JSON.stringify(t));
-    assert.equal(tokenize(probeMonarch as never, 'see "a # b"').filter((x) => x.token === "comment").length, 0);
-  });
-
-  it("a selector is followed by the rest of the step", () => {
-    const t = toks("type \"hi\" into #name-field  # why");
+  it("an id is followed by the rest of the step", () => {
+    const t = toks('  type "hi" into #name-field  # why');
     assert.deepEqual(t.map((x) => x.token), ["keyword", "string.quote", "string", "string.quote", "identifier", "selector", "comment"]);
-  });
-
-  it("an id with a dot or a colon is one selector", () => {
-    assert.deepEqual(toks("tap #a.b"), [{ text: "tap", token: "keyword" }, { text: "#a.b", token: "selector" }]);
-    assert.equal(find("tap #row:3", "#row:3")?.token, "selector");
   });
 });

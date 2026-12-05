@@ -10,7 +10,10 @@ export interface Token {
   token: string;
 }
 
-export function tokenize(language: { tokenizer: Record<string, Rule[]>; keywords?: string[]; defaultToken?: string }, line: string): Token[] {
+export function tokenize(
+  language: { tokenizer: Record<string, Rule[]>; keywords?: string[]; defaultToken?: string; ignoreCase?: boolean; unicode?: boolean },
+  line: string,
+): Token[] {
   const out: Token[] = [];
   const stack = ["root"];
   const keywords = new Set(language.keywords ?? []);
@@ -21,7 +24,8 @@ export function tokenize(language: { tokenizer: Record<string, Rule[]>; keywords
     if (!rules) throw new Error(`no state ${state}`);
     let matched = false;
     for (const [re, action] of rules) {
-      const sticky = new RegExp(re.source, re.flags.replace(/[gy]/g, "") + "y");
+      // Monarch compiles every rule with the flags of the language (ignoreCase, unicode), not with the flags the regex literal was written with.
+      const sticky = new RegExp(re.source, (language.ignoreCase ? "i" : "") + (language.unicode ? "u" : "") + "y");
       sticky.lastIndex = pos;
       const m = sticky.exec(line);
       if (!m || m[0].length === 0) continue;
