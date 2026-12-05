@@ -2,7 +2,7 @@
 // Do not edit by hand. After a change under website/src/content/docs/probescript/, run
 // `npm run gen:probescript` in studio/frontend.
 
-export const SOURCE_SHA256 = "2b5fa8d6eec9c334b31dfffc26b75e53256541b5a64276428d2a3408cd6d090b";
+export const SOURCE_SHA256 = "7006fdc6ed2197061c00ce99ecd4ff76e9e529c733d261411d6946d371e9d79c";
 
 export const COMMANDS = [
   {
@@ -627,6 +627,30 @@ export const COMMANDS = [
     "command": "call DELETE",
     "syntax": "call DELETE \"url\"",
     "description": "Send a DELETE request",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "call PATCH",
+    "syntax": "call PATCH \"url\" with body \"{...}\"",
+    "description": "Send a PATCH request (`HEAD` and `OPTIONS` too)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "with header",
+    "syntax": "call GET \"url\" with header \"Name: value\"",
+    "description": "Add a request header (repeat with `and header \"...\"`)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "with field / with file",
+    "syntax": "call POST \"url\" with field \"n\" \"v\" and file \"f\" \"path.png\"",
+    "description": "Send a `multipart/form-data` body (text fields and files)",
+    "category": "HTTP Calls"
+  },
+  {
+    "command": "and store json",
+    "syntax": "call GET \"url\" and store json \"data.id\" as id",
+    "description": "Keep a value of the JSON response in `<id>`",
     "category": "HTTP Calls"
   },
   {
