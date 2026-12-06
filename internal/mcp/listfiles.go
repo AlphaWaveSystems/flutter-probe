@@ -20,12 +20,18 @@ const maxNamedSkips = 10
 // .worktrees with whole copies of the repository in it): dependency and build output that holds no test of the project.
 var skippedDirs = map[string]bool{"node_modules": true, "build": true}
 
+// afterPathCheck is a test hook, run between the check that the path lies inside the working directory and the first read of it: the tests swap a folder for
+// a link to the outside there, which a local process could do in that gap. It is nil in the server.
+var afterPathCheck func()
+
 // listFiles is the list_files tool: the .probe files under a folder, one path per line, sorted. It walks the folder itself. It used to run
 // `probe lint <path> --list`, a flag the lint command has never had, so every call answered "unknown flag: --list" (FP-308).
 //
 // path is a folder, or one .probe file; empty means tests. It must lie inside the working directory (the project root the server is started
 // in), after symbolic links are resolved. Hidden folders, node_modules and build below the given path are not entered. A symbolic link to a folder
 // is not followed; a symbolic link to a .probe file is listed when the file it points to lies inside the working directory.
+// The reads (the stat of the path and the walk) go through os.OpenRoot on the working directory, so a path is resolved once, inside it, and a link swapped
+// in after the check cannot lead out of it.
 //
 // What the walk does not list is not hidden: a folder below the path that cannot be opened, and a .probe link that is not listed (broken, outside
 // the working directory, not a file), are named after the list with the reason of each, up to maxNamedSkips, and the rest are counted. The list itself
@@ -59,9 +65,24 @@ func listProbeFiles(path string) (string, error) {
 		msg := "The path is outside the working directory, so it is not listed: " + path
 		return msg, errors.New(msg)
 	}
-	info, err := os.Stat(real)
+	if afterPathCheck != nil {
+		afterPathCheck()
+	}
+	// Everything below the check goes through the workspace root: a path is resolved once, inside it, and nothing outside it can be reached whatever is
+	// swapped for a link after the check above (a folder for a link to the outside, say). The check above only chooses the message.
+	rootDir, err := os.OpenRoot(root)
+	if err != nil {
+		return "Cannot read the working directory: " + err.Error(), err
+	}
+	defer rootDir.Close()
+	rel, err := filepath.Rel(root, real)
 	if err != nil {
 		return "Cannot read " + path + ": " + err.Error(), err
+	}
+	start := filepath.ToSlash(rel) // "." for the root itself
+	info, err := rootDir.Stat(start)
+	if err != nil {
+		return "Cannot read " + path + ": " + reasonOf(err), err
 	}
 	if !info.IsDir() {
 		if !strings.HasSuffix(real, ".probe") {
@@ -71,25 +92,31 @@ func listProbeFiles(path string) (string, error) {
 		return filepath.ToSlash(path), nil
 	}
 
+	// below is a slash path under the root; under gives it relative to the given path.
+	under := func(p string) string {
+		if start == "." {
+			return p
+		}
+		if p == start {
+			return "."
+		}
+		return strings.TrimPrefix(p, start+"/")
+	}
 	var files, skipped []string
 	skip := func(p string, why string) {
-		rel, rerr := filepath.Rel(real, p)
-		if rerr != nil {
-			rel = filepath.Base(p)
-		}
-		skipped = append(skipped, fmt.Sprintf("%s (%s)", filepath.ToSlash(filepath.Join(path, rel)), why))
+		skipped = append(skipped, fmt.Sprintf("%s (%s)", filepath.ToSlash(filepath.Join(path, filepath.FromSlash(under(p)))), why))
 	}
-	walkErr := filepath.WalkDir(real, func(p string, d fs.DirEntry, err error) error {
+	walkErr := fs.WalkDir(rootDir.FS(), start, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if p == real {
+			if p == start {
 				return err
 			}
 			skip(p, reasonOf(err)) // an unreadable folder below the path is named in the answer, not the whole answer lost
 			return nil
 		}
 		if d.IsDir() {
-			if p != real && (strings.HasPrefix(d.Name(), ".") || skippedDirs[d.Name()]) {
-				return filepath.SkipDir
+			if p != start && (strings.HasPrefix(d.Name(), ".") || skippedDirs[d.Name()]) {
+				return fs.SkipDir
 			}
 			return nil
 		}
@@ -97,31 +124,28 @@ func listProbeFiles(path string) (string, error) {
 			return nil
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
-			target, err := filepath.EvalSymlinks(p)
-			if err != nil {
+			// The link is followed through the root, which refuses a target that is not inside it.
+			ti, err := statLinkInRoot(rootDir, root, p)
+			switch {
+			case err == nil && ti.Mode().IsRegular():
+			case err == nil:
+				skip(p, "link that does not point to a file")
+				return nil
+			case errors.Is(err, fs.ErrNotExist):
 				skip(p, "link that cannot be resolved: "+reasonOf(err))
 				return nil
-			}
-			if !within(root, target) {
+			default:
 				skip(p, "link that points outside the working directory")
-				return nil
-			}
-			if ti, err := os.Stat(target); err != nil || !ti.Mode().IsRegular() {
-				skip(p, "link that does not point to a file")
 				return nil
 			}
 		} else if !d.Type().IsRegular() {
 			return nil
 		}
-		rel, err := filepath.Rel(real, p)
-		if err != nil {
-			return nil
-		}
-		files = append(files, filepath.ToSlash(filepath.Join(path, rel)))
+		files = append(files, filepath.ToSlash(filepath.Join(path, filepath.FromSlash(under(p)))))
 		return nil
 	})
 	if walkErr != nil {
-		return "Cannot read " + path + ": " + walkErr.Error(), walkErr
+		return "Cannot read " + path + ": " + reasonOf(walkErr), walkErr
 	}
 	sort.Strings(skipped)
 	notes := ""
@@ -149,6 +173,40 @@ func listProbeFiles(path string) (string, error) {
 		out += fmt.Sprintf("\n... and %d more not listed (the most listed is %d); pass a narrower path", more, maxListedFiles)
 	}
 	return out + notes, nil
+}
+
+// errOutsideRoot is the answer of statLinkInRoot for a link whose target is not inside the working directory.
+var errOutsideRoot = errors.New("link target is outside the working directory")
+
+// statLinkInRoot is Stat of a link under the root, following the link only inside it. The root refuses a link whose target is an absolute path, even one
+// that leads back inside, so an absolute target that lies inside root is followed here by its path under the root (and still through the root, so
+// nothing outside it is reached; the check only decides whether to try). It gives up after 40 hops, as the system does.
+func statLinkInRoot(rootDir *os.Root, root, p string) (fs.FileInfo, error) {
+	for hops := 0; hops < 40; hops++ {
+		info, err := rootDir.Stat(p)
+		if err == nil || errors.Is(err, fs.ErrNotExist) {
+			return info, err
+		}
+		target, rerr := rootDir.Readlink(p)
+		if rerr != nil || !filepath.IsAbs(target) {
+			return nil, errOutsideRoot
+		}
+		// The target's own path is resolved only to find where it lies under the root (a temporary folder may be reached through a link, as on macOS);
+		// what is read is then read through the root, so a link swapped in after this cannot lead out of it.
+		t, eerr := filepath.EvalSymlinks(target)
+		if eerr != nil {
+			return nil, eerr
+		}
+		if !within(root, t) {
+			return nil, errOutsideRoot
+		}
+		rel, rerr := filepath.Rel(root, t)
+		if rerr != nil {
+			return nil, errOutsideRoot
+		}
+		p = filepath.ToSlash(rel)
+	}
+	return nil, errOutsideRoot
 }
 
 // reasonOf is the system's reason without the absolute path that the error also carries ("permission denied").

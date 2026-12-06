@@ -353,3 +353,26 @@ func TestListFilesNamesTheSkippedEntriesInStringOrder(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A local process could swap the folder for a link to the outside between the check that the path is inside the working directory and the walk. The walk
+// goes through the workspace root, so nothing outside is reached: the swap is injected through the hook between the two, which makes the race certain.
+func TestListFilesCannotBeLedOutByALinkSwappedInAfterTheCheck(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/in.probe")
+	t.Cleanup(func() { afterPathCheck = nil })
+
+	// The folder that was checked is replaced by a link to the outside.
+	afterPathCheck = func() {
+		_ = os.RemoveAll(filepath.Join(dir, "tests"))
+		_ = os.Symlink(outside, filepath.Join(dir, "tests"))
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if strings.Contains(got, "secret") || strings.Contains(got, outside) {
+		t.Errorf("a link swapped in after the check led out of the working directory:\n%s", got)
+	}
+	if !isErr {
+		t.Errorf("want an error for a folder that became a link to the outside, got %q", got)
+	}
+}
