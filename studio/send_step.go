@@ -409,8 +409,9 @@ var bodyMethods = map[string]bool{"POST": true, "PUT": true, "PATCH": true, "DEL
 var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
 // structuralHeaders are the standard headers whose values say how to answer or which representation is meant: media types, languages, encodings, cache
-// and conditional validators, and the like. A value there is not written with the "written as typed" note. Any other header, a custom one above all
-// (X-Trace, X-Session, ...), can carry anything, and the save cannot tell a secret with no shape from an ordinary value, so its value gets the note.
+// and conditional validators, and the like. A value there is not written with the "written as typed" note, when it also passes structuralValue (a name
+// on this list is not enough). Any other header, a custom one above all (X-Trace, X-Session, ...), can carry anything, and the save cannot tell a secret
+// with no shape from an ordinary value, so its value gets the note.
 // Authorization, Cookie and the other credential names are not here: they are replaced as a whole before this list is looked at.
 var structuralHeaders = map[string]bool{
 	"accept": true, "accept-language": true, "accept-encoding": true, "accept-charset": true, "content-type": true, "content-language": true,
@@ -418,6 +419,40 @@ var structuralHeaders = map[string]bool{
 	"if-unmodified-since": true, "range": true, "connection": true, "dnt": true, "upgrade-insecure-requests": true, "x-requested-with": true,
 	"prefer": true, "expect": true, "te": true,
 }
+
+// structuralValue says whether the value of a structural header looks like what the header holds: a short list of short words, numbers and
+// version tokens. Every piece of it (split at spaces, commas, semicolons, brackets, slashes and equals signs) is at most 16 characters and has no
+// run of more than 6 digits, and the whole value is at most 200 characters. A User-Agent such as `MyApp/2.1 QWERTYUIOPASDFGHJKLMNOP`, a Cache-Control
+// such as `no-cache, 7364829105647382910` and a very long value are not: they get the same treatment as a custom header (the note names the header).
+// A secret of 16 characters or fewer, or a number of six digits or fewer, cannot be told from the words of such a header and passes; that is the
+// limit of the list, stated in the docs.
+func structuralValue(v string) bool {
+	if len(v) > 200 {
+		return false
+	}
+	for _, piece := range strings.FieldsFunc(v, func(r rune) bool { return strings.ContainsRune(" \t,;()[]/=", r) }) {
+		if len(piece) > 16 || looksSecret(piece) {
+			return false
+		}
+		run := 0
+		for _, r := range piece {
+			if r >= '0' && r <= '9' {
+				run++
+				if run > 6 {
+					return false
+				}
+			} else {
+				run = 0
+			}
+		}
+	}
+	return true
+}
+
+// userinfoShaped finds text that looks like a user name and password in front of a host (`name:password@host`), in any spelling: with or without a
+// scheme or slashes, with a space in the name. An address that parses has been through splitTarget, which refuses one; this is for the text that
+// does not parse as an address.
+var userinfoShaped = regexp.MustCompile(`[^\s@/]+:[^\s@/]*@[^\s@/]+`)
 
 // headerURL finds an address inside a header value (Referer, Origin, Location, a custom one).
 var headerURL = regexp.MustCompile(`(?i)https?://[^\s"'<>,;]+`)
@@ -429,13 +464,21 @@ func safeHeaderValue(value string, ph *placeholders) (out string, typed bool, er
 	var b strings.Builder
 	at := 0
 	text := func(t string) {
-		if strings.TrimSpace(t) != "" {
+		if userinfoShaped.MatchString(t) {
+			err = errors.New("a header value has a user name and password in front of a host (name:password@host), so nothing was saved")
+		}
+		written := safeText(t, ph)
+		// Typed is what is left once the placeholders are taken out: a value that was replaced as a whole (an email address) holds nothing as typed.
+		if strings.TrimSpace(envForm.ReplaceAllString(written, "")) != "" {
 			typed = true
 		}
-		b.WriteString(safeText(t, ph))
+		b.WriteString(written)
 	}
 	for _, m := range headerURL.FindAllStringIndex(value, -1) {
 		text(value[at:m[0]])
+		if err != nil {
+			return "", false, err
+		}
 		u, _, _, uerr := splitTarget(value[m[0]:m[1]])
 		if uerr != nil {
 			return "", false, errors.New("an address in a header cannot be saved (" + uerr.Error() + "), so nothing was saved")
@@ -448,6 +491,9 @@ func safeHeaderValue(value string, ph *placeholders) (out string, typed bool, er
 		at = m[1]
 	}
 	text(value[at:])
+	if err != nil {
+		return "", false, err
+	}
 	return b.String(), typed, nil
 }
 
@@ -478,7 +524,8 @@ func safeHeaders(headers []SendHeader, ph *placeholders) (written, typedNames []
 				return nil, nil, err
 			}
 			value = v
-			if typed && !structuralHeaders[strings.ToLower(name)] && !seen[strings.ToLower(name)] {
+			silent := structuralHeaders[strings.ToLower(name)] && structuralValue(strings.TrimSpace(h.Value))
+			if typed && !silent && !seen[strings.ToLower(name)] {
 				seen[strings.ToLower(name)] = true
 				typedNames = append(typedNames, name)
 			}

@@ -411,3 +411,71 @@ func strongShape(s string) (string, bool) {
 	out, err := safeURL(u, &ph)
 	return out, err == nil && len(ph.order) > 0
 }
+
+// A structural header is silent only when its value looks like what the header holds. These three were written with no note by the first version.
+func TestSaveStepStructuralHeadersAreSilentOnlyForStructuralValues(t *testing.T) {
+	long := "probe/1 " + strings.Repeat("a", 4200)
+	for name, h := range map[string]SendHeader{
+		"a user agent with a long word":    {Name: "User-Agent", Value: "MyApp/2.1 QWERTYUIOPASDFGHJKLMNOP"},
+		"a cache control with a number":    {Name: "Cache-Control", Value: "no-cache, 7364829105647382910"},
+		"a 4200 character user agent":      {Name: "User-Agent", Value: long},
+		"an accept with a long word":       {Name: "Accept", Value: "application/json, OnlyLettersSecretXYZ"},
+		"many short words, 300 characters": {Name: "Accept", Value: strings.Repeat("ab, ", 75)},
+		"a 201 character content type":     {Name: "Content-Type", Value: "text/" + strings.Repeat("a", 200)},
+		"a language with a digit run":      {Name: "Accept-Language", Value: "de-DE, 12345678901"},
+		"an if-none-match with a secret":   {Name: "If-None-Match", Value: `"abc" qwertyuiopasdfghjklzxcvb`},
+	} {
+		s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{h}})
+		if err != nil {
+			t.Errorf("%s: refused: %v", name, err)
+			continue
+		}
+		if len(s.Typed) != 1 || s.Typed[0] != h.Name || len(s.Lines) < 2 || !strings.Contains(s.Lines[0], ": "+h.Name) {
+			t.Errorf("%s: not named: %+v", name, s.Typed)
+		}
+		for _, l := range s.Lines[:len(s.Lines)-1] {
+			if strings.Contains(l, "QWERTYUIOP") || strings.Contains(l, "7364829105647382910") || strings.Contains(l, "aaaaaaaa") {
+				t.Errorf("%s: a note repeats the value: %q", name, l)
+			}
+		}
+	}
+	// What a real value of these headers looks like stays silent.
+	for _, h := range []SendHeader{
+		{Name: "User-Agent", Value: "probe-test/1.2.3"}, {Name: "User-Agent", Value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"},
+		{Name: "Cache-Control", Value: "no-cache, max-age=3600, must-revalidate"}, {Name: "Accept", Value: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"},
+		{Name: "Accept-Language", Value: "de-DE,de;q=0.9,en-US;q=0.8"}, {Name: "If-None-Match", Value: `"abc"`},
+		{Name: "Content-Type", Value: "multipart/form-data; boundary=----abc"}, {Name: "Accept-Encoding", Value: "gzip, deflate, br"},
+	} {
+		s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{h}})
+		if err != nil || len(s.Typed) != 0 {
+			t.Errorf("%s %q: err %v, named %v", h.Name, h.Value, err, s.Typed)
+		}
+	}
+}
+
+// Text that looks like a user name and password in front of a host is refused whatever its spelling, not saved with a note. An email-like value with no
+// colon in front of the @ is not that.
+func TestSaveStepRefusesUserinfoShapedTextInAHeader(t *testing.T) {
+	for _, v := range []string{
+		"//user:pass@host/x", "user:pass@localhost", "https:user:pass@host/x", "https://user name:pass@host", "see user:OnlyLetters@host",
+		"ftp://bob:OnlyLetters@host/x", "HTTPS://bob:OnlyLetters@host/x", "a:b@c",
+	} {
+		s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{{Name: "X-Where", Value: v}}})
+		if err == nil || len(s.Lines) != 0 {
+			t.Errorf("%q: saved %+v", v, s)
+			continue
+		}
+		if strings.Contains(err.Error(), "OnlyLetters") || strings.Contains(err.Error(), "bob") || strings.Contains(err.Error(), "user") && !strings.Contains(err.Error(), "user name and password") && !strings.Contains(err.Error(), "user name or password") {
+			t.Errorf("%q: the reason repeats the text: %v", v, err)
+		}
+	}
+	s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{{Name: "Accept", Value: "a@b"}, {Name: "X-Who", Value: "a@b"}, {Name: "From", Value: "jane.doe@example.com"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// `a@b` has no domain dot, so it is not an email address and is written as typed: silently in a structural header (it is short, like the words such a
+	// header holds), with the note in a custom one. An email address in From is a placeholder and needs no note.
+	if strings.Join(s.Typed, ",") != "X-Who" || strings.Contains(strings.Join(s.Lines, "\n"), "jane.doe") {
+		t.Errorf("%+v", s)
+	}
+}
