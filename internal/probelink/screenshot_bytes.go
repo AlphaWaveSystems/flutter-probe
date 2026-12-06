@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 )
 
 // ScreenshotBytesProvider is implemented by clients that can return one screenshot without writing it to the
@@ -80,6 +81,9 @@ type ScreenshotInfo struct {
 	// KeyboardInset is the height of the on-screen keyboard in logical pixels, 0 when none is up or the agent does not say. The agent's capture
 	// is the Flutter surface only, so a keyboard that is up is not in the picture.
 	KeyboardInset float64
+	// ViewWidth and ViewHeight are the Flutter view's size in logical pixels, 0 when the agent does not say (agents before 0.26.0): with the picture's
+	// own size they give the scale from a widget's bounds, which are logical, to the picture's pixels (FP-307).
+	ViewWidth, ViewHeight float64
 }
 
 // ScreenshotInfoProvider is implemented by clients that can say what the agent reported with a screenshot.
@@ -122,7 +126,15 @@ func screenshotInfo(ctx context.Context, c rpcCaller, name string) (ScreenshotIn
 	if inset < 0 || inset != inset { // a negative or NaN value from the agent is not a height
 		inset = 0
 	}
-	return ScreenshotInfo{Path: path, KeyboardInset: inset}, nil
+	return ScreenshotInfo{Path: path, KeyboardInset: inset, ViewWidth: sizeOrZero(result.LogicalWidth), ViewHeight: sizeOrZero(result.LogicalHeight)}, nil
+}
+
+// sizeOrZero is v when it is a usable size, and 0 (not known) for a zero, negative, NaN or infinite one.
+func sizeOrZero(v float64) float64 {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
 }
 
 // SaveScreenshotBytes saves a PNG the host captured itself (the device's screen) in the screenshot folder under name, in a new file, and returns its

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -1082,7 +1083,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		printFrameNote(frame)
 		// FP-263: "of <selector>" also saves the picture cropped to that widget (name_cropped.png), the way `compare screenshot ... of` does.
 		if a.Sel != nil && path != "" {
-			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", path, a.Sel)
+			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", frame, a.Sel)
 			if err != nil {
 				return err
 			}
@@ -1125,7 +1126,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		// later actual image are the widget's region, not the full screen.
 		comparePath := path
 		if a.Sel != nil && path != "" {
-			croppedPath, err := e.cropShotToSelector(ctx, fmt.Sprintf("compare screenshot %q", a.Name), path, a.Sel)
+			croppedPath, err := e.cropShotToSelector(ctx, fmt.Sprintf("compare screenshot %q", a.Name), frame, a.Sel)
 			if err != nil {
 				return err
 			}
@@ -1735,10 +1736,11 @@ func (e *Executor) runReadWithAI(ctx context.Context, a parser.ActionStep) error
 // e.artifacts — callers append the returned path themselves once the
 // step's outcome is known.
 func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (string, []byte, error) {
-	path, err := e.client.Screenshot(ctx, name)
+	info, err := probelink.ScreenshotWithInfo(ctx, e.client, name)
 	if err != nil {
 		return "", nil, fmt.Errorf("capture screenshot: %w", err)
 	}
+	path := info.Path
 	imgBytes, err := os.ReadFile(path)
 	if err != nil {
 		return "", nil, fmt.Errorf("read screenshot: %w", err)
@@ -1748,16 +1750,29 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 		return path, imgBytes, nil
 	}
 
+	// FP-307: the agent's bounds are logical pixels and the picture is physical ones, so each box is scaled onto the picture first (before this, the
+	// boxes were applied as they came and covered the wrong part of the screen on a phone). When the scale is not known nothing is redacted reliably, so
+	// nothing is sent: the step fails, and no AI provider sees the picture.
+	size, err := imageSizeOf(imgBytes)
+	if err != nil {
+		return "", nil, fmt.Errorf("redact screenshot: %w", err)
+	}
 	rects := make([]image.Rectangle, 0, len(e.aiCfg.Redact))
 	for _, rule := range e.aiCfg.Redact {
 		bounds, err := e.client.SelectorBounds(ctx, toSelectorParam(redactSelector(rule.Selector)))
 		if err != nil {
 			return "", nil, fmt.Errorf("resolve redact selector %q: %w", rule.Selector, err)
 		}
-		rects = append(rects, image.Rect(
-			int(bounds.X), int(bounds.Y),
-			int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
-		))
+		rect, err := visual.PixelRect(logicalBox(bounds, Frame{ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}), size)
+		switch {
+		case errors.Is(err, visual.ErrEmptyBox):
+			continue // a widget with no size has nothing on screen to hide
+		case errors.Is(err, visual.ErrNoScale):
+			return "", nil, fmt.Errorf("redact screenshot: %s: the screenshot was not sent to the AI provider", noScaleMessage)
+		case err != nil:
+			return "", nil, fmt.Errorf("redact screenshot %q: %w: the screenshot was not sent to the AI provider", rule.Selector, err)
+		}
+		rects = append(rects, rect)
 	}
 	imgBytes, err = redact.Redact(imgBytes, rects)
 	if err != nil {
@@ -2750,21 +2765,32 @@ func matchMode(s parser.Selector) string {
 	return ""
 }
 
-// cropShotToSelector crops the screenshot at path to the on-screen bounds of sel and returns the path of the cropped file (FP-263).
-// step names the step in the error text.
-func (e *Executor) cropShotToSelector(ctx context.Context, step, path string, sel *parser.Selector) (string, error) {
+// cropShotToSelector crops the screenshot of frame to the on-screen bounds of sel and returns the path of the cropped file (FP-263). step names the step in
+// the error text. The agent's bounds are logical pixels and the picture is physical ones: the bounds are scaled onto it by the picture's size over the
+// view's logical size (FP-307), which the agent said with the capture. A picture whose scale is not known is not cropped, because a region from the wrong
+// scale is another part of the screen: the step fails and says how to fix it.
+func (e *Executor) cropShotToSelector(ctx context.Context, step string, frame Frame, sel *parser.Selector) (string, error) {
 	bounds, err := e.client.SelectorBounds(ctx, toSelectorParam(e.resolveSelector(*sel)))
 	if err != nil {
 		return "", fmt.Errorf("%s: resolve %q bounds: %w", step, sel.Text, err)
 	}
-	cropped, err := visual.CropToBounds(path, image.Rect(
-		int(bounds.X), int(bounds.Y),
-		int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
-	))
+	cropped, err := visual.CropToLogicalBounds(frame.Path, logicalBox(bounds, frame))
 	if err != nil {
+		if errors.Is(err, visual.ErrNoScale) {
+			return "", fmt.Errorf("%s: crop to %q: %s", step, sel.Text, noScaleMessage)
+		}
 		return "", fmt.Errorf("%s: crop to %q: %w", step, sel.Text, err)
 	}
 	return cropped, nil
+}
+
+// noScaleMessage is what a step says when the scale between a widget's bounds and the picture is not known: the cause and the remedy.
+const noScaleMessage = "this app's probe_agent does not say how big the screen is (probe_agent before 0.26.0 does not), so the widget's region cannot be placed on the picture; " +
+	"update the probe_agent package of the app"
+
+// logicalBox is a widget's bounds with the view size the agent reported for the picture they are placed on.
+func logicalBox(b probelink.BoundsResult, f Frame) visual.LogicalBox {
+	return visual.LogicalBox{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height, ViewWidth: f.ViewWidth, ViewHeight: f.ViewHeight}
 }
 
 // shownDiff is the diff image path for an error message, or a plain "none" when no file was written.
@@ -2845,4 +2871,13 @@ func (e *Executor) restartApp(ctx context.Context, args []string) error {
 		e.onReconnect(newClient)
 	}
 	return nil
+}
+
+// imageSizeOf reads the pixel size of PNG bytes without decoding them.
+func imageSizeOf(png []byte) (image.Point, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(png))
+	if err != nil {
+		return image.Point{}, err
+	}
+	return image.Point{X: cfg.Width, Y: cfg.Height}, nil
 }

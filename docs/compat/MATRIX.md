@@ -509,12 +509,13 @@ The agent's screenshot is the Flutter surface only. The on-screen keyboard, the 
 | First run under `device` | records the baseline and `<name>.png.meta.json` with `{"source":"device","width":1080,"height":2400}` |
 | Device baseline, `auto` | compared with the device screen (passes on the same screen); under `app` it fails with the same switch message |
 | Device baseline on a physical iPhone, in a cloud run, or when the device capture fails | fails and says the run could only capture the app surface |
-| `compare screenshot ... of <selector>` | always the surface (a crop in the surface's coordinates); a device baseline of that name fails |
+| `compare screenshot ... of <selector>` | always the surface; the widget's box (logical pixels) is scaled onto the picture by its size over the view's logical size (FP-307); a device baseline of that name fails |
+| `take screenshot ... of <selector>`, `ai.redact` regions | the same scaling (FP-307, FP-314): checked at ratios 1, 2, 2.625, 2.75, 3, a reduced-size capture and the fixed-ratio fallback; an agent that does not report the view size (before 0.26.0) fails the step, and a redaction sends nothing |
 | Baseline and capture of different sizes | the failure says both sizes |
 
 **Findings.**
 - `compare screenshot` stays on the surface under `auto`: the device picture has a clock in the status bar and a different size, so switching it by default would have changed every baseline.
-- `take screenshot ... of <selector>` and the pictures sent to an AI provider stay on the surface (coordinates and `ai.redact`).
+- `take screenshot ... of <selector>` and the pictures sent to an AI provider stay on the surface (coordinates and `ai.redact`). Before FP-307 and FP-314 the widget's box was applied to the picture in logical pixels, so on a phone the crop and the redaction covered the wrong region.
 - A native layer is now in the picture, so a visible field of a system dialog shows its text; the system-dialogs page says so.
 - An Android phone supports `--screenshot-source device` through `adb`, but it is not the default there and was not run on a physical device. A physical iPhone has no device-level capture here and falls back to the surface.
 - The recorder bundle (`probe record`, per-step frames) and Studio's live view still use the surface capture.

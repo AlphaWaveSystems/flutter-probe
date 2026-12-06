@@ -171,6 +171,10 @@ type ScreenshotResult struct {
 	// made; 0 or absent when no keyboard is up, or from an agent that predates the field (FP-278). The agent's capture is the Flutter surface
 	// only, so a keyboard that is up is not in the picture.
 	KeyboardInset float64 `json:"keyboardInset,omitempty"`
+	// LogicalWidth and LogicalHeight are the size of the Flutter view in logical pixels, the unit a widget's bounds (probe.selector_bounds) are in:
+	// the picture's pixel size over them is the scale between the two (FP-307). Agents before 0.26.0 do not send them.
+	LogicalWidth  float64 `json:"logicalWidth,omitempty"`
+	LogicalHeight float64 `json:"logicalHeight,omitempty"`
 }
 
 // MockParam registers an HTTP mock.

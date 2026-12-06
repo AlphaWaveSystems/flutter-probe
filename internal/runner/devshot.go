@@ -77,6 +77,10 @@ type Frame struct {
 	Source string `json:"source"`
 	// Note says what the picture does not show, or why it is not the kind that was asked for. Empty when there is nothing to add.
 	Note string `json:"note,omitempty"`
+	// ViewWidth and ViewHeight are the Flutter view's logical size read from the agent's answer to the capture, 0 when the picture is not the agent's
+	// or the agent does not say. With the picture's pixel size they give the scale from a widget's bounds to the picture (FP-307). Not in the reports.
+	ViewWidth  float64 `json:"-"`
+	ViewHeight float64 `json:"-"`
 }
 
 // shotUse is what a picture is for.
@@ -263,7 +267,7 @@ func captureFrame(ctx context.Context, client probelink.ProbeClient, dc *DeviceC
 		}
 		return Frame{}, err
 	}
-	f := Frame{Path: info.Path, Source: ShotSourceApp, Note: note}
+	f := Frame{Path: info.Path, Source: ShotSourceApp, Note: note, ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}
 	if info.KeyboardInset > 0 {
 		kn := keyboardNote(info.KeyboardInset)
 		if f.Note != "" {

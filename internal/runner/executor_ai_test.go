@@ -29,6 +29,9 @@ type fakeAIClient struct {
 	bounds         probelink.BoundsResult
 	boundsErr      error
 	boundsCalls    []probelink.SelectorParam
+	// viewW and viewH are the view's logical size the fake agent reports with a screenshot (probe.screenshot's logicalWidth/logicalHeight); 0 is an
+	// agent that does not say (before 0.26.0).
+	viewW, viewH float64
 }
 
 func (f *fakeAIClient) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -60,13 +63,17 @@ func (f *fakeAIClient) PointerAt(ctx context.Context, p probelink.PointerParams)
 func (f *fakeAIClient) ReadText(ctx context.Context, sel probelink.SelectorParam) (string, error) {
 	return "", nil
 }
-func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error     { return nil }
+func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error { return nil }
 
 func (f *fakeAIClient) Screenshot(ctx context.Context, name string) (string, error) {
 	if f.screenshotErr != nil {
 		return "", f.screenshotErr
 	}
 	return f.screenshotPath, nil
+}
+func (f *fakeAIClient) ScreenshotInfo(ctx context.Context, name string) (probelink.ScreenshotInfo, error) {
+	path, err := f.Screenshot(ctx, name)
+	return probelink.ScreenshotInfo{Path: path, ViewWidth: f.viewW, ViewHeight: f.viewH}, err
 }
 func (f *fakeAIClient) DumpWidgetTree(ctx context.Context) (string, error) { return "", nil }
 
@@ -231,6 +238,7 @@ func TestRunAssertWithAI_RedactionBlacksOutConfiguredRegion(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}
@@ -315,6 +323,7 @@ func TestRunAssertNoDefects_RedactionApplied(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}
@@ -401,6 +410,7 @@ func TestRunReadWithAI_RedactionApplied(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}

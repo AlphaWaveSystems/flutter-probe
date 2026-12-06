@@ -18,7 +18,8 @@ is sent anywhere.
   stops after the first provider error instead of calling a dead endpoint once per failure. Selector
   proposals make at most 3 requests per run.
 - **Private by choice.** With `provider: local`, nothing leaves your machine. `redact:` rules black out
-  screenshot regions before any provider sees them.
+  screenshot regions before any provider sees them. A widget's region is scaled from the agent's logical pixels onto
+  the picture (needs `probe_agent` 0.26.0 or later); if the scale is not known the step fails and **nothing is sent**.
 
 ## Use a local model
 
@@ -121,8 +122,9 @@ one summary line. It is the counterpart of Maestro's `--analyze`, with a model y
   as passed whatever the model says. The review is advice, a model can be wrong or miss a problem, and it never
   changes a result or the exit code.
 - Redaction is the one of the other pixel-based AI steps: the `ai.redact` widgets are blacked out in the
-  screenshot before it is sent, the report shows that redacted image, and a resolved environment value in the
-  model's answer is masked. The request goes to the configured endpoint only and does not follow redirects.
+  screenshot before it is sent (each widget's box is scaled onto the picture, and with a `probe_agent` older than
+  0.26.0, which does not report the screen's size, the review fails and nothing is sent), the report shows that
+  redacted image, and a resolved environment value in the model's answer is masked. The request goes to the configured endpoint only and does not follow redirects.
 - It needs a model that can see images (`ai.vision` not `false`; see `probe ai doctor`). A model server that
   is down or answers with something that is not a review is recorded on the report as "not reviewed" and the
   test run is unaffected; it is asked once per test, not once per step.

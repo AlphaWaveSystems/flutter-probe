@@ -100,6 +100,16 @@ compare screenshot "avatar" of #profile_avatar
 `take screenshot "price" of "Price Label"` does the same for a plain screenshot: the full picture is saved as
 always, and the picture cropped to the widget is saved next to it as `<name>_cropped.png`.
 
+The agent measures a widget in logical pixels and the picture is in physical ones (a phone with a pixel
+ratio of 3 has three picture pixels to a logical one, an Android phone often 2.625 or 2.75), so the crop scales the
+widget's box onto the picture: the picture's size over the screen's logical size, both from the agent's answer to the
+capture. The region is rounded outward to whole pixels, so it always holds the whole widget; a widget partly off the
+screen gives its visible part, and one wholly off the screen, or with no size, fails the step. The agent has to report
+the screen's size, which `probe_agent` does from 0.26.0: with an older one the step fails and says to update the
+package, because a region cut at the wrong scale is another part of the screen. **Baselines of an `of` comparison
+recorded before this fix** (0.34.0, on a device whose pixel ratio is not 1) hold the wrong region: delete them so the
+next run records the widget's real picture.
+
 ### Match percentage
 
 `within N percent` says how much of the picture must be unchanged for the step to pass, a number above 0 up to 100.
