@@ -142,6 +142,8 @@ export function StartWiFiDiscovery():Promise<void>;
 
 export function Status():Promise<main.ConnectionStatus>;
 
+export function StepCount(arg1:string):Promise<number>;
+
 export function StopRecording():Promise<string>;
 
 export function StopWiFiDiscovery():Promise<void>;

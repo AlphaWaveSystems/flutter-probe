@@ -1,0 +1,354 @@
+[
+ {
+  "name": "on a step",
+  "lines": [
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap #a",
+   "  see #x"
+  ]
+ },
+ {
+  "name": "on a lower-case header",
+  "lines": [
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  see #x",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on an UPPER-CASE header (the lexer reads it as a test)",
+  "lines": [
+   "TEST \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "after": [
+   "TEST \"t\"",
+   "  see #x",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on an upper-case header of an empty test",
+  "lines": [
+   "TEST \"t\""
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "after": [
+   "TEST \"t\"",
+   "  see #x"
+  ]
+ },
+ {
+  "name": "on a mixed-case recipe header",
+  "lines": [
+   "Recipe \"r\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "after": [
+   "Recipe \"r\"",
+   "  see #x",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on an upper-case before block",
+  "lines": [
+   "BEFORE EACH TEST",
+   "  open the app",
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "after": [
+   "BEFORE EACH TEST",
+   "  see #x",
+   "  open the app",
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on a blank line after the last step of a test",
+  "lines": [
+   "test \"t\"",
+   "  tap #a",
+   ""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap #a",
+   "  see #x"
+  ]
+ },
+ {
+  "name": "on a blank line below the first test of a file that starts with a use line",
+  "lines": [
+   "use \"shared\"",
+   "",
+   "test \"t\"",
+   "  tap #a",
+   "",
+   "test \"u\"",
+   "  tap #b"
+  ],
+  "cursor": 4,
+  "step": "see #x",
+  "after": [
+   "use \"shared\"",
+   "",
+   "test \"t\"",
+   "  tap #a",
+   "  see #x",
+   "test \"u\"",
+   "  tap #b"
+  ]
+ },
+ {
+  "name": "on a use line",
+  "lines": [
+   "use \"shared\"",
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "use \"shared\"",
+   "see #x",
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on the blank line under a use line",
+  "lines": [
+   "use \"shared\"",
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "use \"shared\"",
+   "see #x",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on a composite test header",
+  "lines": [
+   "composite test \"c\"",
+   "  device a \"x\"",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "composite test \"c\"",
+   "see #x",
+   "  device a \"x\"",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on a blank top-level line before the first test",
+  "lines": [
+   "",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "see #x",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "on a comment line before the first test",
+  "lines": [
+   "# a note",
+   "test \"t\"",
+   "  tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "# a note",
+   "see #x",
+   "test \"t\"",
+   "  tap #a"
+  ]
+ },
+ {
+  "name": "in a file with no test",
+  "lines": [
+   "tap #a"
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "tap #a",
+   "see #x"
+  ]
+ },
+ {
+  "name": "on the with examples: line",
+  "lines": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "  x",
+   "  \"a\"",
+   "  \"b\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "see #x",
+   "  x",
+   "  \"a\"",
+   "  \"b\""
+  ]
+ },
+ {
+  "name": "on a row of the examples table",
+  "lines": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "  x",
+   "  \"a\"",
+   "  \"b\""
+  ],
+  "cursor": 5,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "  x",
+   "  \"a\"",
+   "  see #x",
+   "  \"b\""
+  ]
+ },
+ {
+  "name": "on the header row of the examples table",
+  "lines": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "  x",
+   "  \"a\"",
+   "  \"b\""
+  ],
+  "cursor": 4,
+  "step": "see #x",
+  "refused": true,
+  "naive": [
+   "test \"t\"",
+   "  see \"<x>\"",
+   "",
+   "with examples:",
+   "  x",
+   "  see #x",
+   "  \"a\"",
+   "  \"b\""
+  ]
+ },
+ {
+  "name": "on a blank line below a comment at column 0 inside a test",
+  "lines": [
+   "test \"t\"",
+   "  tap #a",
+   "# a note",
+   ""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap #a",
+   "# a note",
+   "  see #x"
+  ]
+ },
+ {
+  "name": "on a comment at column 0 inside a test: the step takes the indent of the code above",
+  "lines": [
+   "test \"t\"",
+   "  tap #a",
+   "# a note"
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap #a",
+   "# a note",
+   "  see #x"
+  ]
+ },
+ {
+  "name": "on an indented comment line",
+  "lines": [
+   "test \"t\"",
+   "  # a note",
+   "  tap #a"
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  # a note",
+   "  see #x",
+   "  tap #a"
+  ]
+ }
+]

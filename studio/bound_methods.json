@@ -702,6 +702,20 @@
    ]
   },
   {
+   "method": "StepCount",
+   "category": "ui",
+   "does": "Counts the steps of ProbeScript text, as the parser reads it (-1 when it does not parse); reads nothing.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [],
+   "confirm": "none",
+   "tests": [
+    "TestStepCountCountsTheStepsTheParserKeeps"
+   ]
+  },
+  {
    "method": "LintProblems",
    "category": "readsWorkspace",
    "does": "Checks an open file's editor text with the rules of `probe lint`; reads project files.",

@@ -282,6 +282,10 @@ export function Status() {
   return window['go']['main']['App']['Status']();
 }
 
+export function StepCount(arg1) {
+  return window['go']['main']['App']['StepCount'](arg1);
+}
+
 export function StopRecording() {
   return window['go']['main']['App']['StopRecording']();
 }

@@ -77,7 +77,9 @@ export function buildStep(req: StepRequest): string | undefined {
   }
 }
 
-const HEADER = /^(test|recipe|before|after)\b/;
+// The lexer reads the words of a header in any case (`TEST "t"` is a test), so this does too: a header it did not recognise would put the step at column 0, where
+// ProbeScript drops it without an error.
+const HEADER = /^(test|recipe|before|after)\b/i;
 
 function indentOf(line: string): string {
   return /^[ \t]*/.exec(line)?.[0] ?? "";
@@ -111,13 +113,14 @@ function bodyIndent(lines: readonly string[], at: number): string {
 export function planInsert(step: string, lines: readonly string[], index: number): InsertPlan | undefined {
   if (!oneLine(step) || index < 0 || index >= lines.length) return undefined;
   const cur = lines[index];
+  if (cur.trim() === "" && cur.length > 0) return { column: cur.length, text: step };
   if (cur.trim() === "") {
-    if (cur.length > 0) return { column: cur.length, text: step };
-    let above = index - 1;
-    while (above >= 0 && lines[above].trim() === "") above--;
-    if (above < 0) return { column: 0, text: step };
-    const indent = HEADER.test(lines[above]) ? bodyIndent(lines, above) : indentOf(lines[above]);
-    return { column: 0, text: indent + step };
+    const indent = codeIndentAbove(lines, index);
+    return indent === undefined ? { column: 0, text: step } : { column: 0, text: indent + step };
+  }
+  if (isComment(cur)) {
+    // A comment is not a step: the new line takes the indentation of the code above it, so a comment at column 0 inside a test does not put the step outside it.
+    return { column: cur.length, text: `\n${codeIndentAbove(lines, index) ?? indentOf(cur)}${step}` };
   }
   if (HEADER.test(cur)) {
     let at = index;
@@ -126,6 +129,42 @@ export function planInsert(step: string, lines: readonly string[], index: number
     return { column: lines[at].length, text: `\n${bodyIndent(lines, index)}${step}`, lineOffset: at - index };
   }
   return { column: cur.length, text: `\n${indentOf(cur)}${step}` };
+}
+
+function isComment(line: string): boolean {
+  return line.trimStart().startsWith("#");
+}
+
+/** The indentation of a step put below line `index`: that of the nearest line above that holds code (a header gives the indent of its body), or undefined when none. */
+function codeIndentAbove(lines: readonly string[], index: number): string | undefined {
+  for (let i = index - 1; i >= 0; i--) {
+    if (lines[i].trim() === "" || isComment(lines[i])) continue;
+    return HEADER.test(lines[i]) ? bodyIndent(lines, i) : indentOf(lines[i]);
+  }
+  return undefined;
+}
+
+/** What Studio says when the cursor is not inside a test, a recipe or a hook: a step put there would be dropped by ProbeScript without an error. */
+export const NOT_IN_BODY = "Put the cursor inside a test first: a step placed outside a test, a recipe, a before or an after block would be dropped.";
+
+/**
+ * Whether the cursor's line (zero-based) is in the body of a test, a recipe, a `before` or an `after` block: the nearest line at or above it that holds code
+ * at column 0 must be the header of one of those. A `use` line, a `composite test` (its device blocks are not a place this inserts into), a blank or comment
+ * line before the first test, and a file with no test are not. The blank lines after the last step of a test belong to it, as they do for `planInsert`.
+ */
+export function inBody(lines: readonly string[], index: number): boolean {
+  if (index < 0 || index >= lines.length) return false;
+  const code = (l: string) => l.trim() !== "" && !l.trimStart().startsWith("#");
+  for (let i = index; i >= 0; i--) {
+    if (code(lines[i]) && !/^\s/.test(lines[i])) return HEADER.test(lines[i]);
+  }
+  return false;
+}
+
+/** `planInsert` for the editor: the plan, or the sentence that says why the step is not put anywhere (a cursor outside a body, or a step that cannot be written). */
+export function placeInsert(step: string, lines: readonly string[], index: number): InsertPlan | { reason: string } {
+  if (!inBody(lines, index)) return { reason: NOT_IN_BODY };
+  return planInsert(step, lines, index) ?? { reason: "That step cannot be written here." };
 }
 
 /**

@@ -4,7 +4,7 @@ import { chatLabelRefresher, labelText, type ChatLabelParts } from "./chat-label
 import { PROBESCRIPT_LANGUAGE_ID, registerProbeScript } from "./probescript";
 import { initDeviceStream, onElementSelected, onStepTarget, startStream, stopStream } from "./device-stream";
 import { initDeviceSettings } from "./device-settings";
-import { buildStep, offersFor, planInsert, type InsertVerb } from "./device-view/insertStep";
+import { buildStep, offersFor, placeInsert, type InsertVerb } from "./device-view/insertStep";
 import { screenSuggestions, selectorSlot } from "./probescript/screen-completions";
 import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
@@ -65,6 +65,7 @@ import {
   InitialWorkspace,
   SetWorkspace,
   Lint,
+  StepCount,
   LintProblems,
   ListAIModels,
   ListDevices,
@@ -2705,13 +2706,39 @@ onElementSelected((selector) => {
   selectedSelector = selector;
   for (const [btn] of insertButtons) btn.disabled = selector === null;
 });
-/** Writes one step at the editor cursor (see planInsert for where it goes); false when it cannot be written safely. */
-function insertStepAtCursor(step: string | undefined): boolean {
+/**
+ * Writes one step at the editor cursor (see planInsert for where it goes). Nothing is written, and the sentence says why, when the
+ * editor is read-only, the cursor is not inside a test, a recipe or a hook (a step there would be dropped by ProbeScript without an error), or the file
+ * with the step would not parse into exactly one more step than before: that is checked with the parser (StepCount), like Save as step checks Lint.
+ */
+async function insertStepAtCursor(step: string | undefined): Promise<boolean> {
+  if (step === undefined) return false;
+  if (editor.getOption(monaco.editor.EditorOption.readOnly)) {
+    toast("Nothing was inserted: the file is read-only.", "error", 3500);
+    return false;
+  }
   const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
-  const plan = step === undefined ? undefined : planInsert(step, model.getLinesContent(), pos.lineNumber - 1);
-  if (!plan) return false;
+  const before = model.getValue();
+  const lines = before.split("\n");
+  const plan = placeInsert(step, lines, pos.lineNumber - 1);
+  if ("reason" in plan) {
+    toast(plan.reason, "error", 4500);
+    return false;
+  }
   const line = pos.lineNumber + (plan.lineOffset ?? 0);
   const col = plan.column + 1;
+  const offset = model.getOffsetAt({ lineNumber: line, column: col });
+  const next = before.slice(0, offset) + plan.text + before.slice(offset);
+  const [was, now] = [await StepCount(before), await StepCount(next)];
+  // A file that did not parse before is not refused for that (the editor shows it); one that parsed and does not now, or that gained anything but this step, is.
+  if (now < 0 || (was >= 0 && now !== was + 1)) {
+    toast("Nothing was inserted: the step would not become one more step of a test there. Put the cursor on a step inside a test.", "error", 4500);
+    return false;
+  }
+  if (model.getValue() !== before) {
+    toast("Nothing was inserted: the file changed while it was checked. Try again.", "error", 3500);
+    return false;
+  }
   editor.executeEdits("device-view", [{ range: new monaco.Range(line, col, line, col), text: plan.text }]);
   editor.focus();
   return true;
@@ -2720,9 +2747,12 @@ function insertStepAtCursor(step: string | undefined): boolean {
 for (const [btn, verb] of insertButtons) {
   btn.addEventListener("click", () => {
     if (selectedSelector === null) return;
-    if (!insertStepAtCursor(buildStep({ form: verb, selector: selectedSelector }))) {
+    const step = buildStep({ form: verb, selector: selectedSelector });
+    if (step === undefined) {
       toast(`That element cannot be written as a ${verb} step.`, "error", 3000);
+      return;
     }
+    void insertStepAtCursor(step);
   });
 }
 
@@ -2748,7 +2778,7 @@ insertMore.addEventListener("change", () => {
   const step = insertMore.value;
   insertMore.value = "";
   if (step === "") return;
-  if (!insertStepAtCursor(step)) toast("That step cannot be written here.", "error", 3000);
+  void insertStepAtCursor(step);
 });
 
 // Screen-aware suggestions (FP-270): after `tap`, `see` and the other steps that take a selector, the editor offers the texts and keys that are on

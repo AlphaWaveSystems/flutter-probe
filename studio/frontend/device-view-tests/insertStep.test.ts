@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildStep, nameFor, offersFor, planInsert, planStepInsert, planTapInsert, STATES, validName } from "../src/device-view/insertStep.ts";
-import type { StepRequest } from "../src/device-view/insertStep.ts";
+import { buildStep, inBody, nameFor, NOT_IN_BODY, offersFor, placeInsert, planInsert, planStepInsert, planTapInsert, STATES, validName } from "../src/device-view/insertStep.ts";
+import type { InsertPlan, StepRequest } from "../src/device-view/insertStep.ts";
 import { scopeFor, selectorFor } from "../src/device-view/selector.ts";
 
 const node = (o: object) => ({ key: null, text: null, label: null, type: "Text", ...o });
@@ -218,5 +218,41 @@ describe("planInsert", () => {
     assert.equal(planInsert("", doc, 0), undefined);
     assert.equal(planInsert("see #x", doc, 99), undefined);
     assert.equal(planInsert("see #x", doc, -1), undefined);
+  });
+});
+
+// FP-312 review: the shared table testdata/insert-places.json says, for a document and a cursor line, the text after the insert or that nothing is inserted.
+// The Go test (internal/parser/insert_places_test.go) runs the same table through the real parser and counts the steps.
+type PlaceCase = { name: string; lines: string[]; cursor: number; step: string; after?: string[]; refused?: boolean; naive?: string[] };
+const PLACES: PlaceCase[] = JSON.parse(readFileSync(new URL("../../../testdata/insert-places.json", import.meta.url), "utf8"));
+
+describe("placeInsert: the table shared with the Go parser test (testdata/insert-places.json)", () => {
+  for (const c of PLACES) {
+    it(c.name, () => {
+      const placed = placeInsert(c.step, c.lines, c.cursor);
+      if (c.refused) {
+        assert.ok("reason" in placed, "the insert must be refused");
+        assert.equal((placed as { reason: string }).reason, NOT_IN_BODY);
+        return;
+      }
+      assert.ok(!("reason" in placed), "the insert must be placed");
+      const plan = placed as InsertPlan;
+      const at = c.cursor + (plan.lineOffset ?? 0);
+      const out = [...c.lines];
+      out[at] = out[at].slice(0, plan.column) + plan.text + out[at].slice(plan.column);
+      assert.deepEqual(out.join("\n").split("\n"), c.after);
+    });
+  }
+  it("the header words are read in any case, as the lexer reads them", () => {
+    for (const h of ['TEST "t"', 'Test "t"', 'RECIPE "r"', "BEFORE ALL", "After Each Test"]) {
+      assert.equal(inBody([h], 0), true, h);
+    }
+    for (const h of ['use "x"', 'composite test "c"', "tap #a", "# test", "testing"]) {
+      assert.equal(inBody([h], 0), false, h);
+    }
+  });
+  it("a cursor outside the document is not in a body", () => {
+    assert.equal(inBody(['test "t"'], -1), false);
+    assert.equal(inBody(['test "t"'], 5), false);
   });
 });
