@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -55,10 +56,14 @@ func TestSaveStepWritesHeaders(t *testing.T) {
 	if c.Method != "PATCH" || c.Body != `{"a":1}` || strings.Join(c.Headers, "|") != strings.Join(want, "|") {
 		t.Fatalf("%+v", c)
 	}
-	if len(s.Fill) != 0 || len(s.Lines) != 1 {
-		t.Errorf("a step with plain headers has nothing to fill: %+v", s)
+	// Accept and Accept-Language are structural and say nothing; the custom header is named in the note, and its value is not repeated in it.
+	if len(s.Fill) != 0 || len(s.Lines) != 2 || strings.Join(s.Typed, ",") != "X-Request-Source" {
+		t.Errorf("a custom header is named in the note, a structural one is not: %+v", s)
 	}
-	line := s.Lines[0]
+	if !strings.HasPrefix(s.Lines[0], "# check before you save the file:") || !strings.HasSuffix(s.Lines[0], ": X-Request-Source") || strings.Contains(s.Lines[0], "send panel") {
+		t.Errorf("the note: %q", s.Lines[0])
+	}
+	line := s.Lines[len(s.Lines)-1]
 	if !strings.Contains(line, ` with header "Accept: application/json" and header "X-Request-Source: studio: send panel" and header "Accept-Language: " with body `) {
 		t.Errorf("the line says headers in the order typed, then the body: %s", line)
 	}
@@ -69,6 +74,9 @@ func TestSaveStepWritesHeaders(t *testing.T) {
 	}
 	if got := stepOf(t, s).Headers; strings.Join(got, "|") != "X-Tag: a|X-Tag: b" {
 		t.Errorf("%v", got)
+	}
+	if strings.Join(s.Typed, ",") != "X-Tag" { // named once
+		t.Errorf("typed %v", s.Typed)
 	}
 }
 
@@ -103,7 +111,7 @@ func TestSaveStepNeverWritesACredentialHeaderValue(t *testing.T) {
 			if len(s.Fill) != 1 || s.Fill[0] != savedPrefix+name {
 				t.Errorf("%s: fill %v", h.Name, s.Fill)
 			}
-			if !strings.HasPrefix(s.Lines[0], "# set before running probe test: "+savedPrefix+name) {
+			if !strings.HasPrefix(s.Lines[0], "# set before running probe test: "+savedPrefix+name) || len(s.Typed) != 0 {
 				t.Errorf("%s: the comment does not name the variable: %q", h.Name, s.Lines[0])
 			}
 		}
@@ -216,4 +224,190 @@ func TestVerifyCallComparesHeaders(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+// An address inside a header value is written by the rule of the address box: every query value is a placeholder, the fragment is dropped, and a user
+// name or password is refused. A Referer is the usual case; a custom header can hold one too.
+func TestSaveStepWritesAnAddressInAHeaderByTheRuleOfTheAddressBox(t *testing.T) {
+	save := func(headers ...SendHeader) (SavedStep, error) {
+		return buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: headers})
+	}
+	// The case the reviews found: a secret with no digit in a query value of a Referer.
+	s, err := save(SendHeader{Name: "Referer", Value: "https://a.example/reset?code=OnlyLettersSecret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.Lines, "\n")
+	if strings.Contains(all, "OnlyLettersSecret") {
+		t.Fatalf("the secret is in the step:\n%s", all)
+	}
+	if got := stepOf(t, s).Headers; len(got) != 1 || got[0] != "Referer: https://a.example/reset?code=${PROBE_SAVED_CODE}" {
+		t.Errorf("%v", got)
+	}
+	if len(s.Typed) != 0 || len(s.Fill) != 1 || s.Fill[0] != "PROBE_SAVED_CODE" {
+		t.Errorf("an address alone is not a value written as typed: %+v", s)
+	}
+	// Several query values and a fragment: every value is a placeholder, the fragment is gone, the names stay.
+	s, err = save(SendHeader{Name: "Referer", Value: "https://A.example:8443/p/q?a=1&b=two&c=Three#frag-secretWord"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stepOf(t, s).Headers[0]; got != "Referer: https://A.example:8443/p/q?a=${PROBE_SAVED_A}&b=${PROBE_SAVED_B}&c=${PROBE_SAVED_C}" {
+		t.Errorf("%q", got)
+	}
+	if strings.Contains(strings.Join(s.Lines, "\n"), "secretWord") {
+		t.Error("the fragment is in the step")
+	}
+	// An address among other text, and two addresses: each by the same rule, and the text around them is written as typed (and named in the note).
+	s, err = save(SendHeader{Name: "X-Origin-Trail", Value: "from https://a.example/x?k=Vvvvv then https://b.example/y?m=Wwwww done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stepOf(t, s).Headers[0]; got != "X-Origin-Trail: from https://a.example/x?k=${PROBE_SAVED_K} then https://b.example/y?m=${PROBE_SAVED_M} done" {
+		t.Errorf("%q", got)
+	}
+	if strings.Join(s.Typed, ",") != "X-Origin-Trail" {
+		t.Errorf("text around an address is written as typed: %v", s.Typed)
+	}
+	// A host with letters and digits is not a credential: an address is read by the address-box rule (query values and path), not word by word.
+	s, err = save(SendHeader{Name: "Referer", Value: "https://abc123def456.example.test/page"}, SendHeader{Name: "Accept-Language", Value: "de-DE,de;q=0.9,en;q=0.8"})
+	if err != nil || len(s.Typed) != 0 || stepOf(t, s).Headers[0] != "Referer: https://abc123def456.example.test/page" || stepOf(t, s).Headers[1] != "Accept-Language: de-DE,de;q=0.9,en;q=0.8" {
+		t.Errorf("%v %+v", err, s)
+	}
+	// An Origin has no query: it is written, and says nothing.
+	s, err = save(SendHeader{Name: "Origin", Value: "https://a.example"})
+	if err != nil || len(s.Typed) != 0 || stepOf(t, s).Headers[0] != "Origin: https://a.example" {
+		t.Errorf("%v %+v", err, s)
+	}
+	// A user name or password in an address of a header stops the save, and the reason repeats neither.
+	for _, v := range []string{"https://bob:Hunter2pw@a.example/x", "https://tokenOnlyUser@a.example/x", "see https://bob:Hunter2pw@a.example/x"} {
+		s, err := save(SendHeader{Name: "Referer", Value: v})
+		if err == nil || len(s.Lines) != 0 || strings.Contains(err.Error(), "Hunter2pw") || strings.Contains(err.Error(), "bob") || strings.Contains(err.Error(), "tokenOnlyUser") {
+			t.Errorf("%q: %v %+v", v, err, s)
+		}
+	}
+}
+
+// A header value the save cannot classify is never written silently: the step carries a note that names the header (and never repeats the value), and
+// the result names it for the status line. The standard headers whose values are structural say nothing.
+func TestSaveStepNamesTheHeadersItWroteAsTyped(t *testing.T) {
+	s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{{Name: "X-Trace", Value: "OnlyLettersSecret"}, {Name: "x-batch-note", Value: "another"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(s.Typed, ",") != "X-Trace,x-batch-note" || len(s.Lines) != 2 {
+		t.Fatalf("%+v", s)
+	}
+	if note := s.Lines[0]; !strings.HasPrefix(note, "# check before you save the file:") || !strings.HasSuffix(note, ": X-Trace, x-batch-note") || strings.Contains(note, "OnlyLettersSecret") || strings.Contains(note, "another") {
+		t.Errorf("the note: %q", note)
+	}
+	if got := stepOf(t, s).Headers; len(got) != 2 || got[0] != "X-Trace: OnlyLettersSecret" { // written as typed, said so
+		t.Errorf("%v", got)
+	}
+	// The structural headers, in any case, say nothing; neither does an empty value or a credential header (a placeholder).
+	for _, h := range []SendHeader{
+		{Name: "Accept", Value: "application/json"}, {Name: "accept-language", Value: "de-DE,de;q=0.9"}, {Name: "Accept-Encoding", Value: "gzip"},
+		{Name: "Content-Type", Value: "application/json; charset=utf-8"}, {Name: "Cache-Control", Value: "no-cache"}, {Name: "User-Agent", Value: "probe-test/1"},
+		{Name: "If-None-Match", Value: `"abc"`}, {Name: "X-Requested-With", Value: "XMLHttpRequest"}, {Name: "X-Trace", Value: ""},
+		{Name: "Authorization", Value: "Bearer OnlyLettersSecret"}, {Name: "Cookie", Value: "a=b"},
+	} {
+		s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{h}})
+		if err != nil {
+			t.Fatalf("%s: %v", h.Name, err)
+		}
+		if len(s.Typed) != 0 {
+			t.Errorf("%s: named as written as typed: %v", h.Name, s.Typed)
+		}
+		for _, l := range s.Lines[:len(s.Lines)-1] {
+			if strings.Contains(l, "check before you save the file") {
+				t.Errorf("%s: a note: %q", h.Name, l)
+			}
+		}
+	}
+}
+
+// Secrets of every shape (with a digit and a letter, letters only, digits only, short) in every header position. A credential header and an address in a
+// header never carry one. A custom header carries what the save cannot recognise only when the step says so, naming the header and not the value. A
+// structural header is the one position that can pass silently, by the list (see structuralHeaders), and is not in this sweep.
+func TestSaveStepSweepOfSecretShapesInHeaders(t *testing.T) {
+	shapes := append([]string{"OnlyLettersSecret", "20481", "123456789012", "ab1", "Zq", "x"}, plantedSecrets...)
+	// leaks says whether the written value of the header holds the secret as typed, looked at where it was put (a short secret such as "x" is
+	// in every address, so the whole step is not searched).
+	type position struct {
+		name   string
+		header func(secret string) SendHeader
+		leaks  func(value, secret string) bool
+		silent bool // the step must not hold the secret at all; false: it may, when the note names the header
+		strong bool // only for a secret with a recognisable shape (an address path is written by the address-box rule)
+	}
+	notPlaceholder := func(value, _ string) bool { return !strings.HasPrefix(value, "${"+savedPrefix) }
+	query := func(key string) func(string, string) bool {
+		return func(value, secret string) bool {
+			e := url.QueryEscape(secret)
+			return strings.Contains(value, key+"="+e+"&") || strings.HasSuffix(value, key+"="+e)
+		}
+	}
+	positions := []position{
+		{"credential header", func(s string) SendHeader { return SendHeader{Name: "Authorization", Value: "Bearer " + s} }, notPlaceholder, true, false},
+		{"cookie", func(s string) SendHeader { return SendHeader{Name: "Cookie", Value: "sid=" + s} }, notPlaceholder, true, false},
+		{"api key", func(s string) SendHeader { return SendHeader{Name: "X-Api-Key", Value: s} }, notPlaceholder, true, false},
+		{"referer query value", func(s string) SendHeader {
+			return SendHeader{Name: "Referer", Value: "https://a.example/p?code=" + url.QueryEscape(s)}
+		}, query("code"), true, false},
+		{"custom header query", func(s string) SendHeader {
+			return SendHeader{Name: "X-Came-From", Value: "https://a.example/p?k=" + url.QueryEscape(s) + "&z=1"}
+		}, query("k"), true, false},
+		{"referer path segment", func(s string) SendHeader {
+			return SendHeader{Name: "Referer", Value: "https://a.example/" + url.PathEscape(s) + "/x"}
+		}, func(v, sec string) bool { return strings.Contains(v, "/"+url.PathEscape(sec)+"/") }, true, true},
+		{"custom header value", func(s string) SendHeader { return SendHeader{Name: "X-Trace", Value: s} },
+			func(v, sec string) bool { return v == sec }, false, false},
+		{"custom header, words around", func(s string) SendHeader { return SendHeader{Name: "X-Trace", Value: "before " + s + " after"} },
+			func(v, sec string) bool { return strings.Contains(v, " "+sec+" ") }, false, false},
+	}
+	for _, shape := range shapes {
+		for _, pos := range positions {
+			if pos.strong {
+				if _, ok := strongShape(shape); !ok {
+					continue // a path segment is written by the address-box rule: only a shape that rule recognises is tested here
+				}
+			}
+			h := pos.header(shape)
+			s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{h}})
+			if err != nil {
+				if len(shape) > 3 && strings.Contains(strings.ToLower(err.Error()), strings.ToLower(shape)) {
+					t.Errorf("%s, shape %q: the error repeats the secret: %v", pos.name, shape, err)
+				}
+				continue // refused: nothing was written
+			}
+			c := stepOf(t, s) // reads back
+			if len(c.Headers) != 1 {
+				t.Fatalf("%s, shape %q: %v", pos.name, shape, c.Headers)
+			}
+			value := strings.TrimPrefix(c.Headers[0], h.Name+": ")
+			notes := strings.Join(s.Lines[:len(s.Lines)-1], "\n")
+			if len(shape) > 3 && strings.Contains(strings.ToLower(notes), strings.ToLower(shape)) {
+				t.Errorf("%s, shape %q: a note repeats the value:\n%s", pos.name, shape, notes)
+			}
+			held := pos.leaks(value, shape)
+			if pos.silent && held {
+				t.Errorf("%s, shape %q: the secret is in the step: %s", pos.name, shape, c.Headers[0])
+			}
+			if !pos.silent && held && !(len(s.Typed) == 1 && s.Typed[0] == h.Name && strings.Contains(notes, ": "+h.Name)) {
+				t.Errorf("%s, shape %q: the step holds the value as typed with no note naming the header:\n%s", pos.name, shape, strings.Join(s.Lines, "\n"))
+			}
+		}
+	}
+}
+
+// strongShape says whether the address-box rule recognises s in a path segment (it has a letter and a digit and eight characters or more, is an email,
+// or is a card number).
+func strongShape(s string) (string, bool) {
+	var ph placeholders
+	u, _, _, err := splitTarget("https://a.example/" + url.PathEscape(s) + "/x")
+	if err != nil {
+		return "", false
+	}
+	out, err := safeURL(u, &ph)
+	return out, err == nil && len(ph.order) > 0
 }

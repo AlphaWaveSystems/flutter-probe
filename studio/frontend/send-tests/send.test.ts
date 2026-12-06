@@ -86,5 +86,9 @@ describe("savedSummary", () => {
     assert.match(savedSummary(["TOKEN"]), /this environment variable before you run it: TOKEN\. Read the step/);
     assert.match(savedSummary(["A", "B"]), /these environment variables before you run it: A, B\. Read the step/);
     assert.doesNotMatch(savedSummary(["A"]), /not saved/); // headers are saved now
+    // headers written as typed are named, never their values
+    assert.match(savedSummary([], ["X-Trace"]), /The value of this header is written as typed, check it before you commit: X-Trace\./);
+    assert.match(savedSummary(["A"], ["X-Trace", "X-Id"]), /The values of these headers are written as typed, check them before you commit: X-Trace, X-Id\./);
+    assert.doesNotMatch(savedSummary([], []), /written as typed, check/);
   });
 });

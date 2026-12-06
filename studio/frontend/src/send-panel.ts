@@ -139,7 +139,7 @@ async function saveStep(insertLines: (lines: string[]) => Promise<{ ok: boolean;
       status(done.message || "Nothing was inserted.");
       return;
     }
-    status(savedSummary(step.fill));
+    status(savedSummary(step.fill, step.typed ?? []));
   } catch (err) {
     status(errorText(err));
   } finally {

@@ -1120,6 +1120,7 @@ export namespace main {
 	export class SavedStep {
 	    lines: string[];
 	    fill: string[];
+	    typed: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new SavedStep(source);
@@ -1129,6 +1130,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.lines = source["lines"];
 	        this.fill = source["fill"];
+	        this.typed = source["typed"];
 	    }
 	}
 	export class ScreenSelectors {

@@ -85,9 +85,11 @@ export function summarize(r: SendResultLike): ResultSummary {
 }
 
 /** What the status line says after a step was inserted. */
-export function savedSummary(fill: string[]): string {
+export function savedSummary(fill: string[], typed: string[] = []): string {
   const set = fill.length ? ` Set ${fill.length === 1 ? "this environment variable" : "these environment variables"} before you run it: ${fill.join(", ")}.` : "";
-  return `Inserted into the open file.${set} Read the step: values the save could not recognise are written as typed. Save the file to keep it.`;
+  // The names only, never a value: these headers are written as typed because the save cannot tell a secret from an ordinary value in them.
+  const asTyped = typed.length ? ` ${typed.length === 1 ? "The value of this header is" : "The values of these headers are"} written as typed, check ${typed.length === 1 ? "it" : "them"} before you commit: ${typed.join(", ")}.` : "";
+  return `Inserted into the open file.${set}${asTyped} Read the step: values the save could not recognise are written as typed. Save the file to keep it.`;
 }
 
 /** The error text for the status line: Studio's sentence, without the wrapper the bridge puts around it. */

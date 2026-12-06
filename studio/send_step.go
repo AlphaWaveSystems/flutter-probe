@@ -35,8 +35,9 @@ type SaveStepInput struct {
 
 // SavedStep is what the window inserts.
 type SavedStep struct {
-	Lines []string `json:"lines"` // a comment that names what to fill in (when anything was replaced), then the call line
+	Lines []string `json:"lines"` // up to two comments (what to fill in; which header values are written as typed), then the call line
 	Fill  []string `json:"fill"`  // the environment variable names the step uses
+	Typed []string `json:"typed"` // the names of the headers whose values are written as typed, because the save cannot tell a secret from an ordinary value there
 }
 
 var stepEmail = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
@@ -272,7 +273,7 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 	if err != nil {
 		return SavedStep{}, err
 	}
-	savedHeaders, err := safeHeaders(in.Headers, &ph)
+	savedHeaders, typedHeaders, err := safeHeaders(in.Headers, &ph)
 	if err != nil {
 		return SavedStep{}, err
 	}
@@ -300,13 +301,22 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 	if err := checkSavedLine(line, in.URL, in.Headers, body, method, savedURL, savedHeaders, savedBody, &ph); err != nil {
 		return SavedStep{}, err
 	}
-	out := SavedStep{Lines: []string{line}, Fill: ph.order}
+	out := SavedStep{Lines: []string{line}, Fill: ph.order, Typed: typedHeaders}
 	if out.Fill == nil {
 		out.Fill = []string{}
 	}
-	if len(ph.order) > 0 {
-		out.Lines = []string{"# set before running probe test: " + strings.Join(ph.order, ", ") + " (environment variables). Review this step before you save the file: values the save could not recognise are written as typed.", line}
+	if out.Typed == nil {
+		out.Typed = []string{}
 	}
+	var notes []string
+	if len(ph.order) > 0 {
+		notes = append(notes, "# set before running probe test: "+strings.Join(ph.order, ", ")+" (environment variables). Review this step before you save the file: values the save could not recognise are written as typed.")
+	}
+	if len(typedHeaders) > 0 {
+		// Names only: a value is never repeated in a comment.
+		notes = append(notes, "# check before you save the file: the values of these headers are written as typed, because the save cannot tell a secret from an ordinary value there: "+strings.Join(typedHeaders, ", "))
+	}
+	out.Lines = append(notes, line)
 	return out, nil
 }
 
@@ -338,8 +348,25 @@ func leftover(line, rawURL string, headers []SendHeader, body string) bool {
 	low := strings.ToLower(line)
 	typed := collectTyped(rawURL, nil, body).items
 	for _, h := range headers { // one at a time: two headers of one name are both typed values
-		for v := range collectTyped("", map[string]string{strings.TrimSpace(h.Name): h.Value}, "").items {
-			typed[v] = true
+		name := strings.TrimSpace(h.Name)
+		if isSecretName(name) {
+			for v := range collectTyped("", map[string]string{name: h.Value}, "").items {
+				typed[v] = true
+			}
+			continue
+		}
+		// Any other header is read the way it is written: an address in it by the rule of the address box (its query values and path segments), and
+		// the rest of the text word by word (a value such as "de-DE,de;q=0.9" is not one token).
+		rest := headerURL.ReplaceAllStringFunc(h.Value, func(addr string) string {
+			for v := range collectTyped(addr, nil, "").items {
+				typed[v] = true
+			}
+			return " "
+		})
+		for _, tok := range bodyToken.FindAllString(rest, -1) {
+			if looksSecret(tok) {
+				typed[tok] = true
+			}
 		}
 	}
 	for v := range typed {
@@ -381,19 +408,64 @@ var bodyMethods = map[string]bool{"POST": true, "PUT": true, "PATCH": true, "DEL
 // headerName is an HTTP token: what a header name may be made of.
 var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
+// structuralHeaders are the standard headers whose values say how to answer or which representation is meant: media types, languages, encodings, cache
+// and conditional validators, and the like. A value there is not written with the "written as typed" note. Any other header, a custom one above all
+// (X-Trace, X-Session, ...), can carry anything, and the save cannot tell a secret with no shape from an ordinary value, so its value gets the note.
+// Authorization, Cookie and the other credential names are not here: they are replaced as a whole before this list is looked at.
+var structuralHeaders = map[string]bool{
+	"accept": true, "accept-language": true, "accept-encoding": true, "accept-charset": true, "content-type": true, "content-language": true,
+	"cache-control": true, "pragma": true, "user-agent": true, "if-none-match": true, "if-match": true, "if-modified-since": true,
+	"if-unmodified-since": true, "range": true, "connection": true, "dnt": true, "upgrade-insecure-requests": true, "x-requested-with": true,
+	"prefer": true, "expect": true, "te": true,
+}
+
+// headerURL finds an address inside a header value (Referer, Origin, Location, a custom one).
+var headerURL = regexp.MustCompile(`(?i)https?://[^\s"'<>,;]+`)
+
+// safeHeaderValue writes a header value: every address in it goes through safeURL, the rule of the address box (every query value a placeholder, the
+// fragment dropped, a user name or password refused), and the text around the addresses through safeText. typed says the value holds text outside any
+// address that the save wrote as it was, with nothing to say it is safe.
+func safeHeaderValue(value string, ph *placeholders) (out string, typed bool, err error) {
+	var b strings.Builder
+	at := 0
+	text := func(t string) {
+		if strings.TrimSpace(t) != "" {
+			typed = true
+		}
+		b.WriteString(safeText(t, ph))
+	}
+	for _, m := range headerURL.FindAllStringIndex(value, -1) {
+		text(value[at:m[0]])
+		u, _, _, uerr := splitTarget(value[m[0]:m[1]])
+		if uerr != nil {
+			return "", false, errors.New("an address in a header cannot be saved (" + uerr.Error() + "), so nothing was saved")
+		}
+		saved, uerr := safeURL(u, ph)
+		if uerr != nil {
+			return "", false, uerr
+		}
+		b.WriteString(saved)
+		at = m[1]
+	}
+	text(value[at:])
+	return b.String(), typed, nil
+}
+
 // safeHeaders writes each header as "Name: value", in the order typed. The whole value of a header under a credential name (Authorization,
 // Proxy-Authorization, Cookie, an API key or a token header) is a placeholder, scheme word included: the environment variable holds what the
-// header should say ("Bearer ..."). In any other header, a token that looks like a credential, an email address or a card number is a
-// placeholder and the rest is kept as typed. A name that is not a token or that looks like a credential stops the save.
-func safeHeaders(headers []SendHeader, ph *placeholders) ([]string, error) {
-	var out []string
+// header should say ("Bearer ..."). In any other header an address in the value is written by the rule of the address box, and a token that looks
+// like a credential, an email address or a card number is a placeholder. A value the save cannot classify is not written silently: the names of
+// the headers whose values are written as typed (and are not structural, see structuralHeaders) are returned for the note. A name that is not a
+// token or that looks like a credential stops the save.
+func safeHeaders(headers []SendHeader, ph *placeholders) (written, typedNames []string, err error) {
+	seen := map[string]bool{}
 	for _, h := range headers {
 		name := strings.TrimSpace(h.Name)
 		if name == "" || len(name) > 200 || !headerName.MatchString(name) {
-			return nil, errors.New("a header name is not one a step can hold, so nothing was saved")
+			return nil, nil, errors.New("a header name is not one a step can hold, so nothing was saved")
 		}
 		if looksSecret(name) || keyHoldsCredential(name) || stepEmail.MatchString(name) || len(cardRuns(name)) > 0 {
-			return nil, errors.New("a header name looks like a credential, so nothing was saved")
+			return nil, nil, errors.New("a header name looks like a credential, so nothing was saved")
 		}
 		value := strings.TrimSpace(h.Value)
 		switch {
@@ -401,11 +473,19 @@ func safeHeaders(headers []SendHeader, ph *placeholders) ([]string, error) {
 		case isSecretName(name):
 			value = ph.next(name)
 		default:
-			value = safeText(value, ph)
+			v, typed, err := safeHeaderValue(value, ph)
+			if err != nil {
+				return nil, nil, err
+			}
+			value = v
+			if typed && !structuralHeaders[strings.ToLower(name)] && !seen[strings.ToLower(name)] {
+				seen[strings.ToLower(name)] = true
+				typedNames = append(typedNames, name)
+			}
 		}
-		out = append(out, name+": "+value)
+		written = append(written, name+": "+value)
 	}
-	return out, nil
+	return written, typedNames, nil
 }
 
 // safeURL writes the address with every path segment that looks like a credential and every query value as a placeholder. The query
