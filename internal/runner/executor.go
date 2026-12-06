@@ -1730,6 +1730,16 @@ func (e *Executor) runReadWithAI(ctx context.Context, a parser.ActionStep) error
 	return nil
 }
 
+// readPictureIn reads the file the agent reported, through a handle on its folder: the name can only be a name in that folder.
+func readPictureIn(path string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(filepath.Base(path))
+}
+
 // captureRedactedScreenshot takes a screenshot and applies any configured
 // ai.redact rules to it before any AI provider ever sees the bytes. Shared
 // by runAssertWithAI, runAssertNoDefects, and runReadWithAI. Does not touch
@@ -1741,7 +1751,7 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 		if err != nil {
 			return "", nil, fmt.Errorf("capture screenshot: %w", err)
 		}
-		imgBytes, err := os.ReadFile(path)
+		imgBytes, err := readPictureIn(path)
 		if err != nil {
 			return "", nil, fmt.Errorf("read screenshot: %w", err)
 		}
