@@ -121,6 +121,51 @@ func Scrub(params map[string]interface{}) map[string]interface{} {
 	return params
 }
 
+// Pause is what a recording writes before an event that came after an idle gap (FP-318). A person who stops to look at the screen, or to think, has
+// not asked for a sleep, and a script that sleeps for the length of their pause is slow and says nothing about what it waits for. So by default a
+// pause writes nothing, except before a tap or a long press on a known element, where it writes the wait that says what the step is waiting for
+// (`wait until "Sign In" appears`). With keep set (the person's choice, `defaults.record_keep_pauses` or `--keep-pauses`) it writes the old
+// `wait N seconds` for any gap longer than GapPause. next is the event that follows the gap. The line is read back with the real parser, like a
+// step, and "" is returned for one that is not a single step.
+func Pause(gap time.Duration, next map[string]interface{}, keep bool) string {
+	if gap <= GapPause {
+		return ""
+	}
+	if keep {
+		return GapStep(gap)
+	}
+	if next == nil {
+		return ""
+	}
+	params := Scrub(next)
+	action, _ := params["action"].(string)
+	if action != "tap" && action != "long_press" {
+		return ""
+	}
+	sel := Selector(params)
+	if sel == noSelector || strings.HasPrefix(sel, "the ") { // no lookup, or a widget type, which a `wait until` does not take
+		return ""
+	}
+	if !hasLetterOrDigit(sel) { // a blank or symbol-only text (an icon's label) names nothing to wait for
+		return ""
+	}
+	line := "  wait until " + sel + " appears"
+	if !readsAsOneStep(line) {
+		return ""
+	}
+	return line
+}
+
+// hasLetterOrDigit says whether s holds a letter or a digit.
+func hasLetterOrDigit(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // GapStep is the wait step for an idle gap between two events: "  wait N seconds" (whole seconds) for a gap longer than GapPause, "" for a
 // gap of GapPause or less, and for a negative one.
 func GapStep(gap time.Duration) string {

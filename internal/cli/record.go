@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/netredact"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
@@ -44,6 +45,7 @@ func init() {
 	f.Int("port", 0, "ProbeAgent WebSocket port (default: 48686)")
 	f.Int("agent-port", 0, "alias for --port")
 	f.Duration("token-timeout", 0, "max time to wait for agent auth token (default: 30s)")
+	f.Bool("keep-pauses", false, "write the idle gaps between your actions as `wait N seconds` (default: a pause writes nothing, or `wait until \"X\" appears` before a tap on X); same as defaults.record_keep_pauses in probe.yaml")
 	rootCmd.AddCommand(recordCmd)
 }
 
@@ -199,7 +201,8 @@ func runRecord(cmd *cobra.Command, args []string) error {
 	_, _ = client.Call(ctx2, probelink.MethodStopRecording, nil)
 
 	// Generate .probe file
-	probe := generateProbeScript(events)
+	keepPauses, _ := cmd.Flags().GetBool("keep-pauses")
+	probe := generateProbeScript(events, keepPausesFor(keepPauses, cfg))
 	if err := os.MkdirAll(filepath.Dir(outFile), 0755); err != nil {
 		return err
 	}
@@ -251,9 +254,15 @@ func printRecordedEvent(e recordedEvent) {
 	}
 }
 
+// keepPausesFor says whether the recording writes the person's pauses as `wait N seconds`: the flag, or defaults.record_keep_pauses of probe.yaml.
+// Off unless one of them is set (FP-318).
+func keepPausesFor(flag bool, cfg *config.Config) bool {
+	return flag || (cfg != nil && cfg.Defaults.RecordKeepPauses)
+}
+
 // generateProbeScript converts recorded events into a .probe file string. The steps are the engine's (internal/scriptgen), the same ones
 // Studio's recorder writes; this adds the header, the test and the wait steps for long gaps.
-func generateProbeScript(events []recordedEvent) string {
+func generateProbeScript(events []recordedEvent, keepPauses bool) string {
 	var sb strings.Builder
 
 	// Header comment
@@ -262,9 +271,10 @@ func generateProbeScript(events []recordedEvent) string {
 	sb.WriteString("  open the app\n")
 
 	for i, e := range events {
-		// Insert a wait step for a long gap between actions
+		// A long gap between actions is the person's pause: nothing is written for it by default, a wait for the element of a tap, or with
+		// --keep-pauses the old `wait N seconds` (FP-318).
 		if i > 0 {
-			if wait := scriptgen.GapStep(e.At.Sub(events[i-1].At)); wait != "" {
+			if wait := scriptgen.Pause(e.At.Sub(events[i-1].At), e.Params, keepPauses); wait != "" {
 				sb.WriteString(wait + "\n")
 			}
 		}
