@@ -36,6 +36,7 @@ import { clearStepExplainCard, initResults, offerStepExplain, runIsGoing, stepEx
 import { isTextEntry } from "./typing-target";
 import { runScopeArgs, type RunMode } from "./run-scope";
 import { toast } from "./toast";
+import { versionWarningToast } from "./version-warning";
 import { bannerFor, jumpTarget, openLabel, regenerateToast, type GeneratedInfo } from "./generated-file";
 
 import {
@@ -95,6 +96,7 @@ import {
   Status,
   StopRecording,
   StopWiFiDiscovery,
+  StudioVersion,
   TestAIConnection,
   TestWiFi,
   WiFiTokenSaved,
@@ -120,6 +122,7 @@ type Diagnostic = {
 
 type ConnectionStatus = {
   appBuild?: string; // what the app reports about its build ("App built with Flutter 3.44.8 (stable), Dart 3.12.2"); absent when it reports nothing
+  versionWarning?: string; // the agent in the app and Studio are different versions (untested): shown by the connection:changed handler, the one place every connect ends in
   toolsNote?: string; // the connection uses a program that probe.yaml names ("Using adb from probe.yaml: adb")
   connected: boolean;
   deviceId: string;
@@ -2270,6 +2273,10 @@ EventsOn("connection:changed", (status: ConnectionStatus) => {
   resetNetworkPanel(); // another app, or none: the request log on screen is not its own
   setPickerEntryFromStatus(status);
   showAppBuild(status.connected ? status.appBuild : undefined);
+  // One place for every way of connecting (a device, a WiFi address, a discovered device with a typed or a saved token, a paired one): Studio emits this
+  // event once when a connection is made, never on a status poll or a run.
+  const versionNote = versionWarningToast(status);
+  if (versionNote) toast(versionNote.message, "warning", versionNote.durationMs);
   if (status.connected) {
     setStatus("connected", `${status.deviceName}  ·  ${platformLabel(status.platform)}`);
   } else {
@@ -2782,6 +2789,13 @@ initDeviceSettings();
 
 // PROBE_STUDIO_WORKSPACE (env) wins over the remembered workspace so
 // automation can open a known folder without the native picker.
+StudioVersion()
+  .then((v) => {
+    $("studio-version").textContent = v ? (/^\d/.test(v) ? `v${v}` : v) : "dev";
+  })
+  .catch(() => {
+    /* the label stays "dev": a version that cannot be read is not shown as a number */
+  });
 (async () => {
   let ws = "";
   try {
