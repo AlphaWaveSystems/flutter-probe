@@ -36,7 +36,7 @@ func TestApplyScreenshotSource(t *testing.T) {
 			}
 			cfg := &config.Config{}
 			cfg.Defaults.ScreenshotSource = c.file
-			err := applyScreenshotSource(testCmd, cfg)
+			err := applyRunSettings(testCmd, cfg)
 			if c.errText != "" {
 				if err == nil || !strings.Contains(err.Error(), c.errText) {
 					t.Fatalf("err = %v; want it to contain %q", err, c.errText)
