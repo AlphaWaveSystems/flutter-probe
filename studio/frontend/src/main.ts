@@ -2,9 +2,9 @@ import "./style.css";
 import * as monaco from "monaco-editor";
 import { chatLabelRefresher, labelText, type ChatLabelParts } from "./chat-label";
 import { PROBESCRIPT_LANGUAGE_ID, registerProbeScript } from "./probescript";
-import { initDeviceStream, onElementSelected, startStream, stopStream } from "./device-stream";
+import { initDeviceStream, onElementSelected, onStepTarget, startStream, stopStream } from "./device-stream";
 import { initDeviceSettings } from "./device-settings";
-import { planStepInsert, type InsertVerb } from "./device-view/insertStep";
+import { buildStep, offersFor, planInsert, type InsertVerb } from "./device-view/insertStep";
 import { screenSuggestions, selectorSlot } from "./probescript/screen-completions";
 import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
@@ -2698,20 +2698,51 @@ onElementSelected((selector) => {
   selectedSelector = selector;
   for (const [btn] of insertButtons) btn.disabled = selector === null;
 });
+/** Writes one step at the editor cursor (see planInsert for where it goes); false when it cannot be written safely. */
+function insertStepAtCursor(step: string | undefined): boolean {
+  const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
+  const plan = step === undefined ? undefined : planInsert(step, model.getLinesContent(), pos.lineNumber - 1);
+  if (!plan) return false;
+  const line = pos.lineNumber + (plan.lineOffset ?? 0);
+  const col = plan.column + 1;
+  editor.executeEdits("device-view", [{ range: new monaco.Range(line, col, line, col), text: plan.text }]);
+  editor.focus();
+  return true;
+}
+
 for (const [btn, verb] of insertButtons) {
   btn.addEventListener("click", () => {
     if (selectedSelector === null) return;
-    const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
-    const plan = planStepInsert(verb, model.getLineContent(pos.lineNumber), selectedSelector);
-    if (!plan) {
+    if (!insertStepAtCursor(buildStep({ form: verb, selector: selectedSelector }))) {
       toast(`That element cannot be written as a ${verb} step.`, "error", 3000);
-      return;
     }
-    const col = plan.column + 1;
-    editor.executeEdits("device-view", [{ range: new monaco.Range(pos.lineNumber, col, pos.lineNumber, col), text: plan.text }]);
-    editor.focus();
   });
 }
+
+// "+ more": the other step forms for the last Alt+click, each listed as the exact line it inserts.
+const insertMore = $("insert-more") as HTMLSelectElement;
+function fillInsertMore(offers: string[]): void {
+  insertMore.replaceChildren();
+  const head = document.createElement("option");
+  head.value = "";
+  head.textContent = "+ more";
+  insertMore.append(head);
+  for (const step of offers) {
+    const o = document.createElement("option");
+    o.value = step;
+    o.textContent = step;
+    insertMore.append(o);
+  }
+  insertMore.disabled = offers.length === 0;
+}
+fillInsertMore([]);
+onStepTarget((t) => fillInsertMore(t ? offersFor(t) : []));
+insertMore.addEventListener("change", () => {
+  const step = insertMore.value;
+  insertMore.value = "";
+  if (step === "") return;
+  if (!insertStepAtCursor(step)) toast("That step cannot be written here.", "error", 3000);
+});
 
 // Screen-aware suggestions (FP-270): after `tap`, `see` and the other steps that take a selector, the editor offers the texts and keys that are on
 // the connected app's screen. The screen is read when a list opens (not by a timer) and kept for a moment; nothing is offered without a device.

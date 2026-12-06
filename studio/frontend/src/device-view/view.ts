@@ -29,7 +29,7 @@ import type {
   DeviceNode,
   Status,
 } from "./protocol.ts";
-import { selectorFor } from "./selector.ts";
+import { scopeFor, selectorFor } from "./selector.ts";
 import { LatestSlot, RateGate, TextBatcher } from "./timing.ts";
 
 export interface DeviceViewOptions {
@@ -38,10 +38,23 @@ export interface DeviceViewOptions {
   /** Session token. Only used to build the WebSocket URL; never logged or shown. */
   token: string;
   onSelect?(node: DeviceNode): void;
+  /**
+   * An Alt+click was answered, or the selection was cleared (null). With `node` null the click was on the screen but on no widget (an empty canvas),
+   * so only the point is known. `xPct` and `yPct` are the click's place in percent of the screen; `scope` is the `#id` of the nearest keyed
+   * widget above the node, when there is one.
+   */
+  onPick?(pick: DevicePick | null): void;
   onStatus?(s: Status): void;
   onHello?(info: { device: DeviceInfo; screen: Size & { dpr: number }; caps: Caps }): void;
   /** Test hook: replaces the global WebSocket constructor. */
   webSocket?: WebSocketCtor;
+}
+
+export interface DevicePick {
+  node: DeviceNode | null;
+  xPct: number;
+  yPct: number;
+  scope?: string;
 }
 
 export interface DeviceViewHandle {
@@ -250,7 +263,7 @@ export function mountDeviceView(container: HTMLElement, opts: DeviceViewOptions)
           hover = node;
           scheduleDraw();
         } else {
-          chooseSelection(node);
+          chooseSelection(node, true);
         }
       },
       onAck() {
@@ -369,7 +382,11 @@ export function mountDeviceView(container: HTMLElement, opts: DeviceViewOptions)
     });
   }
 
+  // Where the last Alt+click was, for the pick the answer to its hit test completes.
+  let selectPoint: MappedPoint | null = null;
+
   function requestHit(p: MappedPoint, purpose: HitPurpose): void {
+    if (purpose === "select") selectPoint = p;
     if (caps.hit) {
       if (pendingHits.size >= PENDING_HIT_LIMIT) {
         const oldest = pendingHits.keys().next();
@@ -388,12 +405,22 @@ export function mountDeviceView(container: HTMLElement, opts: DeviceViewOptions)
       hover = local;
       scheduleDraw();
     } else {
-      chooseSelection(local);
+      chooseSelection(local, true);
     }
   }
 
-  function chooseSelection(node: DeviceNode | null): void {
+  function chooseSelection(node: DeviceNode | null, answered = false): void {
     selected = node;
+    try {
+      if (answered && selectPoint && screen.w > 0 && screen.h > 0) {
+        const scope = node ? scopeFor(tree, node) : undefined;
+        opts.onPick?.({ node, xPct: (selectPoint.x / screen.w) * 100, yPct: (selectPoint.y / screen.h) * 100, ...(scope ? { scope } : {}) });
+      } else {
+        opts.onPick?.(null);
+      }
+    } catch {
+      // ignore host errors
+    }
     if (node) {
       chipText.textContent = selectorFor(node);
       chip.style.display = "flex";
