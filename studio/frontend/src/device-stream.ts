@@ -11,17 +11,41 @@ import { EventsOn } from "../wailsjs/runtime/runtime";
 import { GetDeviceView, GetWidgetTree } from "../wailsjs/go/main/App";
 import { mountDeviceView, selectorFor } from "./device-view";
 import { capsNote } from "./device-view/capsNote";
+import { paneNote, type PaneInput } from "./pane-note";
 import type { DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
 
-// Two frame sources. By default the backend's streamLoop pushes `device:frame` events (above). When Studio runs with
-// PROBE_STUDIO_DEVICE_VIEW=1, GetDeviceView returns the address of a loopback hub and the pane mounts the shared
-// device view component instead: frames, pointer input and hover/select all come over that WebSocket, and the
-// inspector text is refreshed on a timer.
+// Two frame sources, chosen per connection by Studio (FP-317). A simulator or an emulator gets the shared device view: GetDeviceView returns
+// the address of a loopback hub and the pane mounts the shared component: frames, pointer input and hover/select all come over that WebSocket,
+// the inspector text is refreshed on a timer, and a click taps the app. A connection that cannot be clicked from Studio (a physical phone over
+// HTTP), or Studio started with PROBE_STUDIO_DEVICE_VIEW=0, gets the backend's streamLoop, which pushes `device:frame` events (above) and
+// forwards nothing. paneNote says, in words, when a click in the pane does not reach the app.
 const TREE_POLL_MS = 1500;
 let viewHandle: DeviceViewHandle | null = null;
 let viewHost: HTMLElement | null = null;
 let treeTimer: number | null = null;
+
+// What the pane knows about the way it is connected, and the sentence that says why a click does not reach the app (pane-note.ts). The window shows
+// it under the toolbar, and a recording says what it means for the recording.
+let pane: PaneInput = { fallbackReason: "", viewMounted: false, status: "", input: null };
+let lastNote = "";
+function setPane(next: Partial<PaneInput>): void {
+  pane = { ...pane, ...next };
+  const note = paneNote(pane);
+  if (note === lastNote) return;
+  lastNote = note;
+  document.dispatchEvent(new CustomEvent("studio:pane", { detail: { note } }));
+}
+
+/** Why a click in the device pane does not reach the app right now, or "" when it does. */
+export function devicePaneNote(): string {
+  return lastNote;
+}
+
+/** Why this connection cannot be recorded from Studio (a phone over HTTP has no recorder), or "": the reason Studio gave for not using the device view. */
+export function deviceRecordBlock(): string {
+  return pane.fallbackReason;
+}
 
 type FrameEvent = {
   screenshot: string;   // base64 PNG, no data: prefix
@@ -131,6 +155,10 @@ async function mountSharedView(): Promise<boolean> {
     console.warn("device view unavailable:", err);
     return false;
   }
+  if (info && !info.enabled) {
+    setPane({ fallbackReason: info.reason ?? "", viewMounted: false });
+    return false;
+  }
   if (!info?.enabled || !info.url || !info.token || !viewEl || !connected) return false;
   placeholderEl?.remove();
   viewHost = document.createElement("div");
@@ -145,13 +173,16 @@ async function mountSharedView(): Promise<boolean> {
       // The hub's capabilities for this device: say what is off so a read-only view is not mistaken for a broken one.
       capsText = capsNote(h.caps);
       setViewLabel("device view");
+      setPane({ input: h.caps.input });
     },
     onStatus: (s) => {
       // "taken": another window took the view over. The component offers its own Reconnect button; Studio never
       // reconnects by itself.
       setViewLabel(s.state === "connected" ? "device view" : s.state === "taken" ? "taken over" : s.state);
+      setPane({ status: s.state });
     },
   });
+  setPane({ viewMounted: true, status: "connecting", fallbackReason: "" });
   void pollTree();
   treeTimer = window.setInterval(() => void pollTree(), TREE_POLL_MS);
   return true;
@@ -159,6 +190,7 @@ async function mountSharedView(): Promise<boolean> {
 
 function unmountSharedView(): void {
   capsText = { label: "", title: "" };
+  setPane({ fallbackReason: "", viewMounted: false, status: "", input: null });
   selectionHandler?.(null);
   if (treeTimer !== null) {
     window.clearInterval(treeTimer);

@@ -23,7 +23,7 @@ import { askDiscard, initDiscardDialog } from "./discard-dialog";
 import { askSaveAsName, initSaveAsDialog } from "./save-as-dialog";
 import { connectFailureLine } from "./connect-failure";
 import { progressText, signalNote, waitingLine } from "./still-waiting";
-import { deviceHasNoSignal } from "./device-stream";
+import { deviceHasNoSignal, devicePaneNote, deviceRecordBlock } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
@@ -367,6 +367,9 @@ function firstRunInput(): FirstRunInput {
     running: runInProgress,
     listing,
     adbNote,
+    paneNote: connected ? devicePaneNote() : "",
+    recording,
+    recordBlocked: connected ? deviceRecordBlock() : "",
   };
 }
 
@@ -2066,7 +2069,9 @@ function updateRunButton() {
 
 function updateRecordButton() {
   const btn = $("btn-record") as HTMLButtonElement;
-  btn.disabled = !connected;
+  // A connection that cannot be recorded from Studio (a phone over HTTP) cannot start a recording, and the button says why; a recording that is going
+  // can always be stopped.
+  btn.disabled = !connected || (!recording && deviceRecordBlock() !== "");
   refreshFirstRun();
 }
 
@@ -2662,9 +2667,11 @@ async function gotoFailingLine(target: JumpTarget): Promise<void> {
 // ---- Recorder -----------------------------------------------------------
 
 let recording = false;
+document.addEventListener("studio:pane", () => updateRecordButton()); // the device pane says when a click no longer reaches the app
 
 function setRecording(active: boolean) {
   recording = active;
+  refreshFirstRun(); // the line under the toolbar says what a pane that does not send clicks means for a recording
   const btn = $("btn-record") as HTMLButtonElement;
   const icon = btn.querySelector(".btn-record-icon") as HTMLElement;
   const label = btn.querySelector(".btn-label") as HTMLElement;

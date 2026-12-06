@@ -165,7 +165,7 @@ test.describe("Studio with a device", () => {
   });
 });
 
-// The shared device view: Studio started with PROBE_STUDIO_DEVICE_VIEW=1 (the config passes STUDIO_E2E_DEVICE_VIEW=1
+// The shared device view (the default for a simulator or an emulator): Studio started with PROBE_STUDIO_DEVICE_VIEW=1 (the config passes STUDIO_E2E_DEVICE_VIEW=1
 // through). The pane then draws frames from the loopback hub and relays pointer input to the app.
 test.describe("Studio with the shared device view", () => {
   test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW !== "1", "needs a device and STUDIO_E2E_DEVICE_VIEW=1");
