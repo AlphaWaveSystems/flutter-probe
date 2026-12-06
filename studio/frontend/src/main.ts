@@ -777,10 +777,16 @@ async function openSettingsOverlay() {
   }
   noWorkspace.hidden = true;
   form.hidden = false;
-  void loadStudioPrefs();
+  const prefsLoaded = loadStudioPrefs(); // it answers on its own box and never rejects; the form waits for it too
 
+  // The form is switched off until probe.yaml has been read, so nothing can be typed and then overwritten by the load, and a form that is empty
+  // because the load failed can never be saved over the file (FP-320).
+  const mine = ++settingsLoadToken;
+  loadedSettings = undefined;
+  setSettingsLoad("loading");
   try {
     const s = await LoadWorkspaceSettings(workspaceRoot);
+    if (mine !== settingsLoadToken) return; // the overlay was opened again: that load answers
     loadedSettings = s; // what the form shows now: Save sends it back, and writes only what the person changed from it
     ($("settings-port") as HTMLInputElement).value = s.agentPort ? String(s.agentPort) : "";
     ($("settings-timeout") as HTMLInputElement).value = s.defaultsTimeout ?? "";
@@ -796,10 +802,30 @@ async function openSettingsOverlay() {
     ($("settings-environment") as HTMLTextAreaElement).value = envToText(s.environment);
     ($("settings-ai-run-results") as HTMLInputElement).checked = s.aiContextRunResults === true;
     ($("settings-ai-widget-tree") as HTMLInputElement).checked = s.aiContextWidgetTree === true;
-    fillAIForm(await LoadAISettings(workspaceRoot));
+    const ai = await LoadAISettings(workspaceRoot);
+    if (mine !== settingsLoadToken) return;
+    fillAIForm(ai);
+    await prefsLoaded;
+    if (mine !== settingsLoadToken) return;
+    setSettingsLoad("ready");
   } catch (err) {
+    if (mine !== settingsLoadToken) return;
+    loadedSettings = undefined;
+    setSettingsLoad("failed", String(err));
     toast(`Cannot load settings: ${err}`, "error");
   }
+}
+
+// "loading": the fields and Save are off and the note says why. "ready": the form shows what probe.yaml holds. "failed": they stay off, and the note
+// says nothing here can be saved (the form is empty or half filled, and Save would write that over the file).
+type SettingsLoadState = "loading" | "ready" | "failed";
+let settingsLoadToken = 0;
+function setSettingsLoad(state: SettingsLoadState, why = ""): void {
+  ($("settings-guard") as HTMLFieldSetElement).disabled = state !== "ready";
+  const note = $("settings-load-note");
+  note.hidden = state === "ready";
+  note.className = state === "failed" ? "ai-error" : "dim";
+  note.textContent = state === "loading" ? "Loading probe.yaml…" : state === "failed" ? `probe.yaml could not be read, so nothing in this form can be saved: ${why}` : "";
 }
 
 // The settings the form was filled from, sent back with Save so that Studio writes only what changed since, and notices a probe.yaml that changed on disk.
@@ -1638,7 +1664,7 @@ function confirmFirstChatSend(preview: string): Promise<boolean> {
 }
 
 $("btn-settings-save").addEventListener("click", async () => {
-  if (!workspaceRoot) return;
+  if (!workspaceRoot || !loadedSettings || ($("settings-guard") as HTMLFieldSetElement).disabled) return; // not read yet, or not readable
   const portRaw = ($("settings-port") as HTMLInputElement).value.trim();
   const port = portRaw === "" ? 0 : Number(portRaw);
   if (Number.isNaN(port)) {

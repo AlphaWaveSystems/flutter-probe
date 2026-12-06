@@ -510,6 +510,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   border: 1px solid var(--border-strong); border-radius: var(--radius);
   display: flex; flex-direction: column; gap: 10px;
 }
+.settings-form fieldset.settings-guard { border: 0; padding: 0; border-radius: 0; }
 .settings-form legend { padding: 0 6px; font-size: 12px; color: var(--fg-strong); }
 .settings-form fieldset p { margin: 0; font-size: 12px; line-height: 1.4; }
 .settings-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.4; }
