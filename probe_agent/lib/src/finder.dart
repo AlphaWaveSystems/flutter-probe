@@ -791,6 +791,23 @@ class ProbeFinder {
     };
   }
 
+  /// How many widgets [sel] matches, and the box of each of them ({x, y, width, height}, logical pixels, top-left origin of the Flutter view), up to
+  /// [cap] boxes. A match that has no box of its own (its render object is not a RenderBox) is counted and has no entry, so a caller that must cover
+  /// every match sees `count` larger than the number of boxes (FP-314: a redaction must know it covered all of them).
+  ({int count, List<Map<String, double>> boxes}) boundsForAll(Map<String, dynamic> sel, {int cap = 100}) {
+    final elements = findElements(sel);
+    final boxes = <Map<String, double>>[];
+    for (final element in elements) {
+      final renderObject = element.renderObject;
+      if (renderObject is! RenderBox) continue;
+      final origin = renderObject.localToGlobal(Offset.zero);
+      final size = renderObject.size;
+      boxes.add({'x': origin.dx, 'y': origin.dy, 'width': size.width, 'height': size.height});
+      if (boxes.length >= cap) break;
+    }
+    return (count: elements.length, boxes: boxes);
+  }
+
   Map<String, dynamic> _elementInfo(Element e) {
     final rect = e.renderObject is RenderBox
         ? (e.renderObject as RenderBox)

@@ -19,7 +19,10 @@ is sent anywhere.
   proposals make at most 3 requests per run.
 - **Private by choice.** With `provider: local`, nothing leaves your machine. `redact:` rules black out
   screenshot regions before any provider sees them. A widget's region is scaled from the agent's logical pixels onto
-  the picture (needs `probe_agent` 0.26.0 or later); if the scale is not known the step fails and **nothing is sent**.
+  the picture (needs `probe_agent` 0.26.0 or later), and **every** widget a selector matches is covered (an agent older than 0.34.1 reports only
+  the first match, so a selector that matches several widgets makes the step fail). If the scale is not known, or the host cannot establish that
+  every match is covered, the step fails and **nothing is sent**. A selector that matches nothing on the screen is skipped, with a warning. The
+  unredacted capture is taken into a private temporary folder and removed at once; the report keeps only the redacted picture.
 
 ## Use a local model
 
@@ -122,8 +125,9 @@ one summary line. It is the counterpart of Maestro's `--analyze`, with a model y
   as passed whatever the model says. The review is advice, a model can be wrong or miss a problem, and it never
   changes a result or the exit code.
 - Redaction is the one of the other pixel-based AI steps: the `ai.redact` widgets are blacked out in the
-  screenshot before it is sent (each widget's box is scaled onto the picture, and with a `probe_agent` older than
-  0.26.0, which does not report the screen's size, the review fails and nothing is sent), the report shows that
+  screenshot before it is sent (each box is scaled onto the picture, for every widget a selector matches; with a
+  `probe_agent` older than 0.26.0, which does not report the screen's size, or a selector that matches several widgets on an agent older than 0.34.1,
+  the review fails and nothing is sent), the report shows that
   redacted image, and a resolved environment value in the model's answer is masked. The request goes to the configured endpoint only and does not follow redirects.
 - It needs a model that can see images (`ai.vision` not `false`; see `probe ai doctor`). A model server that
   is down or answers with something that is not a review is recorded on the report as "not reviewed" and the

@@ -510,7 +510,7 @@ The agent's screenshot is the Flutter surface only. The on-screen keyboard, the 
 | Device baseline, `auto` | compared with the device screen (passes on the same screen); under `app` it fails with the same switch message |
 | Device baseline on a physical iPhone, in a cloud run, or when the device capture fails | fails and says the run could only capture the app surface |
 | `compare screenshot ... of <selector>` | always the surface; the widget's box (logical pixels) is scaled onto the picture by its size over the view's logical size (FP-307); a device baseline of that name fails |
-| `take screenshot ... of <selector>`, `ai.redact` regions | the same scaling (FP-307, FP-314): checked at ratios 1, 2, 2.625, 2.75, 3, a reduced-size capture and the fixed-ratio fallback; an agent that does not report the view size (before 0.26.0) fails the step, and a redaction sends nothing |
+| `take screenshot ... of <selector>`, `ai.redact` regions | the same scaling (FP-307, FP-314): checked at ratios 1, 2, 2.625, 2.75, 3, a reduced-size capture and the fixed-ratio fallback; an agent that does not report the view size (before 0.26.0) fails the step, and a redaction sends nothing; a redaction covers every match of a selector (agent 0.34.1; an older agent: one match or the step fails), a selector that matches nothing is skipped with a warning, the unredacted capture is private and removed (FP-314) |
 | Baseline and capture of different sizes | the failure says both sizes |
 
 **Findings.**

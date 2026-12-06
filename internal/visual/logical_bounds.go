@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"math"
-	"os"
 )
 
 // FP-307: the agent measures a widget in logical pixels (the unit of a Flutter layout) and its screenshot is in physical ones, so a box that is applied to
@@ -29,9 +27,11 @@ var (
 	ErrEmptyBox = errors.New("the widget has no size on screen")
 )
 
-// maxShapeDrift is how far apart the two axes' scales may be before the box is refused: the same ratio on both axes is what a capture of the whole view
-// has, and a picture of another shape is not a picture of this view (a capture of one part of it).
-const maxShapeDrift = 0.015
+// shapeTolerancePx is how many pixels the picture's size may differ from the view's size at the scale of the other axis before the box is refused: a
+// capture of the whole view has the same scale on both axes (to a rounding of about one pixel), and a picture of another shape is not a picture of
+// this view (it leaves out a strip the view has, such as a system bar), so a box placed on it would land on the wrong rows. The answer to a picture
+// that is not the whole view is to know where the view sits in it, not a wider tolerance.
+const shapeTolerancePx = 1.5
 
 const roundEps = 1e-6
 
@@ -55,7 +55,7 @@ func PixelRect(box LogicalBox, img image.Point) (image.Rectangle, error) {
 	}
 	sx := float64(img.X) / box.ViewWidth
 	sy := float64(img.Y) / box.ViewHeight
-	if math.Abs(sx-sy)/math.Max(sx, sy) > maxShapeDrift {
+	if math.Abs(float64(img.Y)-box.ViewHeight*sx) > shapeTolerancePx || math.Abs(float64(img.X)-box.ViewWidth*sy) > shapeTolerancePx {
 		return image.Rectangle{}, fmt.Errorf("the picture (%dx%d pixels) and the screen (%gx%g logical pixels) are not the same shape, so the widget cannot be placed on it",
 			img.X, img.Y, box.ViewWidth, box.ViewHeight)
 	}
@@ -67,33 +67,17 @@ func PixelRect(box LogicalBox, img image.Point) (image.Rectangle, error) {
 	), nil
 }
 
-// ImageSize reads the pixel size of the PNG at path without decoding it.
-func ImageSize(path string) (image.Point, error) {
-	cfg, err := pngConfig(path)
-	if err != nil {
-		return image.Point{}, err
-	}
-	return image.Point{X: cfg.Width, Y: cfg.Height}, nil
-}
-
 // CropToLogicalBounds crops the picture at path to the widget box, scaled onto the picture (PixelRect), and returns the path of the cropped file.
+// The file is read once: its size and the crop come from the same bytes.
 func CropToLogicalBounds(path string, box LogicalBox) (string, error) {
-	size, err := ImageSize(path)
+	img, err := loadPNG(path)
 	if err != nil {
-		return "", fmt.Errorf("crop: read %s: %w", path, err)
+		return "", fmt.Errorf("crop: load %s: %w", path, err)
 	}
-	rect, err := PixelRect(box, size)
+	b := img.Bounds()
+	rect, err := PixelRect(box, image.Point{X: b.Dx(), Y: b.Dy()})
 	if err != nil {
 		return "", err
 	}
-	return CropToBounds(path, rect)
-}
-
-func pngConfig(path string) (image.Config, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return image.Config{}, err
-	}
-	defer f.Close()
-	return png.DecodeConfig(f)
+	return cropImage(path, img, rect)
 }

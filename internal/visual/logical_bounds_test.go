@@ -83,6 +83,12 @@ func TestPixelRectRefusals(t *testing.T) {
 		{"an infinite size", func() LogicalBox { b := ok; b.Width = infValue(); return b }(), img, nil},
 		{"an empty picture", ok, image.Pt(0, 600), nil},
 		{"a picture of another shape than the screen", ok, image.Pt(300, 700), nil},
+		// 1.1 percent off the shape of the view: 30 rows the view does not cover, a box placed per axis would land 26 rows off
+		{"a picture 1.1 percent taller than the view's shape", LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 411, ViewHeight: 903}, image.Pt(1080, 2400), nil},
+		{"a picture with a system bar the view does not cover", LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 390, ViewHeight: 800}, image.Pt(1170, 2532), nil},
+		// a wide view: one row off is within the tolerance in height but ten pixels off in width, so the second check is the one that sees it
+		{"a wide view whose picture is one row too tall", LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 1000, ViewHeight: 100}, image.Pt(2000, 201), nil},
+		{"a picture narrower than the view's shape", LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 400, ViewHeight: 800}, image.Pt(790, 1600), nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -94,6 +100,29 @@ func TestPixelRectRefusals(t *testing.T) {
 				t.Errorf("err = %v, want %v", err, c.want)
 			}
 		})
+	}
+}
+
+// The shape check is about a pixel, not a percent: real captures of the devices of the checks pass, and a strip of two rows does not.
+func TestPixelRectShapeToleranceIsAboutOnePixel(t *testing.T) {
+	view := LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 402, ViewHeight: 874}
+	for _, c := range []struct {
+		name string
+		img  image.Point
+		ok   bool
+	}{
+		{"an iPhone Pro, ratio 3", image.Pt(1206, 2622), true},
+		{"one row short or long", image.Pt(1206, 2623), true},
+		{"two rows long", image.Pt(1206, 2624), false},
+		{"two rows short", image.Pt(1206, 2620), false},
+	} {
+		if _, err := PixelRect(view, c.img); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok %v", c.name, err, c.ok)
+		}
+	}
+	// Android, ratio 2.625: the view is the physical size over the ratio, so the picture is exactly the view's shape
+	if _, err := PixelRect(LogicalBox{X: 1, Y: 1, Width: 10, Height: 10, ViewWidth: 1080 / 2.625, ViewHeight: 2400 / 2.625}, image.Pt(1080, 2400)); err != nil {
+		t.Errorf("the Android check's picture is refused: %v", err)
 	}
 }
 

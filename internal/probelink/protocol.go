@@ -366,10 +366,26 @@ func (r *VisibleSummaryResult) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// CodeWidgetNotFound is the error code of the agent for a selector that matches nothing.
+const CodeWidgetNotFound = -32001
+
 // BoundsResult is a widget's on-screen pixel bounding box (top-left origin).
 // Used to redact a widget's region from a screenshot before it's sent to an
 // AI provider for a "with ai" assertion.
 type BoundsResult struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	// Count is how many widgets the selector matches, and Matches the box of each of them (up to a cap), sent by probe_agent 0.34.1 and later. X, Y,
+	// Width and Height are the first match, as they always were. An agent that does not send them leaves both unset: the host then does not know
+	// whether there is more than one match (FP-314).
+	Count   int         `json:"count,omitempty"`
+	Matches []BoundsBox `json:"matches,omitempty"`
+}
+
+// BoundsBox is one widget's box in logical pixels.
+type BoundsBox struct {
 	X      float64 `json:"x"`
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`

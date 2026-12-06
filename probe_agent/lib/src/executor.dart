@@ -392,7 +392,10 @@ class ProbeExecutor {
             'Widget not found: ${_selDesc(sel)}',
           );
         }
-        return bounds;
+        // FP-314: also how many widgets the selector matches and the box of each (the fields above are the first match, as they always were), so a
+        // redaction can cover every match. An older CLI ignores the two extra fields.
+        final all = _finder.boundsForAll(sel);
+        return {...bounds, 'count': all.count, 'matches': all.boxes};
 
       case ProbeMethods.readText:
         // FP-170: the text of the first widget the selector matches, read the way `see ... contains` reads it.

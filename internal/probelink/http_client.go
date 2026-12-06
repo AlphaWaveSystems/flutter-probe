@@ -309,6 +309,11 @@ func (c *HTTPClient) ScreenshotInfo(ctx context.Context, name string) (Screensho
 	return screenshotInfo(ctx, c, name)
 }
 
+// ScreenshotInfoPrivate is ScreenshotInfo saved into dir as a file only the user can read (FP-314).
+func (c *HTTPClient) ScreenshotInfoPrivate(ctx context.Context, name, dir string) (ScreenshotInfo, error) {
+	return screenshotInfoPrivate(ctx, c, name, dir)
+}
+
 func (c *HTTPClient) DumpWidgetTree(ctx context.Context) (string, error) {
 	raw, err := c.Call(ctx, MethodDumpTree, nil)
 	if err != nil {

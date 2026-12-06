@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Added (FP-314): the `probe.selector_bounds` answer carries `count`, how many widgets the selector matches, and `matches`, the box of each of them (up to 100), so a redaction can cover every match. `x`, `y`, `width` and `height` are the first match, as before; an older CLI ignores the two new fields. A match whose render object has no box of its own is counted and has no entry, so `count` can be larger than the number of boxes.
 
 ## 0.34.0 - 2026-12-05
 - Capabilities reported in the `probe.ping` handshake since 0.33.0: `type_at_caret` (FP-279), `selector_state` (FP-259), `selector_chains` (FP-241), `text_match` (FP-258) and `launch_arguments` (FP-262). The CLI refuses a step that needs one an older agent does not report, except bare `type`, which falls back to replacing the text and warns.

@@ -3,6 +3,7 @@ package runner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -339,5 +340,215 @@ func TestRedactionOfAWidgetWithNoSizeHasNothingToHide(t *testing.T) {
 	}
 	if fp.gotImage == nil {
 		t.Error("the picture was not sent")
+	}
+}
+
+// ---- FP-314, review: the unredacted picture, several matches, no match ----
+
+// reportPNGs lists the PNG files in the report folder of the run (the current directory of the test is the run's).
+func reportPNGs(t *testing.T) []string {
+	t.Helper()
+	entries, _ := os.ReadDir(filepath.Join("reports", "screenshots"))
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+func notFoundError() error {
+	return &probelink.RPCError{Code: probelink.CodeWidgetNotFound, Message: "Widget not found: text(\"x\")"}
+}
+
+// The unredacted capture is taken into a private folder outside the report folder, and nothing of it is left on any way out.
+func TestTheUnredactedPictureNeverStaysAfterARedaction(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	exits := []struct {
+		name  string
+		setup func(c *fakeAIClient)
+		fail  bool
+	}{
+		{"success", func(c *fakeAIClient) {}, false},
+		{"the scale is not known", func(c *fakeAIClient) { c.viewW, c.viewH = 0, 0 }, true},
+		{"an older agent and two matches", func(c *fakeAIClient) { c.seeErr = errors.New("rpc error -32002: Expected exactly 1 \"x\" but found 2") }, true},
+		{"the selector cannot be resolved", func(c *fakeAIClient) { c.boundsErr = errors.New("connection lost") }, true},
+		{"a picture of another shape than the screen", func(c *fakeAIClient) { c.viewW, c.viewH = 100, 230 }, true},
+	}
+	for _, x := range exits {
+		t.Run(x.name, func(t *testing.T) {
+			shot, _ := scaledShot(t, 100, 200, 3, box)
+			e, client, fp := redactExecutor(t, shot, box, 100, 200)
+			x.setup(client)
+			err := e.runAssert(context.Background(), aiAssertStep("x"))
+			if (err != nil) != x.fail {
+				t.Fatalf("err = %v, want failure %v", err, x.fail)
+			}
+			if len(client.privateDirs) != 1 {
+				t.Fatalf("private captures = %v, want one", client.privateDirs)
+			}
+			dir := client.privateDirs[0]
+			if rel, _ := filepath.Rel(os.TempDir(), dir); strings.HasPrefix(rel, "..") {
+				if resolved, _ := filepath.EvalSymlinks(os.TempDir()); resolved == "" || !strings.HasPrefix(dir, resolved) {
+					t.Errorf("the private folder %q is not under the temp folder", dir)
+				}
+			}
+			if _, serr := os.Stat(dir); serr == nil {
+				t.Errorf("the private folder %q was left behind", dir)
+			}
+			for _, f := range client.privateFiles {
+				if _, serr := os.Stat(f); serr == nil {
+					t.Errorf("the unredacted picture %q was left behind", f)
+				}
+			}
+			// in the report folder there is nothing but the redacted picture, and only after a success
+			files := reportPNGs(t)
+			if x.fail && len(files) != 0 {
+				t.Errorf("a failed redaction wrote %v to the report folder", files)
+			}
+			if !x.fail {
+				if len(files) != 1 || !strings.Contains(files[0], "redacted") {
+					t.Fatalf("report folder = %v, want only the redacted picture", files)
+				}
+				raw, _ := os.ReadFile(shot)
+				kept, _ := os.ReadFile(filepath.Join("reports", "screenshots", files[0]))
+				if bytes.Equal(raw, kept) {
+					t.Error("the file in the report folder is the unredacted picture")
+				}
+				if info, _ := os.Stat(filepath.Join("reports", "screenshots", files[0])); info.Mode().Perm() != 0o600 {
+					t.Errorf("the redacted file's mode is %v, want 0600", info.Mode().Perm())
+				}
+			}
+			if x.fail && fp.gotImage != nil {
+				t.Error("the provider was sent a picture")
+			}
+		})
+	}
+}
+
+// A client that cannot save privately cannot redact: nothing is written to the report folder instead.
+func TestARedactionWithAClientThatCannotCaptureInPrivateIsRefused(t *testing.T) {
+	t.Chdir(t.TempDir())
+	shot, _ := scaledShot(t, 100, 200, 3, probelink.BoundsResult{X: 1, Y: 1, Width: 1, Height: 1})
+	e := newTestExecutor()
+	e.client = struct{ probelink.ProbeClient }{&fakeAIClient{screenshotPath: shot}}
+	e.aiCfg.Redact = []config.RedactRule{{Selector: "#card"}}
+	fp := &fakeVisionProvider{verdict: ai.VisionVerdict{True: true}}
+	e.aiProvider = fp
+	if err := e.runAssert(context.Background(), aiAssertStep("x")); err == nil || !strings.Contains(err.Error(), "privately") {
+		t.Fatalf("err = %v", err)
+	}
+	if fp.gotImage != nil || len(reportPNGs(t)) != 0 {
+		t.Error("something was sent or written")
+	}
+}
+
+// Every widget the selector matches is covered.
+func TestRedactionCoversEveryMatchOfASelector(t *testing.T) {
+	first := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	second := probelink.BoundsBox{X: 10, Y: 100, Width: 30, Height: 10}
+	shot, _ := scaledShot(t, 100, 200, 3, first)
+	// paint the second widget too, so the test sees it covered (or not)
+	img := readPNG(t, shot).(*image.RGBA)
+	for y := 300; y < 330; y++ {
+		for x := 30; x < 120; x++ {
+			img.Set(x, y, paintRed)
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	_ = os.WriteFile(shot, buf.Bytes(), 0o600)
+
+	e, client, fp := redactExecutor(t, shot, probelink.BoundsResult{X: first.X, Y: first.Y, Width: first.Width, Height: first.Height,
+		Count: 2, Matches: []probelink.BoundsBox{{X: first.X, Y: first.Y, Width: first.Width, Height: first.Height}, second}}, 100, 200)
+	_ = client
+	if err := e.runAssert(context.Background(), aiAssertStep("x")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := png.Decode(bytes.NewReader(fp.gotImage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	black := color.RGBA{A: 255}
+	for _, p := range []image.Point{{35, 65}, {35, 305}} {
+		if !isColour(got.At(p.X, p.Y), black) {
+			t.Errorf("the match at %v was sent un-redacted", p)
+		}
+	}
+}
+
+// More matches than boxes: the host cannot say it covered them all.
+func TestRedactionFailsClosedWhenTheAgentReportsFewerBoxesThanMatches(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10, Count: 3, Matches: []probelink.BoundsBox{{X: 10, Y: 20, Width: 30, Height: 10}}}
+	shot, _ := scaledShot(t, 100, 200, 3, box)
+	e, _, fp := redactExecutor(t, shot, box, 100, 200)
+	err := e.runAssert(context.Background(), aiAssertStep("x"))
+	if err == nil || !strings.Contains(err.Error(), "3 widgets") || fp.gotImage != nil {
+		t.Fatalf("err = %v, sent %v", err, fp.gotImage != nil)
+	}
+}
+
+// An older agent reports the first match only: the host asks for the count, covers a single match, and refuses several, with the remedy.
+func TestRedactionWithAnOlderAgentCountsTheMatches(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	for _, c := range []struct {
+		name    string
+		seeErr  error
+		wantErr string
+	}{
+		{"exactly one match: covered", nil, ""},
+		{"two matches: refused with the remedy", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 2"), "0.34.1"},
+		{"five matches", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 5"), "5 widgets"},
+		{"an answer that cannot be read", errors.New("timed out"), "could not tell how many"},
+		{"the count says none although the box was found", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 0"), "could not tell"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			shot, _ := scaledShot(t, 100, 200, 3, box)
+			e, client, fp := redactExecutor(t, shot, box, 100, 200)
+			client.seeErr = c.seeErr
+			err := e.runAssert(context.Background(), aiAssertStep("x"))
+			if c.wantErr == "" {
+				if err != nil || fp.gotImage == nil {
+					t.Fatalf("err = %v, sent %v", err, fp.gotImage != nil)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) || !strings.Contains(err.Error(), "not sent") || fp.gotImage != nil {
+				t.Fatalf("err = %v, sent %v; want a refusal that names %q", err, fp.gotImage != nil, c.wantErr)
+			}
+		})
+	}
+}
+
+// A selector that matches nothing has nothing to leak: it is skipped with a line saying so, the other rules still apply, and the picture goes.
+func TestARedactSelectorThatMatchesNothingIsSkippedWithAWarning(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	shot, region := scaledShot(t, 100, 200, 3, box)
+	e, client, fp := redactExecutor(t, shot, box, 100, 200)
+	e.aiCfg.Redact = []config.RedactRule{{Selector: "#typo"}, {Selector: "#card_number"}}
+	calls := 0
+	client.boundsFor = func(sel probelink.SelectorParam) (probelink.BoundsResult, error) {
+		calls++
+		if sel.Text == "#typo" {
+			return probelink.BoundsResult{}, notFoundError()
+		}
+		return box, nil
+	}
+	out := captureStdout(t, func() {
+		if err := e.runAssert(context.Background(), aiAssertStep("x")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, `"#typo" matches nothing`) {
+		t.Errorf("no warning in %q", out)
+	}
+	got, err := png.Decode(bytes.NewReader(fp.gotImage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isColour(got.At(region.Min.X+1, region.Min.Y+1), color.RGBA{A: 255}) {
+		t.Error("the other rule did not redact its widget")
+	}
+	if calls != 2 {
+		t.Errorf("selector lookups = %d, want both rules asked", calls)
 	}
 }

@@ -111,3 +111,45 @@ func TestScreenshotInfoReadsTheViewSize(t *testing.T) {
 		})
 	}
 }
+
+// FP-314: a private capture goes into the folder it is given as a file only the user can read, and nothing goes to the report folder.
+func TestScreenshotInfoPrivateSavesOnlyInThePrivateFolder(t *testing.T) {
+	t.Chdir(t.TempDir())
+	data := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	cl := screenshotServer(t, `{"path":"/d/a_1.png","data":"`+data+`","logicalWidth":402,"logicalHeight":874}`, nil)
+	dir, err := os.MkdirTemp("", "probe-private-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	info, err := ScreenshotPrivate(context.Background(), cl, "a", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(info.Path) != dir {
+		t.Errorf("saved in %q, want %q", filepath.Dir(info.Path), dir)
+	}
+	if st, err := os.Stat(info.Path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("file: %v, %v; want mode 0600", st, err)
+	}
+	if info.ViewWidth != 402 || info.ViewHeight != 874 {
+		t.Errorf("view = %v x %v", info.ViewWidth, info.ViewHeight)
+	}
+	if entries, _ := os.ReadDir("reports"); len(entries) != 0 {
+		t.Errorf("the report folder was written: %v", entries)
+	}
+}
+
+// A client that has no private save is an error, not a quiet save in the report folder.
+func TestScreenshotPrivateWithAClientThatCannotIsAnError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	data := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	cl := screenshotServer(t, `{"path":"/d/a_1.png","data":"`+data+`"}`, nil)
+	var plain ProbeClient = struct{ ProbeClient }{cl}
+	if _, err := ScreenshotPrivate(context.Background(), plain, "a", t.TempDir()); err == nil {
+		t.Fatal("no error")
+	}
+	if entries, _ := os.ReadDir("reports"); len(entries) != 0 {
+		t.Errorf("the report folder was written: %v", entries)
+	}
+}
