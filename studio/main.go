@@ -86,7 +86,7 @@ func main() {
 			Appearance: mac.NSAppearanceNameDarkAqua,
 			About: &mac.AboutInfo{
 				Title:   "FlutterProbe Studio",
-				Message: "Visual ProbeScript test authoring with embedded device view.\n\nCopyright © 2026 Alpha Wave Systems",
+				Message: aboutMessage(Version),
 			},
 		},
 	})
