@@ -1246,17 +1246,19 @@
   {
    "method": "StartRecording",
    "category": "runControl",
-   "does": "Tells the agent to record interactions as ProbeScript.",
+   "does": "Tells the agent to record interactions as ProbeScript; reads defaults.record_keep_pauses from the workspace's probe.yaml.",
    "callers": [
     "window",
     "bridge"
    ],
    "touches": [
-    "devices"
+    "devices",
+    "files"
    ],
    "confirm": "none",
    "tests": [
-    "TestStartRecordingNeedsAWebSocketConnection"
+    "TestStartRecordingNeedsAWebSocketConnection",
+    "TestARecordingKeepsThePausesWhenTheWorkspaceAsksFor"
    ]
   },
   {
