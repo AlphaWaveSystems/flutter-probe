@@ -194,41 +194,37 @@ void main() {
       expect(_unsupported(c)['error'], contains('Row'));
     });
 
-    testWidgets('hint, label and helper as strings and as widgets',
-        (tester) async {
+    testWidgets('hint, label and helper as strings and as widgets', (tester) async {
+      // The widget forms of hint (Flutter 3.32) and helper (3.22) are newer than the agent's floor, so the decorations are built through Function.apply: a Flutter
+      // that does not have the parameter skips this test instead of failing to compile it.
+      InputDecoration widgets(Widget hint, Widget label, Widget helper) =>
+          Function.apply(InputDecoration.new, [], {#hint: hint, #label: label, #helper: helper}) as InputDecoration;
+      late InputDecoration w;
+      late InputDecoration x;
+      try {
+        w = widgets(const Text('Widget hint'), const Text('Widget label'), const Text('Widget helper'));
+        x = widgets(const Row(children: [Text('h')]), const Row(children: [Text('l')]), const Row(children: [Text('p')]));
+      } on NoSuchMethodError {
+        markTestSkipped('this Flutter has no widget form of InputDecoration.hint');
+        return;
+      }
       await _show(
           tester,
           Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-                key: const ValueKey('s'),
-                decoration: const InputDecoration(
-                    hintText: 'you@example.invalid',
-                    labelText: 'Email',
-                    helperText: 'We never share it')),
-            TextField(
-                key: const ValueKey('w'),
-                decoration: const InputDecoration(
-                    hint: Text('Widget hint'),
-                    label: Text('Widget label'),
-                    helper: Text('Widget helper'))),
-            TextField(
-                key: const ValueKey('x'),
-                decoration: const InputDecoration(
-                    hint: Row(children: [Text('h')]),
-                    label: Row(children: [Text('l')]),
-                    helper: Row(children: [Text('p')]))),
+            const TextField(
+                key: ValueKey('s'), decoration: InputDecoration(hintText: 'you@example.invalid', labelText: 'Email', helperText: 'We never share it')),
+            TextField(key: const ValueKey('w'), decoration: w),
+            TextField(key: const ValueKey('x'), decoration: x),
           ]));
       final s = await _field(tester, 's');
-      expect([s['hint'], s['label'], s['helper']],
-          ['you@example.invalid', 'Email', 'We never share it']);
-      final w = await _field(tester, 'w');
-      expect([w['hint'], w['label'], w['helper']],
-          ['Widget hint', 'Widget label', 'Widget helper']);
-      final x = await _field(tester, 'x');
-      expect([x['hint'], x['label'], x['helper']], [null, null, null]);
+      expect([s['hint'], s['label'], s['helper']], ['you@example.invalid', 'Email', 'We never share it']);
+      final wf = await _field(tester, 'w');
+      expect([wf['hint'], wf['label'], wf['helper']], ['Widget hint', 'Widget label', 'Widget helper']);
+      final xf = await _field(tester, 'x');
+      expect([xf['hint'], xf['label'], xf['helper']], [null, null, null]);
       for (final p in ['hint', 'label', 'helper']) {
-        expect(_supports(x), isNot(contains(p)), reason: p);
-        expect(_unsupported(x)[p], contains('Row'), reason: p);
+        expect(_supports(xf), isNot(contains(p)), reason: p);
+        expect(_unsupported(xf)[p], contains('Row'), reason: p);
       }
     });
 
