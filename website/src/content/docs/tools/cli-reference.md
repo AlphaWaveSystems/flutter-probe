@@ -296,7 +296,10 @@ Record user interactions and generate ProbeScript.
 ```bash
 probe record --device <UDID> --output tests/my_flow.probe
 probe record --timeout 60s -o tests/flow.probe
+probe record --keep-pauses -o tests/flow.probe   # write your pauses as `wait N seconds`
 ```
+
+Your pauses between actions are not written as sleeps by default: a gap of more than 2 seconds writes nothing, or `wait until "X" appears` before a tap on X. `--keep-pauses` (or `defaults.record_keep_pauses: true` in `probe.yaml`) writes the old `wait N seconds` instead.
 
 ## probe prefs
 

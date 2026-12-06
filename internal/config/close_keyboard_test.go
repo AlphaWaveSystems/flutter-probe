@@ -56,3 +56,29 @@ func TestScreenshotSourceIsReadFromTheFile(t *testing.T) {
 		})
 	}
 }
+
+// FP-318: defaults.record_keep_pauses is read from probe.yaml, and is off unless it is set.
+func TestRecordKeepPausesIsReadFromTheFile(t *testing.T) {
+	for _, c := range []struct {
+		name, yaml string
+		want       bool
+	}{
+		{"on", "defaults:\n  record_keep_pauses: true\n", true},
+		{"off", "defaults:\n  record_keep_pauses: false\n", false},
+		{"absent", "defaults:\n  timeout: 30s\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "probe.yaml")
+			if err := os.WriteFile(path, []byte(c.yaml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Defaults.RecordKeepPauses != c.want {
+				t.Errorf("record_keep_pauses = %v; want %v", cfg.Defaults.RecordKeepPauses, c.want)
+			}
+		})
+	}
+}

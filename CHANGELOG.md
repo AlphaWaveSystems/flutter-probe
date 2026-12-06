@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed (behaviour)
 
 - Studio now refuses to connect to an agent with a different **major** version, as `probe test` does. Studio sent no version before, so it connected to any agent. Every released version is 0.x today, so no combination that exists is refused; read this before you run a 1.x agent with a 0.x Studio (or the other way round): it is refused where it connected before. The error still uses the CLI's wording ("incompatible versions: CLI v... and agent v... have different major versions"), where "CLI" is Studio. A minor or patch difference only warns.
+- **The recorder no longer writes your pauses as `wait N seconds` (FP-318).** Both `probe record` and Studio's recorder (one shared mapping, `internal/scriptgen`) wrote a `wait N seconds` step for every gap of more than 2 seconds between two of your actions, so a recording was as slow as you were and said nothing about what it waited for. A pause now writes nothing, except before a tap or a long press on a known element, where it writes `wait until "X" appears` for that element. To get the old steps back, set `defaults.record_keep_pauses: true` in `probe.yaml` or pass `probe record --keep-pauses`; off by default. Old recordings still run unchanged: `wait N seconds` is still a step.
 
 ### Fixed
 
