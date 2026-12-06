@@ -1356,8 +1356,16 @@ func (a *App) executeRun(runCtx context.Context, path string, sel runSelection, 
 	if conn == nil {
 		return nil, errNotConnected
 	}
-	if _, err := a.workspaceConfig(); err != nil {
+	wsCfg, err := a.workspaceConfig()
+	if err != nil {
 		return nil, err // the workspace's probe.yaml cannot be read now: no run on settings from somewhere else
+	}
+	// The text matching mode, the keyboard rule and the screenshot source are those of the workspace that is open when the run starts (FP-284), read
+	// from its probe.yaml now and not from the connection, which keeps the file it was made with when the workspace changes under it. They are set
+	// both ways, so a setting the open workspace does not have is not left from the last one. An unknown screenshot_source is an error before
+	// anything starts.
+	if err := runner.ApplyRunSettings(wsCfg.Defaults, runner.RunSettingFlags{}); err != nil {
+		return nil, err
 	}
 	a.setConfirmRun(runCtx)
 	defer a.clearConfirmRun()
