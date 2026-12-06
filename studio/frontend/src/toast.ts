@@ -1,7 +1,7 @@
 // Lightweight non-blocking notification helper. Toasts auto-dismiss; the
 // container is rendered in index.html and stays anchored to the bottom right.
 
-export type ToastKind = "info" | "success" | "error";
+export type ToastKind = "info" | "success" | "error" | "warning";
 
 export function toast(message: string, kind: ToastKind = "info", durationMs = 3500): void {
   const container = document.getElementById("toast-container");

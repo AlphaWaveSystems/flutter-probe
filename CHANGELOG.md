@@ -6,10 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Studio: the version is shown in the top bar and in About, and connecting to an agent of another version shows a warning, with the check `probe test` runs (the agent in the app and Studio are released together). The warning is shown on every way of connecting (a device, a WiFi address, a discovered device with a typed or a saved token, a paired one), once, when the connection is made. Studio used to send no version, so it never warned. A development build, or an agent that reports no version, shows none. (FP-302)
+
 ### Changed
 
 - Website: the home page has a "New in 0.34" section (Maestro migration and the compatibility table, the new selector forms, device screenshots, the keyboard-cover failure, two devices without a port, the device as steps, recipes and HTTP calls, and a pointer to the behaviour changes). It is shown only while the released version is 0.34.x. The feature cards and the migration section name the match percentage, sharding over devices, device steps and the Maestro config conversion. Docs only.
 - Studio: **Save as step** writes PATCH, HEAD and OPTIONS requests (it refused them) and the headers typed in the Send panel as `with header "Name: value"`. The value of a credential header (Authorization, Proxy-Authorization, Cookie, an API key or a token header) is always a `${PROBE_SAVED_NAME}` variable, never the value; an address in any other header (a `Referer`) is written by the rule of the address box, and a header value the save cannot classify (every header except the standard structural ones, and those whose value is not structural: a word over 16 characters, a run of more than six digits, over 200 characters) is written as typed with a comment above the step and a note in the status line that name the header and never the value; a name that is not a token or looks like a credential, a control or invisible character, a `${NAME}` or `<name>` and text shaped like `name:password@host` in a header stop the save. The README and the Studio page said the step had no headers and only four methods; they now say what it does. (FP-291)
+
+### Changed (behaviour)
+
+- Studio now refuses to connect to an agent with a different **major** version, as `probe test` does. Studio sent no version before, so it connected to any agent. Every released version is 0.x today, so no combination that exists is refused; read this before you run a 1.x agent with a 0.x Studio (or the other way round): it is refused where it connected before. The error still uses the CLI's wording ("incompatible versions: CLI v... and agent v... have different major versions"), where "CLI" is Studio. A minor or patch difference only warns.
 
 ### Fixed
 

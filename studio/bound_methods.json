@@ -1315,6 +1315,20 @@
    ]
   },
   {
+   "method": "StudioVersion",
+   "category": "ui",
+   "does": "The version of this Studio, for the top bar.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [],
+   "confirm": "none",
+   "tests": [
+    "TestAboutShowsTheVersion"
+   ]
+  },
+  {
    "method": "TakeScreenshot",
    "category": "device",
    "does": "One PNG of the connected device.",
