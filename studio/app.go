@@ -1173,10 +1173,10 @@ func (a *App) GetWidgetTree() (string, error) {
 	return client.DumpWidgetTree(ctx)
 }
 
-// startFrameSource starts the old per-connection capture loop, unless the shared device view is on: then the
+// startFrameSource starts the old per-connection capture loop, unless this connection gets the shared device view: then the
 // frontend gets its frames from the hub, and the loop would only capture the same screen twice.
 func (a *App) startFrameSource(ctx context.Context, done chan struct{}, client probelink.ProbeClient) {
-	if deviceViewEnabled() {
+	if use, _ := deviceViewFor(client); use {
 		close(done)
 		return
 	}

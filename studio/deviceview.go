@@ -12,15 +12,36 @@ import (
 )
 
 // The shared device view (internal/deviceview) is served by a loopback WebSocket hub that Studio starts for the
-// connected device, and the device pane draws it with the same component the VS Code extension uses. It is off by
-// default: with PROBE_STUDIO_DEVICE_VIEW=1 Studio starts the hub and no longer runs its own capture loop; without it
-// the old loop (a screenshot and widget tree per `device:frame` event) runs as before.
+// connected device, and the device pane draws it with the same component the VS Code extension uses: a click taps the
+// app, a drag swipes, typing types, and a recording takes the taps. The old pane (a screenshot and widget tree per
+// `device:frame` event) shows the screen and forwards nothing.
+//
+// Which one a connection gets is decided per connection (FP-317): the device view for a simulator or an emulator (a
+// WebSocket connection, the one a recording needs too), the old pane for a connection that cannot be clicked from here (a
+// physical phone over HTTP), with the reason in words. PROBE_STUDIO_DEVICE_VIEW=0 keeps the old pane everywhere, and
+// PROBE_STUDIO_DEVICE_VIEW=1 uses the device view for every connection, as the preview did.
 //
 // The hub shares the connection's agent client with test runs, so frames and test steps interleave on one connection.
 
 const deviceViewEnv = "PROBE_STUDIO_DEVICE_VIEW"
 
-func deviceViewEnabled() bool { return os.Getenv(deviceViewEnv) == "1" }
+// deviceViewReasonHTTP is what the pane says when the device view is not used because the connection is not a WebSocket one.
+const deviceViewReasonHTTP = "This pane only shows the phone: a connection over HTTP (a physical phone) cannot be clicked from Studio, and it cannot be recorded here. Use a simulator or an emulator, or `probe record`."
+
+// deviceViewFor says whether a connection gets the device view, and when it does not, why (for the pane to show).
+// reason is "" when the old pane was asked for (PROBE_STUDIO_DEVICE_VIEW=0): the person chose it.
+func deviceViewFor(client probelink.ProbeClient) (use bool, reason string) {
+	switch os.Getenv(deviceViewEnv) {
+	case "0":
+		return false, ""
+	case "1":
+		return true, ""
+	}
+	if _, ok := client.(*probelink.Client); ok {
+		return true, ""
+	}
+	return false, deviceViewReasonHTTP
+}
 
 // DeviceViewInfo is what the frontend needs to connect to the hub. Token is a secret for this connection only: it
 // never leaves the loopback and is not written anywhere.
@@ -28,6 +49,8 @@ type DeviceViewInfo struct {
 	Enabled bool   `json:"enabled"`
 	URL     string `json:"url,omitempty"`
 	Token   string `json:"token,omitempty"`
+	// Reason says, in one line, why this connection got the screenshot pane and not the device view (not set when the person turned it off).
+	Reason string `json:"reason,omitempty"`
 }
 
 // deviceView is the hub running for one connection.
@@ -64,16 +87,17 @@ func (l liveClient) Call(ctx context.Context, method string, params any) (json.R
 func (liveClient) Close() error { return nil }
 
 // GetDeviceView starts (once per connection) the device view hub for the connected device and returns its address.
-// With the feature off it returns {enabled:false} and starts nothing, and the frontend keeps using the old frame loop.
+// For a connection that does not get the device view it returns {enabled:false} (with the reason) and starts nothing,
+// and the frontend keeps using the old frame loop.
 func (a *App) GetDeviceView() (DeviceViewInfo, error) {
-	if !deviceViewEnabled() {
-		return DeviceViewInfo{}, nil
-	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	conn := a.conn
 	if conn == nil {
 		return DeviceViewInfo{}, errNotConnected
+	}
+	if use, reason := deviceViewFor(conn.client); !use {
+		return DeviceViewInfo{Reason: reason}, nil
 	}
 	if conn.view == nil {
 		hub, err := deviceview.New(deviceview.Options{
