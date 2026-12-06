@@ -1737,15 +1737,15 @@ func (e *Executor) runReadWithAI(ctx context.Context, a parser.ActionStep) error
 // step's outcome is known.
 func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (string, []byte, error) {
 	if len(e.aiCfg.Redact) == 0 {
-		info, err := probelink.ScreenshotWithInfo(ctx, e.client, name)
+		path, err := e.client.Screenshot(ctx, name)
 		if err != nil {
 			return "", nil, fmt.Errorf("capture screenshot: %w", err)
 		}
-		imgBytes, err := os.ReadFile(info.Path)
+		imgBytes, err := os.ReadFile(path)
 		if err != nil {
 			return "", nil, fmt.Errorf("read screenshot: %w", err)
 		}
-		return info.Path, imgBytes, nil
+		return path, imgBytes, nil
 	}
 
 	// FP-314: with redact rules the capture is the unredacted picture, so it is taken into a private folder (mode 0700, a 0600 file) outside the
@@ -1759,7 +1759,13 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 	if err != nil {
 		return "", nil, fmt.Errorf("capture screenshot: %w", err)
 	}
-	imgBytes, err := os.ReadFile(info.Path)
+	// The picture is read through a handle on the private folder, by its name in it, so what the agent reported as the path cannot lead outside it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", nil, fmt.Errorf("read screenshot: %w", err)
+	}
+	defer root.Close()
+	imgBytes, err := root.ReadFile(filepath.Base(info.Path))
 	if err != nil {
 		return "", nil, fmt.Errorf("read screenshot: %w", err)
 	}

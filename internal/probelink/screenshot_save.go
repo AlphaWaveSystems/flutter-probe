@@ -91,6 +91,13 @@ func saveScreenshotFileMode(dir, agentPath string, data []byte, fileMode, dirMod
 	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return "", fmt.Errorf("screenshot: %w", err)
 	}
+	// The folder is opened once and the file is made through that handle: the name can only be a name in this folder, and a link put in the folder's place
+	// after this cannot send the write elsewhere.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", fmt.Errorf("screenshot: %w", err)
+	}
+	defer root.Close()
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	for i := 1; i <= 1000; i++ {
@@ -98,8 +105,7 @@ func saveScreenshotFileMode(dir, agentPath string, data []byte, fileMode, dirMod
 		if i > 1 {
 			name = fmt.Sprintf("%s-%d%s", stem, i, ext)
 		}
-		p := filepath.Join(dir, name)
-		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
+		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -109,9 +115,10 @@ func saveScreenshotFileMode(dir, agentPath string, data []byte, fileMode, dirMod
 		_, werr := f.Write(data)
 		cerr := f.Close()
 		if werr != nil || cerr != nil {
-			_ = os.Remove(p)
+			_ = root.Remove(name)
 			return "", fmt.Errorf("screenshot: writing %s: %w", name, errors.Join(werr, cerr))
 		}
+		p := filepath.Join(dir, name)
 		if abs, err := filepath.Abs(p); err == nil {
 			return abs, nil
 		}
