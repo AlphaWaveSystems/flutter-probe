@@ -420,33 +420,47 @@ var structuralHeaders = map[string]bool{
 	"prefer": true, "expect": true, "te": true,
 }
 
-// structuralValue says whether the value of a structural header looks like what the header holds: a short list of short words, numbers and
-// version tokens. Every piece of it (split at spaces, commas, semicolons, brackets, slashes and equals signs) is at most 16 characters and has no
-// run of more than 6 digits, and the whole value is at most 200 characters. A User-Agent such as `MyApp/2.1 QWERTYUIOPASDFGHJKLMNOP`, a Cache-Control
-// such as `no-cache, 7364829105647382910` and a very long value are not: they get the same treatment as a custom header (the note names the header).
-// A secret of 16 characters or fewer, or a number of six digits or fewer, cannot be told from the words of such a header and passes; that is the
-// limit of the list, stated in the docs.
+// structuralValue says whether the value of a structural header looks like what the header holds: a short list of short words, numbers and version
+// tokens. It holds when all of these hold, and nothing else is looked at:
+//   - the value is at most 200 characters;
+//   - every word of it (split at spaces, commas, semicolons, brackets, slashes and equals signs) is at most 16 characters, has no run of more than
+//     6 digits, and does not look like a credential (a letter and a digit, 8 characters or more, as in a build id);
+//   - the long words of the value, the words of 9 characters or more that contain a letter, total at most 24 characters. (A browser's User-Agent has
+//     two or three: `Macintosh`, `AppleWebKit`. Words made only of digits and dots, such as `120.0.0.0`, are version tokens and are not counted.)
+//
+// So `MyApp/2.1 QWERTYUIOPASDFGHJKLMNOP`, `no-cache, 7364829105647382910`, five words of 16 letters and `QWERTYUIOPASDFGH/JKLMNOPQRSTUVWXY` are not
+// structural and get the same treatment as a custom header (the note names the header), while the User-Agent of a browser and of okhttp are. What
+// still passes silently is one word of 16 characters or fewer in a value with no other long word, or long words that total 24 characters or fewer
+// (a base64 string of 12 characters, for example), and six digits or fewer: that is the limit of the list, stated in the docs.
 func structuralValue(v string) bool {
 	if len(v) > 200 {
 		return false
 	}
+	longTotal := 0
 	for _, piece := range strings.FieldsFunc(v, func(r rune) bool { return strings.ContainsRune(" \t,;()[]/=", r) }) {
 		if len(piece) > 16 || looksSecret(piece) {
 			return false
 		}
-		run := 0
+		run, letter := 0, false
 		for _, r := range piece {
-			if r >= '0' && r <= '9' {
+			switch {
+			case r >= '0' && r <= '9':
 				run++
 				if run > 6 {
 					return false
 				}
-			} else {
+			default:
 				run = 0
+				if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+					letter = true
+				}
 			}
 		}
+		if len(piece) >= 9 && letter {
+			longTotal += len(piece)
+		}
 	}
-	return true
+	return longTotal <= 24
 }
 
 // userinfoShaped finds text that looks like a user name and password in front of a host (`name:password@host`), in any spelling: with or without a

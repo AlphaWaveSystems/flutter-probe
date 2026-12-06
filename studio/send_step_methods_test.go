@@ -421,6 +421,9 @@ func TestSaveStepStructuralHeadersAreSilentOnlyForStructuralValues(t *testing.T)
 		"a 4200 character user agent":      {Name: "User-Agent", Value: long},
 		"an accept with a long word":       {Name: "Accept", Value: "application/json, OnlyLettersSecretXYZ"},
 		"many short words, 300 characters": {Name: "Accept", Value: strings.Repeat("ab, ", 75)},
+		"five 16 letter words":             {Name: "User-Agent", Value: "aaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbb,cccccccccccccccc,dddddddddddddddd,eeeeeeeeeeeeeeee"},
+		"two 16 letter words around a /":   {Name: "User-Agent", Value: "QWERTYUIOPASDFGH/JKLMNOPQRSTUVWXY"},
+		"a build id":                       {Name: "User-Agent", Value: "Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/UQ1A.240205.004)"},
 		"a 201 character content type":     {Name: "Content-Type", Value: "text/" + strings.Repeat("a", 200)},
 		"a language with a digit run":      {Name: "Accept-Language", Value: "de-DE, 12345678901"},
 		"an if-none-match with a secret":   {Name: "If-None-Match", Value: `"abc" qwertyuiopasdfghjklzxcvb`},
@@ -430,7 +433,7 @@ func TestSaveStepStructuralHeadersAreSilentOnlyForStructuralValues(t *testing.T)
 			t.Errorf("%s: refused: %v", name, err)
 			continue
 		}
-		if len(s.Typed) != 1 || s.Typed[0] != h.Name || len(s.Lines) < 2 || !strings.Contains(s.Lines[0], ": "+h.Name) {
+		if len(s.Typed) != 1 || s.Typed[0] != h.Name || len(s.Lines) < 2 || !strings.Contains(strings.Join(s.Lines[:len(s.Lines)-1], "\n"), "there: "+h.Name) {
 			t.Errorf("%s: not named: %+v", name, s.Typed)
 		}
 		for _, l := range s.Lines[:len(s.Lines)-1] {
@@ -442,6 +445,9 @@ func TestSaveStepStructuralHeadersAreSilentOnlyForStructuralValues(t *testing.T)
 	// What a real value of these headers looks like stays silent.
 	for _, h := range []SendHeader{
 		{Name: "User-Agent", Value: "probe-test/1.2.3"}, {Name: "User-Agent", Value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"},
+		{Name: "User-Agent", Value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"},
+		{Name: "User-Agent", Value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"},
+		{Name: "User-Agent", Value: "okhttp/4.12.0"},
 		{Name: "Cache-Control", Value: "no-cache, max-age=3600, must-revalidate"}, {Name: "Accept", Value: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"},
 		{Name: "Accept-Language", Value: "de-DE,de;q=0.9,en-US;q=0.8"}, {Name: "If-None-Match", Value: `"abc"`},
 		{Name: "Content-Type", Value: "multipart/form-data; boundary=----abc"}, {Name: "Accept-Encoding", Value: "gzip, deflate, br"},
@@ -477,5 +483,22 @@ func TestSaveStepRefusesUserinfoShapedTextInAHeader(t *testing.T) {
 	// header holds), with the note in a custom one. An email address in From is a placeholder and needs no note.
 	if strings.Join(s.Typed, ",") != "X-Who" || strings.Contains(strings.Join(s.Lines, "\n"), "jane.doe") {
 		t.Errorf("%+v", s)
+	}
+}
+
+// The documented limit of the structural list: what passes without a note, so the docs and the code say the same sentence. A base64 string of 12 characters
+// (`user:pass`) in a User-Agent is one word of 16 characters or fewer with no other long word.
+func TestSaveStepStructuralListKnownLimit(t *testing.T) {
+	for _, v := range []string{"dXNlcjpwYXNz", "abcdefghijklmnop", "probe/1 ABCDEFGHIJKL", "123456 654321"} {
+		s, err := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{{Name: "User-Agent", Value: v}}})
+		if err != nil || len(s.Typed) != 0 {
+			t.Errorf("%q: the documented limit says this passes without a note: err %v, named %v", v, err, s.Typed)
+		}
+	}
+	for _, v := range []string{"abcdefghijklmnopq", "1234567", "probe/1 ABCDEFGHIJKL MNOPQRSTUVWXYZ"} { // 17 characters, 7 digits, long words over 24 characters in all
+		s, _ := buildCallStep(SaveStepInput{Method: "GET", URL: stepURL, Headers: []SendHeader{{Name: "User-Agent", Value: v}}})
+		if len(s.Typed) != 1 {
+			t.Errorf("%q: the documented limit says this gets the note: %v", v, s.Typed)
+		}
 	}
 }
