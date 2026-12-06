@@ -172,8 +172,11 @@ describe("selectorFor", () => {
     assert.equal(quoteString("a\\b"), '"a\\\\b"');
     assert.equal(quoteString("l1\nl2\tx\r\n"), '"l1\\nl2\\tx\\n"');
   });
-  it("keeps unicode keys and trims text", () => {
-    assert.equal(selectorFor({ ...base, key: "botão_1" }), "#botão_1");
+  it("writes an #id only for an ASCII key, and trims text", () => {
+    // FP-292: a key with a character outside ASCII falls back, since the JavaScript engine and the lexer disagree about which of them are letters.
+    assert.equal(selectorFor({ ...base, key: "botão_1" }), '"Container"');
+    assert.equal(selectorFor({ ...base, key: "botão_1", text: "Salvar" }), '"Salvar"');
+    assert.equal(selectorFor({ ...base, key: "botao_1" }), "#botao_1");
     assert.equal(selectorFor({ ...base, text: "  Hi  " }), '"Hi"');
   });
 });

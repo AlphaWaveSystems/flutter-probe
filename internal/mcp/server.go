@@ -562,7 +562,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "list_files",
-		Description: "List the .probe test files under a directory (or one file), one path per line, sorted. Walks the directory itself; hidden directories, node_modules and build are not entered, list_files does not enter them while run_tests does run tests in them; a folder or link it could not read is named after the list with the reason (up to 10, the rest counted), a directory that is not under the working directory is refused, and an answer is cut at 5000 files.",
+		Description: "List the .probe test files under a directory (or one file), one path per line, sorted. Walks the directory itself; hidden directories, node_modules and build are not entered, list_files does not enter them while run_tests does run tests in them; a folder it could not open, or a .probe link it does not list (broken, outside the working directory, not a file), is named after the list under \"Not listed:\" with the reason of each (up to 10, the rest counted), a directory that is not under the working directory is refused, and an answer is cut at 5000 files.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{

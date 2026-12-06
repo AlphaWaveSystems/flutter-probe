@@ -487,17 +487,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if n, _ := cmd.Flags().GetInt("retry-failed"); n > 0 {
 		cfg.Defaults.RetryFailedTests = n
 	}
-	if ml, _ := cmd.Flags().GetBool("match-loose"); ml || strings.EqualFold(cfg.Defaults.Match, "loose") {
-		runner.SetLooseMatching(true)
-	}
-	if ck, _ := cmd.Flags().GetBool("close-keyboard-before-action"); ck || cfg.Defaults.CloseKeyboard {
-		runner.SetCloseKeyboardBeforeAction(true)
-	}
-	if err := applyScreenshotSource(cmd, cfg); err != nil {
+	if err := applyRunSettings(cmd, cfg); err != nil {
 		return err
-	}
-	if mw, _ := cmd.Flags().GetBool("match-whole"); mw || strings.EqualFold(cfg.Defaults.Match, "whole") {
-		runner.SetWholeMatching(true)
 	}
 	if ce, _ := cmd.Flags().GetBool("crash-evidence"); ce {
 		cfg.Defaults.CrashEvidence = true
@@ -1976,17 +1967,16 @@ func pickLocalDevice(serial string, platform device.Platform, iosPref, androidPr
 	return serial, platform, nil
 }
 
-// applyScreenshotSource sets what screenshots show (FP-278): --screenshot-source wins over defaults.screenshot_source, and a value that is not auto,
+// applyRunSettings sets the text matching mode, the keyboard rule and the screenshot source from the flags and probe.yaml, through the function
+// a Studio run uses too (runner.ApplyRunSettings). --screenshot-source wins over defaults.screenshot_source (FP-278), and a value that is not auto,
 // device or app is an error before any device is touched.
-func applyScreenshotSource(cmd *cobra.Command, cfg *config.Config) error {
-	src, _ := cmd.Flags().GetString("screenshot-source")
-	if src == "" {
-		src = cfg.Defaults.ScreenshotSource
-	}
-	if err := runner.SetScreenshotSource(src); err != nil {
-		return fmt.Errorf("screenshot source (--screenshot-source or defaults.screenshot_source): %w", err)
-	}
-	return nil
+func applyRunSettings(cmd *cobra.Command, cfg *config.Config) error {
+	var f runner.RunSettingFlags
+	f.MatchLoose, _ = cmd.Flags().GetBool("match-loose")
+	f.MatchWhole, _ = cmd.Flags().GetBool("match-whole")
+	f.CloseKeyboard, _ = cmd.Flags().GetBool("close-keyboard-before-action")
+	f.ScreenshotSrc, _ = cmd.Flags().GetString("screenshot-source")
+	return runner.ApplyRunSettings(cfg.Defaults, f)
 }
 
 // agentPortIsDefault reports whether the agent port is the default one, which a run may move away from when it is taken. A port the person set (agent.port,

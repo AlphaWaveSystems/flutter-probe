@@ -27,8 +27,8 @@ var skippedDirs = map[string]bool{"node_modules": true, "build": true}
 // in), after symbolic links are resolved. Hidden folders, node_modules and build below the given path are not entered. A symbolic link to a folder
 // is not followed; a symbolic link to a .probe file is listed when the file it points to lies inside the working directory.
 //
-// What the walk cannot read is not hidden: a folder below the path that cannot be opened, and a .probe link that cannot be listed (broken, outside
-// the working directory, not a file), are named after the list with the reason, up to maxNamedSkips, and the rest are counted. The list itself
+// What the walk does not list is not hidden: a folder below the path that cannot be opened, and a .probe link that is not listed (broken, outside
+// the working directory, not a file), are named after the list with the reason of each, up to maxNamedSkips, and the rest are counted. The list itself
 // still succeeds. A hidden folder, node_modules and build are left out by rule and not named (run_tests, which runs the tests, does enter them).
 func (s *Server) listFiles(id any, path string) *mcpResponse {
 	text, err := listProbeFiles(path)
@@ -130,7 +130,7 @@ func listProbeFiles(path string) (string, error) {
 		if len(shown) > maxNamedSkips {
 			shown = shown[:maxNamedSkips]
 		}
-		notes = "\nNot listed, could not be read: " + strings.Join(shown, "; ")
+		notes = "\nNot listed: " + strings.Join(shown, "; ")
 		if more := len(skipped) - len(shown); more > 0 {
 			notes += fmt.Sprintf("; and %d more", more)
 		}

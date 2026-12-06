@@ -195,7 +195,7 @@ func TestListFilesSymbolicLinks(t *testing.T) {
 	}
 	// The three links that are not listed are named with the reason (the dir-link is a folder by rule, not named).
 	want := "tests/file-link.probe\ntests/real.probe\ntests/sub/inner.probe\n" +
-		"Not listed, could not be read: tests/dangling.probe (link that cannot be resolved: no such file or directory); " +
+		"Not listed: tests/dangling.probe (link that cannot be resolved: no such file or directory); " +
 		"tests/link-to-dir.probe (link that does not point to a file); tests/out-link.probe (link that points outside the working directory)"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -272,7 +272,7 @@ func TestListFilesNamesAFolderItCannotRead(t *testing.T) {
 	if isErr {
 		t.Fatalf("a folder below the path that cannot be read must not fail the listing: %q", got)
 	}
-	want := "tests/a.probe\ntests/open/b.probe\nNot listed, could not be read: tests/locked (permission denied)"
+	want := "tests/a.probe\ntests/open/b.probe\nNot listed: tests/locked (permission denied)"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -325,8 +325,31 @@ func TestListFilesWithOnlyUnreadableFoldersStillSaysNoFilesAndNamesThem(t *testi
 		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
 	}
 	got, isErr := listFilesCall(t, `{"path":"tests"}`)
-	want := "No .probe files found under tests\nNot listed, could not be read: tests/locked (permission denied)"
+	want := "No .probe files found under tests\nNot listed: tests/locked (permission denied)"
 	if isErr || got != want {
 		t.Errorf("got %q error=%v\nwant %q", got, isErr, want)
+	}
+}
+
+// The named entries are sorted as strings, not in the order the walk met them. "a/x" (a folder below "a") is met before "a-b.probe" because the walk
+// reads a directory's names in order and "a" comes before "a-b.probe"; as strings "a-b.probe" comes first, because '-' sorts before '/'.
+func TestListFilesNamesTheSkippedEntriesInStringOrder(t *testing.T) {
+	isolate(t)
+	put(t, "tests/a/x/hidden.probe")
+	put(t, "tests/b.probe")
+	if err := os.Chmod("tests/a/x", 0o000); err != nil {
+		t.Skip("cannot take permissions away:", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod("tests/a/x", 0o755) })
+	if _, err := os.ReadDir("tests/a/x"); err == nil {
+		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
+	}
+	if err := os.Symlink(filepath.Join("tests", "gone.probe"), "tests/a-b.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	got, _ := listFilesCall(t, `{"path":"tests"}`)
+	want := "tests/b.probe\nNot listed: tests/a-b.probe (link that cannot be resolved: no such file or directory); tests/a/x (permission denied)"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
