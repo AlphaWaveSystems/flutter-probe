@@ -376,3 +376,46 @@ func TestListFilesCannotBeLedOutByALinkSwappedInAfterTheCheck(t *testing.T) {
 		t.Errorf("want an error for a folder that became a link to the outside, got %q", got)
 	}
 }
+
+// A link whose absolute target is on another volume (a UNC share, another drive) is called outside without the target being resolved: resolving a UNC path
+// makes Windows open a connection to the host the link names. The volumes are stood in for here (the real names are empty on this system), and the
+// count of resolutions shows that none was made for the link on the other volume.
+func TestListFilesDoesNotResolveATargetOnAnotherVolume(t *testing.T) {
+	dir := isolate(t)
+	put(t, "tests/real.probe")
+	if err := os.Symlink(filepath.Join(dir, "tests", "real.probe"), "tests/inside.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	if err := os.Symlink("/remote-host/share/secret.probe", "tests/remote.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	prevVol, prevEval := volumeName, evalSymlinks
+	t.Cleanup(func() { volumeName, evalSymlinks = prevVol, prevEval })
+	volumeName = func(p string) string {
+		if strings.HasPrefix(p, "/remote-host/") {
+			return `\\remote-host\share`
+		}
+		return ""
+	}
+	var resolved []string
+	evalSymlinks = func(p string) (string, error) {
+		resolved = append(resolved, p)
+		return prevEval(p)
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if isErr {
+		t.Fatalf("error %q", got)
+	}
+	want := "tests/inside.probe\ntests/real.probe\nNot listed: tests/remote.probe (link that points outside the working directory)"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	for _, p := range resolved {
+		if strings.HasPrefix(p, "/remote-host/") {
+			t.Errorf("the target %q on another volume was resolved", p)
+		}
+	}
+	if len(resolved) == 0 {
+		t.Errorf("the link inside was not resolved either, so the count proves nothing")
+	}
+}

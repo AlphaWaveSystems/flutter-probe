@@ -175,6 +175,21 @@ func listProbeFiles(path string) (string, error) {
 	return out + notes, nil
 }
 
+// volumeName and evalSymlinks are the system's, as variables so a test can stand in for a Windows volume (the table below runs on every system) and count
+// the resolutions. They are never set in the server.
+var (
+	volumeName   = filepath.VolumeName
+	evalSymlinks = filepath.EvalSymlinks
+)
+
+// volumesDiffer reports whether two volume names (filepath.VolumeName of a target and of the working directory) name different volumes. A drive letter and
+// a UNC share compare without regard to case, as Windows does. An extended path (\\?\C:) or a device path (\\.\C:) has the prefix in its volume name, so
+// it differs from C: and counts as outside, which is the safe side (a target inside the working directory written in that form is not listed). On Linux and
+// macOS both names are empty and the answer is false. Compiled and vetted for Windows, not run there.
+func volumesDiffer(target, root string) bool {
+	return !strings.EqualFold(target, root)
+}
+
 // errOutsideRoot is the answer of statLinkInRoot for a link whose target is not inside the working directory.
 var errOutsideRoot = errors.New("link target is outside the working directory")
 
@@ -191,9 +206,14 @@ func statLinkInRoot(rootDir *os.Root, root, p string) (fs.FileInfo, error) {
 		if rerr != nil || !filepath.IsAbs(target) {
 			return nil, errOutsideRoot
 		}
+		// A target on another volume (another drive, a UNC share, a device path) is outside, and is not looked at: resolving a UNC path would make
+		// Windows open a connection to the host the link names.
+		if volumesDiffer(volumeName(target), volumeName(root)) {
+			return nil, errOutsideRoot
+		}
 		// The target's own path is resolved only to find where it lies under the root (a temporary folder may be reached through a link, as on macOS);
 		// what is read is then read through the root, so a link swapped in after this cannot lead out of it.
-		t, eerr := filepath.EvalSymlinks(target)
+		t, eerr := evalSymlinks(target)
 		if eerr != nil {
 			return nil, eerr
 		}
