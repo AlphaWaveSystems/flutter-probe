@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Added (FP-326): `probe.read_field` and the capability `field_checks`. For the field a selector names (the field itself, the `EditableText` inside it, or a `Text` of its decoration) it answers the error, hint, label, helper, counter, max length, enabled and checked state and value, and which of them the widget can report at all (`supports`, with the reason for the rest in `unsupported`): `error: null` for a field with no error and for a widget with none to read are told apart. An obscured field never returns its value. The call is new, so an older host is unaffected; a host that asks an older agent finds no `field_checks` in the handshake. `CupertinoCheckbox` now has a checked state (`is checked` and `tap ... checked` read it).
 
 ## 0.34.0 - 2026-12-05
 - Capabilities reported in the `probe.ping` handshake since 0.33.0: `type_at_caret` (FP-279), `selector_state` (FP-259), `selector_chains` (FP-241), `text_match` (FP-258) and `launch_arguments` (FP-262). The CLI refuses a step that needs one an older agent does not report, except bare `type`, which falls back to replacing the text and warns.

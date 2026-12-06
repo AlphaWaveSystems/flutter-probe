@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Agent: `probe.read_field` and the capability `field_checks` (FP-326, part 1 of the field checks)**: the agent can read what a form field says about itself, for the field a selector names (the field, the `EditableText` inside it, or a `Text` of its decoration): the error (the validator's, `errorText`, an `error` widget's text, or a checkbox's `isError` flag), hint, label, helper, counter as shown, max length, enabled, checked and the value (never of an obscured field). A property a widget cannot have is reported as unsupported, which is not the same as "has none". The call is additive: nothing in `probe test` uses it yet (the ProbeScript steps are the next part), and `CupertinoCheckbox` gains a checked state. See `docs/compat/MATRIX.md`.
 - Studio: the version is shown in the top bar and in About, and connecting to an agent of another version shows a warning, with the check `probe test` runs (the agent in the app and Studio are released together). The warning is shown on every way of connecting (a device, a WiFi address, a discovered device with a typed or a saved token, a paired one), once, when the connection is made. Studio used to send no version, so it never warned. A development build, or an agent that reports no version, shows none. (FP-302)
 
 ### Changed
