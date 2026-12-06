@@ -9,7 +9,40 @@ describe("placeStep", () => {
     assert.deepEqual(placeStep(file, 7), { after: 7, indent: "  " });
   });
   it("goes under a test header, at two spaces", () => {
-    assert.deepEqual(placeStep(file, 4), { after: 4, indent: "  " });
+    assert.deepEqual(placeStep(['test "one"', '  open the app', '  tap "A"'], 1), { after: 1, indent: "  " });
+  });
+  // FP-319: the tags of a test are the first indented line under the header; a step between the header and them turns them into a step.
+  it("on a test header whose tags are on the next line: after the tags, not between", () => {
+    assert.deepEqual(placeStep(file, 4), { after: 5, indent: "  " });
+    assert.deepEqual(placeStep(['test "t"', "  @smoke @ui", "  open the app"], 1), { after: 2, indent: "  " });
+  });
+  it("on a blank or comment line between the header and the tags: after the tags", () => {
+    assert.deepEqual(placeStep(['test "t"', "", "  # why", "  @smoke", "  open the app"], 2), { after: 4, indent: "  " });
+    assert.deepEqual(placeStep(['test "t"', "", "  # why", "  @smoke", "  open the app"], 3), { after: 4, indent: "  " });
+  });
+  it("on the tag line itself and below it: unchanged", () => {
+    assert.deepEqual(placeStep(file, 5), { after: 5, indent: "  " });
+    assert.deepEqual(placeStep(['test "t"', "  @smoke", "", "  open the app"], 3), { after: 3, indent: "  " });
+  });
+  it("tags with a comment, a deeper indent, or on the header's own line", () => {
+    assert.deepEqual(placeStep(['test "t"', "    @smoke  # slow", "    open the app"], 1), { after: 2, indent: "    " });
+    assert.deepEqual(placeStep(['test "t" @smoke', "  open the app"], 1), { after: 1, indent: "  " });
+  });
+  it("a first body line that only looks like tags is not skipped: a step, or an @ in a string", () => {
+    assert.deepEqual(placeStep(['test "t"', '  tap "@smoke"', "  open the app"], 1), { after: 1, indent: "  " });
+    assert.deepEqual(placeStep(['test "t"', "  @smoke tap", "  open the app"], 1), { after: 1, indent: "  " });
+  });
+  it("the body indent of the header case follows the body (four spaces, a tab) and an empty test gets the file's indent", () => {
+    assert.deepEqual(placeStep(['test "t"', "    open the app"], 1), { after: 1, indent: "    " });
+    assert.deepEqual(placeStep(['test "a"', "\topen the app", 'test "b"'], 3), { after: 3, indent: "\t" });
+    assert.deepEqual(placeStep(['test "a"', "\topen the app", "", 'test "b"'], 4), { after: 4, indent: "\t" });
+    assert.deepEqual(placeStep(['test "t"'], 1), { after: 1, indent: "  " });
+  });
+  it("tags apply to a test only: a recipe or a hook header is not skipped over a line that looks like tags", () => {
+    assert.deepEqual(placeStep(['recipe "r"', "  @smoke", "  tap \"a\""], 1), { after: 1, indent: "  " });
+  });
+  it("the tags of the next test are not taken for the tags of an empty one", () => {
+    assert.deepEqual(placeStep(['test "a"', "", 'test "b"', "  @smoke", "  tap \"x\""], 1), { after: 1, indent: "  " });
   });
   it("keeps a deeper indent", () => {
     const f = ['test "x"', "  if visible \"a\"", "    tap \"a\""];

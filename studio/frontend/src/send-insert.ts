@@ -27,5 +27,28 @@ export function placeStep(lines: string[], cursor: number): Place | { reason: st
   while (header >= 0 && !(code(header) && !/^\s/.test(lines[header]))) header--;
   if (header < 0 || !HEADER.test(lines[header])) return { reason: "Put the cursor inside a test first: the line above it is not in a test." };
   const lead = /^\s*/.exec(lines[anchor])![0];
-  return { after: at, indent: lead.length > 0 ? lead : "  " };
+  if (anchor !== header) return { after: at, indent: lead.length > 0 ? lead : "  " };
+  // The cursor is on the header (or on blank and comment lines right under it): the new lines are the first of the body. A test may carry its tags on
+  // the first indented line under the header (`test "t"` then `  @smoke @ui`): the parser reads that line as tags only when it is the first one of the
+  // body, so the new lines go after it, never between the header and the tags (FP-319).
+  let first = -1;
+  for (let i = header + 1; i < lines.length; i++) {
+    if (code(i)) {
+      first = i;
+      break;
+    }
+  }
+  const indented = first >= 0 && /^\s/.test(lines[first]);
+  const bodyLead = indented ? /^\s*/.exec(lines[first])![0] : fileIndent(lines);
+  if (indented && /^test\b/i.test(lines[header]) && TAGS.test(lines[first])) return { after: first + 1, indent: bodyLead };
+  return { after: at, indent: bodyLead };
+}
+
+/** One tag line: `@name` words and nothing else, with an optional comment (the line a test keeps its tags on). */
+const TAGS = /^\s+@\S+(?:\s+@\S+)*\s*(?:#.*)?$/;
+
+/** What a body of an empty test is indented with: a tab when the file indents with tabs, two spaces otherwise. */
+function fileIndent(lines: string[]): string {
+  const first = lines.find((l) => /^\s+\S/.test(l) && !l.trimStart().startsWith("#"));
+  return first && first.startsWith("\t") ? "\t" : "  ";
 }

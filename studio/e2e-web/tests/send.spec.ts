@@ -381,6 +381,25 @@ test.describe("Send request (fake backends on 127.0.0.1)", () => {
     }
   });
 
+  test("sr-13 Save as step with the cursor on a test header goes after the test's tags, never between the header and them (FP-319)", async ({ page }) => {
+    const b = await backend();
+    try {
+      await openSendWithFile(page); // counter.probe: `test "counter increments and resets"` with `@smoke` on the next line; the cursor is on line 1
+      await fill(page, `${b.url}/ok`, { method: "GET" });
+      await page.click("#btn-send-save");
+      await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
+      const lines = (await editorLines(page)).map((l) => l.replace(/\u00a0/g, " "));
+      expect(lines[0]).toContain('test "counter increments and resets"');
+      expect(lines[1].trim(), "the tags stay the first line under the header").toBe("@smoke");
+      expect(lines[2]).toContain("call GET");
+      const diagnostics = (await app<{ severity: number; message: string }[] | null>(page, "Lint", lines.join("\n"))) ?? [];
+      expect(diagnostics.filter((d) => d.severity === 1)).toEqual([]);
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + "/fp319-after-tags.png" });
+    } finally {
+      await b.close();
+    }
+  });
+
   test("sr-11 Save as step inserts once for a double click, and nothing without a file or outside a test", async ({ page }) => {
     const b = await backend();
     try {
