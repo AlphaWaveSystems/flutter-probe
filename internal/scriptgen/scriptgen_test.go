@@ -557,3 +557,66 @@ func TestAStepThatNeedsASelectorIsACommentWhenNoneCanBeWritten(t *testing.T) {
 		}
 	}
 }
+
+// FP-318: what a recording writes for an idle gap.
+func TestPause(t *testing.T) {
+	tapText := map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "text", "text": "Sign In"}}
+	tapID := map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "id", "text": "login_button"}}
+	long := map[string]interface{}{"action": "long_press", "selector": map[string]interface{}{"kind": "text", "text": "Item"}}
+	cases := []struct {
+		name string
+		gap  time.Duration
+		next map[string]interface{}
+		keep bool
+		want string
+	}{
+		{"a gap of two seconds or less writes nothing", 2 * time.Second, tapText, false, ""},
+		{"a gap of two seconds or less writes nothing, kept too", 2 * time.Second, tapText, true, ""},
+		{"a tap on a text waits for it", 5 * time.Second, tapText, false, `  wait until "Sign In" appears`},
+		{"a tap on an id waits for it", 5 * time.Second, tapID, false, "  wait until #login_button appears"},
+		{"a long press waits for its element", 9 * time.Second, long, false, `  wait until "Item" appears`},
+		{"a type writes nothing", 5 * time.Second, map[string]interface{}{"action": "type", "text": "hi", "id": "email"}, false, ""},
+		{"a swipe writes nothing", 5 * time.Second, map[string]interface{}{"action": "swipe", "direction": "up"}, false, ""},
+		{"a go back writes nothing", 5 * time.Second, map[string]interface{}{"action": "navigate"}, false, ""},
+		{"an unknown action writes nothing", 5 * time.Second, map[string]interface{}{"action": "pinch"}, false, ""},
+		{"a tap with no selector writes nothing", 5 * time.Second, map[string]interface{}{"action": "tap"}, false, ""},
+		{"a tap on a widget type writes nothing", 5 * time.Second, map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "type", "text": "ElevatedButton"}}, false, ""},
+		{"a blank text names nothing to wait for", 5 * time.Second, map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "text", "text": " "}}, false, ""},
+		{"an icon's symbol-only text names nothing to wait for", 5 * time.Second, map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "text", "text": "<"}}, false, ""},
+		{"a text with a digit is a target", 5 * time.Second, map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "text", "text": "3"}}, false, `  wait until "3" appears`},
+		{"no next event writes nothing", 5 * time.Second, nil, false, ""},
+		{"a negative gap writes nothing", -time.Second, tapText, false, ""},
+		{"kept: the old wait", 5 * time.Second, tapText, true, "  wait 5 seconds"},
+		{"kept: the old wait before anything", 12 * time.Second, map[string]interface{}{"action": "swipe", "direction": "up"}, true, "  wait 12 seconds"},
+		{"an obscured tap's text is never a selector", 5 * time.Second, map[string]interface{}{"action": "tap", "obscured": true, "text": "secret-value"}, false, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Pause(c.gap, c.next, c.keep); got != c.want {
+				t.Errorf("Pause = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// The line is one step the real parser reads, so an element name that would break the line is not written as a wait.
+func TestPauseNeverWritesAWaitThatIsNotOneStep(t *testing.T) {
+	for _, text := range []string{`a" then tap "b`, "line\nbreak", "wait until x appears; tap y", `quote"inside`, strings.Repeat("x", 300)} {
+		next := map[string]interface{}{"action": "tap", "selector": map[string]interface{}{"kind": "text", "text": text}}
+		line := Pause(5*time.Second, next, false)
+		if line == "" {
+			continue
+		}
+		if strings.Contains(line, "\n") || !readsAsOneStep(line) {
+			t.Errorf("text %q gave %q, which is not one step", text, line)
+		}
+	}
+}
+
+// Old recordings still run: the parser reads `wait N seconds` as it always did.
+func TestAnOldRecordingWithWaitSecondsStillParses(t *testing.T) {
+	old := "test \"recorded flow\"\n  open the app\n  tap \"Sign In\"\n  wait 5 seconds\n  tap \"Next\"\n"
+	if _, err := parser.ParseFile(old); err != nil {
+		t.Fatal(err)
+	}
+}
