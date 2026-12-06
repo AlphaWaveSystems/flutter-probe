@@ -147,7 +147,11 @@ func TestListFilesRefusesAPathOutsideTheWorkingDirectory(t *testing.T) {
 	outside := t.TempDir()
 	put(t, filepath.Join(outside, "secret.probe"))
 	put(t, "tests/in.probe")
-	for _, p := range []string{"..", "../" + filepath.Base(outside), outside, filepath.Join(outside, "secret.probe"), "tests/../.."} {
+	// A sibling whose name starts with the name of the working directory is outside too: a check on the text prefix would let it in.
+	sibling := dir + "-sibling"
+	put(t, filepath.Join(sibling, "s.probe"))
+	t.Cleanup(func() { _ = os.RemoveAll(sibling) })
+	for _, p := range []string{"..", "../" + filepath.Base(outside), outside, filepath.Join(outside, "secret.probe"), "tests/../..", sibling, "../" + filepath.Base(sibling)} {
 		args := fmt.Sprintf(`{"path":%q}`, p)
 		got, isErr := listFilesCall(t, args)
 		if !isErr || !strings.Contains(got, "outside the working directory") || strings.Contains(got, "\n") {
@@ -189,7 +193,10 @@ func TestListFilesSymbolicLinks(t *testing.T) {
 	if isErr {
 		t.Fatalf("error %q", got)
 	}
-	want := "tests/file-link.probe\ntests/real.probe\ntests/sub/inner.probe"
+	// The three links that are not listed are named with the reason (the dir-link is a folder by rule, not named).
+	want := "tests/file-link.probe\ntests/real.probe\ntests/sub/inner.probe\n" +
+		"Not listed, could not be read: tests/dangling.probe (link that cannot be resolved: no such file or directory); " +
+		"tests/link-to-dir.probe (link that does not point to a file); tests/out-link.probe (link that points outside the working directory)"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -243,5 +250,83 @@ func TestListFilesPathWithASpaceIsOneArgument(t *testing.T) {
 	got, isErr := listFilesCall(t, `{"path":"my tests"}`)
 	if isErr || got != "my tests/one.probe" {
 		t.Errorf("%q error=%v", got, isErr)
+	}
+}
+
+// An unreadable folder below the path used to be left out without a word, so a listing hid tests and said nothing. It is named, with the reason, and
+// the list of what could be read still succeeds. Permissions cannot be taken away from root (or on Windows, which this file is not built for), so the
+// test skips there and says why.
+func TestListFilesNamesAFolderItCannotRead(t *testing.T) {
+	isolate(t)
+	put(t, "tests/a.probe")
+	put(t, "tests/locked/hidden.probe")
+	put(t, "tests/open/b.probe")
+	if err := os.Chmod("tests/locked", 0o000); err != nil {
+		t.Skip("cannot take permissions away:", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod("tests/locked", 0o755) })
+	if _, err := os.ReadDir("tests/locked"); err == nil {
+		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if isErr {
+		t.Fatalf("a folder below the path that cannot be read must not fail the listing: %q", got)
+	}
+	want := "tests/a.probe\ntests/open/b.probe\nNot listed, could not be read: tests/locked (permission denied)"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if wd, _ := os.Getwd(); strings.Contains(got, wd) {
+		t.Errorf("the answer carries the absolute path of the working directory: %q", got)
+	}
+}
+
+func TestListFilesNamesNothingExtraWhenEveryFolderCanBeRead(t *testing.T) {
+	isolate(t)
+	put(t, "tests/a.probe")
+	put(t, "tests/sub/b.probe")
+	got, _ := listFilesCall(t, `{"path":"tests"}`)
+	if strings.Contains(got, "Not listed") {
+		t.Errorf("a clean listing names skips: %q", got)
+	}
+}
+
+func TestListFilesNamesAtMostTenSkippedFoldersAndCountsTheRest(t *testing.T) {
+	isolate(t)
+	put(t, "tests/a.probe")
+	for i := 0; i < 13; i++ {
+		d := fmt.Sprintf("tests/l%02d", i)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(d, 0o000); err != nil {
+			t.Skip("cannot take permissions away:", err)
+		}
+		dir := d
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	}
+	if _, err := os.ReadDir("tests/l00"); err == nil {
+		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
+	}
+	got, _ := listFilesCall(t, `{"path":"tests"}`)
+	if n := strings.Count(got, "(permission denied)"); n != 10 || !strings.HasSuffix(got, "; and 3 more") {
+		t.Errorf("want 10 named and \"and 3 more\", got %d in\n%s", n, got)
+	}
+}
+
+func TestListFilesWithOnlyUnreadableFoldersStillSaysNoFilesAndNamesThem(t *testing.T) {
+	isolate(t)
+	put(t, "tests/locked/x.probe")
+	if err := os.Chmod("tests/locked", 0o000); err != nil {
+		t.Skip("cannot take permissions away:", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod("tests/locked", 0o755) })
+	if _, err := os.ReadDir("tests/locked"); err == nil {
+		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	want := "No .probe files found under tests\nNot listed, could not be read: tests/locked (permission denied)"
+	if isErr || got != want {
+		t.Errorf("got %q error=%v\nwant %q", got, isErr, want)
 	}
 }
