@@ -50,6 +50,10 @@ export function CheckReplaceLine(arg1, arg2, arg3) {
   return window['go']['main']['App']['CheckReplaceLine'](arg1, arg2, arg3);
 }
 
+export function CheckStepInsert(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CheckStepInsert'](arg1, arg2, arg3);
+}
+
 export function CheckTarget(arg1) {
   return window['go']['main']['App']['CheckTarget'](arg1);
 }

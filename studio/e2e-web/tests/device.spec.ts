@@ -215,6 +215,21 @@ test.describe("Studio with the shared device view", () => {
     await expect(page.locator("#btn-insert-see")).toBeEnabled();
     await page.locator("#btn-insert-see").click();
     await expect(page.locator("#editor .view-lines")).toContainText("see #counter_button");
+    // "+ more" (FP-293): the other step forms for the same selection, each listed as the exact line it inserts. A state check is offered whatever
+    // the widget's state is now, and a point tap is offered for the click's place on the screen.
+    const more = page.locator("#insert-more");
+    await expect(more).toBeEnabled();
+    const offered = await more.locator("option").allTextContents();
+    expect(offered).toContain("see #counter_button is disabled");
+    expect(offered).toContain("see #counter_button is enabled");
+    expect(offered).toContain("wait until #counter_button appears");
+    expect(offered).toContain("store text of #counter_button as counter_button");
+    expect(offered.some((l) => /^tap at (\d|[1-9]\d|100)%,(\d|[1-9]\d|100)%$/.test(l))).toBe(true);
+    await more.selectOption({ label: "see #counter_button is disabled" });
+    await expect(page.locator("#editor .view-lines")).toContainText("see #counter_button is disabled");
+    await expect(more).toHaveValue(""); // the menu is back on its title, ready for the next step
+    await more.selectOption({ label: "store text of #counter_button as counter_button" });
+    await expect(page.locator("#editor .view-lines")).toContainText("store text of #counter_button as counter_button");
     await page.screenshot({ path: path.join(path.dirname(workspace), "ss-36-insert.png") });
     // The selector chip covers the bottom of the screen: dismiss it before using the navigation bar.
     await page.locator("#device-view button", { hasText: "Clear" }).click();
