@@ -127,6 +127,31 @@ class ProbeFinder {
     return key != null && (_obscuredKeys.contains(key) || _obscuredKeys.length >= _maxObscuredKeys);
   }
 
+  /// Fields seen with an obscured EditableText below them, by the field's element: the memory of a field that has no key. The element of a
+  /// FormField lives on when its builder swaps the obscured input for something else (a masked Text, a visible input on a new controller).
+  final Expando<bool> _secretFieldElements = Expando<bool>('probe secret field element');
+
+  /// FP-326: the secrecy of a field as a whole, for a reader that starts from the field ([field] is the element of a TextField, a
+  /// CupertinoTextField or a FormField) and not from an EditableText. [obscuredNow] says an EditableText below it was just found secret by
+  /// [isSecretEditable]; the field is then remembered, by its element and by its own ValueKey<String> (in the memory of keys
+  /// [isSecretEditable] uses, with the same cap). The answer is true when the field is remembered: a field whose builder no longer builds
+  /// the obscured EditableText is still secret. Only the field's own key counts, as a keyed container does not make its fields secret.
+  bool isSecretField(Element field, {required bool obscuredNow}) {
+    final own = field.widget.key;
+    final key = own is ValueKey<String> ? own.value : null;
+    if (obscuredNow) {
+      _secretFieldElements[field] = true;
+      if (key != null && _obscuredKeys.length < _maxObscuredKeys) _obscuredKeys.add(key);
+      return true;
+    }
+    if (_secretFieldElements[field] == true) return true;
+    return key != null && (_obscuredKeys.contains(key) || _obscuredKeys.length >= _maxObscuredKeys);
+  }
+
+  /// Whether [element] is on screen by the rule every selector uses ([_isVisible]): painted, not under an Offstage or a hidden
+  /// Visibility, and on a route that shows.
+  bool isShown(Element element) => _isVisible(element);
+
   /// The string value of the ValueKey that names the field [element] belongs to:
   /// its own key, else the key of the nearest TextField, TextFormField or
   /// CupertinoTextField above it. Other keyed ancestors are containers, not the
