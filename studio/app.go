@@ -119,6 +119,7 @@ type connection struct {
 	disposable      bool   // the device is positively a simulator or an emulator (see disposableDevice); false for a WiFi connection
 	wifiAddr        string // host:port of a WiFi connection (what a saved token is bound to); empty for any other
 	appBuild        string // what the app reports about its build (see appBuildText); empty when it reports nothing
+	versionWarning  string // the agent's version differs from Studio's (see handshake); empty when they match or one is unknown
 	streamCancel    context.CancelFunc
 	streamDone      chan struct{} // closed when the streaming loop exits
 	view            *deviceView   // the device view hub, when PROBE_STUDIO_DEVICE_VIEW=1 and the frontend asked for it
@@ -650,6 +651,9 @@ type ConnectionStatus struct {
 	// AppBuild is the one line about the build of the app under test (Flutter and Dart versions, channel, framework revision) as the app reports it;
 	// empty when it reports nothing. The window shows it only when it is not empty.
 	AppBuild string `json:"appBuild,omitempty"`
+	// VersionWarning says the agent in the app and Studio are different versions; empty when they match or either version is unknown. The window shows it
+	// when it connects. It never stops the connection (a different major version does, as in the CLI, and that is an error).
+	VersionWarning string `json:"versionWarning,omitempty"`
 }
 
 // platformName is the platform to show for the connection: "" when it is not known, never a guess.
@@ -675,6 +679,8 @@ func (a *App) Status() ConnectionStatus {
 		Platform:   a.conn.platformName(),
 		ToolsNote:  a.conn.toolsNote,
 		AppBuild:   a.conn.appBuild,
+
+		VersionWarning: a.conn.versionWarning,
 	}
 }
 
@@ -743,9 +749,8 @@ func (a *App) ConnectWiFi(host string, port int, token string) (ConnectionStatus
 	if err != nil {
 		return ConnectionStatus{}, fmt.Errorf("%s", redactToken(fmt.Sprintf("dial: %v. %s", err, wifiHint(host, port, err)), token))
 	}
-	// The handshake is the ping plus the agent's capabilities, which a press_key step needs. Studio has no CLI version to
-	// compare, so there is no version warning to show.
-	hs, _, err := probelink.CheckHandshakeResult(a.ctx, client, "")
+	// The handshake is the ping plus the agent's capabilities, which a press_key step needs, and the check of the agent's version against Studio's own.
+	hs, versionWarning, err := handshake(a.ctx, client, Version)
 	if err != nil {
 		_ = client.Close()
 		return ConnectionStatus{}, fmt.Errorf("%s", redactToken(fmt.Sprintf("ping: %v. %s", err, wifiHint(host, port, err)), token))
@@ -767,6 +772,7 @@ func (a *App) ConnectWiFi(host string, port int, token string) (ConnectionStatus
 		deviceName:      fmt.Sprintf("WiFi %s", host),
 		wifiAddr:        wifiAddress(host, port),
 		appBuild:        appBuildText(hs),
+		versionWarning:  versionWarning,
 		platform:        device.PlatformIOS,
 		platformUnknown: true,
 		streamCancel:    streamCancel,
@@ -925,9 +931,8 @@ func (a *App) Connect(deviceID string) (ConnectionStatus, error) {
 		return ConnectionStatus{}, fmt.Errorf("unsupported platform: %s", dev.Platform)
 	}
 
-	// The handshake is the ping plus the agent's capabilities, which a press_key step needs. Studio has no CLI version to
-	// compare, so there is no version warning to show.
-	hs, _, err := probelink.CheckHandshakeResult(a.ctx, client, "")
+	// The handshake is the ping plus the agent's capabilities, which a press_key step needs, and the check of the agent's version against Studio's own.
+	hs, versionWarning, err := handshake(a.ctx, client, Version)
 	if err != nil {
 		_ = client.Close()
 		if cleanup != nil {
@@ -940,18 +945,19 @@ func (a *App) Connect(deviceID string) (ConnectionStatus, error) {
 	streamCtx, streamCancel := context.WithCancel(context.Background())
 	streamDone := make(chan struct{})
 	newConn := &connection{
-		client:       client,
-		cfg:          cfg,
-		cleanup:      cleanup,
-		deviceID:     deviceID,
-		deviceName:   dev.Name,
-		platform:     dev.Platform,
-		toolsNote:    toolsNote,
-		disposable:   dev.Disposable(),
-		appBuild:     appBuildText(hs),
-		streamCancel: streamCancel,
-		streamDone:   streamDone,
-		deviceCtx:    newStudioDeviceContextWith(a, mgr, cfg, dev.Platform, deviceID, port, ""),
+		client:         client,
+		cfg:            cfg,
+		cleanup:        cleanup,
+		deviceID:       deviceID,
+		deviceName:     dev.Name,
+		platform:       dev.Platform,
+		toolsNote:      toolsNote,
+		disposable:     dev.Disposable(),
+		appBuild:       appBuildText(hs),
+		versionWarning: versionWarning,
+		streamCancel:   streamCancel,
+		streamDone:     streamDone,
+		deviceCtx:      newStudioDeviceContextWith(a, mgr, cfg, dev.Platform, deviceID, port, ""),
 	}
 
 	// Replace any existing connection (and shut down its stream first).
@@ -1350,8 +1356,16 @@ func (a *App) executeRun(runCtx context.Context, path string, sel runSelection, 
 	if conn == nil {
 		return nil, errNotConnected
 	}
-	if _, err := a.workspaceConfig(); err != nil {
+	wsCfg, err := a.workspaceConfig()
+	if err != nil {
 		return nil, err // the workspace's probe.yaml cannot be read now: no run on settings from somewhere else
+	}
+	// The text matching mode, the keyboard rule and the screenshot source are those of the workspace that is open when the run starts (FP-284), read
+	// from its probe.yaml now and not from the connection, which keeps the file it was made with when the workspace changes under it. They are set
+	// both ways, so a setting the open workspace does not have is not left from the last one. An unknown screenshot_source is an error before
+	// anything starts.
+	if err := runner.ApplyRunSettings(wsCfg.Defaults, runner.RunSettingFlags{}); err != nil {
+		return nil, err
 	}
 	a.setConfirmRun(runCtx)
 	defer a.clearConfirmRun()
@@ -1488,6 +1502,12 @@ func (a *App) StartRecording() error {
 		return fmt.Errorf("recording requires a WebSocket connection (simulators/emulators only)")
 	}
 
+	// Whether the person's pauses are written as `wait N seconds` is the workspace's setting (defaults.record_keep_pauses), off by default; read once,
+	// when the recording starts (FP-318). A probe.yaml that cannot be read leaves it off: the recording still works.
+	keepPauses := false
+	if cfg, err := a.workspaceConfig(); err == nil && cfg != nil {
+		keepPauses = cfg.Defaults.RecordKeepPauses
+	}
 	handler := func(method string, params json.RawMessage) {
 		if method != probelink.NotifyRecordedEvent {
 			return
@@ -1504,7 +1524,7 @@ func (a *App) StartRecording() error {
 		a.recMu.Unlock()
 
 		var newLines []string
-		if wait := scriptgen.GapStep(gap); wait != "" {
+		if wait := scriptgen.Pause(gap, p, keepPauses); wait != "" {
 			newLines = append(newLines, wait)
 		}
 		newLines = append(newLines, scriptgen.Lines(p)...)
