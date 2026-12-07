@@ -385,17 +385,24 @@ class ProbeExecutor {
 
       case ProbeMethods.selectorBounds:
         final sel = req.params['selector'] as Map<String, dynamic>;
-        final bounds = _finder.boundsFor(sel);
-        if (bounds == null) {
+        // FP-314: how many widgets the selector matches and the box of each, so a redaction can cover every match; x, y, width and height are the
+        // first match, as they always were. An older CLI ignores the two extra fields. "Widget not found" is only ever a selector that matches no
+        // widget: a host skips a redaction rule on it, so a widget that is there but cannot be measured must never be answered that way.
+        final all = _finder.boundsForAll(sel);
+        if (all.count == 0) {
           throw ProbeError(
             ProbeError.widgetNotFound,
             'Widget not found: ${_selDesc(sel)}',
           );
         }
-        // FP-314: also how many widgets the selector matches and the box of each (the fields above are the first match, as they always were), so a
-        // redaction can cover every match. An older CLI ignores the two extra fields.
-        final all = _finder.boundsForAll(sel);
-        return {...bounds, 'count': all.count, 'matches': all.boxes};
+        final first = all.first;
+        if (first == null) {
+          throw ProbeError(
+            ProbeError.assertFailed,
+            '${_selDesc(sel)} matches ${all.count} widget(s), but the first has no box that can be measured',
+          );
+        }
+        return {...first, 'count': all.count, 'matches': all.boxes};
 
       case ProbeMethods.readText:
         // FP-170: the text of the first widget the selector matches, read the way `see ... contains` reads it.

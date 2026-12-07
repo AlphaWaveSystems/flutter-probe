@@ -772,40 +772,89 @@ class ProbeFinder {
     return elements.map((e) => _elementInfo(e)).toList();
   }
 
-  /// Returns the on-screen pixel bounding box of the first element matching
-  /// [sel] ({x, y, width, height}, device pixels, top-left origin), or null
-  /// if the selector matches nothing visible. Used to redact a widget's
-  /// region from a screenshot before it's sent to an AI provider.
+  /// The region [renderObject] paints in, in logical pixels of the Flutter view (top-left origin), or null when it cannot be measured.
+  ///
+  /// A [RenderBox] is its own box carried through every paint transform above it (`Transform.scale`, a rotation, a translation): the axis-aligned
+  /// rectangle around the transformed box, so a widget drawn at twice its layout size is reported at the size it is drawn. Without a transform this
+  /// is `localToGlobal(Offset.zero) & size`, as before.
+  ///
+  /// A render object with no box of its own (a sliver: `SliverPadding`, `SliverToBoxAdapter`, `SliverList`) is the rectangle around its own paint
+  /// bounds and the boxes of its nearest [RenderBox] descendants, so everything it draws is inside. One that draws nothing is an empty rectangle.
+  ///
+  /// Null means the caller must not treat the widget as covered: not attached, not laid out, or a transform (a perspective) that gives no finite
+  /// rectangle.
+  static Rect? paintedRect(RenderObject renderObject) {
+    try {
+      if (!renderObject.attached) return null;
+      if (renderObject is RenderBox) return _boxRect(renderObject);
+      var measurable = true;
+      Rect? union;
+      void include(Rect? rect) {
+        if (rect == null || !rect.isFinite) {
+          measurable = false;
+        } else if (!rect.isEmpty) {
+          union = union?.expandToInclude(rect) ?? rect;
+        }
+      }
+
+      final transform = renderObject.getTransformTo(null);
+      include(MatrixUtils.transformRect(transform, renderObject.paintBounds));
+      void visit(RenderObject child) {
+        if (child is RenderBox) {
+          include(_boxRect(child));
+        } else {
+          child.visitChildren(visit);
+        }
+      }
+
+      renderObject.visitChildren(visit);
+      if (!measurable) return null;
+      final origin = MatrixUtils.transformPoint(transform, Offset.zero);
+      if (!origin.isFinite) return null;
+      return union ?? (origin & Size.zero);
+    } catch (_) {
+      return null; // a render object that cannot be measured is reported as having no box, never as a guess
+    }
+  }
+
+  static Rect? _boxRect(RenderBox box) {
+    if (!box.attached || !box.hasSize) return null;
+    final transform = box.getTransformTo(null);
+    // An all-zero transform is how a parent says it does not paint this child (a kept-alive row of a list that scrolled away): nothing is drawn.
+    if (transform.storage.every((v) => v == 0)) return Rect.zero;
+    final rect = MatrixUtils.transformRect(transform, Offset.zero & box.size);
+    return rect.isFinite ? rect : null;
+  }
+
+  static Map<String, double> _rectJson(Rect rect) => {'x': rect.left, 'y': rect.top, 'width': rect.width, 'height': rect.height};
+
+  /// Returns the on-screen bounding box of the first element matching [sel] ({x, y, width, height}, logical pixels, top-left origin of the Flutter
+  /// view; see [paintedRect]), or null if the selector matches nothing or the first match cannot be measured. [boundsForAll] tells the two apart.
   Map<String, double>? boundsFor(Map<String, dynamic> sel) {
     final elements = findElements(sel);
     if (elements.isEmpty) return null;
     final renderObject = elements.first.renderObject;
-    if (renderObject is! RenderBox) return null;
-    final origin = renderObject.localToGlobal(Offset.zero);
-    final size = renderObject.size;
-    return {
-      'x': origin.dx,
-      'y': origin.dy,
-      'width': size.width,
-      'height': size.height,
-    };
+    final rect = renderObject == null ? null : paintedRect(renderObject);
+    return rect == null ? null : _rectJson(rect);
   }
 
-  /// How many widgets [sel] matches, and the box of each of them ({x, y, width, height}, logical pixels, top-left origin of the Flutter view), up to
-  /// [cap] boxes. A match that has no box of its own (its render object is not a RenderBox) is counted and has no entry, so a caller that must cover
-  /// every match sees `count` larger than the number of boxes (FP-314: a redaction must know it covered all of them).
-  ({int count, List<Map<String, double>> boxes}) boundsForAll(Map<String, dynamic> sel, {int cap = 100}) {
+  /// How many widgets [sel] matches, and the box of each of them ({x, y, width, height}, logical pixels, top-left origin of the Flutter view; see
+  /// [paintedRect]), up to [cap] boxes. `first` is the box of the first match, null when that match cannot be measured. A match that cannot be
+  /// measured is counted and has no entry, so a caller that must cover every match sees `count` larger than the number of boxes (FP-314: a
+  /// redaction must know it covered all of them).
+  ({int count, List<Map<String, double>> boxes, Map<String, double>? first}) boundsForAll(Map<String, dynamic> sel, {int cap = 100}) {
     final elements = findElements(sel);
     final boxes = <Map<String, double>>[];
-    for (final element in elements) {
-      final renderObject = element.renderObject;
-      if (renderObject is! RenderBox) continue;
-      final origin = renderObject.localToGlobal(Offset.zero);
-      final size = renderObject.size;
-      boxes.add({'x': origin.dx, 'y': origin.dy, 'width': size.width, 'height': size.height});
-      if (boxes.length >= cap) break;
+    Map<String, double>? first;
+    for (var i = 0; i < elements.length; i++) {
+      final renderObject = elements[i].renderObject;
+      final rect = renderObject == null ? null : paintedRect(renderObject);
+      if (rect == null) continue;
+      final box = _rectJson(rect);
+      if (i == 0) first = box;
+      if (boxes.length < cap) boxes.add(box);
     }
-    return (count: elements.length, boxes: boxes);
+    return (count: elements.length, boxes: boxes, first: first);
   }
 
   Map<String, dynamic> _elementInfo(Element e) {
