@@ -1502,6 +1502,12 @@ func (a *App) StartRecording() error {
 		return fmt.Errorf("recording requires a WebSocket connection (simulators/emulators only)")
 	}
 
+	// Whether the person's pauses are written as `wait N seconds` is the workspace's setting (defaults.record_keep_pauses), off by default; read once,
+	// when the recording starts (FP-318). A probe.yaml that cannot be read leaves it off: the recording still works.
+	keepPauses := false
+	if cfg, err := a.workspaceConfig(); err == nil && cfg != nil {
+		keepPauses = cfg.Defaults.RecordKeepPauses
+	}
 	handler := func(method string, params json.RawMessage) {
 		if method != probelink.NotifyRecordedEvent {
 			return
@@ -1518,7 +1524,7 @@ func (a *App) StartRecording() error {
 		a.recMu.Unlock()
 
 		var newLines []string
-		if wait := scriptgen.GapStep(gap); wait != "" {
+		if wait := scriptgen.Pause(gap, p, keepPauses); wait != "" {
 			newLines = append(newLines, wait)
 		}
 		newLines = append(newLines, scriptgen.Lines(p)...)
