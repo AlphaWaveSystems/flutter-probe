@@ -28,7 +28,7 @@ func TestObscuredTypeEventIsNotRecorded(t *testing.T) {
 	}}
 	events := []recordedEvent{obscured, leaky, plain}
 
-	probe := generateProbeScript(events)
+	probe := generateProbeScript(events, false)
 	if strings.Contains(probe, secret) {
 		t.Fatalf("the .probe file carries the obscured field's value:\n%s", probe)
 	}

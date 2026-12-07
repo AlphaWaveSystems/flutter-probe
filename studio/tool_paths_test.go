@@ -24,6 +24,20 @@ func markerAdb(t *testing.T) (adb, marker string) {
 	return adb, marker
 }
 
+// isolateHostTools hides the tools of the machine the test runs on, so a result does not depend on what is installed there: no adb on PATH, none in the
+// home folder, and no Android SDK named by ANDROID_HOME or ANDROID_SDK_ROOT (a hosted Linux runner has both set, with an adb in it), none under
+// LOCALAPPDATA. A test that wants an adb puts it in a folder of its own and points ANDROID_HOME at it after this call.
+func isolateHostTools(t *testing.T) {
+	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("ANDROID_HOME", "")
+	t.Setenv("ANDROID_SDK_ROOT", "")
+	t.Setenv("ANDROID_AVD_HOME", "")
+}
+
 func ran(marker string) string {
 	b, _ := os.ReadFile(marker)
 	return string(b)
@@ -43,6 +57,7 @@ func workspaceNaming(t *testing.T, adb string) string {
 // Opening a folder runs nothing it names. Every passive action, with a probe.yaml that names a program as tools.adb, leaves the program unrun: opening
 // the workspace, the device list and its refresh, the first-run note, the device settings, the workspace note and the lint.
 func TestPassiveActionsNeverRunTheProgramAWorkspaceNames(t *testing.T) {
+	isolateHostTools(t)
 	adb, marker := markerAdb(t)
 	ws := workspaceNaming(t, adb)
 	a := NewApp()
@@ -65,6 +80,7 @@ func TestPassiveActionsNeverRunTheProgramAWorkspaceNames(t *testing.T) {
 
 // Connect is explicit: it uses the adb probe.yaml names, when it passes the checks, and Studio says so.
 func TestAnExplicitConnectUsesTheWorkspacesAdbThatPassesTheChecks(t *testing.T) {
+	isolateHostTools(t)
 	adb, marker := markerAdb(t)
 	ws := workspaceNaming(t, adb)
 	a := NewApp()
@@ -132,6 +148,7 @@ func TestWorkspaceADBChecks(t *testing.T) {
 
 // A workspace that names an adb it may not use makes Connect refuse with the reason, and nothing is run.
 func TestConnectRefusesAWorkspaceAdbThatFailsTheChecks(t *testing.T) {
+	isolateHostTools(t)
 	_, marker := markerAdb(t)
 	ws := workspaceNaming(t, "./adb")
 	a := NewApp()
@@ -178,9 +195,7 @@ func TestStandardADBLocationsAndTheDefaultSearch(t *testing.T) {
 // ListDevices and DeviceListNote find an adb that appears in a standard place after start-up, with many callers at once (-race): the swap of the manager
 // is one step under the app's locks.
 func TestTheDefaultAdbAppearingMidSessionIsPickedUpWithoutARace(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // no adb on PATH
-	t.Setenv("HOME", t.TempDir()) // and none in this machine's own SDK folder
-	t.Setenv("LOCALAPPDATA", t.TempDir())
+	isolateHostTools(t) // no adb on PATH, none in this machine's own SDK folder, no SDK named by the environment
 	sdk := t.TempDir()
 	t.Setenv("ANDROID_HOME", sdk)
 	a := NewApp()
@@ -220,9 +235,7 @@ func TestTheDefaultAdbAppearingMidSessionIsPickedUpWithoutARace(t *testing.T) {
 
 // With a device connected the manager is left alone: the connection keeps the one it was made with.
 func TestTheManagerIsNotSwappedUnderAConnection(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
+	isolateHostTools(t)
 	sdk := t.TempDir()
 	t.Setenv("ANDROID_HOME", sdk)
 	a := NewApp()
@@ -329,11 +342,8 @@ func TestAnAdbFoundOnlyThroughADotInPathIsNotRun(t *testing.T) {
 	if err := os.Chdir(cwdDir); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", ".:/usr/bin:/bin")
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("ANDROID_HOME", "")
-	t.Setenv("ANDROID_SDK_ROOT", "")
-	t.Setenv("LOCALAPPDATA", t.TempDir())
+	isolateHostTools(t)
+	t.Setenv("PATH", ".:"+t.TempDir()) // the working directory first, and no system folder: an adb in /usr/bin would be a different test
 	if runtime.GOOS == "windows" {
 		t.Skip("PATH lookups of the working directory differ on Windows")
 	}
