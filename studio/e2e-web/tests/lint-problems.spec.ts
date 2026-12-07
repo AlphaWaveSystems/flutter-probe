@@ -175,8 +175,9 @@ test.describe("Problems panel", () => {
     await expect(page.locator("#tab-problems")).toHaveText("Problems (1)");
     await page.click("#tab-problems");
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText("line 2: ${LP_SURELY_UNSET_VARIABLE_42} is not set in Studio's environment");
-    await expect(rows(page).first()).toContainText("start Studio from a terminal where LP_SURELY_UNSET_VARIABLE_42 is set");
+    await expect(rows(page).first()).toContainText("line 2: ${LP_SURELY_UNSET_VARIABLE_42} is not set in the Environment box or in Studio's environment");
+    await expect(rows(page).first()).toContainText("Add LP_SURELY_UNSET_VARIABLE_42 to the Environment box of Workspace settings");
+    await expect(rows(page).first()).toContainText("for a secret start Studio from a terminal where LP_SURELY_UNSET_VARIABLE_42 is set");
     await expect(rows(page).first()).not.toContainText("LP_IN_A_COMMENT");
     await expect(rows(page).first()).toContainText("warning");
     await expect(page.locator("#editor .squiggly-warning").first()).toBeVisible();
