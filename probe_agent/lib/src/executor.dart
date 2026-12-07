@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch;
+import 'package:flutter/cupertino.dart' show CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch;
 import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
@@ -17,6 +17,7 @@ import 'app_id.dart';
 import 'build_info.dart';
 import 'biometric.dart' as biometric;
 import 'device_view.dart';
+import 'field_read.dart';
 import 'finder.dart';
 import 'http_capture.dart';
 import 'launch_args.dart';
@@ -432,6 +433,40 @@ class ProbeExecutor {
           );
         }
         return {'text': _readTextOf(matches.first, _selDesc(sel))};
+
+      case ProbeMethods.readField:
+        // FP-326: what the field a selector names says about itself. The selector may name the field, the EditableText inside it or a Text of
+        // its decoration; all three answer with the same field. Nothing of an obscured field's value is returned, and nothing is logged.
+        final sel = req.params['selector'];
+        if (sel is! Map<String, dynamic>) {
+          throw ProbeError(ProbeError.invalidParams, 'expected object "selector"');
+        }
+        final matches = _finder.findElements(sel);
+        if (matches.isEmpty) {
+          throw ProbeError(
+            ProbeError.widgetNotFound,
+            'Widget not found: ${_selDesc(sel)}',
+          );
+        }
+        final resolved = resolveField(matches.first);
+        if (resolved.input == null) {
+          throw ProbeError(
+            ProbeError.assertFailed,
+            resolved.count > 1
+                ? '${_selDesc(sel)} holds ${resolved.count} fields, so it cannot say which one is meant; name one field by its #id'
+                : '${_selDesc(sel)} is not a form field (a TextField, TextFormField, CupertinoTextField, Checkbox, Switch, Radio or DropdownButtonFormField), '
+                    'and no field holds it',
+          );
+        }
+        return {
+          'field': readField(
+            resolved.input!,
+            checkedOf: _checkedState,
+            secretOf: _finder.isSecretEditable,
+            fieldSecretOf: _finder.isSecretField,
+            shownOf: _finder.isShown,
+          ),
+        };
 
       case ProbeMethods.saveLogs:
         return {'ok': true}; // device logs collected by CLI via adb logcat
@@ -2352,6 +2387,7 @@ class ProbeExecutor {
       if (w is CupertinoSwitch) return w.value;
       if (w is Checkbox) return w.value ?? false;
       if (w is CheckboxListTile) return w.value ?? false;
+      if (w is CupertinoCheckbox) return w.value ?? false; // FP-326: it had no checked state
       if (w is FilterChip) return w.selected;
       if (w is ChoiceChip) return w.selected;
       if (w is Radio || w is RadioListTile || w is CupertinoRadio) return _radioChecked(el);
