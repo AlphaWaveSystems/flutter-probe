@@ -11,7 +11,7 @@ import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
 import { connectReason, nextStep, recordDisabled, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
-import { recordingEndedNote } from "./pane-note";
+import { handleRecorderEnded } from "./pane-note";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
 import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
@@ -24,7 +24,7 @@ import { askDiscard, initDiscardDialog } from "./discard-dialog";
 import { askSaveAsName, initSaveAsDialog } from "./save-as-dialog";
 import { connectFailureLine } from "./connect-failure";
 import { progressText, signalNote, waitingLine } from "./still-waiting";
-import { deviceHasNoSignal, devicePaneNote, deviceRecordBlock } from "./device-stream";
+import { deviceHasNoSignal, devicePaneNote, deviceRecorderAlive, deviceRecordBlock } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
@@ -371,6 +371,7 @@ function firstRunInput(): FirstRunInput {
     adbNote,
     paneNote: connected ? devicePaneNote() : "",
     recording,
+    recorderAlive: connected ? deviceRecorderAlive() : true,
     recordBlocked: connected ? deviceRecordBlock() : "",
   };
 }
@@ -2882,11 +2883,7 @@ async function finishRecording(): Promise<void> {
 }
 
 // A recording that cannot go on (the app restarted and the connection moved to HTTP): what was recorded is kept and the person is told, in words.
-EventsOn("recorder:ended", async (reason: string) => {
-  if (!recording) return;
-  await finishRecording();
-  toast(recordingEndedNote(reason), "info", 8000);
-});
+EventsOn("recorder:ended", (reason: string) => handleRecorderEnded(recording, reason, { finish: finishRecording, say: (message) => toast(message, "info", 8000) }));
 
 // ---- Boot ---------------------------------------------------------------
 

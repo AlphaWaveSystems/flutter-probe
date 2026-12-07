@@ -1550,7 +1550,7 @@ func (a *App) StartRecording() error {
 	client := a.clientOf(conn)
 	wsClient, ok := client.(*probelink.Client)
 	if !ok {
-		return fmt.Errorf("recording requires a WebSocket connection (a simulator, an emulator or a phone on USB); this connection is over HTTP")
+		return fmt.Errorf("recording requires a WebSocket connection; this connection is over HTTP")
 	}
 
 	// Whether the person's pauses are written as `wait N seconds` is the workspace's setting (defaults.record_keep_pauses), off by default; read once,

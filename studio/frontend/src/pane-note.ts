@@ -29,9 +29,34 @@ export function paneNote(p: PaneInput): string {
   return "";
 }
 
-/** The line shown while a recording is on and clicks in the pane do not reach the app: they are not recorded either; taps on the device itself are. */
-export function recordingNote(note: string): string {
+/**
+ * Whether the connection the recorder listens on is known to be alive. The recorder listens on the app's own connection, which the device view
+ * shares; when the view reports anything but "connected" or "taken" (connecting, reconnecting, error, closed) that connection may be gone, and
+ * nothing in the pane says it is not. Another window taking the view over, an old agent and the screenshot pane do not touch that connection.
+ */
+export function recorderKnownAlive(p: PaneInput): boolean {
+  return !(p.viewMounted && p.status !== "connected" && p.status !== "taken");
+}
+
+/** What a recording that is on can say about taps on the device itself: "live" (the recorder's connection is alive), "unknown", or "ending" (Studio ends it: the connection cannot be recorded). */
+export type RecordingState = "live" | "unknown" | "ending";
+
+/** The line shown while a recording is on and clicks in the pane do not reach the app. It never says taps on the device are recorded unless the connection is known to be alive. */
+export function recordingNote(note: string, state: RecordingState = "live"): string {
+  if (state === "ending") {
+    return `Recording: ${note} This connection cannot be recorded from Studio, so the recording ends and what was recorded so far is kept.`;
+  }
+  if (state === "unknown") {
+    return `Recording: ${note} Clicks in this pane are not recorded, and taps made on the device itself are recorded only while the app's connection is up, which this pane cannot tell.`;
+  }
   return `Recording: ${note} Clicks in this pane are not recorded; taps made on the device itself still are.`;
+}
+
+/** What the window does when Studio says a recording ended: nothing if none is on here; otherwise it takes the recorded steps and says why, in words. */
+export async function handleRecorderEnded(recording: boolean, reason: string, deps: { finish: () => Promise<void>; say: (message: string) => void }): Promise<void> {
+  if (!recording) return;
+  await deps.finish();
+  deps.say(recordingEndedNote(reason));
 }
 
 /** The line shown when a recording ended without a Stop from the person (Studio says why with a short reason; "http" is a restart that reconnected over HTTP). */

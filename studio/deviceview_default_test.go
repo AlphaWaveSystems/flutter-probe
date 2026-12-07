@@ -470,6 +470,9 @@ func TestARecordingEndsWhenTheRestartReconnectsOverHTTP(t *testing.T) {
 	if err != nil || !strings.Contains(script, `tap "Login"`) {
 		t.Errorf("what was recorded so far was not kept: %q, %v", script, err)
 	}
+	if again, err := a.StopRecording(); err != nil || strings.TrimSpace(again) != "" {
+		t.Errorf("a second Stop returned %q, %v: the steps are handed over once", again, err)
+	}
 }
 
 func TestNoRecordingMeansAnHTTPReconnectTellsTheWindowNothing(t *testing.T) {

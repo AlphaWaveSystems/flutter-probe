@@ -12,7 +12,7 @@ import { GetDeviceView, GetWidgetTree } from "../wailsjs/go/main/App";
 import { mountDeviceView, selectorFor } from "./device-view";
 import type { StepTarget } from "./device-view/insertStep";
 import { capsNote } from "./device-view/capsNote";
-import { paneNote, type PaneInput } from "./pane-note";
+import { paneNote, recorderKnownAlive, type PaneInput } from "./pane-note";
 import { latestAnswer, paneChanged, planPane, type MountedView, type ViewAnswer } from "./pane-source";
 import type { DevicePick, DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
@@ -46,6 +46,11 @@ function setPane(next: Partial<PaneInput>, block: string = recordBlock): void {
 /** Why a click in the device pane does not reach the app right now, or "" when it does. */
 export function devicePaneNote(): string {
   return lastNote;
+}
+
+/** Whether the connection a recording listens on is known to be alive (see recorderKnownAlive). */
+export function deviceRecorderAlive(): boolean {
+  return recorderKnownAlive(pane);
 }
 
 /** Why this connection cannot be recorded from Studio (a connection over HTTP has no recorder), or "". It is not the reason for the old pane: a

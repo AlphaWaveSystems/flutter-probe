@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { paneNote, recordingNote } from "../src/pane-note.ts";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "../src/first-run.ts";
 
-const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recordBlocked: "" };
+const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recorderAlive: true, recordBlocked: "" };
 const at = (extra: Partial<FirstRunInput>): FirstRunInput => ({ ...ready, ...extra });
 
 describe("nextStep", () => {

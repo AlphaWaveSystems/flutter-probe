@@ -2,7 +2,7 @@
 // here touches the DOM, so the node tests run it directly. Every string is set with textContent, and none is shown while the workspace is
 // still loading (a hint that appears and goes a moment later is worse than none).
 
-import { recordingNote } from "./pane-note.ts";
+import { recordingNote, type RecordingState } from "./pane-note.ts";
 
 export interface FirstRunInput {
   loading: boolean; // the workspace is still being opened at start-up
@@ -20,6 +20,7 @@ export interface FirstRunInput {
   adbNote: string; // why Android devices would be missing from the list (adb not found), or ""
   paneNote: string; // why a click in the device pane does not reach the app (see pane-note.ts), or ""
   recording: boolean; // a recording is on
+  recorderAlive: boolean; // the connection the recorder listens on is known to be alive (see pane-note.ts)
   recordBlocked: string; // why this connection cannot be recorded from Studio (a phone over HTTP), or ""
 }
 
@@ -32,7 +33,11 @@ function withNote(step: string, note: string): string {
 export function nextStep(i: FirstRunInput): string {
   if (i.loading) return "";
   // A pane that does not send clicks to the app is not a thing to find out from a recording that stays empty: it is said as soon as it is so.
-  if (i.connected && i.paneNote) return i.recording ? recordingNote(i.paneNote) : i.paneNote;
+  if (i.connected && i.paneNote) {
+    if (!i.recording) return i.paneNote;
+    const state: RecordingState = i.recordBlocked ? "ending" : i.recorderAlive ? "live" : "unknown";
+    return recordingNote(i.paneNote, state);
+  }
   if (!i.workspaceOpen) return "Open your project folder to start: press the folder button in the Workspace pane.";
   if (!i.fileOpen) {
     if (i.listing === "failed") return "This folder cannot be read: open another folder with the folder button.";
