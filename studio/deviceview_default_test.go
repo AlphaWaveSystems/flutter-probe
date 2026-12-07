@@ -402,3 +402,22 @@ func TestADeviceViewThatCannotStartFallsBackToTheScreenshotLoopWithAReason(t *te
 		t.Errorf("the hub was tried %d times and the loop replaced: %v", starts, !same)
 	}
 }
+
+// When Studio cannot say why a connection cannot be recorded (GetDeviceView failed, so the pane has no recordBlock and Record stays on), Record is still
+// safe: StartRecording does not look at the pane. It reads the connection's own client and refuses one that is not a WebSocket client, with the reason,
+// before anything is recorded; and a recording is the agent's events on that WebSocket client, not the frames of the pane, so a pane with no source
+// has no effect on it. (planPane in pane-source.ts leaves recordBlock empty when the call failed; pane-source.test.ts pins that.)
+func TestStartRecordingOverHTTPIsRefusedWhateverThePaneKnows(t *testing.T) {
+	a := &App{}
+	a.conn = usbShape(usbIPhone, &probelink.HTTPClient{})
+	err := a.StartRecording()
+	if err == nil || !strings.Contains(err.Error(), "recording requires a WebSocket connection") {
+		t.Fatalf("StartRecording over HTTP: %v", err)
+	}
+	if a.conn.view != nil {
+		t.Error("a hub was started")
+	}
+	if a.recActive || a.recHandler != nil || a.recClient != nil {
+		t.Error("a recording was started")
+	}
+}

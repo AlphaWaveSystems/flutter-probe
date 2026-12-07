@@ -39,6 +39,9 @@ export const VIEW_UNAVAILABLE_NOTE =
  */
 export function planPane(answer: ViewAnswer | null, mounted: MountedView | null): PanePlan {
   if (!answer) {
+    // recordBlock is "" here on purpose: when Studio could not be asked, nothing says the connection cannot be recorded, and Record stays on. That is
+    // safe, because the recorder does not depend on the pane or on its source: StartRecording reads the connection's own client and refuses one that is
+    // not a WebSocket client with the reason, before anything is recorded (studio/app.go, StartRecording; TestStartRecordingOverHTTPIsRefusedWhateverThePaneKnows).
     if (mounted) return { action: "keep", view: mounted, fallbackReason: "", recordBlock: "" };
     return { action: "screenshots", view: null, fallbackReason: VIEW_UNAVAILABLE_NOTE, recordBlock: "" };
   }

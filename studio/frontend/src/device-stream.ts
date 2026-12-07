@@ -235,9 +235,9 @@ function unmountSharedView(): void {
 }
 
 export function startStream(): void {
-  // The backend's streamLoop is already running because Connect started it.
-  // We just flip the local "accept frames" flag and reset FPS counters so
-  // disconnected stragglers don't leak into a fresh session.
+  // The backend's streamLoop runs for this connection only when it has the screenshot pane: Connect starts it through startFrameSource, which
+  // leaves it off for a connection that gets the device view (the hub is the frame source then, and no device:frame event comes).
+  // Either way we just flip the local "accept frames" flag and reset FPS counters so disconnected stragglers don't leak into a fresh session.
   connected = true;
   framesInWindow = 0;
   frameMsInWindow = [];
