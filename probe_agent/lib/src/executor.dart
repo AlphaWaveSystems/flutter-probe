@@ -432,7 +432,13 @@ class ProbeExecutor {
           );
         }
         return {
-          'field': readField(resolved.input!, checkedOf: _checkedState, disabledOf: _isDisabled, secretOf: _finder.isSecretEditable),
+          'field': readField(
+            resolved.input!,
+            checkedOf: _checkedState,
+            secretOf: _finder.isSecretEditable,
+            fieldSecretOf: _finder.isSecretField,
+            shownOf: _finder.isShown,
+          ),
         };
 
       case ProbeMethods.saveLogs:

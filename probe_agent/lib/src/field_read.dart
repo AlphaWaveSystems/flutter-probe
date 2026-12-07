@@ -216,21 +216,32 @@ T? _member<T>(T? Function() read) {
 InputDecorator? Function(Element input) probeFindDecorator =
     (input) => _decoratorBelow(input);
 
-/// What [readField] needs from the executor, which owns the readers of the checked and the enabled state.
+/// What [readField] needs from the executor, which owns the reader of the checked state.
 typedef ProbeBoolReader = bool? Function(Element e);
 
 /// True for the element of an EditableText whose value must not be read: `ProbeFinder.isSecretEditable`, the one rule every reader of a value uses
 /// (obscured now, or at an earlier read, by its controller or by the key of its field).
 typedef ProbeSecretReader = bool Function(Element editable);
 
+/// The secrecy of a field as a whole (`ProbeFinder.isSecretField`): called with `obscuredNow: true` it remembers the field, by its element and its
+/// key; it answers whether the field is remembered. A field whose builder no longer builds the obscured EditableText is still secret.
+typedef ProbeFieldSecretReader = bool Function(Element field,
+    {required bool obscuredNow});
+
+/// Whether an element is on screen, by the rule every selector uses (`ProbeFinder.isShown`).
+typedef ProbeShownReader = bool Function(Element e);
+
 /// The answer of `probe.read_field` for the field whose input is [input]. It never includes the value of a secret field: one that holds an EditableText
-/// that is obscured now or was at an earlier read ([secretOf]), whatever the kind of the field. Such a field answers `obscured: true`, no value, and
-/// `value` outside `supports`.
+/// that is obscured now or was at an earlier read ([secretOf]), or that held one at an earlier read ([fieldSecretOf]), whatever the kind of the field.
+/// Such a field answers `obscured: true`, no value, and `value` outside `supports`.
+///
+/// It reads the enabled state itself ([_enabledOf]) and never refuses a field for it: a kind whose enabled state it cannot read says so in `unsupported`.
 Map<String, dynamic> readField(
   Element input, {
   required ProbeBoolReader checkedOf,
-  required ProbeBoolReader disabledOf,
   required ProbeSecretReader secretOf,
+  required ProbeFieldSecretReader fieldSecretOf,
+  required ProbeShownReader shownOf,
 }) {
   final widget = input.widget;
   final kind = _kindOf(widget);
@@ -239,17 +250,14 @@ Map<String, dynamic> readField(
 
   final formElement = _formFieldOf(input);
   var formState = formElement == null ? null : _stateOf(formElement);
-  if (formElement != null && _inputsBelow(formElement) > 1) {
-    // A FormField that holds several inputs is the error of the group, not of this input.
-    formState = null;
-    no('error',
-        'the FormField around it holds several inputs, so its error belongs to the group; name the group by its #id');
-  }
+  final inGroup = formElement != null && _inputsBelow(formElement) > 1;
+  // A FormField that holds several inputs is the error of the group, not of this input: the input answers with its own error only (the error of
+  // its decoration, the isError flag of a checkbox), and an input that has no error of its own has none to read.
+  if (inGroup) formState = null;
 
   // The error of the form state is what the form says, not what is drawn, and it comes first: the decoration's error is read only when the form state
   // has none, so an error widget that cannot be read does not make an error that the form state gives unsupported.
   String? error = formState?.errorText;
-  var hasError = false;
   String? hint;
   String? label;
   String? helper;
@@ -304,6 +312,8 @@ Map<String, dynamic> readField(
     }
     if (widget is TextField) {
       maxLength = _maxLength(widget.maxLength, widget.inputFormatters);
+    } else {
+      no('maxLength', 'a ${widget.runtimeType} has no max length');
     }
   } else if (widget is CupertinoTextField) {
     hint = widget.placeholder;
@@ -317,21 +327,21 @@ Map<String, dynamic> readField(
     }
   }
 
-  hasError = error != null;
-  if ((widget is Checkbox || widget is CheckboxListTile) &&
-      _member<bool>(() => (widget as dynamic).isError) == true) hasError = true;
-
-  // Can an error be read at all? A text field with a decoration, a dropdown, a field inside a FormField, a Checkbox with its isError flag.
-  final errorReadable = (isTextField &&
-          !unsupported.containsKey('error') &&
-          (widget is! TextField || widget.decoration != null)) ||
-      formState != null ||
-      widget is Checkbox ||
-      widget is CheckboxListTile;
-  if (!errorReadable && !unsupported.containsKey('error')) {
-    no('error',
-        'a ${widget.runtimeType} with no decoration and no enclosing FormField has no error to read');
+  // Can an error be read at all? From the input itself: a text field with a decoration, a dropdown, a Checkbox with its isError flag. From the
+  // form state: any field inside a FormField of its own.
+  final isCheckbox = widget is Checkbox || widget is CheckboxListTile;
+  final ownError = isCheckbox ||
+      (isTextField && (widget is! TextField || widget.decoration != null));
+  if (!ownError && formState == null && !unsupported.containsKey('error')) {
+    no(
+        'error',
+        inGroup
+            ? 'the FormField around it holds several inputs, so its error belongs to the group, and a ${widget.runtimeType} has no error of '
+                'its own; name the group by its #id'
+            : 'a ${widget.runtimeType} with no decoration and no enclosing FormField has no error to read');
   }
+  final hasError = error != null ||
+      (isCheckbox && _member<bool>(() => (widget as dynamic).isError) == true);
   if (widget is TextField && widget.decoration == null) {
     // With or without a FormField around it (a TextFormField with `decoration: null`): only the error can still come from the form state.
     for (final p in const ['hint', 'label', 'helper', 'counter']) {
@@ -347,15 +357,52 @@ Map<String, dynamic> readField(
     if (secretOf(e)) obscured = true;
   }
   final isTextInput = widget is TextField || widget is CupertinoTextField;
+  final isGeneric = kind == 'form_field';
+  if (isTextInput || isGeneric || widget is DropdownButtonFormField) {
+    // And of the field itself, which remembers: a FormField whose builder swaps its obscured input for a masked Text, or for a visible input on a
+    // new controller, has no secret EditableText below it any more, and is still the field that held the secret. (A FormField around several
+    // inputs is not the field of any one of them, so it is neither asked nor told.)
+    final seen = obscured;
+    if (fieldSecretOf(input, obscuredNow: seen)) obscured = true;
+    if (formElement != null &&
+        !identical(formElement, input) &&
+        !inGroup &&
+        fieldSecretOf(formElement, obscuredNow: seen)) obscured = true;
+  }
   if (obscured) {
     no('value',
         'the field is obscured, or was at an earlier read, so its value is never returned');
   } else if (isTextInput && editables.isNotEmpty) {
     value = (editables.first.widget as EditableText).controller.text;
-  } else if (widget is DropdownButtonFormField || (kind == 'form_field')) {
+  } else if (widget is DropdownButtonFormField) {
     value = formState?.value?.toString();
     if (formState == null)
       no('value', 'there is no FormFieldState to read the value of');
+  } else if (isGeneric) {
+    // A FormField that draws itself (a PIN pad that shows dots, a picker) holds a value in its state that may not be what is on screen, and may
+    // be a secret no EditableText marks. So the value is returned only when the screen backs it: a visible EditableText below the field, not
+    // obscured, that shows the very text of the form state.
+    final stateText = formState?.value?.toString() ?? '';
+    String? shown;
+    for (final e in editables) {
+      final w = e.widget as EditableText;
+      if (shown == null &&
+          !w.obscureText &&
+          w.controller.text == stateText &&
+          shownOf(e)) shown = w.controller.text;
+    }
+    if (formState == null) {
+      no('value', 'there is no FormFieldState to read the value of');
+    } else if (shown != null) {
+      value = shown;
+    } else {
+      no(
+          'value',
+          editables.isEmpty
+              ? 'this ${widget.runtimeType} draws its value itself: no EditableText below it shows the value of its form state, so what is '
+                  'on screen cannot be read from it; read the text it shows instead'
+              : 'no visible EditableText below this ${widget.runtimeType} shows the value of its form state, so the value is not what is on screen');
+    }
   } else {
     no('value',
         'a ${widget.runtimeType} has no text value; read checked instead');
@@ -371,13 +418,13 @@ Map<String, dynamic> readField(
     no('checked', 'a ${widget.runtimeType} is not a checkable control');
   }
 
-  bool? enabled;
-  final disabled = disabledOf(input);
-  if (disabled == null) {
-    no('enabled',
-        'the enabled state of this ${widget.runtimeType} cannot be read');
-  } else {
-    enabled = !disabled;
+  final enabled = _enabledOf(input);
+  if (enabled == null) {
+    no(
+        'enabled',
+        isGeneric
+            ? 'a ${widget.runtimeType} that draws itself has no one control whose enabled state is the field\'s; check the control inside it'
+            : 'the enabled state of this ${widget.runtimeType} cannot be read');
   }
 
   final key = widget.key is ValueKey<String>
@@ -386,14 +433,11 @@ Map<String, dynamic> readField(
           ? (formElement!.widget.key as ValueKey<String>).value
           : null);
 
-  return {
+  return probeEnforceSupports({
     'kind': kind,
     'widget': widget.runtimeType.toString(),
     'key': key,
-    'supports': [
-      for (final p in probeFieldProperties)
-        if (!unsupported.containsKey(p)) p
-    ],
+    'supports': const <String>[],
     'unsupported': unsupported,
     'error': error,
     'hasError': hasError,
@@ -406,7 +450,119 @@ Map<String, dynamic> readField(
     'checked': checked,
     'value': value,
     'obscured': obscured,
-  };
+  });
+}
+
+/// The one place that makes an answer keep its word: a property that `unsupported` names is not in `supports` and reads as nothing (null, and
+/// `hasError: false` for the error), whatever the readers above found on their way. `supports` is every other property.
+@visibleForTesting
+Map<String, dynamic> probeEnforceSupports(Map<String, dynamic> answer) {
+  final unsupported = answer['unsupported'] as Map<String, String>;
+  for (final p in probeFieldProperties) {
+    if (unsupported.containsKey(p)) answer[p] = null;
+  }
+  if (unsupported.containsKey('error')) answer['hasError'] = false;
+  answer['supports'] = [
+    for (final p in probeFieldProperties)
+      if (!unsupported.containsKey(p)) p
+  ];
+  return answer;
+}
+
+/// Whether the field [input] takes input, read from what each widget says about itself, by the rule its own build uses; null when this kind of
+/// widget has no enabled state that can be read (a FormField that draws itself). Callbacks of generic widgets are read through `dynamic`: a
+/// `ValueChanged<T?>` read through `Radio<dynamic>` fails a type check.
+bool? _enabledOf(Element input) {
+  final w = input.widget;
+  if (w is TextField) return w.enabled ?? w.decoration?.enabled ?? true;
+  if (w is CupertinoTextField) return w.enabled;
+  if (w is Checkbox) return w.onChanged != null;
+  if (w is CupertinoCheckbox) return w.onChanged != null;
+  if (w is Switch) return w.onChanged != null;
+  if (w is SwitchListTile) return w.onChanged != null;
+  if (w is CupertinoSwitch) return w.onChanged != null;
+  if (w is CheckboxListTile) {
+    // The tile gives its checkbox `enabled ?? true ? onChanged : null`.
+    return (_member<bool>(() => (w as dynamic).enabled as bool?) ?? true) &&
+        w.onChanged != null;
+  }
+  if (w is Radio || w is CupertinoRadio) return _radioEnabled(input);
+  if (w is RadioListTile) {
+    final own = _radioEnabled(input, viaRawOnly: true);
+    if (own != null) return own;
+    // No RawRadio below it: the Radio the tile builds says it (the tile hands it its own enabled state, or its onChanged).
+    final radio = _firstBelow(input, (x) => x is Radio || x is CupertinoRadio);
+    return radio == null ? null : _radioEnabled(radio);
+  }
+  if (w is DropdownButtonFormField) {
+    // The button the field builds: DropdownButton is enabled when it has items and an onChanged.
+    final button = _firstBelow(input, (x) => x is DropdownButton);
+    if (button == null) return null;
+    try {
+      final dynamic b = button.widget;
+      final items = b.items as List<Object?>?;
+      return items != null && items.isNotEmpty && b.onChanged != null;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+Element? _firstBelow(Element e, bool Function(Widget) test) {
+  Element? found;
+  void visit(Element c) {
+    if (found != null) return;
+    if (test(c.widget)) {
+      found = c;
+      return;
+    }
+    c.visitChildren(visit);
+  }
+
+  e.visitChildren(visit);
+  return found;
+}
+
+/// Whether a radio (a Radio, a CupertinoRadio, or with [viaRawOnly] a RadioListTile) takes input; null when that cannot be told.
+///
+/// Since the RadioGroup API a radio is enabled by `enabled ?? (onChanged != null || a registry, its own or a RadioGroup above it)`, and it hands
+/// that answer to the RawRadio it builds: that is the one read, where there is a RawRadio (found by its class name, as it does not exist on the
+/// oldest Flutter this package supports). Where there is none:
+///  - a Flutter before that API (the radio has no `groupRegistry`): enabled when it has an onChanged;
+///  - else its own `enabled`, else true when it has an onChanged or a registry of its own;
+///  - else null: a radio with neither is disabled, or is in a RadioGroup that was not recognised (a build that renames classes), and the agent
+///    does not guess which.
+bool? _radioEnabled(Element radio, {bool viaRawOnly = false}) {
+  final raw = _firstBelow(radio, (x) {
+    final name = x.runtimeType.toString();
+    return name == 'RawRadio' || name.startsWith('RawRadio<');
+  });
+  if (raw != null) {
+    try {
+      final Object? e = (raw.widget as dynamic).enabled;
+      if (e is bool) return e;
+    } catch (_) {
+      // not the framework's RawRadio: fall through to the radio's own members
+    }
+  }
+  if (viaRawOnly) return null;
+  try {
+    final dynamic w = radio.widget;
+    final hasOnChanged = w.onChanged != null;
+    Object? registry;
+    try {
+      registry = w.groupRegistry;
+    } on NoSuchMethodError {
+      return hasOnChanged; // before the RadioGroup API
+    }
+    final Object? own = w.enabled;
+    if (own is bool) return own;
+    if (hasOnChanged || registry != null) return true;
+    return null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// The longest text a field takes: its maxLength, else the limit of a LengthLimitingTextInputFormatter, else null.

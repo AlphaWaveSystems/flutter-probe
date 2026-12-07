@@ -729,7 +729,7 @@ void main() {
     });
 
     testWidgets(
-        'a FormField that holds two inputs: its error belongs to the group, not to either checkbox',
+        'a FormField that holds several inputs: its error belongs to the group; a checkbox answers with its own flag only, a switch has no error to read',
         (tester) async {
       final form = GlobalKey<FormState>();
       await _show(
@@ -744,6 +744,7 @@ void main() {
                   key: const ValueKey('a'), value: false, onChanged: (_) {}),
               Checkbox(
                   key: const ValueKey('b'), value: false, onChanged: (_) {}),
+              Switch(key: const ValueKey('s'), value: false, onChanged: (_) {}),
             ]),
           ),
         ),
@@ -752,7 +753,14 @@ void main() {
       await tester.pump();
       final a = await _field(tester, 'a');
       expect(a['error'], isNull);
-      expect(_unsupported(a)['error'], contains('several inputs'));
+      expect(a['hasError'], false);
+      expect(_supports(a), contains('error')); // its own isError flag, which is off
+      expect(jsonEncode(a), isNot(contains('Pick at least one')));
+      final sw = await _field(tester, 's');
+      expect(sw['error'], isNull);
+      expect(sw['hasError'], false);
+      expect(_supports(sw), isNot(contains('error')));
+      expect(_unsupported(sw)['error'], contains('several inputs'));
     });
 
     testWidgets(
@@ -960,7 +968,7 @@ void main() {
     });
 
     testWidgets(
-        'a generic FormField<T> reports its error and value, and nothing else',
+        'a generic FormField<T> that draws itself reports its error, and nothing else: its value is not on screen and it has no enabled state',
         (tester) async {
       await _show(
         tester,
@@ -975,9 +983,215 @@ void main() {
       final f = await _field(tester, 'n');
       expect(f['kind'], 'form_field');
       expect(f['error'], 'Too low');
-      expect(f['value'], '7');
-      expect(_supports(f), containsAll(['error', 'value']));
-      expect(_supports(f), isNot(contains('hint')));
+      expect(_supports(f), ['error']);
+      expect(f['value'], isNull);
+      expect(_unsupported(f)['value'], contains('draws its value itself'));
+      expect(f['enabled'], isNull);
+      expect(_unsupported(f)['enabled'], contains('no one control'));
+    });
+
+    testWidgets(
+        'a DropdownButtonFormField has no max length to read: unsupported, not "none"',
+        (tester) async {
+      await _show(
+          tester,
+          DropdownButtonFormField<int>(
+              key: const ValueKey('drop'),
+              items: const [DropdownMenuItem(value: 1, child: Text('1'))],
+              onChanged: (_) {}));
+      final f = await _field(tester, 'drop');
+      expect(_supports(f), isNot(contains('maxLength')));
+      expect(_unsupported(f)['maxLength'], contains('no max length'));
+      expect(f['maxLength'], isNull);
+    });
+
+    testWidgets(
+        'a FormField that holds a disabled and an enabled button is read, not refused: its error is there, enabled is unsupported',
+        (tester) async {
+      await _show(
+        tester,
+        FormField<int>(
+          key: const ValueKey('stepper'),
+          initialValue: 0,
+          validator: (_) => 'Pick a number',
+          autovalidateMode: AutovalidateMode.always,
+          builder: (s) => Row(mainAxisSize: MainAxisSize.min, children: [
+            const IconButton(onPressed: null, icon: Icon(Icons.remove)),
+            IconButton(onPressed: () {}, icon: const Icon(Icons.add)),
+          ]),
+        ),
+      );
+      await tester.pump();
+      final res = await _call(tester, {'kind': 'id', 'text': '#stepper'});
+      expect(res['error'], isNull, reason: '${res['error']}');
+      final f = await _field(tester, 'stepper');
+      expect(f['error'], 'Pick a number');
+      expect(f['hasError'], true);
+      expect(f['enabled'], isNull);
+      expect(_supports(f), isNot(contains('enabled')));
+      expect(_unsupported(f)['enabled'], isNotEmpty);
+    });
+  });
+
+  group('enabled is read from what each widget says about itself', () {
+    // One row per widget the matrix marks "enabled: yes": the same widget enabled and disabled, by every way it can be disabled.
+    Future<void> expectEnabled(WidgetTester tester, Map<String, bool> want) async {
+      for (final e in want.entries) {
+        final f = await _field(tester, e.key);
+        expect(f['enabled'], e.value, reason: '#${e.key} (${f['widget']})');
+        expect(_supports(f), contains('enabled'), reason: '#${e.key}');
+      }
+    }
+
+    testWidgets('TextField, TextFormField and a TextField with no decoration',
+        (tester) async {
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            const TextField(key: ValueKey('tOn')),
+            const TextField(key: ValueKey('tOff'), enabled: false),
+            const TextField(
+                key: ValueKey('tDecoOff'),
+                decoration: InputDecoration(enabled: false)),
+            TextFormField(key: const ValueKey('fOn')),
+            TextFormField(key: const ValueKey('fOff'), enabled: false),
+            const TextField(key: ValueKey('bOn'), decoration: null),
+            const TextField(
+                key: ValueKey('bOff'), decoration: null, enabled: false),
+          ]));
+      await expectEnabled(tester, {
+        'tOn': true,
+        'tOff': false,
+        'tDecoOff': false,
+        'fOn': true,
+        'fOff': false,
+        'bOn': true,
+        'bOff': false,
+      });
+    });
+
+    testWidgets(
+        'DropdownButtonFormField: disabled with no onChanged, and with no items',
+        (tester) async {
+      const items = [DropdownMenuItem(value: 1, child: Text('1'))];
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<int>(
+                key: const ValueKey('dOn'), items: items, onChanged: (_) {}),
+            DropdownButtonFormField<int>(
+                key: const ValueKey('dOff'), items: items, onChanged: null),
+            DropdownButtonFormField<int>(
+                key: const ValueKey('dEmpty'),
+                items: const [],
+                onChanged: (_) {}),
+          ]));
+      await expectEnabled(
+          tester, {'dOn': true, 'dOff': false, 'dEmpty': false});
+    });
+
+    testWidgets('Checkbox, CheckboxListTile, Switch and SwitchListTile',
+        (tester) async {
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Checkbox(key: const ValueKey('cOn'), value: true, onChanged: (_) {}),
+            const Checkbox(key: ValueKey('cOff'), value: true, onChanged: null),
+            CheckboxListTile(
+                key: const ValueKey('ctOn'), value: true, onChanged: (_) {}),
+            const CheckboxListTile(
+                key: ValueKey('ctOff'), value: true, onChanged: null),
+            CheckboxListTile(
+                key: const ValueKey('ctFlagOff'),
+                value: true,
+                enabled: false,
+                onChanged: (_) {}),
+            Switch(key: const ValueKey('sOn'), value: true, onChanged: (_) {}),
+            const Switch(key: ValueKey('sOff'), value: true, onChanged: null),
+            SwitchListTile(
+                key: const ValueKey('stOn'), value: true, onChanged: (_) {}),
+            const SwitchListTile(
+                key: ValueKey('stOff'), value: true, onChanged: null),
+          ]));
+      await expectEnabled(tester, {
+        'cOn': true,
+        'cOff': false,
+        'ctOn': true,
+        'ctOff': false,
+        'ctFlagOff': false,
+        'sOn': true,
+        'sOff': false,
+        'stOn': true,
+        'stOff': false,
+      });
+    });
+
+    testWidgets('Radio, RadioListTile and CupertinoRadio', (tester) async {
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Radio<int>(
+                key: const ValueKey('rOn'),
+                value: 1,
+                groupValue: 1,
+                onChanged: (_) {}),
+            const Radio<int>(
+                key: ValueKey('rOff'), value: 1, groupValue: 1, onChanged: null),
+            RadioListTile<int>(
+                key: const ValueKey('rtOn'),
+                value: 1,
+                groupValue: 1,
+                onChanged: (_) {}),
+            const RadioListTile<int>(
+                key: ValueKey('rtOff'),
+                value: 1,
+                groupValue: 1,
+                onChanged: null),
+            CupertinoRadio<int>(
+                key: const ValueKey('crOn'),
+                value: 1,
+                groupValue: 1,
+                onChanged: (_) {}),
+            const CupertinoRadio<int>(
+                key: ValueKey('crOff'),
+                value: 1,
+                groupValue: 1,
+                onChanged: null),
+          ]));
+      await expectEnabled(tester, {
+        'rOn': true,
+        'rOff': false,
+        'rtOn': true,
+        'rtOff': false,
+        'crOn': true,
+        'crOff': false,
+      });
+    });
+
+    testWidgets('CupertinoTextField, CupertinoSwitch and CupertinoCheckbox',
+        (tester) async {
+      await _showCupertino(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            const CupertinoTextField(key: ValueKey('xtOn')),
+            const CupertinoTextField(key: ValueKey('xtOff'), enabled: false),
+            CupertinoSwitch(
+                key: const ValueKey('xsOn'), value: true, onChanged: (_) {}),
+            const CupertinoSwitch(
+                key: ValueKey('xsOff'), value: true, onChanged: null),
+            CupertinoCheckbox(
+                key: const ValueKey('xcOn'), value: true, onChanged: (_) {}),
+            const CupertinoCheckbox(
+                key: ValueKey('xcOff'), value: true, onChanged: null),
+          ]));
+      await expectEnabled(tester, {
+        'xtOn': true,
+        'xtOff': false,
+        'xsOn': true,
+        'xsOff': false,
+        'xcOn': true,
+        'xcOff': false,
+      });
     });
   });
 
@@ -1065,6 +1279,143 @@ void main() {
       expect(plain['value'], 'plain value');
       expect(plain['obscured'], false);
       expect(_supports(plain), contains('value'));
+    });
+
+    testWidgets(
+        'a generic FormField whose builder swaps its obscured input for a masked Text keeps the secret (the field remembers, as read_text shows)',
+        (tester) async {
+      var edit = true;
+      late StateSetter set;
+      await _show(tester, StatefulBuilder(builder: (context, s) {
+        set = s;
+        return FormField<String>(
+          key: const ValueKey('g'),
+          initialValue: _secret,
+          builder: (state) => edit
+              ? EditableText(
+                  controller: TextEditingController(text: state.value),
+                  focusNode: FocusNode(),
+                  obscureText: true,
+                  style: const TextStyle(),
+                  cursorColor: Colors.black,
+                  backgroundCursorColor: Colors.grey)
+              : const Text('********'),
+        );
+      }));
+      final before = await _field(tester, 'g');
+      expect(before['obscured'], true);
+      expect(before['value'], isNull);
+      set(() => edit = false);
+      await tester.pump();
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.text('********'), findsOneWidget); // what the screen shows
+      final text = await _rpc(tester, ProbeMethods.readText, {
+        'selector': {'kind': 'id', 'text': '#g'}
+      });
+      expect(jsonEncode(text), isNot(contains(_secret)));
+      final after = await _field(tester, 'g');
+      expect(jsonEncode(after), isNot(contains(_secret)));
+      expect(after['value'], isNull);
+      expect(after['obscured'], true);
+      expect(_supports(after), isNot(contains('value')));
+      expect(_unsupported(after)['value'], contains('obscured'));
+    });
+
+    testWidgets(
+        'a FormField with no key that swaps its obscured input for a visible one on a new controller keeps the secret (remembered by the field itself)',
+        (tester) async {
+      var hide = true;
+      late StateSetter set;
+      await _show(tester, StatefulBuilder(builder: (context, s) {
+        set = s;
+        return SizedBox(
+          key: const ValueKey('wrap'),
+          child: FormField<String>(
+            initialValue: _secret,
+            builder: (state) => EditableText(
+                controller: TextEditingController(text: state.value),
+                focusNode: FocusNode(),
+                obscureText: hide,
+                style: const TextStyle(),
+                cursorColor: Colors.black,
+                backgroundCursorColor: Colors.grey),
+          ),
+        );
+      }));
+      expect((await _field(tester, 'wrap'))['obscured'], true);
+      set(() => hide = false);
+      await tester.pump();
+      final shown = tester.widget<EditableText>(find.byType(EditableText));
+      expect(shown.obscureText, false);
+      expect(shown.controller.text, _secret); // in the clear, on a controller no read has seen obscured
+      final after = await _field(tester, 'wrap');
+      expect(jsonEncode(after), isNot(contains(_secret)));
+      expect(after['obscured'], true);
+      expect(_supports(after), isNot(contains('value')));
+    });
+
+    testWidgets(
+        'a generic FormField that never holds an EditableText (a PIN pad that draws dots) does not return its form state\'s value',
+        (tester) async {
+      await _show(
+          tester,
+          FormField<String>(
+            key: const ValueKey('pin'),
+            initialValue: _secret,
+            builder: (state) => Text('•' * state.value!.length),
+          ));
+      final text = await _rpc(tester, ProbeMethods.readText, {
+        'selector': {'kind': 'id', 'text': '#pin'}
+      });
+      expect(jsonEncode(text), isNot(contains(_secret)));
+      final f = await _field(tester, 'pin');
+      expect(jsonEncode(f), isNot(contains(_secret)));
+      expect(f['value'], isNull);
+      expect(f['obscured'], false); // nothing marks it secret; the value is simply not what is on screen
+      expect(_supports(f), isNot(contains('value')));
+      expect(_unsupported(f)['value'], contains('draws its value itself'));
+    });
+
+    testWidgets(
+        'a generic FormField returns a value only when a visible EditableText below it shows that text',
+        (tester) async {
+      Widget editable(String text) => EditableText(
+          controller: TextEditingController(text: text),
+          focusNode: FocusNode(),
+          style: const TextStyle(),
+          cursorColor: Colors.black,
+          backgroundCursorColor: Colors.grey);
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            FormField<String>(
+                key: const ValueKey('same'),
+                initialValue: 'shown text',
+                builder: (s) => editable(s.value!)),
+            FormField<String>(
+                key: const ValueKey('other'),
+                initialValue: 'state text',
+                builder: (s) => editable('display text')),
+            FormField<String>(
+                key: const ValueKey('offstage'),
+                initialValue: 'hidden text',
+                builder: (s) => Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('summary'),
+                      Offstage(child: editable(s.value!)),
+                    ])),
+          ]));
+      final same = await _field(tester, 'same');
+      expect(same['value'], 'shown text');
+      expect(_supports(same), contains('value'));
+      for (final id in ['other', 'offstage']) {
+        final f = await _field(tester, id);
+        expect(f['value'], isNull, reason: id);
+        expect(_supports(f), isNot(contains('value')), reason: id);
+        expect(_unsupported(f)['value'], contains('no visible EditableText'),
+            reason: id);
+        expect(jsonEncode(f), isNot(contains('state text')), reason: id);
+        expect(jsonEncode(f), isNot(contains('hidden text')), reason: id);
+      }
     });
   });
 
@@ -1239,6 +1590,130 @@ void main() {
       final far = await _field(tester, 'farBox');
       expect(far['error'], isNull);
       expect(far['hasError'], false);
+    });
+  });
+
+  group('an answer keeps its word: what is not in supports is not returned',
+      () {
+    void expectKept(String name, Map<String, dynamic> f) {
+      final unsupported = _unsupported(f).keys.toSet();
+      expect(_supports(f).toSet().intersection(unsupported), isEmpty,
+          reason: name);
+      expect(_supports(f).toSet().union(unsupported),
+          probeFieldProperties.toSet(),
+          reason: name);
+      for (final p in unsupported) {
+        expect(f[p], isNull, reason: '$name.$p is unsupported and returned');
+      }
+      if (unsupported.contains('error')) {
+        expect(f['hasError'], false,
+            reason: '$name: an error that cannot be read is not reported');
+      }
+      if (f['error'] != null) expect(f['hasError'], true, reason: name);
+    }
+
+    testWidgets(
+        'inputs of a group: a TextField\'s own decoration error and a Checkbox\'s own isError flag are theirs and supported; the group\'s error is nobody\'s',
+        (tester) async {
+      await _show(
+        tester,
+        FormField<bool>(
+          validator: (_) => 'Group error',
+          autovalidateMode: AutovalidateMode.always,
+          builder: (s) => Column(mainAxisSize: MainAxisSize.min, children: [
+            const TextField(
+                key: ValueKey('own'),
+                decoration: InputDecoration(errorText: 'Own error')),
+            const TextField(key: ValueKey('none')),
+            const TextField(
+                key: ValueKey('icon'),
+                decoration: InputDecoration(error: Icon(Icons.error))),
+            const TextField(key: ValueKey('bare'), decoration: null),
+            Checkbox(
+                key: const ValueKey('flag'),
+                value: false,
+                isError: true,
+                onChanged: (_) {}),
+            Checkbox(
+                key: const ValueKey('plain'), value: false, onChanged: (_) {}),
+            Switch(key: const ValueKey('sw'), value: false, onChanged: (_) {}),
+            Radio<int>(
+                key: const ValueKey('radio'),
+                value: 1,
+                groupValue: 1,
+                onChanged: (_) {}),
+          ]),
+        ),
+      );
+      await tester.pump();
+      final got = <String, Map<String, dynamic>>{};
+      for (final id in [
+        'own',
+        'none',
+        'icon',
+        'bare',
+        'flag',
+        'plain',
+        'sw',
+        'radio'
+      ]) {
+        got[id] = await _field(tester, id);
+        expectKept(id, got[id]!);
+        expect(jsonEncode(got[id]), isNot(contains('Group error')), reason: id);
+      }
+      expect(got['own']!['error'], 'Own error');
+      expect(got['own']!['hasError'], true);
+      expect(_supports(got['own']!), contains('error'));
+      expect(_unsupported(got['own']!), isNot(contains('error')));
+      expect(got['none']!['error'], isNull);
+      expect(got['none']!['hasError'], false);
+      expect(_supports(got['none']!), contains('error'));
+      expect(_unsupported(got['icon']!)['error'], contains('Icon'));
+      expect(got['flag']!['hasError'], true);
+      expect(got['flag']!['error'], isNull); // a flag has no text
+      expect(_supports(got['flag']!), contains('error'));
+      expect(got['plain']!['hasError'], false);
+      expect(_supports(got['plain']!), contains('error'));
+      for (final id in ['bare', 'sw', 'radio']) {
+        expect(_supports(got[id]!), isNot(contains('error')), reason: id);
+        expect(_unsupported(got[id]!)['error'], contains('several inputs'),
+            reason: id);
+      }
+    });
+
+    test(
+        'the one place that enforces it: whatever a reader left behind for an unsupported property is dropped',
+        () {
+      final f = probeEnforceSupports({
+        'supports': const <String>[],
+        'unsupported': <String, String>{
+          'error': 'r',
+          'enabled': 'r',
+          'value': 'r',
+          'checked': 'r',
+          'maxLength': 'r',
+        },
+        'error': 'left behind',
+        'hasError': true,
+        'hint': 'kept',
+        'label': null,
+        'helper': null,
+        'counter': null,
+        'maxLength': 3,
+        'enabled': true,
+        'checked': true,
+        'value': 'left behind',
+        'obscured': false,
+      });
+      expect(f['error'], isNull);
+      expect(f['hasError'], false);
+      expect(f['enabled'], isNull);
+      expect(f['value'], isNull);
+      expect(f['checked'], isNull);
+      expect(f['maxLength'], isNull);
+      expect(f['hint'], 'kept');
+      expect(f['supports'], ['hint', 'label', 'helper', 'counter']);
+      expectKept('made up', f);
     });
   });
 
