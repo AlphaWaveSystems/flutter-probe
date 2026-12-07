@@ -350,5 +350,517 @@
    "  see #x",
    "  tap #a"
   ]
+ },
+ {
+  "name": "on an if line: the first step of its block",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "  see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on a repeat line in a file indented by four spaces",
+  "lines": [
+   "test \"t\"",
+   "    repeat 2 times",
+   "        tap \"B\"",
+   "    tap \"C\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "    repeat 2 times",
+   "        see #x",
+   "        tap \"B\"",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "    repeat 2 times",
+   "    see #x",
+   "        tap \"B\"",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "on a retry line in a file indented by tabs",
+  "lines": [
+   "test \"t\"",
+   "\tretry 3 times",
+   "\t\ttap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "\tretry 3 times",
+   "\t\tsee #x",
+   "\t\ttap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "\tretry 3 times",
+   "\tsee #x",
+   "\t\ttap \"B\""
+  ]
+ },
+ {
+  "name": "on an otherwise line",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  otherwise",
+   "    tap \"C\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  otherwise",
+   "    see #x",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  otherwise",
+   "  see #x",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "on an else line",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  else",
+   "    tap \"C\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  else",
+   "    see #x",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  else",
+   "  see #x",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "on an if line inside a repeat block",
+  "lines": [
+   "test \"t\"",
+   "  repeat 2 times",
+   "    if \"A\" appears",
+   "      tap \"B\"",
+   "    tap \"C\""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  repeat 2 times",
+   "    if \"A\" appears",
+   "      see #x",
+   "      tap \"B\"",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  repeat 2 times",
+   "    if \"A\" appears",
+   "    see #x",
+   "      tap \"B\"",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "on an if line with a comment and a blank line before its first step",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    # why",
+   "",
+   "    tap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    # why",
+   "",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "  see #x",
+   "    # why",
+   "",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on an if line in a recipe",
+  "lines": [
+   "recipe \"r\"",
+   "  if \"A\" appears",
+   "    tap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "after": [
+   "recipe \"r\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "recipe \"r\"",
+   "  if \"A\" appears",
+   "  see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on a comment between an if line and its first step",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "# why",
+   "    tap \"B\""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "# why",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "# why",
+   "see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on a blank line between an if line and its first step",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "",
+   "    tap \"B\""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on a line of two spaces between two steps of a block indented by four",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  ",
+   "    tap \"C\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "    see #x",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  see #x",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "on a line of three spaces in a body indented by two",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "   "
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  see #x"
+  ],
+  "naive": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "   see #x"
+  ]
+ },
+ {
+  "name": "on a line of six spaces below a step indented by two",
+  "lines": [
+   "test \"t\"",
+   "  open the app",
+   "      "
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  open the app",
+   "  see #x"
+  ],
+  "naive": [
+   "test \"t\"",
+   "  open the app",
+   "      see #x"
+  ]
+ },
+ {
+  "name": "on a line with a tab in a file indented by spaces",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "\t"
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  see #x"
+  ],
+  "naive": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "\tsee #x"
+  ]
+ },
+ {
+  "name": "on a line of two spaces under an if line",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "  ",
+   "    tap \"B\""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "  see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "on a blank line after the last step of a block",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "",
+   "  tap \"C\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "    see #x",
+   "  tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "see #x",
+   "  tap \"C\""
+  ]
+ },
+ {
+  "name": "CRLF: on an empty line",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "",
+   "  tap \"B\""
+  ],
+  "cursor": 2,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  see #x",
+   "  tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "see #x",
+   "  tap \"B\""
+  ]
+ },
+ {
+  "name": "CRLF: on a line of spaces inside a block",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  ",
+   "    tap \"C\""
+  ],
+  "cursor": 3,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "    see #x",
+   "    tap \"C\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\"",
+   "  see #x",
+   "    tap \"C\""
+  ]
+ },
+ {
+  "name": "CRLF: on an if line",
+  "lines": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    tap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "    see #x",
+   "    tap \"B\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "  if \"A\" appears",
+   "  see #x",
+   "    tap \"B\""
+  ]
+ },
+ {
+  "name": "CRLF: on a test header",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\""
+  ],
+  "cursor": 0,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  see #x",
+   "  tap \"A\""
+  ],
+  "naive": [
+   "test \"t\"",
+   "see #x",
+   "  tap \"A\""
+  ]
+ },
+ {
+  "name": "CRLF: on a step",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  tap \"B\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  see #x",
+   "  tap \"B\""
+  ]
+ },
+ {
+  "name": "CRLF: on the last line, which has no line end",
+  "lines": [
+   "test \"t\"",
+   "  tap \"A\""
+  ],
+  "cursor": 1,
+  "step": "see #x",
+  "eol": "\r\n",
+  "after": [
+   "test \"t\"",
+   "  tap \"A\"",
+   "  see #x"
+  ]
  }
 ]

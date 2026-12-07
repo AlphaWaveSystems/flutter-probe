@@ -702,9 +702,9 @@
    ]
   },
   {
-   "method": "StepCount",
+   "method": "CheckStepInsert",
    "category": "ui",
-   "does": "Counts the steps of ProbeScript text, as the parser reads it (-1 when it does not parse); reads nothing.",
+   "does": "Says whether a ProbeScript text is another text plus exactly one given step, as the parser reads both (every other step the same, in the same body); reads nothing.",
    "callers": [
     "window",
     "bridge"
@@ -712,7 +712,9 @@
    "touches": [],
    "confirm": "none",
    "tests": [
-    "TestStepCountCountsTheStepsTheParserKeeps"
+    "TestCheckStepInsertAcceptsOnlyTheFileBeforePlusTheOneStep",
+    "TestInsertPlacesFixtureThroughTheCheck",
+    "TestEveryStepFormIsAStepForTheCheck"
    ]
   },
   {

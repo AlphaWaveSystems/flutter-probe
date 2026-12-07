@@ -50,6 +50,10 @@ export function CheckReplaceLine(arg1, arg2, arg3) {
   return window['go']['main']['App']['CheckReplaceLine'](arg1, arg2, arg3);
 }
 
+export function CheckStepInsert(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CheckStepInsert'](arg1, arg2, arg3);
+}
+
 export function CheckTarget(arg1) {
   return window['go']['main']['App']['CheckTarget'](arg1);
 }
@@ -280,10 +284,6 @@ export function StartWiFiDiscovery() {
 
 export function Status() {
   return window['go']['main']['App']['Status']();
-}
-
-export function StepCount(arg1) {
-  return window['go']['main']['App']['StepCount'](arg1);
 }
 
 export function StopRecording() {

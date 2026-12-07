@@ -34,6 +34,7 @@ Report: `reports/studio-e2e-web/html/index.html` (+ `report.json`, traces and sc
 | 04 | no | Settings overlay reads and saves probe.yaml |
 | sk-01 to sk-03 | no | Settings run knobs (`settings-knobs.spec.ts`): test time limit, retries and wait for a target are saved to `defaults:` and shown again; a wrong value is refused with the reason and probe.yaml is untouched; clearing a knob removes its key |
 | ee-01 to ee-03 | no | Settings environment editor (`env-editor.spec.ts`): `NAME=VALUE` lines are saved under `environment:` and shown again; a wrong name is refused with its line number and probe.yaml is untouched; taking lines out removes their keys, and the last one the block |
+| si-01 to si-04 | no | The parser's check behind the device pane's insert (`step-insert.spec.ts`, `CheckStepInsert`): the method accepts the text plus the one step and refuses a step that takes a block's body or is dropped; the cursor on an `if` line makes the step the first step of the block; a refused step gives a sentence and leaves the editor as it was; a file that does not parse is refused with its own sentence |
 | ss-02 | no | Without a connection the editor offers no screen items, makes no `GetScreenSelectors` call, and still offers keywords (`screen-suggestions.spec.ts`) |
 | ss-01 | yes | After `tap #` and `see "` the editor suggests the keys and texts of the fixture's screen, and accepting a text writes a complete `see` step (`device.spec.ts`) |
 | 05 | no | AI chat pane toggle and API key overlay |

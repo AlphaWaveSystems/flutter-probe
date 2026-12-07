@@ -26,6 +26,8 @@ export function CheckReplaceStep(arg1:string,arg2:number,arg3:string,arg4:string
 
 export function CheckReplaceLine(arg1:string,arg2:string,arg3:string):Promise<main.ReplaceLineCheck>;
 
+export function CheckStepInsert(arg1:string,arg2:string,arg3:string):Promise<main.StepInsertVerdict>;
+
 export function CheckTarget(arg1:string):Promise<main.TargetInfo>;
 
 export function CloseWorkspace():Promise<void>;
@@ -141,8 +143,6 @@ export function StartRecording():Promise<void>;
 export function StartWiFiDiscovery():Promise<void>;
 
 export function Status():Promise<main.ConnectionStatus>;
-
-export function StepCount(arg1:string):Promise<number>;
 
 export function StopRecording():Promise<string>;
 

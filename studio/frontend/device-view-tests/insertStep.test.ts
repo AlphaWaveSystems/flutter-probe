@@ -1,8 +1,27 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildStep, inBody, nameFor, NOT_IN_BODY, offersFor, placeInsert, planInsert, planStepInsert, planTapInsert, STATES, validName } from "../src/device-view/insertStep.ts";
-import type { InsertPlan, StepRequest } from "../src/device-view/insertStep.ts";
+import {
+  applyPlan,
+  buildStep,
+  CHECK_FAILED,
+  checkedInsert,
+  FILE_UNPARSED,
+  inBody,
+  nameFor,
+  NOT_A_STEP,
+  NOT_IN_BODY,
+  NOT_ONE_STEP,
+  offersFor,
+  placeInsert,
+  planInsert,
+  planStepInsert,
+  planTapInsert,
+  STATES,
+  validName,
+} from "../src/device-view/insertStep.ts";
+import type { InsertPlan, InsertVerdict, StepRequest } from "../src/device-view/insertStep.ts";
+import { RESERVED_NAMES } from "../src/device-view/reservedNames.ts";
 import { scopeFor, selectorFor } from "../src/device-view/selector.ts";
 
 const node = (o: object) => ({ key: null, text: null, label: null, type: "Text", ...o });
@@ -98,6 +117,42 @@ describe("store names", () => {
     for (const bad of ["", "A", "1a", "a b", "clipboard", "response", "response_x"]) assert.equal(validName(bad), false, bad);
     assert.equal(validName("total_2"), true);
   });
+  it("validName refuses a word of the language, which the parser reads as the keyword and not as a name", () => {
+    for (const bad of ["save", "test", "if", "tap", "enabled", "in", "see", "as"]) assert.equal(validName(bad), false, bad);
+    assert.equal(buildStep({ form: "store", selector: '"Save"', name: "save" }), undefined);
+    for (const good of ["saved", "save_text", "by", "my", "tap_me"]) assert.equal(validName(good), true, good);
+  });
+  it("nameFor gives a word of the language the suffix _text, so the offer is always a line", () => {
+    assert.equal(nameFor('"Save"'), "save_text");
+    assert.equal(nameFor("#if"), "if_text");
+    assert.equal(nameFor('"Tap !"'), "tap_text");
+    assert.equal(nameFor("#enabled"), "enabled_text");
+    assert.ok(offersFor({ selector: '"Save"', xPct: 1, yPct: 1 }).includes('store text of "Save" as save_text'));
+    assert.ok(offersFor({ selector: "#test", xPct: 1, yPct: 1 }).includes("store text of #test as test_text"));
+  });
+});
+
+// FP-293 review: testdata/store-names.json holds the words that cannot be a store name and, for every keyword as an id and as a text, the line the pane
+// writes. The Go test (internal/parser/store_names_test.go) holds the table to the lexer's keyword table and parses every line as one store step.
+interface StoreNames {
+  reserved: string[];
+  cases: Array<{ selector: string; name: string; line: string }>;
+}
+const STORE_NAMES: StoreNames = JSON.parse(readFileSync(new URL("../../../testdata/store-names.json", import.meta.url), "utf8"));
+
+describe("store names: the table shared with the Go parser test (testdata/store-names.json)", () => {
+  it("the reserved words are the table's", () => {
+    assert.deepEqual([...RESERVED_NAMES], STORE_NAMES.reserved);
+    assert.ok(STORE_NAMES.reserved.length > 100);
+  });
+  it("every selector of the table gets the table's name and line, and an offer", () => {
+    assert.ok(STORE_NAMES.cases.length > 250);
+    for (const c of STORE_NAMES.cases) {
+      assert.equal(nameFor(c.selector), c.name, c.selector);
+      assert.equal(buildStep({ form: "store", selector: c.selector, name: nameFor(c.selector) }), c.line, c.selector);
+      assert.ok(offersFor({ selector: c.selector, xPct: 1, yPct: 1 }).includes(c.line), c.selector);
+    }
+  });
 });
 
 describe("offersFor", () => {
@@ -167,13 +222,7 @@ describe("scopeFor", () => {
 // FP-312: the step goes into the body it belongs to, whatever line the cursor is on.
 describe("planInsert", () => {
   const doc = ['test "login"', "  open the app", "  tap #a", "", 'test "other"'];
-  const apply = (lines: string[], index: number, step = "see #x") => {
-    const plan = planInsert(step, lines, index)!;
-    const at = index + (plan.lineOffset ?? 0);
-    const out = [...lines];
-    out[at] = out[at].slice(0, plan.column) + plan.text + out[at].slice(plan.column);
-    return out.join("\n").split("\n");
-  };
+  const apply = (lines: string[], index: number, step = "see #x") => applyPlan(lines, index, planInsert(step, lines, index)!);
   it("on a step: a new line below, with the step's indentation", () => {
     assert.deepEqual(apply(doc, 2).slice(0, 5), ['test "login"', "  open the app", "  tap #a", "  see #x", ""]);
   });
@@ -196,8 +245,35 @@ describe("planInsert", () => {
   it("on an empty line right below the header: the indent of the body", () => {
     assert.deepEqual(apply(['test "t"', "", "  tap #a"], 1), ['test "t"', "  see #x", "  tap #a"]);
   });
-  it("on a line of spaces: it keeps the spaces", () => {
-    assert.deepEqual(apply(['test "t"', "  open the app", "      "], 2), ['test "t"', "  open the app", "      see #x"]);
+  it("on a line of spaces: the indentation of the body, not the line's own spaces", () => {
+    assert.deepEqual(apply(['test "t"', "  open the app", "      "], 2), ['test "t"', "  open the app", "  see #x"]);
+    assert.deepEqual(planInsert("see #x", ['test "t"', "  open the app", "      "], 2), { column: 0, text: "  see #x", replace: 6 });
+    // Two spaces between two steps of a block indented by four would end the block; three spaces in a body of two would be read as a recipe call.
+    assert.deepEqual(apply(['test "t"', '  if "A" appears', '    tap "B"', "  ", '    tap "C"'], 3), ['test "t"', '  if "A" appears', '    tap "B"', "    see #x", '    tap "C"']);
+    assert.deepEqual(apply(['test "t"', "  tap #a", "   "], 2), ['test "t"', "  tap #a", "  see #x"]);
+  });
+  it("on a line that opens a block: the first line of the block, with the block's indentation", () => {
+    assert.deepEqual(apply(['test "t"', '  if "A" appears', '    tap "B"'], 1), ['test "t"', '  if "A" appears', "    see #x", '    tap "B"']);
+    assert.deepEqual(apply(['test "t"', "    repeat 2 times", '        tap "B"'], 1), ['test "t"', "    repeat 2 times", "        see #x", '        tap "B"']);
+    assert.deepEqual(apply(['test "t"', "\tretry 3 times", '\t\ttap "B"'], 1), ['test "t"', "\tretry 3 times", "\t\tsee #x", '\t\ttap "B"']);
+    assert.deepEqual(apply(['test "t"', '  if "A" appears', '    tap "B"', "  otherwise", '    tap "C"'], 3).slice(3), ["  otherwise", "    see #x", '    tap "C"']);
+    // The last step of a block opens nothing: the step stays in the block. A block line with nothing below it opens nothing either.
+    assert.deepEqual(apply(['test "t"', '  if "A" appears', '    tap "B"', '  tap "C"'], 2).slice(2), ['    tap "B"', "    see #x", '  tap "C"']);
+    assert.deepEqual(apply(['test "t"', '  if "A" appears'], 1), ['test "t"', '  if "A" appears', "  see #x"]);
+  });
+  it("lines of a file with CRLF line ends, split at LF: the carriage return is not part of the line", () => {
+    const crlf = (lines: string[]) => lines.join("\r\n").split("\n");
+    const put = (lines: string[], index: number) => applyPlan(crlf(lines), index, planInsert("see #x", crlf(lines), index)!).join("\n");
+    // an empty line, a line of spaces, a line that opens a block, a header, a step, the last line
+    assert.equal(put(['test "t"', "  tap #a", "", "  tap #b"], 2), 'test "t"\r\n  tap #a\r\n  see #x\r\n  tap #b');
+    assert.equal(put(['test "t"', '  if "A" appears', '    tap "B"', "  ", '    tap "C"'], 3), 'test "t"\r\n  if "A" appears\r\n    tap "B"\r\n    see #x\r\n    tap "C"');
+    assert.equal(put(['test "t"', '  if "A" appears', '    tap "B"'], 1), 'test "t"\r\n  if "A" appears\r\n    see #x\r\n    tap "B"');
+    assert.equal(put(['test "t"', "  tap #a"], 0), 'test "t"\r\n  see #x\r\n  tap #a');
+    assert.equal(put(['test "t"', "  tap #a", "  tap #b"], 1), 'test "t"\r\n  tap #a\r\n  see #x\r\n  tap #b');
+    assert.equal(put(['test "t"', "  tap #a"], 1), 'test "t"\r\n  tap #a\r\n  see #x');
+    assert.deepEqual(planInsert("see #x", crlf(['test "t"', "  tap #a", "", "  tap #b"]), 2), { column: 0, text: "  see #x" });
+    assert.deepEqual(planInsert("see #x", crlf(['test "t"', "  tap #a", "  tap #b"]), 1), { column: 8, text: "\r\n  see #x" });
+    assert.equal(inBody(crlf(["", 'test "t"', "  tap #a"]), 0), false);
   });
   it("on the last line of the file, with or without a final newline", () => {
     assert.deepEqual(apply(['test "t"', "  tap #a"], 1), ['test "t"', "  tap #a", "  see #x"]);
@@ -221,28 +297,36 @@ describe("planInsert", () => {
   });
 });
 
-// FP-312 review: the shared table testdata/insert-places.json says, for a document and a cursor line, the text after the insert or that nothing is inserted.
-// The Go test (internal/parser/insert_places_test.go) runs the same table through the real parser and counts the steps.
-type PlaceCase = { name: string; lines: string[]; cursor: number; step: string; after?: string[]; refused?: boolean; naive?: string[] };
+// FP-312 review: the shared table testdata/insert-places.json says, for a document and a cursor line, the text after the insert or that nothing is inserted;
+// `naive` is the text a step at the cursor line's own indentation would give. The Go test (studio/step_insert_test.go) runs the same table through the
+// parser: every `after` is the document plus exactly the one step, and no `naive` is.
+type PlaceCase = { name: string; lines: string[]; cursor: number; step: string; eol?: string; after?: string[]; refused?: boolean; naive?: string[] };
 const PLACES: PlaceCase[] = JSON.parse(readFileSync(new URL("../../../testdata/insert-places.json", import.meta.url), "utf8"));
 
 describe("placeInsert: the table shared with the Go parser test (testdata/insert-places.json)", () => {
   for (const c of PLACES) {
     it(c.name, () => {
-      const placed = placeInsert(c.step, c.lines, c.cursor);
+      const eol = c.eol ?? "\n";
+      // The lines as a text split at "\n" gives them: with a "\r" at the end of each when the file's line end is "\r\n".
+      const lines = c.lines.join(eol).split("\n");
+      const placed = placeInsert(c.step, lines, c.cursor);
       if (c.refused) {
         assert.ok("reason" in placed, "the insert must be refused");
         assert.equal((placed as { reason: string }).reason, NOT_IN_BODY);
         return;
       }
       assert.ok(!("reason" in placed), "the insert must be placed");
-      const plan = placed as InsertPlan;
-      const at = c.cursor + (plan.lineOffset ?? 0);
-      const out = [...c.lines];
-      out[at] = out[at].slice(0, plan.column) + plan.text + out[at].slice(plan.column);
-      assert.deepEqual(out.join("\n").split("\n"), c.after);
+      assert.deepEqual(applyPlan(lines, c.cursor, placed as InsertPlan).join("\n").split(eol), c.after);
+      // The editor gives the lines without their line ends: the same text comes out.
+      const bare = placeInsert(c.step, c.lines, c.cursor) as InsertPlan;
+      assert.deepEqual(applyPlan(c.lines, c.cursor, bare), c.after);
+      if (c.naive !== undefined) assert.notDeepEqual(c.naive, c.after);
     });
   }
+  it("the table has block, blank-line and CRLF cases", () => {
+    assert.ok(PLACES.filter((c) => c.eol === "\r\n").length >= 4);
+    assert.ok(PLACES.filter((c) => c.after !== undefined && c.naive !== undefined).length >= 15);
+  });
   it("the header words are read in any case, as the lexer reads them", () => {
     for (const h of ['TEST "t"', 'Test "t"', 'RECIPE "r"', "BEFORE ALL", "After Each Test"]) {
       assert.equal(inBody([h], 0), true, h);
@@ -254,5 +338,65 @@ describe("placeInsert: the table shared with the Go parser test (testdata/insert
   it("a cursor outside the document is not in a body", () => {
     assert.equal(inBody(['test "t"'], -1), false);
     assert.equal(inBody(['test "t"'], 5), false);
+  });
+});
+
+// FP-312 review: the check Studio makes before it changes the editor, with the parser's answer given by the test. The real answers are tested in Go
+// (studio/step_insert_test.go); this holds what Studio does with each of them.
+describe("checkedInsert", () => {
+  const doc = ['test "t"', '  if "A" appears', '    tap "B"'];
+  const yes = async (): Promise<InsertVerdict> => ({ ok: true, why: "" });
+  const no = (why: string) => async (): Promise<InsertVerdict> => ({ ok: false, why });
+  it("asks the check with the text before, the text with the step, and the step", async () => {
+    const seen: string[][] = [];
+    const res = await checkedInsert("see #x", doc, 1, "\n", async (before, after, step) => {
+      seen.push([before, after, step]);
+      return { ok: true, why: "" };
+    });
+    assert.deepEqual(seen, [['test "t"\n  if "A" appears\n    tap "B"', 'test "t"\n  if "A" appears\n    see #x\n    tap "B"', "see #x"]]);
+    assert.deepEqual(res, { line: 1, column: 16, replace: 0, text: "\n    see #x", before: seen[0][0], after: seen[0][1] });
+  });
+  it("a yes gives the edit: on a header after its tags, on a line of spaces in place of the spaces", async () => {
+    const tagged = await checkedInsert("see #x", ['test "t"', "  @smoke", "  tap #a"], 0, "\n", yes);
+    assert.deepEqual(tagged, { line: 1, column: 8, replace: 0, text: "\n  see #x", before: 'test "t"\n  @smoke\n  tap #a', after: 'test "t"\n  @smoke\n  see #x\n  tap #a' });
+    const blank = await checkedInsert("see #x", [...doc, "  ", '    tap "C"'], 3, "\n", yes);
+    assert.ok(!("reason" in blank));
+    assert.deepEqual([blank.line, blank.column, blank.replace, blank.text], [3, 0, 2, "    see #x"]);
+    assert.equal(blank.after, 'test "t"\n  if "A" appears\n    tap "B"\n    see #x\n    tap "C"');
+  });
+  it("a CRLF file is checked and written with CRLF", async () => {
+    const res = await checkedInsert("see #x", doc, 1, "\r\n", yes);
+    assert.ok(!("reason" in res));
+    assert.equal(res.before, 'test "t"\r\n  if "A" appears\r\n    tap "B"');
+    assert.equal(res.after, 'test "t"\r\n  if "A" appears\r\n    see #x\r\n    tap "B"');
+    assert.equal(res.text, "\r\n    see #x");
+  });
+  it("a no gives the sentence for its reason, and no edit", async () => {
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", no("not-one-new-step")), { reason: NOT_ONE_STEP });
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", no("breaks-parse")), { reason: NOT_ONE_STEP });
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", no("file-unparsed")), { reason: FILE_UNPARSED });
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", no("not-a-step")), { reason: NOT_A_STEP });
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", no("a reason of a later version")), { reason: NOT_ONE_STEP });
+    assert.notEqual(FILE_UNPARSED, NOT_ONE_STEP);
+  });
+  it("an answer that is not a yes, and a check that fails, give no edit", async () => {
+    const odd = (v: unknown) => async () => v as InsertVerdict;
+    for (const v of [undefined, null, {}, { ok: "true" }, { ok: 1, why: "" }, 3]) {
+      assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", odd(v)), { reason: CHECK_FAILED }, JSON.stringify(v));
+    }
+    const failing = async (): Promise<InsertVerdict> => {
+      throw new Error("no bridge");
+    };
+    assert.deepEqual(await checkedInsert("see #x", doc, 1, "\n", failing), { reason: CHECK_FAILED });
+  });
+  it("a cursor outside every body is refused before the check is asked", async () => {
+    let asked = 0;
+    const count = async (): Promise<InsertVerdict> => {
+      asked++;
+      return { ok: true, why: "" };
+    };
+    assert.deepEqual(await checkedInsert("see #x", ['use "x"', "", ...doc], 0, "\n", count), { reason: NOT_IN_BODY });
+    assert.deepEqual(await checkedInsert("see #x\ntap #y", doc, 1, "\n", count), { reason: "That step cannot be written here." });
+    assert.equal(asked, 0);
   });
 });
