@@ -1234,17 +1234,19 @@
   {
    "method": "StartRecording",
    "category": "runControl",
-   "does": "Tells the agent to record interactions as ProbeScript.",
+   "does": "Tells the agent to record interactions as ProbeScript; reads defaults.record_keep_pauses from the workspace's probe.yaml.",
    "callers": [
     "window",
     "bridge"
    ],
    "touches": [
-    "devices"
+    "devices",
+    "files"
    ],
    "confirm": "none",
    "tests": [
-    "TestStartRecordingNeedsAWebSocketConnection"
+    "TestStartRecordingNeedsAWebSocketConnection",
+    "TestARecordingKeepsThePausesWhenTheWorkspaceAsksFor"
    ]
   },
   {
@@ -1314,6 +1316,20 @@
    "decision": "Stops the listening above; it sends nothing.",
    "tests": [
     "TestWiFiDiscoveryStartAndStop"
+   ]
+  },
+  {
+   "method": "StudioVersion",
+   "category": "ui",
+   "does": "The version of this Studio, for the top bar.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [],
+   "confirm": "none",
+   "tests": [
+    "TestAboutShowsTheVersion"
    ]
   },
   {
