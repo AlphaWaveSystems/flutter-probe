@@ -26,6 +26,10 @@ var skippedDirs = map[string]bool{"node_modules": true, "build": true}
 // a link to the outside there, which a local process could do in that gap. It is nil in the server.
 var afterPathCheck func()
 
+// afterStartStat is a test hook like afterPathCheck, run after the stat of the given path through the root and before the walk starts: the walk is
+// the part that must go through the root too, and swapping the folder here is the only way to tell that apart from the stat. It is nil in the server.
+var afterStartStat func()
+
 // listFiles is the list_files tool: the .probe files under a folder, one path per line, sorted. It walks the folder itself. It used to run
 // `probe lint <path> --list`, a flag the lint command has never had, so every call answered "unknown flag: --list" (FP-308).
 //
@@ -73,7 +77,7 @@ func listProbeFiles(path string) (string, error) {
 		}
 		abs = filepath.Join(wd, path)
 	}
-	real, err := resolveInside(root, abs)
+	real, err := resolveInside(root, wd, abs)
 	switch {
 	case errors.Is(err, errOutsideRoot):
 		return outside()
@@ -131,6 +135,9 @@ func listProbeFiles(path string) (string, error) {
 	var files, skipped []string
 	skip := func(p string, why string) {
 		skipped = append(skipped, fmt.Sprintf("%s (%s)", filepath.ToSlash(filepath.Join(path, filepath.FromSlash(under(p)))), why))
+	}
+	if afterStartStat != nil {
+		afterStartStat()
 	}
 	walkErr := fs.WalkDir(rootDir.FS(), start, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -222,10 +229,22 @@ var errOutsideRoot = errors.New("outside the working directory")
 // errLinkLoop is the answer for a link that leads back to itself, or a chain of links longer than the system follows.
 var errLinkLoop = errors.New("a loop of links, or too many links in a row")
 
-// resolveInside resolves the symbolic links of p, an absolute path that lies inside root by its text, and answers errOutsideRoot when they lead out of
-// root. A path that does not exist is answered as outside too when the last part of it that does exist lies outside (tests/link/x, where link points
-// out of root): the answer must not tell whether x exists out there.
-func resolveInside(root, p string) (string, error) {
+// maxLinkHops bounds how many links a path that does not exist is followed through (the system's own limit is the same order).
+const maxLinkHops = 40
+
+// resolveInside resolves the symbolic links of p, an absolute path that lies inside root (or wd, the working directory as the system names it) by its
+// text, and answers errOutsideRoot when they lead out of root.
+//
+// A path that does not exist is answered as outside too when a link on the way to it, taken by the first link met from the top of the path, points
+// outside: tests/link/x where link points out of root, and tests/link where link itself is dangling and points to <outside>/missing.probe. The answer for a
+// link that points out must not depend on whether its target exists out there (else the tool would tell which paths exist outside), so the target of
+// that link is decided by its text, as for any other path, before anything beyond it is looked at (see followDanglingLink). A path that does not exist
+// and has no link on the way, or whose links lead to a missing place inside root, is answered with the error of the system (does not exist).
+func resolveInside(root, wd, p string) (string, error) {
+	return resolveInsideN(root, wd, p, 0)
+}
+
+func resolveInsideN(root, wd, p string, hops int) (string, error) {
 	real, err := evalSymlinks(p)
 	if err == nil {
 		if !within(root, real) {
@@ -237,18 +256,64 @@ func resolveInside(root, p string) (string, error) {
 		return "", errLinkLoop
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		for parent := parentOf(p); parent != ""; parent = parentOf(parent) {
-			r, perr := evalSymlinks(parent)
-			if perr != nil {
-				continue
-			}
-			if !within(root, r) {
-				return "", errOutsideRoot
-			}
-			break
+		if r, handled, ferr := followDanglingLink(root, wd, p, hops); handled {
+			return r, ferr
 		}
 	}
 	return "", err
+}
+
+// followDanglingLink looks, from the top of p down, for the first component that is a symbolic link (an Lstat of each prefix of p: all of them lie inside
+// root or wd by the text of p, so nothing outside is touched before a link that leads out is met). Where there is one, the rest of the path is rebuilt on
+// the target of the link, as the system would resolve it, and:
+//   - a target that lies outside by its text (an absolute path out of root and wd, a relative one that leaves it, another volume) is errOutsideRoot, and
+//     nothing is looked at;
+//   - any other target is resolved the same way (so a chain of links is followed, up to maxLinkHops), and answers what that resolution answers: outside,
+//     a loop, or does not exist.
+//
+// handled is false when no component of p is a link before the first one that does not exist: the path simply does not exist.
+func followDanglingLink(root, wd, p string, hops int) (string, bool, error) {
+	if hops >= maxLinkHops {
+		return "", true, errLinkLoop
+	}
+	vol := filepath.VolumeName(p)
+	rest := p[len(vol):]
+	sep := string(filepath.Separator)
+	elems := strings.FieldsFunc(rest, func(r rune) bool { return r < 128 && os.IsPathSeparator(byte(r)) })
+	cur := vol
+	for i, e := range elems {
+		// By text, without cleaning: the system resolves a link before a .. that follows it.
+		cur += sep + e
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			return "", false, nil // this part does not exist, and no link came before it
+		}
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			continue
+		}
+		target, err := os.Readlink(cur)
+		if err != nil {
+			return "", true, err
+		}
+		var np string
+		if filepath.IsAbs(target) {
+			if volumesDiffer(volumeName(target), volumeName(root)) {
+				return "", true, errOutsideRoot
+			}
+			np = target
+		} else {
+			np = parentOf(cur) + sep + target
+		}
+		if tail := elems[i+1:]; len(tail) > 0 {
+			np += sep + strings.Join(tail, sep)
+		}
+		if c := filepath.Clean(np); !within(root, c) && !within(wd, c) {
+			return "", true, errOutsideRoot
+		}
+		r, err := resolveInsideN(root, wd, np, hops+1)
+		return r, true, err
+	}
+	return "", false, nil
 }
 
 // parentOf is p without its last element, by the text and without cleaning it (a/b/../c gives a/b/..): the system resolves a link before a .. that
@@ -299,7 +364,7 @@ func statLinkInRoot(rootDir *os.Root, root, wd, p string) (fs.FileInfo, error) {
 	if c := filepath.Clean(target); !within(root, c) && !within(wd, c) {
 		return nil, errOutsideRoot
 	}
-	t, err := resolveInside(root, target)
+	t, err := resolveInside(root, wd, target)
 	if err != nil {
 		return nil, err
 	}

@@ -384,6 +384,27 @@ func TestListFilesCannotBeLedOutByALinkSwappedInAfterTheCheck(t *testing.T) {
 	}
 }
 
+// The walk goes through the workspace root too, not only the first stat: a folder that is swapped for a link to the outside after the stat of the path and
+// before the walk must not be walked. (A walk through os.DirFS(root) follows the link and lists the outside: this is the test that tells the two apart.)
+func TestListFilesWalkCannotBeLedOutByAFolderSwappedAfterTheFirstStat(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/in.probe")
+	t.Cleanup(func() { afterStartStat = nil })
+	afterStartStat = func() {
+		_ = os.RemoveAll(filepath.Join(dir, "tests"))
+		_ = os.Symlink(outside, filepath.Join(dir, "tests"))
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if strings.Contains(got, "secret") || strings.Contains(got, outside) {
+		t.Errorf("the walk followed a link swapped in after the first stat and listed the outside:\n%s", got)
+	}
+	if !isErr {
+		t.Errorf("want an error for a folder that became a link to the outside, got %q", got)
+	}
+}
+
 // A link whose absolute target is on another volume (a UNC share, another drive) is called outside without the target being resolved: resolving a UNC path
 // makes Windows open a connection to the host the link names. The volumes are stood in for here (the real names are empty on this system), and the
 // count of resolutions shows that none was made for the link on the other volume.
@@ -466,6 +487,75 @@ func TestListFilesAnswersOutsideForAPathOutsideWhetherOrNotItExists(t *testing.T
 	// A path that is missing inside is still said to be missing.
 	if got, isErr := listFilesCall(t, `{"path":"tests/missing"}`); !isErr || got != "The path does not exist: tests/missing" {
 		t.Errorf("missing inside: %q error=%v", got, isErr)
+	}
+}
+
+// A link inside the working directory, given AS THE PATH, whose target is outside: the answer is "outside" whether or not the target exists out there (it
+// used to be "outside" for an existing target and "does not exist" for a missing one, which told which paths exist outside). A dangling link whose target is
+// inside is still said not to exist, and a link that is not dangling and points inside is listed.
+func TestListFilesAPathThatIsALinkOutAnswersAlikeWhetherOrNotItsTargetExists(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/in.probe")
+	link := func(name, target string) {
+		t.Helper()
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	rel := func(from, to string) string { // the target as a relative path, from the folder of the link
+		r, err := filepath.Rel(filepath.Join(dir, filepath.Dir(from)), to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	missingOut := filepath.Join(outside, "missing.probe")
+	link("tests/exists-abs.probe", filepath.Join(outside, "secret.probe"))
+	link("tests/dangling-abs.probe", missingOut)
+	link("tests/dangling-rel.probe", rel("tests/dangling-rel.probe", missingOut))
+	link("tests/exists-rel.probe", rel("tests/exists-rel.probe", filepath.Join(outside, "secret.probe")))
+	// a chain: a link to a link to a missing place outside, with the first link written absolute and relative
+	link("tests/chain-end.probe", missingOut)
+	link("tests/chain-rel.probe", "chain-end.probe")
+	link("tests/chain-abs.probe", filepath.Join(dir, "tests", "chain-rel.probe"))
+	// a chain of three, the last two inside by text
+	link("tests/hop-c.probe", missingOut)
+	link("tests/hop-b.probe", "hop-c.probe")
+	link("tests/hop-a.probe", "hop-b.probe")
+	// a folder link that dangles to the outside, with a path under it
+	link("tests/dangling-dir", filepath.Join(outside, "no-such-folder"))
+	outsideMsg := func(p string) string { return "The path is outside the working directory, so it is not listed: " + p }
+	for _, p := range []string{
+		"tests/exists-abs.probe", "tests/dangling-abs.probe", "tests/dangling-rel.probe", "tests/exists-rel.probe",
+		"tests/chain-end.probe", "tests/chain-rel.probe", "tests/chain-abs.probe", "tests/hop-a.probe", "tests/hop-b.probe", "tests/hop-c.probe",
+		"tests/dangling-dir", "tests/dangling-dir/x.probe", "tests/dangling-dir/a/b/c.probe", "./tests/../tests/dangling-abs.probe",
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if !isErr || got != outsideMsg(p) {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, outsideMsg(p))
+		}
+	}
+	// A dangling link whose target is inside: the target does not exist, and that is true to say (nothing outside is being told).
+	link("tests/dangling-in.probe", "no-such.probe")
+	link("tests/dangling-in-abs.probe", filepath.Join(dir, "tests", "no-such.probe"))
+	link("tests/chain-in.probe", "dangling-in.probe")
+	for _, p := range []string{"tests/dangling-in.probe", "tests/dangling-in-abs.probe", "tests/chain-in.probe"} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if want := "The path does not exist: " + p; !isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+		}
+	}
+	// A link to a real file inside is listed as the path itself; a loop of links is not called outside or missing.
+	link("tests/real-link.probe", "in.probe")
+	if got, isErr := listFilesCall(t, `{"path":"tests/real-link.probe"}`); isErr || got != "tests/real-link.probe" {
+		t.Errorf("real link: %q error=%v", got, isErr)
+	}
+	link("tests/loop-a.probe", "loop-b.probe")
+	link("tests/loop-b.probe", "loop-a.probe")
+	if got, isErr := listFilesCall(t, `{"path":"tests/loop-a.probe"}`); !isErr || strings.Contains(got, "outside") || strings.Contains(got, "does not exist") {
+		t.Errorf("loop: %q error=%v", got, isErr)
 	}
 }
 
