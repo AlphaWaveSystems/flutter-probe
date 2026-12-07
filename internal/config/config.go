@@ -207,7 +207,7 @@ func (c AIConfig) Configured() bool {
 }
 
 // RedactRule identifies a widget whose on-screen bounding box is blacked out
-// in the screenshot before it's sent to an AI provider for a "with ai" assertion.
+// in the screenshot that the AI steps (`with ai`, the defects check, `read with ai`) and --analyze send to a provider.
 type RedactRule struct {
 	Selector string `yaml:"selector"` // ProbeScript selector text, e.g. "#credit_card_field" or "Card Number"
 }
@@ -626,7 +626,7 @@ tools:
 # ai:
 #   provider: anthropic                # openai | anthropic | local — required, no default
 #   api_key: ${ANTHROPIC_API_KEY}      # or OPENAI_API_KEY for provider: openai; not used for provider: local
-#   redact:                            # black out these widgets before any screenshot leaves the device
+#   redact:                            # black out these widgets in the screenshot the AI steps and --analyze send to the provider
 #     - selector: "#credit_card_field"
 #
 # provider: local — nothing leaves the device/host at all. Points at any OpenAI-compatible

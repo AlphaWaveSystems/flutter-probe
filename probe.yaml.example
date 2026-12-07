@@ -65,7 +65,7 @@ device:
 # ai:
 #   provider: anthropic                # openai | anthropic | local — required, no default
 #   api_key: ${ANTHROPIC_API_KEY}      # or OPENAI_API_KEY for provider: openai; not used for provider: local
-#   redact:                            # black out these widgets before any screenshot leaves the device
+#   redact:                            # black out these widgets in the screenshot the AI steps and --analyze send to the provider
 #     - selector: "#credit_card_field"
 #     - selector: "Account Balance"
 #
