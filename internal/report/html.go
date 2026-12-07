@@ -291,6 +291,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		MetaApp:      metaApp,
 	}
 
+	// The page is a text/template: nothing is escaped unless the template says so. Every string the page shows from the run (the project name of
+	// probe.yaml, the device's name and id, the OS, the platform, the app id and version, the language) goes through `escape`; the two data values go in as
+	// JSON, in which json.Marshal writes <, > and & as \u003c, \u003e and \u0026, so neither can end the script element; the rest are numbers and a bool.
 	tmpl, err := template.New("report").Funcs(template.FuncMap{
 		"escape":  html.EscapeString,
 		"join":    strings.Join,
@@ -340,7 +343,7 @@ const reportTemplate = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.ProjectName}} — FlutterProbe Report</title>
+<title>{{escape .ProjectName}} — FlutterProbe Report</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f0f;color:#e0e0e0;min-height:100vh}
@@ -400,17 +403,17 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 <header>
   <div class="header-top">
     <span class="logo">⬡ FlutterProbe</span>
-    <span class="project">/ {{.ProjectName}}</span>
+    <span class="project">/ {{escape .ProjectName}}</span>
   </div>
-  <div class="meta">Generated {{.GeneratedAt}} · Total duration {{.TotalDur}}</div>
-{{if or .MetaDevice .MetaOS .MetaApp}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{.MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{.MetaOS}}{{end}}{{if .MetaPlatform}} · Platform: {{.MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{.MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{.MetaLocale}}{{end}}</div>
+  <div class="meta">Generated {{escape .GeneratedAt}} · Total duration {{escape .TotalDur}}</div>
+{{if or .MetaDevice .MetaOS .MetaApp}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{escape .MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{escape .MetaOS}}{{end}}{{if .MetaPlatform}} · Platform: {{escape .MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{escape .MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{escape .MetaLocale}}{{end}}</div>
 {{end}}</header>
 
 <div class="summary">
   <div class="stat pass"><div class="num">{{.Passed}}</div><div class="lbl">Passed</div></div>
   <div class="stat fail"><div class="num">{{.Failed}}</div><div class="lbl">Failed</div></div>
   <div class="stat skip"><div class="num">{{.Skipped}}</div><div class="lbl">Skipped</div></div>
-  <div class="stat dur"><div class="num">{{.TotalDur}}</div><div class="lbl">Total Time</div></div>
+  <div class="stat dur"><div class="num">{{escape .TotalDur}}</div><div class="lbl">Total Time</div></div>
 </div>
 
 <div class="container">

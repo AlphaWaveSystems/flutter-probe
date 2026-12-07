@@ -40,7 +40,7 @@ test.describe("Export of run results", () => {
   const html = (page: Page) => page.locator("#btn-export-html");
   const htmlDetailed = (page: Page) => page.locator("#btn-export-html-detailed");
 
-  test("xr-01 both buttons are off before a run, on after a run with a result, and off again while the next run goes", async ({ page }) => {
+  test("xr-01 the four buttons (JSON, JUnit, HTML, detailed HTML) are off before a run, on after a run with a result, and off again while the next run goes", async ({ page }) => {
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
     await expect(html(page)).toBeDisabled();
@@ -54,8 +54,13 @@ test.describe("Export of run results", () => {
     await fire(page, "run:started", "probe-tests/a.probe");
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
     await fire(page, "run:finished", []); // a run that ended with no result leaves nothing to export
     await expect(json(page)).toBeDisabled();
+    await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
   });
 
   test("xr-02 without the native window a click says so, writes nothing, and the buttons follow what Studio holds (nothing), not what the run event said", async ({ page }) => {
@@ -71,5 +76,8 @@ test.describe("Export of run results", () => {
   test("xr-03 the buttons say where the report goes and that the person chooses", async ({ page }) => {
     await expect(json(page)).toHaveAttribute("title", /You choose where/);
     await expect(junit(page)).toHaveAttribute("title", /probe test --format junit/);
+    await expect(html(page)).toHaveAttribute("title", /You choose where/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /You choose where/);
+    await expect(html(page)).toHaveAttribute("title", /in the workspace or in the folder this run saved them to/);
   });
 });

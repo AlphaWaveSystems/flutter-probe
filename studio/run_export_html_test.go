@@ -10,18 +10,23 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/device"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	htmlreport "github.com/alphawavesystems/flutter-probe/internal/report"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
 // FP-296: Export HTML and Export detailed HTML. The page is made by the renderer `probe test --format html|html-detailed` installs, through the engine's
 // Reporter, so for the same results it is the same page; only the "Generated ..." line differs, because it holds the time.
+
+// generatedLine matches the one line of an HTML report that holds the time it was made.
+var generatedLine = regexp.MustCompile(`Generated [^<]*? · Total duration`)
 
 var exportMeta = runner.RunMetadata{DeviceName: "Pixel Test", DeviceID: "emu-1", Platform: "android", AppID: "com.example.app", ProbeVersion: "9.9.9"}
 
@@ -368,29 +373,23 @@ func writePNG(t *testing.T, path string) {
 	}
 }
 
-// The page embeds the image of a failed test only from a file inside the workspace or a simulator's data folder. A path the agent named that points anywhere else
-// (a picture in the home folder, a relative path that climbs out, a link to such a file) is not read, and its name is not in the page.
-func TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrASimulator(t *testing.T) {
+// The page embeds the image of a failed test only from a file inside the workspace or inside the folder the engine saved this process's screenshots to
+// (`reports/screenshots` under the working folder, which is NOT the workspace here: Studio is started from wherever the person starts it). A path the agent named
+// that points anywhere else (a picture in the home folder, a relative path, a link to such a file) is not read, and its name is not in the page.
+func TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrTheEnginesScreenshots(t *testing.T) {
 	ws := t.TempDir()
 	if err := os.WriteFile(filepath.Join(ws, "probe.yaml"), []byte("project:\n  name: Shop App\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	outside := t.TempDir()
-	devices := t.TempDir()
-	prev := simulatorDevicesRoot
-	simulatorDevicesRoot = func() (string, error) { return devices, nil }
-	defer func() { simulatorDevicesRoot = prev }()
+	t.Chdir(t.TempDir()) // the working folder of the process: not the workspace
 
 	inside := filepath.Join(ws, "reports", "screenshots", "inside.png")
 	secretShot := filepath.Join(outside, "private-photo.png")
-	simShot := filepath.Join(devices, "0123ABCD-0123-4123-8123-0123456789AB", "data", "Containers", "shot.png")
-	otherSim := filepath.Join(devices, "not-a-udid", "data", "shot.png")
-	notData := filepath.Join(devices, "0123ABCD-0123-4123-8123-0123456789AB", "elsewhere.png")
-	notDataDeep := filepath.Join(devices, "0123ABCD-0123-4123-8123-0123456789AB", "other", "Containers", "shot.png") // a simulator folder that is not its data folder
-	for _, p := range []string{inside, secretShot, simShot, otherSim, notData, notDataDeep} {
-		writePNG(t, p)
-	}
-	// A file that is not an image is not embedded, so the page shows its path: the path must be the one relative to the workspace.
+	writePNG(t, inside)
+	writePNG(t, secretShot)
+	engineShot := engineScreenshot(t, "engine-shot.png")
+	// A file that is not an image is not embedded, so the page shows its name: the path relative to the workspace.
 	note := filepath.Join(ws, "reports", "notes.txt")
 	if err := os.WriteFile(note, []byte("plain text, not a picture"), 0o600); err != nil {
 		t.Fatal(err)
@@ -402,11 +401,10 @@ func TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrASimulator(t *testing.T) {
 	rel, _ := filepath.Rel(ws, secretShot)
 	results := []runner.TestResult{{
 		TestName: "shots", File: "tests/s.probe", Error: errors.New("failed"), Duration: time.Second, Attempts: 1,
-		Artifacts: []string{inside, secretShot, simShot, otherSim, notData, notDataDeep, note, link, rel, "reports/screenshots/inside.png", "relative/shot.png", "/definitely/not/there.png", ""},
+		Artifacts: []string{inside, engineShot, secretShot, note, link, rel, "reports/screenshots/inside.png", "relative/shot.png", "/definitely/not/there.png", ""},
 		Frames:    []runner.Frame{{Path: inside, Source: "device"}, {Path: secretShot, Source: "app", Note: "private-note"}},
-		Steps:     []runner.StepRecord{{Description: `take screenshot "x"`, Status: runner.StepFailed, Artifacts: []string{secretShot, otherSim, inside}}},
+		Steps:     []runner.StepRecord{{Description: `take screenshot "x"`, Status: runner.StepFailed, Artifacts: []string{secretShot, inside}}},
 	}}
-	t.Chdir(ws) // so that a relative path such as reports/screenshots/inside.png would find a file if it were accepted
 	out := filepath.Join(t.TempDir(), "r.html")
 	a := &App{ctx: context.Background()}
 	a.SetWorkspace(ws)
@@ -417,41 +415,166 @@ func TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrASimulator(t *testing.T) {
 	}
 	got, _ := os.ReadFile(out)
 	s := string(got)
-	// Each allowed picture is in the page: the workspace image (as an artifact, in a frame and in a step), the simulator image. A picture that is not allowed is in it zero
-	// times, wherever it was named (the step list included), so the count is the count of allowed uses and no more.
+	// Each allowed picture is in the page: the workspace image (as an artifact, in a frame and in a step) and the engine's screenshot. A picture that is not allowed is in
+	// it zero times, wherever it was named (the step list included), so the count is the count of allowed uses and no more.
 	embedded := strings.Count(s, "data:image/png;base64,")
-	if embedded < 2 {
-		t.Errorf("the workspace image and the simulator image must be embedded: %d images embedded", embedded)
-	}
-	if want := expectedEmbeds(t, results, ws, []string{inside, simShot, note}); embedded != want {
-		t.Errorf("%d images embedded, want %d (the pictures the workspace and the simulator folder allow, each where it is named)", embedded, want)
+	if want := expectedEmbeds(t, results, ws, []string{inside, engineShot, note}); embedded != want || embedded < 2 {
+		t.Errorf("%d images embedded, want %d (the pictures the workspace and the engine's screenshots folder allow, each where it is named)", embedded, want)
 	}
 	if !strings.Contains(s, "reports/notes.txt") {
 		t.Errorf("the path of a file that is not an image is not in the page as a path relative to the workspace")
 	}
-	for _, leak := range []string{"private-photo", "private-note", filepath.Base(outside), "not-a-udid", "elsewhere.png", "link.png", "relative/shot", "definitely"} {
+	for _, leak := range []string{"private-photo", "private-note", filepath.Base(outside), "link.png", "relative/shot", "definitely"} {
 		if strings.Contains(s, leak) {
-			t.Errorf("the page names %q: a path outside the workspace and the simulator folders reached it", leak)
+			t.Errorf("the page names %q: a path outside the workspace and the engine's screenshots folder reached it", leak)
 		}
 	}
-	// The paths of what stayed are relative to the workspace, never the full path of the person's folder.
+	// The paths of what stayed are relative to the workspace or a bare file name, never the full path of the person's folder.
 	if strings.Contains(s, ws) || strings.Contains(s, filepath.Base(ws)+"/reports") {
 		t.Errorf("the page holds the full path of the workspace")
 	}
 	// The results the export was given are not changed.
-	if len(results[0].Artifacts) != 13 || results[0].Artifacts[1] != secretShot {
+	if len(results[0].Artifacts) != 10 || results[0].Artifacts[2] != secretShot {
 		t.Errorf("exporting changed the stored results: %v", results[0].Artifacts)
+	}
+}
+
+// engineScreenshot saves a picture the way the engine does for a run (probelink.SaveScreenshotBytes: `reports/screenshots` under the working folder) and returns
+// its path. It is how a Studio run's screenshots come to exist, so a test that uses it pins the folder the export accepts to the folder the engine writes to.
+func engineScreenshot(t *testing.T, name string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	img.Set(1, 1, color.RGBA{0, 0, 255, 255})
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	p, err := probelink.SaveScreenshotBytes(name, buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// The folder the export accepts for a run's screenshots is the one the engine writes them to.
+func TestEngineScreenshotsDirIsWhereTheEngineSavesScreenshots(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if engineScreenshotsDir() != "" {
+		t.Fatalf("before any screenshot the folder does not exist, got %q", engineScreenshotsDir())
+	}
+	p := engineScreenshot(t, "a.png")
+	dir := engineScreenshotsDir()
+	real, _ := filepath.EvalSymlinks(p)
+	if dir == "" || filepath.Dir(real) != dir {
+		t.Errorf("the engine saved %q, the export accepts %q", real, dir)
+	}
+}
+
+// Studio's working folder is not the workspace (a Studio started from Finder runs in "/"), and the engine's screenshots are saved under it. The images of the workspace
+// are still read: the renderer is given the folder the export made for it, not the working folder. With the folder not given (the block in ExportRunResults that
+// calls SetOutputDir) the page would hold no image: a relative path is read from the working folder.
+func TestExportHTMLEmbedsAWorkspaceImageWhateverTheWorkingFolderIs(t *testing.T) {
+	for _, format := range []string{"html", "html-detailed"} {
+		t.Run(format, func(t *testing.T) {
+			ws := t.TempDir()
+			shot := filepath.Join(ws, "reports", "screenshots", "failed.png")
+			writePNG(t, shot)
+			t.Chdir(t.TempDir())
+			results := []runner.TestResult{{TestName: "fails", File: "tests/f.probe", Error: errors.New("boom"), Duration: time.Second, Attempts: 1, Artifacts: []string{shot}}}
+			out := filepath.Join(t.TempDir(), "r.html")
+			a, _ := stagedHTMLApp(t, results, out)
+			a.SetWorkspace(ws)
+			a.export.keep(results, exportMeta, ws)
+			if _, err := a.ExportRunResults(format); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(out)
+			if n := strings.Count(string(got), "data:image/png;base64,"); n < 1 {
+				t.Errorf("the workspace image of a failed test is not in the page (%d images)", n)
+			}
+		})
+	}
+}
+
+// A path that is not embedded is shown as its file name, never as a path that climbs out of the workspace or starts at the root: a screenshot of the engine's folder
+// that is not a picture, and a picture of a test that passed in the plain page (which draws no pictures of passing tests).
+func TestExportHTMLShowsAFileOutsideTheWorkspaceByItsNameOnly(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	t.Chdir(home)
+	engineShot := engineScreenshot(t, "passed-run.png")
+	notAPicture := filepath.Join(home, "reports", "screenshots", "dump.txt")
+	if err := os.WriteFile(notAPicture, []byte("not a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	results := []runner.TestResult{
+		{TestName: "ok", File: "tests/a.probe", Passed: true, Duration: time.Second, Attempts: 1, Artifacts: []string{engineShot}},
+		{TestName: "bad", File: "tests/b.probe", Error: errors.New("boom"), Duration: time.Second, Attempts: 1, Artifacts: []string{notAPicture}},
+	}
+	out := filepath.Join(t.TempDir(), "r.html")
+	a := &App{ctx: context.Background()}
+	a.SetWorkspace(ws)
+	a.export.keep(results, exportMeta, ws)
+	a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+	if _, err := a.ExportRunResults("html"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(out)
+	s := string(got)
+	for _, name := range []string{"passed-run.png", "dump.txt"} {
+		if !strings.Contains(s, name) {
+			t.Errorf("the page does not show %q", name)
+		}
+	}
+	realHome, _ := filepath.EvalSymlinks(home)
+	for _, bad := range []string{"../", "..\\", home, realHome, filepath.Base(home) + "/reports", "CoreSimulator"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("the page holds %q: a path that climbs out of the workspace or names this computer's folders", bad)
+		}
+	}
+	if strings.Contains(s, "data:image/png;base64,") {
+		t.Errorf("an image was embedded: the passing test's picture is not drawn in the plain page and the other file is not a picture")
+	}
+}
+
+// Two different files that would be shown under one name (a file at the top of the workspace and a screenshot of the engine's folder with the same file name): the
+// first stays, the second is taken out, so a name never stands for the wrong picture.
+func TestExportConfinedKeepsOneFileForOneShownName(t *testing.T) {
+	ws := t.TempDir()
+	t.Chdir(t.TempDir())
+	engineShot := engineScreenshot(t, "same.png")
+	inWorkspace := filepath.Join(ws, "same.png")
+	deeper := filepath.Join(ws, "a", "same.png")
+	writePNG(t, inWorkspace)
+	writePNG(t, deeper)
+	r := runner.TestResult{TestName: "t", Error: errors.New("e"), Artifacts: []string{engineShot, deeper, inWorkspace}}
+	stage, err := newExportStage(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.close()
+	got := exportConfined([]runner.TestResult{r}, ws, stage)[0].Artifacts
+	if len(got) != 2 || got[0] != "same.png" || got[1] != filepath.Join("a", "same.png") {
+		t.Errorf("artifacts = %v: the engine's same.png stays, the workspace's same.png (another file, the same name) is taken out, the deeper one has its own name", got)
+	}
+	data, err := os.ReadFile(filepath.Join(stage.dir, "same.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := os.ReadFile(engineShot)
+	if !bytes.Equal(data, want) {
+		t.Error("the staged same.png is not the file that kept the name")
 	}
 }
 
 func TestExportConfinedKeepsEverythingElseOfAResult(t *testing.T) {
 	r := runner.TestResult{TestName: "t", Error: errors.New("e"), Duration: time.Second, Attempts: 3, Tags: []string{"smoke"}, SourceFile: "lib/a.dart", SourceLine: 12,
 		Steps: []runner.StepRecord{step("x", runner.StepFailed, "boom")}, TimedOut: true, TimeLimit: time.Minute}
-	out := exportConfined([]runner.TestResult{r}, t.TempDir())
+	out := exportConfined([]runner.TestResult{r}, t.TempDir(), nil)
 	if len(out) != 1 || out[0].TestName != "t" || out[0].Attempts != 3 || out[0].SourceLine != 12 || len(out[0].Steps) != 1 || out[0].Steps[0].Error != "boom" || !out[0].TimedOut || out[0].Tags[0] != "smoke" {
 		t.Errorf("a field was lost: %+v", out)
 	}
-	if exportConfined(nil, "") != nil && len(exportConfined(nil, "")) != 0 {
+	if exportConfined(nil, "", nil) != nil && len(exportConfined(nil, "", nil)) != 0 {
 		t.Error("nil results must stay empty")
 	}
 }
@@ -509,7 +632,7 @@ func TestExportConfinedFiltersEveryPathFieldOfAResult(t *testing.T) {
 	r := runner.TestResult{TestName: "t", Artifacts: []string{in, out}, Frames: []runner.Frame{{Path: in}, {Path: out}},
 		Steps:    []runner.StepRecord{{Artifacts: []string{out, in}}},
 		Analysis: []runner.ScreenAnalysis{{Image: out}, {Image: in}, {Label: "no image"}}}
-	got := exportConfined([]runner.TestResult{r}, ws)[0]
+	got := exportConfined([]runner.TestResult{r}, ws, nil)[0]
 	if len(got.Artifacts) != 1 || got.Artifacts[0] != "a.png" || len(got.Frames) != 1 || got.Frames[0].Path != "a.png" {
 		t.Errorf("artifacts or frames: %v %v", got.Artifacts, got.Frames)
 	}
@@ -521,5 +644,68 @@ func TestExportConfinedFiltersEveryPathFieldOfAResult(t *testing.T) {
 	}
 	if r.Artifacts[1] != out || r.Analysis[0].Image != out || r.Steps[0].Artifacts[0] != out {
 		t.Error("the stored result was changed")
+	}
+}
+
+// The page shows the project name of probe.yaml and what the device and the app report about themselves. None of it is markup (FP-296 review): the export, like
+// `probe test --format html`, shows a name that holds a tag as text.
+func TestExportHTMLEscapesTheProjectNameTheDeviceAndTheApp(t *testing.T) {
+	const hostile = `</title><script>alert(1)</script><img src=x onerror=alert(2)>`
+	ws := t.TempDir()
+	yaml := "project:\n  name: " + fmt.Sprintf("%q", hostile) + "\n  app: com.example.app\n"
+	if err := os.WriteFile(filepath.Join(ws, "probe.yaml"), []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	meta := runner.RunMetadata{DeviceName: hostile, DeviceID: hostile, OSVersion: hostile, Platform: hostile, AppID: hostile, AppVersion: hostile, Locale: hostile, ProbeVersion: "9.9.9"}
+	for _, format := range []string{"html", "html-detailed"} {
+		out := filepath.Join(t.TempDir(), "r.html")
+		a := &App{ctx: context.Background()}
+		a.SetWorkspace(ws)
+		a.export.keep(htmlSample(), meta, ws)
+		a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+		if _, err := a.ExportRunResults(format); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(out)
+		s := string(got)
+		for _, bad := range []string{"<script>alert(1)", "<img src=x", "</title><"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("%s: the page holds %q as markup", format, bad)
+			}
+		}
+		normal := cliPage(t, runner.FormatHTML, htmlSample(), "Shop App", "")
+		for _, tag := range []string{"<script", "</script>", "<title>", "</title>", "<img"} {
+			if strings.Count(s, tag) != strings.Count(string(normal), tag) {
+				t.Errorf("%s: the number of %q changed: %d, with plain names %d", format, tag, strings.Count(s, tag), strings.Count(string(normal), tag))
+			}
+		}
+		if !strings.Contains(s, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+			t.Errorf("%s: the hostile name is not in the page as text", format)
+		}
+	}
+}
+
+// Only a regular file is an artifact: a folder and a link to a folder are not, even when their names say .png and they are inside the workspace.
+func TestConfinedArtifactRefusesAFolderAndALinkToOne(t *testing.T) {
+	ws := t.TempDir()
+	real, _ := filepath.EvalSymlinks(ws)
+	roots := []string{real}
+	dir := filepath.Join(ws, "folder.png")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(ws, "ok.png")
+	writePNG(t, file)
+	if _, ok := confinedArtifact(file, roots); !ok {
+		t.Fatal("a regular file of the workspace is refused")
+	}
+	if _, ok := confinedArtifact(dir, roots); ok {
+		t.Error("a folder was accepted as an artifact")
+	}
+	link := filepath.Join(ws, "to-folder.png")
+	if err := os.Symlink(dir, link); err == nil {
+		if _, ok := confinedArtifact(link, roots); ok {
+			t.Error("a link to a folder was accepted as an artifact")
+		}
 	}
 }

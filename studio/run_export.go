@@ -105,12 +105,16 @@ func (a *App) ExportRunResults(format string) (ExportOutcome, error) {
 		rep.SetJUnitOptions(runner.JUnitOptions{Base: workspace})
 	}
 	if f.format == runner.FormatHTML || f.format == runner.FormatHTMLDetailed {
-		// The renderer of `probe test --format html`, with the project name it uses; the images come only from files the workspace or a simulator holds.
+		// The renderer of `probe test --format html`, with the project name it uses. The images come only from files in the workspace or in the folder the engine
+		// saved this process's screenshots to, and the renderer reads them from a private folder made for this export (see run_export_html.go).
 		rep.SetHTMLRenderer(htmlreport.RenderRun(a.exportProjectName()))
-		if roots := confinedRoots(workspace); len(roots) == 1 {
-			rep.SetOutputDir(roots[0])
+		stage, err := newExportStage(f.format == runner.FormatHTMLDetailed)
+		if err != nil {
+			return ExportOutcome{}, fmt.Errorf("making the %s report: %w", format, err)
 		}
-		results = exportConfined(results, workspace)
+		defer stage.close()
+		rep.SetOutputDir(stage.dir)
+		results = exportConfined(results, workspace, stage)
 	}
 	if err := rep.Report(results); err != nil {
 		return ExportOutcome{}, fmt.Errorf("making the %s report: %w", format, err)

@@ -1,55 +1,142 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
-	"github.com/alphawavesystems/flutter-probe/internal/ios"
+	"github.com/alphawavesystems/flutter-probe/internal/confined"
+	htmlreport "github.com/alphawavesystems/flutter-probe/internal/report"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
 // The HTML reports of an export (`probe test --format html|html-detailed`) are made by the same renderer the CLI installs (internal/report, RenderRun) through the
 // engine's Reporter, so for the same results the two pages are the same bytes except for the "Generated" line. The renderer embeds the images a test made into the
-// page, reading the paths in the results. `probe test` pulls those files into its reports folder first, through a check of where each path points
-// (runner.PullArtifacts); Studio does not pull, so a path in its results is the path the agent named, and it could name any file of this machine. The page
-// therefore gets only the paths of files inside the open workspace or inside a simulator's data folder, which are the places a screenshot of a run really is.
+// page, reading the paths in the results.
+//
+// Where those files are. The engine never keeps the path an agent names: it saves every screenshot of a run (the app surface the agent sends, the device's screen it
+// captures itself, a redacted copy for an AI review) as a new file on this computer, in `reports/screenshots` under the working directory of the process, and the
+// result holds that file's absolute path (internal/probelink saveScreenshotFile, internal/runner redactedScreenshotDir). `probe test` runs in the project folder and
+// then copies the files into its reports folder (runner.PullArtifacts); Studio runs the engine in its own process, does not copy, and does not change its working
+// directory, so the screenshots of a Studio run are in `reports/screenshots` under the folder Studio was started from, which is the workspace only when Studio was
+// started there.
+//
+// So the page gets the regular files of two places and nothing else on disk: the open workspace, and that screenshots folder of this process. The renderer is never
+// given a path of this computer. Each file that stays gets a name to show (its path relative to the workspace, or its file name alone when it is not in the
+// workspace), the images the page can embed are copied under that name into a private folder that exists for the export only, and the renderer reads from that folder.
+// A file that is not embedded (not an image, too large, a passed test in the plain page) is therefore shown by that name, never by a path that climbs out of the
+// workspace or starts at the root.
 
-// exportConfined returns the results with every artifact path that does not point to a regular file inside the workspace or a simulator's data folder taken
-// out: of Artifacts, of the Frames that describe them, of each step's Artifacts and of an analysis. A path that stays is written relative to the workspace (the
-// reporter is given the workspace as the folder to read relative paths from, so the page embeds the image and a path that is shown is never the full path of a
-// file in the person's home folder); a simulator file keeps its full path. The results themselves are not changed.
-func exportConfined(results []runner.TestResult, workspace string) []runner.TestResult {
-	roots := confinedRoots(workspace)
-	keep := func(p string) (string, bool) {
-		real, ok := confinedArtifact(p, roots)
-		if !ok {
-			return "", false
-		}
-		for _, r := range roots {
-			if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				return rel, true
-			}
-		}
-		return real, true
+// engineScreenshotsDir is the folder the engine saves the screenshots of a run to in this process: `reports/screenshots` under the working directory (the folder
+// probelink.SaveScreenshotBytes writes to; a test pins the two together). Empty when it does not exist or cannot be resolved.
+func engineScreenshotsDir() string {
+	abs, err := filepath.Abs(filepath.Join("reports", "screenshots"))
+	if err != nil {
+		return ""
 	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return ""
+	}
+	return real
+}
+
+// exportStage is the private folder the renderer reads the images of one export from.
+type exportStage struct {
+	dir      string
+	detailed bool
+	left     int64           // what is left of the page's image budget (the renderer's own cap)
+	tried    map[string]bool // shown names that were looked at once
+}
+
+// newExportStage makes the folder. The caller removes it (close) when the page is made.
+func newExportStage(detailed bool) (*exportStage, error) {
+	dir, err := os.MkdirTemp("", "probe-export-*")
+	if err != nil {
+		return nil, err
+	}
+	return &exportStage{dir: dir, detailed: detailed, left: htmlreport.MaxEmbedTotalBytes, tried: map[string]bool{}}, nil
+}
+
+func (s *exportStage) close() { _ = os.RemoveAll(s.dir) }
+
+// add copies the file at real into the folder under shown when the page would embed it: a png, jpeg, gif or webp by its content, within the renderer's limit for
+// one image and for a page. The bytes are read from the file once it is open and checked to be a regular file with one name inside a root (internal/confined), so
+// what is copied is what was checked. Anything else is not copied, and the page shows its name.
+func (s *exportStage) add(shown, real string, roots []string) {
+	if s.tried[shown] {
+		return
+	}
+	s.tried[shown] = true
+	fi, err := os.Lstat(real)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > htmlreport.MaxEmbedImageBytes || fi.Size() > s.left {
+		return
+	}
+	data, _, err := confined.ReadFile(real, func(opened string) bool { return underARoot(opened, roots) })
+	if err != nil || len(data) > htmlreport.MaxEmbedImageBytes || int64(len(data)) > s.left {
+		return
+	}
+	switch http.DetectContentType(data) {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	default:
+		return
+	}
+	dst := filepath.Join(s.dir, shown)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return
+	}
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		return
+	}
+	s.left -= int64(len(data))
+}
+
+// exportConfined returns the results with every artifact path that does not point to a regular file inside the workspace or the engine's screenshots folder taken
+// out: of Artifacts, of the Frames that describe them, of each step's Artifacts and of an analysis. A path that stays is replaced by the name the page shows: the
+// path relative to the workspace, or the file name alone for a file outside it. Two different files that would be shown under one name: the first stays, the second
+// is taken out. With a stage, the images of the tests whose images the page embeds (every test in the detailed page, the failed ones in the plain page) are copied
+// into it under those names. The results themselves are not changed.
+func exportConfined(results []runner.TestResult, workspace string, stage *exportStage) []runner.TestResult {
+	ws, roots := confinedRoots(workspace)
+	names := map[string]string{} // the name shown, and the file it stands for
 	out := make([]runner.TestResult, len(results))
 	for i, r := range results {
+		embeds := stage != nil && (stage.detailed || (!r.Passed && !r.Skipped))
+		keep := func(p string) (string, bool) {
+			real, ok := confinedArtifact(p, roots)
+			if !ok {
+				return "", false
+			}
+			shown := filepath.Base(real)
+			if ws != "" {
+				if rel, err := filepath.Rel(ws, real); err == nil && confined.Under(ws, real) {
+					shown = rel
+				}
+			}
+			if other, taken := names[shown]; taken && other != real {
+				return "", false
+			}
+			names[shown] = real
+			if embeds {
+				stage.add(shown, real, roots)
+			}
+			return shown, true
+		}
 		out[i] = r
 		kept := map[string]string{} // the path the result had, and the one the page gets
 		var arts []string
 		for _, p := range r.Artifacts {
-			if real, ok := keep(p); ok {
-				kept[p] = real
-				arts = append(arts, real)
+			if shown, ok := keep(p); ok {
+				kept[p] = shown
+				arts = append(arts, shown)
 			}
 		}
 		out[i].Artifacts = arts
 		var frames []runner.Frame
 		for _, f := range r.Frames {
-			if real, ok := kept[f.Path]; ok {
-				f.Path = real
+			if shown, ok := kept[f.Path]; ok {
+				f.Path = shown
 				frames = append(frames, f)
 			}
 		}
@@ -60,8 +147,8 @@ func exportConfined(results []runner.TestResult, workspace string) []runner.Test
 				steps[j] = s
 				var sa []string
 				for _, p := range s.Artifacts {
-					if real, ok := keep(p); ok {
-						sa = append(sa, real)
+					if shown, ok := keep(p); ok {
+						sa = append(sa, shown)
 					}
 				}
 				steps[j].Artifacts = sa
@@ -73,8 +160,8 @@ func exportConfined(results []runner.TestResult, workspace string) []runner.Test
 			for j, a := range r.Analysis {
 				an[j] = a
 				if a.Image != "" {
-					if real, ok := keep(a.Image); ok {
-						an[j].Image = real
+					if shown, ok := keep(a.Image); ok {
+						an[j].Image = shown
 					} else {
 						an[j].Image = ""
 					}
@@ -86,29 +173,32 @@ func exportConfined(results []runner.TestResult, workspace string) []runner.Test
 	return out
 }
 
-// confinedRoots are the folders an artifact may be in: the workspace, resolved. A workspace that cannot be resolved has no root.
-func confinedRoots(workspace string) []string {
-	if workspace == "" {
-		return nil
+// confinedRoots are the folders an artifact may be in, resolved: the workspace (returned on its own too, empty when it cannot be resolved) and the engine's
+// screenshots folder of this process.
+func confinedRoots(workspace string) (ws string, roots []string) {
+	if workspace != "" {
+		if real, err := filepath.EvalSymlinks(workspace); err == nil {
+			ws = real
+			roots = append(roots, real)
+		}
 	}
-	real, err := filepath.EvalSymlinks(workspace)
-	if err != nil {
-		return nil
+	if shots := engineScreenshotsDir(); shots != "" {
+		roots = append(roots, shots)
 	}
-	return []string{real}
+	return ws, roots
 }
 
-// simulatorDevicesRoot is the folder that holds every simulator's data. A test replaces it.
-var simulatorDevicesRoot = func() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
+func underARoot(real string, roots []string) bool {
+	for _, r := range roots {
+		if confined.Under(r, real) {
+			return true
+		}
 	}
-	return filepath.Join(home, "Library", "Developer", "CoreSimulator", "Devices"), nil
+	return false
 }
 
-// confinedArtifact resolves p and says whether it is a regular file in one of the roots or in a simulator's data folder (<devices>/<UDID>/data/...). A relative
-// path is not accepted: it would be read from wherever Studio was started.
+// confinedArtifact resolves p (every link in it) and says whether it is a regular file in one of the roots. A relative path is not accepted: it would be read from
+// wherever Studio was started.
 func confinedArtifact(p string, roots []string) (string, bool) {
 	if p == "" || strings.ContainsRune(p, 0) || !filepath.IsAbs(p) {
 		return "", false
@@ -120,28 +210,8 @@ func confinedArtifact(p string, roots []string) (string, bool) {
 	if fi, err := os.Lstat(real); err != nil || !fi.Mode().IsRegular() {
 		return "", false
 	}
-	for _, r := range roots {
-		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return real, true
-		}
-	}
-	devices, err := simulatorDevicesRoot()
-	if err != nil {
+	if !underARoot(real, roots) {
 		return "", false
 	}
-	if rr, err := filepath.EvalSymlinks(devices); err == nil {
-		devices = rr
-	}
-	rel, err := filepath.Rel(devices, real)
-	if err != nil {
-		return "", false
-	}
-	parts := strings.Split(rel, string(filepath.Separator))
-	if len(parts) >= 3 && ios.ValidSimulatorUDID(parts[0]) && parts[1] == "data" {
-		return real, true
-	}
-	return "", false
+	return real, true
 }
-
-// generatedLine matches the one line of an HTML report that holds the time it was made.
-var generatedLine = regexp.MustCompile(`Generated [^<]*? · Total duration`)
