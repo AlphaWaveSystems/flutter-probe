@@ -42,9 +42,11 @@ For each touch event, the recorder:
 
 `probe record` and Studio's recorder write the steps from the same code, so the same event gives the same step in both. Text is written as the ProbeScript lexer reads it: only `\"`, `\\`, newline and tab are escaped, and everything else (a no-break space, a soft hyphen, a zero-width or bidirectional character, emoji, any script) is written as it is, so it matches when the test runs. A line break in a label becomes a space, and spaces around the text are trimmed. A character a script line cannot hold (a control character, a line separator, text that is not valid UTF-8) is not written wrong: a lookup that has one falls back to the next one (the flat text or id of the event); when none is left, a tap, long press or see becomes a comment (`# could not record a selector for tap: add the step by hand.`), never a step that cannot match, and typed text becomes a comment that asks you to add the step by hand. The runner expands `${NAME}` and `<name>` placeholders in a step's text, and there is no way to escape them, so a step whose recorded text contains one is followed by a comment that says so.
 
-### Wait Step Insertion
+### Pauses
 
-When the gap between two actions exceeds 2 seconds, a `wait N seconds` step is automatically inserted in the generated script.
+A pause of yours between two actions is not a step. A script that sleeps for as long as you stopped to look at the screen is slow, and says nothing about what it waits for. So when the gap between two actions exceeds 2 seconds, `probe record` and Studio's recorder write **nothing** for it, except before a tap or a long press on a known element, where they write the wait that says what the step needs: `wait until "Sign In" appears`, then `tap "Sign In"`. The step after the pause (a swipe, typing, going back) gets no wait.
+
+To keep your pauses as `wait N seconds` (whole seconds, for a gap over 2 seconds), set `defaults.record_keep_pauses: true` in `probe.yaml`, or pass `probe record --keep-pauses`. Both Studio and the command read the same key; it is off unless you set it. Recordings made before this change keep their `wait N seconds` steps and run as they did.
 
 ## Real-Time Feedback
 

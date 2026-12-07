@@ -290,6 +290,10 @@ export function StopWiFiDiscovery() {
   return window['go']['main']['App']['StopWiFiDiscovery']();
 }
 
+export function StudioVersion() {
+  return window['go']['main']['App']['StudioVersion']();
+}
+
 export function TakeScreenshot() {
   return window['go']['main']['App']['TakeScreenshot']();
 }
