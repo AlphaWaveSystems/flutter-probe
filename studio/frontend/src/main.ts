@@ -2744,8 +2744,8 @@ onElementSelected((selector) => {
 /**
  * Writes one step at the editor cursor (see planInsert for where it goes). Nothing is written, and the sentence says why, when the
  * editor is read-only, the cursor is not inside a test, a recipe or a hook (a step there would be dropped by ProbeScript without an error), or the file
- * with the step is not the file before plus exactly that step: the parser says so (CheckStepInsert compares every step and the body it is in, not a
- * count), like Save as step checks Lint. See checkedInsert.
+ * with the step is not the file before plus exactly that step: the parser says so (CheckStepInsert compares every other step and the body it is in, not a
+ * count; which body the new step goes into is planInsert's decision, the check does not judge it), like Save as step checks Lint. See checkedInsert.
  */
 async function insertStepAtCursor(step: string | undefined): Promise<boolean> {
   if (step === undefined) return false;
