@@ -1,7 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { openStudio, workspace } from "./helpers";
+import { openStudio, settingsReady, workspace } from "./helpers";
 
 // The three run knobs of Settings (test time limit, retries, wait for a target) are written to probe.yaml under defaults, read back, and
 // refused with the reason when they are wrong. The workspace's probe.yaml is put back after each test, byte for byte.
@@ -35,6 +35,7 @@ test.describe("Settings run knobs", () => {
     expect(yaml).toMatch(/retry_failed_tests: 2/);
     expect(yaml).toMatch(/implicit_wait: 2s/);
     await page.click("#btn-settings");
+    await settingsReady(page);
     await expect(page.locator("#settings-test-timeout")).toHaveValue("1m30s");
     await expect(page.locator("#settings-retry")).toHaveValue("2");
     await expect(page.locator("#settings-implicit-wait")).toHaveValue("2s");
