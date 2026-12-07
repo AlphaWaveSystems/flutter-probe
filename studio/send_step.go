@@ -140,21 +140,40 @@ func probeString(s string) string {
 	return b.String()
 }
 
-var (
-	envForm = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
-	// a <name>, <response.body>, <random.number(1,5)>: what the runner replaces from its variables and generators
-	varForm = regexp.MustCompile(`<[A-Za-z_][A-Za-z0-9_.\-]*(?:\([^)]*\))?>`)
-)
+// envForm is the runner's own pattern (envRef in internal/runner): ${NAME} and ${NAME:-default}, the default being any text up to the
+// first }. A test runs a table of forms through the runner and through this pattern, so the two cannot drift apart unseen.
+var envForm = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}`)
+
+// varForm says whether s holds a < with a > anywhere after it. The runner replaces <k> for every variable k it holds, and a test file
+// can name a variable with any text (`store "x" as "any text"`, a CSV column, a recipe parameter, an Examples header), so every such
+// pair is one that some variable would fill: <name>, <response.body>, <random.number(1,5)>, and also `a < b > c` (a variable named
+// " b ") or a tag such as <b> (a variable named "b"). A < alone, a > alone and a > before a < are text no variable can match.
+func varForm(s string) bool {
+	i := strings.IndexByte(s, '<')
+	return i >= 0 && strings.IndexByte(s[i+1:], '>') >= 0
+}
 
 // interpolatedForm names what in s the runner would replace when the step runs, or returns "".
 func interpolatedForm(s string) string {
 	switch {
 	case envForm.MatchString(s):
 		return "a ${NAME} (an environment variable)"
-	case varForm.MatchString(s):
-		return "a <name> (a variable or generator)"
+	case varForm(s):
+		return "a < with a > after it (a <name>: a variable or generator)"
 	}
 	return ""
+}
+
+// unsentHeaders are the headers `probe test` does not send as typed: its HTTP client writes its own Content-Length and
+// Transfer-Encoding and drops a typed Trailer. A step that held one would say something the request does not, so the save stops.
+var unsentHeaders = map[string]bool{"content-length": true, "transfer-encoding": true, "trailer": true}
+
+// aMethod is the method with its article: "an OPTIONS", "a GET".
+func aMethod(method string) string {
+	if strings.HasPrefix(method, "O") {
+		return "an " + method
+	}
+	return "a " + method
 }
 
 // digitRun is digits with a separator of one or two characters (a space, a hyphen, a slash, an underscore or a dot) between groups.
@@ -252,8 +271,15 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 			}
 		}
 	}
+	// A step is one line of the file and the lexer has no escape for a carriage return, so a CRLF is written as one line break (\n). A
+	// carriage return alone is a control character and was refused above.
 	body := strings.ReplaceAll(in.Body, "\r\n", "\n")
-	// `probe test` fills ${NAME} from the environment and <name> and <random.*> from its variables whenever a step runs, and there is no way
+	for _, h := range in.Headers {
+		if unsentHeaders[strings.ToLower(strings.TrimSpace(h.Name))] {
+			return SavedStep{}, errors.New("probe test does not send a Content-Length, Transfer-Encoding or Trailer header as typed (its HTTP client sets them), so nothing was saved")
+		}
+	}
+	// `probe test` fills ${NAME} and ${NAME:-default} from the environment and <name> and <random.*> from its variables whenever a step runs, and there is no way
 	// to write them literally: a step that held one would do something other than what was typed (and could put an environment value into the
 	// request). So the save stops, naming the form and nothing else.
 	checked := []string{in.URL, body}
@@ -266,7 +292,7 @@ func buildCallStep(in SaveStepInput) (SavedStep, error) {
 		}
 	}
 	if body != "" && !bodyMethods[method] {
-		return SavedStep{}, fmt.Errorf("a %s request has no body to save", method)
+		return SavedStep{}, fmt.Errorf("%s request has no body to save", aMethod(method))
 	}
 	var ph placeholders
 	savedURL, err := safeURL(u, &ph)
@@ -330,13 +356,18 @@ func checkSavedLine(line, rawURL string, rawHeaders []SendHeader, body, method, 
 	if leftover(line, rawURL, rawHeaders, body) {
 		return errors.New("a value that looks like a credential could not be hidden, so nothing was saved")
 	}
-	for _, m := range envForm.FindAllString(savedURL+"\x00"+strings.Join(savedHeaders, "\x00")+"\x00"+savedBody, -1) {
-		if !ph.used[strings.TrimSuffix(strings.TrimPrefix(m, "${"), "}")] {
-			return errors.New("the step would hold a ${NAME} that is not one it generated, so nothing was saved")
+	parts := append(append([]string{savedURL}, savedHeaders...), savedBody)
+	for _, part := range parts {
+		// A generated placeholder has no default, so a ${NAME:-default} is never one of them.
+		for _, m := range envForm.FindAllString(part, -1) {
+			if !ph.used[strings.TrimSuffix(strings.TrimPrefix(m, "${"), "}")] {
+				return errors.New("the step would hold a ${NAME} that is not one it generated, so nothing was saved")
+			}
 		}
-	}
-	if varForm.MatchString(savedURL + "\x00" + strings.Join(savedHeaders, "\x00") + "\x00" + savedBody) {
-		return errors.New("the step would hold a <name> that probe test fills in, so nothing was saved")
+		// Each part is its own string in the step, and the runner fills each one alone.
+		if varForm(part) {
+			return errors.New("the step would hold a <name> that probe test fills in, so nothing was saved")
+		}
 	}
 	return verifyCall(line, method, savedURL, savedHeaders, savedBody)
 }

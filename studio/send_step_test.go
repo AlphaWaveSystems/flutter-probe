@@ -90,8 +90,14 @@ func TestSaveStepKeepsTheBodyExactly(t *testing.T) {
 	if got := stepOf(t, s).Body; got != want {
 		t.Errorf("body %q, want %q", got, want)
 	}
-	if strings.Contains(s.Lines[len(s.Lines)-1], "\n") {
+	if strings.ContainsAny(s.Lines[len(s.Lines)-1], "\r\n") {
 		t.Error("a raw line break in the step")
+	}
+	// A carriage return alone is not a line break the step can write: nothing is saved.
+	for _, lone := range []string{"a\rb", "a\r", "a\n\rb"} {
+		if s, err := buildCallStep(SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: lone}); err == nil {
+			t.Errorf("%q: saved %v", lone, s.Lines)
+		}
 	}
 }
 

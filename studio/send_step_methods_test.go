@@ -158,6 +158,15 @@ func TestSaveStepRefusesWhatAHeaderCannotSay(t *testing.T) {
 		"a ${NAME} in a value":     {{Name: "X-A", Value: "${HOME}"}},
 		"a <name> in a value":      {{Name: "X-A", Value: "<random.email>"}},
 		"a ${NAME} in the auth":    {{Name: "Authorization", Value: "Bearer ${TOKEN}"}},
+		"a default in a value":     {{Name: "X-Q", Value: "${HOME:-fallback}"}},
+		"an empty default":         {{Name: "X-Q", Value: "a ${HOME:-} b"}},
+		"a default with spaces":    {{Name: "X-Q", Value: "${HOME:-x y}"}},
+		"a default in the auth":    {{Name: "Authorization", Value: "Bearer ${TOKEN:-none}"}},
+		"a spaced <name>":          {{Name: "X-A", Value: "a < b > c"}},
+		"a tag in a value":         {{Name: "X-A", Value: `<a href="x">`}},
+		"a Content-Length":         {{Name: "Content-Length", Value: "3"}},
+		"a transfer-encoding":      {{Name: " transfer-encoding ", Value: "chunked"}},
+		"a Trailer":                {{Name: "TRAILER", Value: "X-T"}},
 		"a <name> in a name":       {{Name: "X-<a>", Value: "x"}},
 		"too many headers":         many,
 		"a credential in the name": {{Name: typed + "A1", Value: "x"}},
@@ -167,7 +176,7 @@ func TestSaveStepRefusesWhatAHeaderCannotSay(t *testing.T) {
 			t.Errorf("%s: saved %+v", name, s)
 			continue
 		}
-		if strings.Contains(err.Error(), typed) || strings.Contains(err.Error(), "HOME") && name != "a ${NAME} in a value" {
+		if strings.Contains(err.Error(), typed) || strings.Contains(err.Error(), "HOME") || strings.Contains(err.Error(), "fallback") {
 			t.Errorf("%s: the reason repeats what was typed: %v", name, err)
 		}
 	}

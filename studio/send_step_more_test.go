@@ -68,13 +68,23 @@ func TestSaveStepRefusesWhatTheRunnerWouldFill(t *testing.T) {
 		"the clipboard":                       {Method: "GET", URL: "https://api.example.test/x?q=<clipboard>"},
 		"a variable":                          {Method: "POST", URL: "https://api.example.test/x", Body: "<name>"},
 		"a variable in a form":                {Method: "POST", URL: "https://api.example.test/x", Body: "a=<name>"},
+		"an environment name with a default":  {Method: "POST", URL: "https://api.example.test/x", Body: "hello ${HOME:-fallback} there"},
+		"an empty default in a JSON body":     {Method: "POST", URL: "https://api.example.test/x", Body: `{"note":"${REV_DEPLOY_TOKEN:-}"}`},
+		"a default with spaces in a query":    {Method: "GET", URL: "https://api.example.test/x?q=${HOME:-x%20y}"},
+		"a default in a path":                 {Method: "GET", URL: "https://api.example.test/${HOME:-a}/x"},
+		"a less-than and a greater-than":      {Method: "POST", URL: "https://api.example.test/x", Body: "a < b > c"},
+		"a name with spaces":                  {Method: "POST", URL: "https://api.example.test/x", Body: "<first name>"},
+		"an XML element":                      {Method: "POST", URL: "https://api.example.test/x", Body: `<password type="plain">hunter two</password>`},
+		"a closing tag":                       {Method: "POST", URL: "https://api.example.test/x", Body: "x</a>"},
+		"an empty pair":                       {Method: "POST", URL: "https://api.example.test/x", Body: "a <> b"},
+		"a pair over two lines":               {Method: "POST", URL: "https://api.example.test/x", Body: "a <b\nc> d"},
 	} {
 		s, err := buildCallStep(in)
 		if err == nil || len(s.Lines) != 0 {
 			t.Errorf("%s: saved %+v", name, s)
 			continue
 		}
-		if !strings.Contains(err.Error(), "fills in") || strings.Contains(err.Error(), "REV_DEPLOY") || strings.Contains(err.Error(), "HOME") || strings.Contains(err.Error(), "random") {
+		if !strings.Contains(err.Error(), "fills in") || strings.Contains(err.Error(), "REV_DEPLOY") || strings.Contains(err.Error(), "HOME") || strings.Contains(err.Error(), "random") || strings.Contains(err.Error(), "fallback") || strings.Contains(err.Error(), "hunter") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -89,7 +99,7 @@ func TestSavedStepsRunAsTyped(t *testing.T) {
 	t.Setenv("PATH_X", "zz-path")
 	t.Setenv("REV_DEPLOY_TOKEN", "zz-the-deploy-token")
 	// Typed text that is not a placeholder of the runner is written and run unchanged.
-	for _, body := range []string{`{"price":"$5","n":"${1}","t":"$ {X}","lt":"a < b > c","pct":"%24%7BHOME%7D"}`, "a $HOME b $5 c < d > e", "<a href=\"x\">y</a>", "< name >", "$"} {
+	for _, body := range []string{`{"price":"$5","n":"${1}","t":"$ {X}","gt":"c > d","lt":"a < b","pct":"%24%7BHOME%7D"}`, "a $HOME b $5 c < d", "b > a < c", "${HOME-x} ${HOME:x} ${1A:-x}", "$"} {
 		s, err := buildCallStep(SaveStepInput{Method: "POST", URL: "https://api.example.test/x", Body: body})
 		if err != nil {
 			t.Errorf("%q: %v", body, err)
@@ -182,8 +192,6 @@ func TestSaveStepClosesTheKnownGaps(t *testing.T) {
 		"a card in text":                 {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: "my card is " + card + " ok"}, []string{"4111"}, []string{"my card is"}},
 		"a card in a path":               {SaveStepInput{Method: "GET", URL: "https://a.example.test/cards/4111111111111111"}, []string{"4111"}, []string{"/cards/"}},
 		"a number that is no card":       {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: `{"n":1234567890123}`}, nil, []string{"1234567890123"}},
-		"an XML element":                 {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: `<login v="1"><user id="2">jane</user><password type="plain">my secret phrase</password></login>`}, []string{"my secret", "phrase"}, []string{`<user id="2">jane</user>`}},
-		"an XML element with an attr":    {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: `<password type="plain">hunter two</password>`}, []string{"hunter"}, []string{`<password type="plain">`}},
 		"an Authorization line":          {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: "Authorization: Bearer abcdefgh"}, []string{"abcdefgh"}, []string{"Authorization: Bearer "}},
 		"a Basic Authorization line":     {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: "authorization=Basic dXNlcjpwYXNz rest"}, []string{"dXNlcjpwYXNz"}, []string{"Basic"}},
 		"a phrase after a name":          {SaveStepInput{Method: "POST", URL: "https://a.example.test/x", Body: "note\npassword: my secret phrase here\nafter"}, []string{"my secret", "phrase", "here"}, []string{"after", "note"}},
@@ -219,6 +227,9 @@ func TestTheFinalChecksAreAlwaysRun(t *testing.T) {
 		"a card number put back":        func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "4111111111111111", 1) },
 		"another environment name":      func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "${HOME}", 1) },
 		"a variable":                    func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "<name>", 1) },
+		"a variable with a spaced name": func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "< a b >", 1) },
+		"a default on a generated name": func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "${PROBE_SAVED_Q:-x}", 1) },
+		"another name with a default":   func(l string) string { return strings.Replace(l, "${PROBE_SAVED_Q}", "${HOME:-x}", 1) },
 		"another method than was meant": func(l string) string { return strings.Replace(l, "call GET", "call POST", 1) },
 		"another address":               func(l string) string { return strings.Replace(l, "a.example.test", "b.example.test", 1) },
 	} {
