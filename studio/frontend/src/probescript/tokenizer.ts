@@ -1,26 +1,20 @@
 // The Monarch tokenizer of ProbeScript, apart from Monaco so a test can run it under Node (probescript-tests/). probescript.ts hands it to Monaco.
 
 import type { languages } from "monaco-editor";
+import { KEYWORDS } from "./dictionary.generated.ts";
 
 export const probeMonarch: languages.IMonarchLanguage = {
   defaultToken: "",
   tokenPostfix: ".probe",
   unicode: true,
 
-  keywords: [
-    "test", "recipe", "use", "before", "after", "each", "all", "on", "failure",
-    "if", "else", "repeat", "times", "with", "examples", "from",
-    "tap", "double", "long", "press", "type", "clear", "swipe", "scroll",
-    "see", "wait", "for", "until", "open", "link", "restart", "kill",
-    "app", "data", "permission", "allow", "deny", "set", "location",
-    "store", "as", "verify", "external", "browser", "opened",
-    "call", "GET", "POST", "PUT", "DELETE", "body",
-    "below", "above", "left", "right", "of",
-    "is", "focused", "selected", "filled", "empty", "visible", "present",
-    "take", "screenshot", "called",
-    "animations", "to", "end",
-    "copy", "paste", "clipboard",
-  ],
+  // Ignore case: the lexer looks every word up in lower case (`GET` and `get` are the same keyword).
+  ignoreCase: true,
+
+  // The reserved words of grammar.md, generated with the completions (npm run gen:probescript). A word the grammar does not list as reserved is not
+  // coloured as a keyword: the filler words it skips (on, from, for, of, is, to), the parts of compound keywords (double, long, data, external,
+  // browser) and the state words (visible, selected, filled, empty, present).
+  keywords: [...KEYWORDS],
 
   operators: ["@"],
 
@@ -39,9 +33,10 @@ export const probeMonarch: languages.IMonarchLanguage = {
       [/"([^"\\]|\\.)*$/, "string.invalid"],
       [/"/, { token: "string.quote", bracket: "@open", next: "@string" }],
 
-      // Variables: <name>, ${name}
+      // Variables: <name>, ${name} and ${name:-default}. The default runs to the closing brace, as in the runner (internal/runner/executor.go, envRef);
+      // outside a string it holds no space, quote, brace or #, as in the lexer (envRefLen), so an unclosed or spaced reference is not a variable.
       [/<[a-zA-Z_][\w.]*>/, "variable"],
-      [/\$\{[a-zA-Z_][\w.]*\}/, "variable"],
+      [/\$\{[a-zA-Z_][\w.]*(?::-[^\s"{}#]*)?\}/, "variable"],
 
       // Tags: @smoke, @critical
       [/@[a-zA-Z_][\w-]*/, "annotation"],
@@ -65,7 +60,9 @@ export const probeMonarch: languages.IMonarchLanguage = {
     ],
 
     string: [
-      [/[^\\"]+/, "string"],
+      [/\$\{[a-zA-Z_][\w.]*(?::-[^"}]*)?\}/, "variable"],
+      [/[^\\"$]+/, "string"],
+      [/\$/, "string"],
       [/\\./, "string.escape"],
       [/"/, { token: "string.quote", bracket: "@close", next: "@pop" }],
     ],
