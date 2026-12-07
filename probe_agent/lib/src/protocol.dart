@@ -111,6 +111,7 @@ class ProbeMethods {
   static const visibleSummary = 'probe.visible_summary';
   static const selectorBounds = 'probe.selector_bounds';
   static const readText = 'probe.read_text';
+  static const readField = 'probe.read_field'; // FP-326: the error, hint, label, helper, counter and max length of a field
   static const saveLogs = 'probe.save_logs';
   static const runDart = 'probe.run_dart';
   static const mock = 'probe.mock';

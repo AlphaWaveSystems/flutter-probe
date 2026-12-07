@@ -10,6 +10,14 @@ export async function openStudio(page: Page) {
   await expect(page.locator("#file-list li").first()).toBeVisible();
 }
 
+/** Waits until the Settings form has been read from probe.yaml: its fields and Save are off until then (FP-320), so this is the one real signal. */
+export async function settingsReady(page: Page) {
+  // The Save button sits inside the switched-off fieldset, so it is disabled for as long as the form is. (A fieldset itself always reads as
+  // enabled to Playwright, so the fieldset cannot be asked.)
+  await expect(page.locator("#btn-settings-save")).toBeEnabled();
+  await expect(page.locator("#settings-guard")).toHaveJSProperty("disabled", false);
+}
+
 /** Clicks a folder or file in the file list, one path segment at a time. */
 export async function openPath(page: Page, rel: string) {
   for (const part of rel.split("/")) {
