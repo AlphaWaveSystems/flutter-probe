@@ -552,7 +552,7 @@ func TestExportConfinedKeepsOneFileForOneShownName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stage.close()
+	defer stage.discardStage()
 	got := exportConfined([]runner.TestResult{r}, ws, stage)[0].Artifacts
 	if len(got) != 2 || got[0] != "same.png" || got[1] != filepath.Join("a", "same.png") {
 		t.Errorf("artifacts = %v: the engine's same.png stays, the workspace's same.png (another file, the same name) is taken out, the deeper one has its own name", got)
@@ -706,6 +706,40 @@ func TestConfinedArtifactRefusesAFolderAndALinkToOne(t *testing.T) {
 	if err := os.Symlink(dir, link); err == nil {
 		if _, ok := confinedArtifact(link, roots); ok {
 			t.Error("a link to a folder was accepted as an artifact")
+		}
+	}
+}
+
+// The private folder holds only what the page would embed: a file whose content is not a picture (whatever its name), and one over the renderer's limit for a single
+// image, are not copied into it.
+func TestExportStageCopiesOnlyPicturesWithinTheLimit(t *testing.T) {
+	ws := t.TempDir()
+	t.Chdir(t.TempDir())
+	good := filepath.Join(ws, "good.png")
+	writePNG(t, good)
+	fake := filepath.Join(ws, "fake.png")
+	if err := os.WriteFile(fake, []byte("this is text, not a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	big := filepath.Join(ws, "big.png")
+	data := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, htmlreport.MaxEmbedImageBytes+1)...)
+	if err := os.WriteFile(big, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stage, err := newExportStage(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.discardStage()
+	r := runner.TestResult{TestName: "t", Error: errors.New("e"), Artifacts: []string{good, fake, big}}
+	got := exportConfined([]runner.TestResult{r}, ws, stage)[0].Artifacts
+	if len(got) != 3 {
+		t.Errorf("all three stay as names: %v", got)
+	}
+	for name, want := range map[string]bool{"good.png": true, "fake.png": false, "big.png": false} {
+		_, err := os.Stat(filepath.Join(stage.dir, name))
+		if (err == nil) != want {
+			t.Errorf("%s copied into the private folder = %v, want %v", name, err == nil, want)
 		}
 	}
 }

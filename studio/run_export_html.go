@@ -1,7 +1,7 @@
 package main
 
 import (
-	"net/http"
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +50,7 @@ type exportStage struct {
 	tried    map[string]bool // shown names that were looked at once
 }
 
-// newExportStage makes the folder. The caller removes it (close) when the page is made.
+// newExportStage makes the folder. The caller removes it (discardStage) when the page is made.
 func newExportStage(detailed bool) (*exportStage, error) {
 	dir, err := os.MkdirTemp("", "probe-export-*")
 	if err != nil {
@@ -59,12 +59,23 @@ func newExportStage(detailed bool) (*exportStage, error) {
 	return &exportStage{dir: dir, detailed: detailed, left: htmlreport.MaxEmbedTotalBytes, tried: map[string]bool{}}, nil
 }
 
-func (s *exportStage) close() { _ = os.RemoveAll(s.dir) }
+func (s *exportStage) discardStage() { _ = os.RemoveAll(s.dir) }
 
-// add copies the file at real into the folder under shown when the page would embed it: a png, jpeg, gif or webp by its content, within the renderer's limit for
+// isEmbeddableImage says whether data starts like a png, a jpeg, a gif or a webp: the kinds the page embeds (it sniffs the content, not the name).
+func isEmbeddableImage(data []byte) bool {
+	switch {
+	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")), bytes.HasPrefix(data, []byte("\xff\xd8\xff")), bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
+		return true
+	case len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
+		return true
+	}
+	return false
+}
+
+// stageImage copies the file at real into the folder under shown when the page would embed it: a png, jpeg, gif or webp by its content, within the renderer's limit for
 // one image and for a page. The bytes are read from the file once it is open and checked to be a regular file with one name inside a root (internal/confined), so
 // what is copied is what was checked. Anything else is not copied, and the page shows its name.
-func (s *exportStage) add(shown, real string, roots []string) {
+func (s *exportStage) stageImage(shown, real string, roots []string) {
 	if s.tried[shown] {
 		return
 	}
@@ -77,9 +88,7 @@ func (s *exportStage) add(shown, real string, roots []string) {
 	if err != nil || len(data) > htmlreport.MaxEmbedImageBytes || int64(len(data)) > s.left {
 		return
 	}
-	switch http.DetectContentType(data) {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-	default:
+	if !isEmbeddableImage(data) {
 		return
 	}
 	dst := filepath.Join(s.dir, shown)
@@ -119,7 +128,7 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 			}
 			names[shown] = real
 			if embeds {
-				stage.add(shown, real, roots)
+				stage.stageImage(shown, real, roots)
 			}
 			return shown, true
 		}

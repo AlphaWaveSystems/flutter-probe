@@ -474,7 +474,10 @@
     "TestExportCancelledWritesNothing",
     "TestExportRefusesAPathItCannotUse",
     "TestExportHTMLRefusesAWrongExtensionAndWritesNothing",
-    "TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrASimulator"
+    "TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrTheEnginesScreenshots",
+    "TestExportHTMLEmbedsAWorkspaceImageWhateverTheWorkingFolderIs",
+    "TestExportHTMLShowsAFileOutsideTheWorkspaceByItsNameOnly",
+    "TestExportHTMLEscapesTheProjectNameTheDeviceAndTheApp"
    ]
   },
   {

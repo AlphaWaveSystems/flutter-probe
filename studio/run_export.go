@@ -112,7 +112,7 @@ func (a *App) ExportRunResults(format string) (ExportOutcome, error) {
 		if err != nil {
 			return ExportOutcome{}, fmt.Errorf("making the %s report: %w", format, err)
 		}
-		defer stage.close()
+		defer stage.discardStage()
 		rep.SetOutputDir(stage.dir)
 		results = exportConfined(results, workspace, stage)
 	}
