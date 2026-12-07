@@ -120,22 +120,26 @@ async function send(): Promise<void> {
   }
 }
 
-/** Saves the typed request as a call step in the open file. Headers are not part of it; Go builds the lines from the method, address and body. */
+/** Saves the typed request as a call step in the open file. Go builds the lines from the method, address, headers and body: a credential header's value never leaves the panel as text of the step. */
 let saving = false;
 
 async function saveStep(insertLines: (lines: string[]) => Promise<{ ok: boolean; message?: string }>): Promise<void> {
   if (saving) return; // a second click or key press while the first is being checked inserts nothing
   saving = true;
   ($("btn-send-save") as HTMLButtonElement).disabled = true;
-  const headerLines = $<HTMLTextAreaElement>("send-headers").value.split("\n").filter((l) => l.trim() !== "").length;
   try {
-    const step = await BuildCallStep(main.SaveStepInput.createFrom({ method: $<HTMLSelectElement>("send-method").value, url: $<HTMLInputElement>("send-url").value.trim(), body: $<HTMLTextAreaElement>("send-body").value }));
+    const parsed = parseHeaders($<HTMLTextAreaElement>("send-headers").value);
+    if (parsed.error) {
+      status(parsed.error);
+      return;
+    }
+    const step = await BuildCallStep(main.SaveStepInput.createFrom({ method: $<HTMLSelectElement>("send-method").value, url: $<HTMLInputElement>("send-url").value.trim(), headers: parsed.headers, body: $<HTMLTextAreaElement>("send-body").value }));
     const done = await insertLines(step.lines);
     if (!done.ok) {
       status(done.message || "Nothing was inserted.");
       return;
     }
-    status(savedSummary(step.fill, headerLines));
+    status(savedSummary(step.fill, step.typed ?? []));
   } catch (err) {
     status(errorText(err));
   } finally {

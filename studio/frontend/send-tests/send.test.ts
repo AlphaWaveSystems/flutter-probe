@@ -81,9 +81,14 @@ describe("errorText", () => {
 });
 
 describe("savedSummary", () => {
-  it("says what to set and what was not saved", () => {
-    assert.equal(savedSummary([], 0), "Inserted into the open file. Read the step: values the save could not recognise are written as typed. Save the file to keep it.");
-    assert.match(savedSummary(["TOKEN"], 1), /this environment variable before you run it: TOKEN\. The header was not saved\./);
-    assert.match(savedSummary(["A", "B"], 3), /these environment variables before you run it: A, B\. 3 headers were not saved\./);
+  it("says what to set", () => {
+    assert.equal(savedSummary([]), "Inserted into the open file. Read the step: values the save could not recognise are written as typed. Save the file to keep it.");
+    assert.match(savedSummary(["TOKEN"]), /this environment variable before you run it: TOKEN\. Read the step/);
+    assert.match(savedSummary(["A", "B"]), /these environment variables before you run it: A, B\. Read the step/);
+    assert.doesNotMatch(savedSummary(["A"]), /not saved/); // headers are saved now
+    // headers written as typed are named, never their values
+    assert.match(savedSummary([], ["X-Trace"]), /The value of this header is written as typed, check it before you commit: X-Trace\./);
+    assert.match(savedSummary(["A"], ["X-Trace", "X-Id"]), /The values of these headers are written as typed, check them before you commit: X-Trace, X-Id\./);
+    assert.doesNotMatch(savedSummary([], []), /written as typed, check/);
   });
 });
