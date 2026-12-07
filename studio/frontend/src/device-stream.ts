@@ -13,7 +13,7 @@ import { mountDeviceView, selectorFor } from "./device-view";
 import type { StepTarget } from "./device-view/insertStep";
 import { capsNote } from "./device-view/capsNote";
 import { paneNote, type PaneInput } from "./pane-note";
-import { paneChanged, planPane, type MountedView, type ViewAnswer } from "./pane-source";
+import { latestAnswer, paneChanged, planPane, type MountedView, type ViewAnswer } from "./pane-source";
 import type { DevicePick, DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
 
@@ -28,7 +28,6 @@ let viewHandle: DeviceViewHandle | null = null;
 let viewHost: HTMLElement | null = null;
 let viewAt: MountedView | null = null; // where the mounted view is connected
 let treeTimer: number | null = null;
-let syncSeq = 0; // only the answer to the newest question is used
 
 // What the pane knows about the way it is connected, and the sentence that says why a click does not reach the app (pane-note.ts). The window shows
 // it under the toolbar, and a recording says what it means for the recording.
@@ -176,15 +175,11 @@ async function pollTree(): Promise<void> {
 
 // syncPane asks Studio which frame source this connection has and makes the pane match: mount the device view, keep it, or drop it for the
 // frames Studio pushes, with the reason line and the reason Record is off. It runs on connect and whenever Studio says the client changed.
-async function syncPane(): Promise<void> {
-  const seq = ++syncSeq;
-  let answer: ViewAnswer | null = null;
-  try {
-    answer = await GetDeviceView();
-  } catch (err) {
-    console.warn("device view unavailable:", err);
-  }
-  if (seq !== syncSeq || !connected || !viewEl) return; // disconnected, or asked again, while waiting
+const asker = latestAnswer(() => GetDeviceView(), applyAnswer); // only the answer to the newest question is used
+const syncPane = asker.sync;
+
+function applyAnswer(answer: ViewAnswer | null): void {
+  if (!connected || !viewEl) return; // disconnected while waiting
   const plan = planPane(answer, viewHandle ? viewAt : null);
   if (plan.action === "keep") {
     if (answer) setPane({}, plan.recordBlock);
@@ -245,7 +240,7 @@ function dropView(): void {
 }
 
 function unmountSharedView(): void {
-  syncSeq++; // an answer still on its way belongs to the connection that ended
+  asker.cancel(); // an answer still on its way belongs to the connection that ended
   dropView();
   selectionHandler?.(null);
   setPane({ fallbackReason: "", viewMounted: false, status: "", input: null }, "");

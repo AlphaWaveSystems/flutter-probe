@@ -1063,7 +1063,10 @@ func (a *App) adoptClient(conn *connection, nc probelink.ProbeClient) {
 func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 	to, ok := nc.(*probelink.Client)
 	if !ok {
-		return // an HTTP connection has no notifications to take over
+		// An HTTP connection has no notifications to take over, so the recording cannot go on: it ends here, with what was recorded so far kept
+		// for the StopRecording the window then asks for. Left on, it would stay "active" on the closed old client and record nothing.
+		a.endRecordingNoNotifications()
+		return
 	}
 	// The check and the move are one step under recMu, so a StopRecording cannot fall between them: it either runs before (nothing to
 	// carry) or after (it finds the new client in recClient and clears its handler).
@@ -1105,6 +1108,30 @@ func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 	if !stillOn {
 		_, _ = nc.Call(ctx, probelink.MethodStopRecording, nil) // StopRecording already took the handler off the new client
 	}
+}
+
+// recorderEnded is the event that tells the window a recording ended without a Stop from the person; its argument is the reason, recordEndedHTTP
+// for a restart that reconnected over HTTP. The window asks for the recorded steps with StopRecording, as it does for its own Stop.
+const (
+	recorderEnded   = "recorder:ended"
+	recordEndedHTTP = "http"
+)
+
+// endRecordingNoNotifications ends a recording that is on because the connection moved to a client that cannot send notifications (a restart
+// of a physical phone reconnects over HTTP): the handler comes off the old client, the recorder is no longer active, the recorded lines stay.
+func (a *App) endRecordingNoNotifications() {
+	a.recMu.Lock()
+	if !a.recActive {
+		a.recMu.Unlock()
+		return
+	}
+	if a.recClient != nil {
+		a.recClient.OnNotify = nil
+	}
+	a.recActive = false
+	a.recClient, a.recHandler = nil, nil
+	a.recMu.Unlock()
+	a.emit(recorderEnded, recordEndedHTTP)
 }
 
 // carryHook is called at two points of carryRecording so a test can put a StopRecording between its steps; nil in the product.
@@ -1523,7 +1550,7 @@ func (a *App) StartRecording() error {
 	client := a.clientOf(conn)
 	wsClient, ok := client.(*probelink.Client)
 	if !ok {
-		return fmt.Errorf("recording requires a WebSocket connection (simulators/emulators only)")
+		return fmt.Errorf("recording requires a WebSocket connection (a simulator, an emulator or a phone on USB); this connection is over HTTP")
 	}
 
 	// Whether the person's pauses are written as `wait N seconds` is the workspace's setting (defaults.record_keep_pauses), off by default; read once,

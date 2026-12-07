@@ -62,3 +62,27 @@ export function planPane(answer: ViewAnswer | null, mounted: MountedView | null)
 export function paneChanged(before: { note: string; recordBlock: string }, after: { note: string; recordBlock: string }): boolean {
   return before.note !== after.note || before.recordBlock !== after.recordBlock;
 }
+
+/**
+ * latestAnswer asks Studio and hands the answer to `apply`, but only when no newer question was asked and `cancel` was not called while the
+ * answer was on its way (a disconnect): the answer to an older question describes a connection that may be gone. `answer` is null when the call failed.
+ */
+export function latestAnswer(ask: () => Promise<ViewAnswer>, apply: (answer: ViewAnswer | null) => void): { sync: () => Promise<void>; cancel: () => void } {
+  let seq = 0;
+  return {
+    sync: async () => {
+      const mine = ++seq;
+      let answer: ViewAnswer | null = null;
+      try {
+        answer = await ask();
+      } catch (err) {
+        console.warn("device view unavailable:", err);
+      }
+      if (mine !== seq) return;
+      apply(answer);
+    },
+    cancel: () => {
+      seq++;
+    },
+  };
+}

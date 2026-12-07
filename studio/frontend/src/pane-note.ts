@@ -33,3 +33,11 @@ export function paneNote(p: PaneInput): string {
 export function recordingNote(note: string): string {
   return `Recording: ${note} Clicks in this pane are not recorded; taps made on the device itself still are.`;
 }
+
+/** The line shown when a recording ended without a Stop from the person (Studio says why with a short reason; "http" is a restart that reconnected over HTTP). */
+export function recordingEndedNote(reason: string): string {
+  if (reason === "http") {
+    return "Recording stopped: the app was restarted and the connection is now over HTTP, which Studio cannot record from. What was recorded so far is kept in the editor.";
+  }
+  return "Recording stopped: the connection can no longer be recorded. What was recorded so far is kept in the editor.";
+}

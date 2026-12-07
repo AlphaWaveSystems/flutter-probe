@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alphawavesystems/flutter-probe/internal/config"
 	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/deviceview"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
@@ -419,5 +421,79 @@ func TestStartRecordingOverHTTPIsRefusedWhateverThePaneKnows(t *testing.T) {
 	}
 	if a.recActive || a.recHandler != nil || a.recClient != nil {
 		t.Error("a recording was started")
+	}
+}
+
+// A recording on a phone over USB (a WebSocket client) whose run restarts the app and reconnects over HTTP (a physical device uses HTTP after a
+// restart): there are no notifications on the new client, so the recording cannot go on. It ends, the handler comes off the old client, what was
+// recorded is kept for the window's StopRecording, and the window is told.
+func TestARecordingEndsWhenTheRestartReconnectsOverHTTP(t *testing.T) {
+	agent := newFakeAgent(t)
+	c1 := agent.dial(t)
+	a := &App{hub: newEventHub()}
+	nc := &runFake{}
+	conn := &connection{client: c1, cfg: &config.Config{}}
+	a.conn = conn
+	handler := func(string, json.RawMessage) {}
+	a.recActive, a.recHandler, a.recClient = true, handler, c1
+	a.recLines = []string{`tap "Login"`}
+	c1.OnNotify = handler
+	events, unsub := a.hub.subscribe()
+	defer unsub()
+
+	a.carryRecording(c1, nc)
+
+	if a.recActive || a.recHandler != nil || a.recClient != nil {
+		t.Error("the recording is still active after the connection moved to a client that cannot record")
+	}
+	if c1.OnNotify != nil {
+		t.Error("the recorder's handler is still on the old client")
+	}
+	var reason any
+	for deadline := time.After(3 * time.Second); reason == nil; {
+		select {
+		case e := <-events:
+			if e.Name == recorderEnded && len(e.Data) == 1 {
+				reason = e.Data[0]
+			}
+		case <-deadline:
+			t.Fatal("the window was not told that the recording ended")
+		}
+	}
+	if reason != recordEndedHTTP {
+		t.Errorf("reason %v, want %q", reason, recordEndedHTTP)
+	}
+	a.mu.Lock()
+	conn.client = nc
+	a.mu.Unlock()
+	script, err := a.StopRecording()
+	if err != nil || !strings.Contains(script, `tap "Login"`) {
+		t.Errorf("what was recorded so far was not kept: %q, %v", script, err)
+	}
+}
+
+func TestNoRecordingMeansAnHTTPReconnectTellsTheWindowNothing(t *testing.T) {
+	agent := newFakeAgent(t)
+	c1 := agent.dial(t)
+	a := &App{hub: newEventHub()}
+	events, unsub := a.hub.subscribe()
+	defer unsub()
+	a.carryRecording(c1, &runFake{})
+	if sawEventQuick(events, recorderEnded) {
+		t.Error("the window was told a recording ended when none was on")
+	}
+}
+
+func sawEventQuick(ch chan hubEvent, name string) bool {
+	deadline := time.After(100 * time.Millisecond)
+	for {
+		select {
+		case e := <-ch:
+			if e.Name == name {
+				return true
+			}
+		case <-deadline:
+			return false
+		}
 	}
 }

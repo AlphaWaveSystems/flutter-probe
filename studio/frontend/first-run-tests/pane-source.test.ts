@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { paneChanged, planPane, VIEW_UNAVAILABLE_NOTE } from "../src/pane-source.ts";
-import { paneNote } from "../src/pane-note.ts";
-import { recordReason, type FirstRunInput } from "../src/first-run.ts";
+import { latestAnswer, paneChanged, planPane, VIEW_UNAVAILABLE_NOTE, type ViewAnswer } from "../src/pane-source.ts";
+import { paneNote, recordingEndedNote } from "../src/pane-note.ts";
+import { recordDisabled, recordReason, type FirstRunInput } from "../src/first-run.ts";
 
 const view = { url: "ws://127.0.0.1:50001/device/v1", token: "t1" };
 const HTTP_REASON = "This pane only shows the device: the connection is over HTTP.";
@@ -100,5 +100,74 @@ describe("the event that makes the pane ask again", () => {
     assert.equal(name, "deviceview:changed");
     const handler = new RegExp(`EventsOn\\("${name}", \\(\\) => \\{\\s*if \\(connected\\) void syncPane\\(\\);`).test(pane);
     assert.equal(handler, true, "device-stream.ts does not ask again on " + name);
+  });
+});
+
+describe("the Record button follows the reason Studio gives", () => {
+  it("is off with no connection and on for a connection that can be recorded", () => {
+    assert.equal(recordDisabled(false, false, ""), true);
+    assert.equal(recordDisabled(true, false, ""), false);
+  });
+
+  it("is off for a connection that cannot be recorded, until a recording that is going is stopped", () => {
+    assert.equal(recordDisabled(true, false, HTTP_BLOCK), true);
+    assert.equal(recordDisabled(true, true, HTTP_BLOCK), false); // a recording that is on can always be stopped
+  });
+});
+
+describe("recordingEndedNote: a recording that ended without a Stop says so, and says what was kept", () => {
+  it("names the restart over HTTP and keeps what was recorded", () => {
+    const note = recordingEndedNote("http");
+    assert.match(note, /^Recording stopped: the app was restarted and the connection is now over HTTP/);
+    assert.match(note, /What was recorded so far is kept in the editor\.$/);
+  });
+
+  it("never claims that recording goes on, whatever the reason", () => {
+    for (const reason of ["http", "", "something else"]) assert.doesNotMatch(recordingEndedNote(reason), /still (are|is) recorded|taps made on the device itself/);
+  });
+});
+
+describe("latestAnswer: only the answer to the newest question is used", () => {
+  const deferred = () => {
+    let resolve!: (a: ViewAnswer) => void;
+    const promise = new Promise<ViewAnswer>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  it("drops the answer of an older question that arrives after a newer one", async () => {
+    const asks = [deferred(), deferred()];
+    let n = 0;
+    const seen: ViewAnswer[] = [];
+    const asker = latestAnswer(() => asks[n++].promise, (a) => seen.push(a as ViewAnswer));
+    const first = asker.sync();
+    const second = asker.sync();
+    asks[1].resolve({ enabled: false, reason: "second" });
+    await second;
+    asks[0].resolve({ enabled: true, url: "ws://old", token: "old" });
+    await first;
+    assert.deepEqual(seen, [{ enabled: false, reason: "second" }]);
+  });
+
+  it("drops an answer that is on its way when the connection ends", async () => {
+    const ask = deferred();
+    const seen: unknown[] = [];
+    const asker = latestAnswer(() => ask.promise, (a) => seen.push(a));
+    const pending = asker.sync();
+    asker.cancel();
+    ask.resolve({ enabled: true, url: "ws://gone", token: "t" });
+    await pending;
+    assert.deepEqual(seen, []);
+  });
+
+  it("hands over null when the call fails", async () => {
+    const seen: unknown[] = [];
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await latestAnswer(() => Promise.reject(new Error("no")), (a) => seen.push(a)).sync();
+    } finally {
+      console.warn = warn;
+    }
+    assert.deepEqual(seen, [null]);
   });
 });

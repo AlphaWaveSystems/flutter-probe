@@ -10,7 +10,8 @@ import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
-import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { connectReason, nextStep, recordDisabled, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { recordingEndedNote } from "./pane-note";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
 import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
@@ -2107,7 +2108,7 @@ function updateRecordButton() {
   const btn = $("btn-record") as HTMLButtonElement;
   // A connection that cannot be recorded from Studio (a phone over HTTP) cannot start a recording, and the button says why; a recording that is going
   // can always be stopped.
-  btn.disabled = !connected || (!recording && deviceRecordBlock() !== "");
+  btn.disabled = recordDisabled(connected, recording, deviceRecordBlock());
   refreshFirstRun();
 }
 
@@ -2861,18 +2862,30 @@ $("btn-record").addEventListener("click", async () => {
       toast(`Recording failed: ${enrichError(err)}`, "error");
     }
   } else {
-    try {
-      const script = await StopRecording();
-      if (script && script.trim()) {
-        // the header the recording started with stays: the steps go under its test block
-        model.setValue(recordedScript(recordingHead, script));
-      }
-    } catch (err) {
-      toast(`Stop failed: ${enrichError(err)}`, "error");
-    } finally {
-      setRecording(false);
-    }
+    await finishRecording();
   }
+});
+
+// finishRecording asks Studio for the recorded steps and puts them in the editor: the person's Stop, and a recording Studio ended (the event below).
+async function finishRecording(): Promise<void> {
+  try {
+    const script = await StopRecording();
+    if (script && script.trim()) {
+      // the header the recording started with stays: the steps go under its test block
+      model.setValue(recordedScript(recordingHead, script));
+    }
+  } catch (err) {
+    toast(`Stop failed: ${enrichError(err)}`, "error");
+  } finally {
+    setRecording(false);
+  }
+}
+
+// A recording that cannot go on (the app restarted and the connection moved to HTTP): what was recorded is kept and the person is told, in words.
+EventsOn("recorder:ended", async (reason: string) => {
+  if (!recording) return;
+  await finishRecording();
+  toast(recordingEndedNote(reason), "info", 8000);
 });
 
 // ---- Boot ---------------------------------------------------------------

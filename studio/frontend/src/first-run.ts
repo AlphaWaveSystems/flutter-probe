@@ -62,6 +62,11 @@ export function recordReason(i: FirstRunInput): string {
   return i.recordBlocked;
 }
 
+/** Whether the Record button is disabled: off with no connection, and off when the connection cannot be recorded; a recording that is going can always be stopped. */
+export function recordDisabled(connected: boolean, recording: boolean, recordBlock: string): boolean {
+  return !connected || (!recording && recordBlock !== "");
+}
+
 /** Why Save is disabled, or "". */
 export function saveReason(i: FirstRunInput): string {
   if (!i.fileOpen) {
