@@ -145,7 +145,7 @@ studio/
   on-device agent (about 13 to 14 frames per second on an idle fixture app on an Apple M5 Max,
   see the Studio docs page for the method; Flutter layer only, no system UI). It does not
   forward clicks: the agent has no coordinate tap, so the pane cannot tap or type
-- Shared device view, the default for a simulator or an emulator (chosen per connection; a phone over HTTP keeps the pane above, with the reason shown; `PROBE_STUDIO_DEVICE_VIEW=0` turns it off, `=1` forces it): the pane draws a loopback hub's frames with the shared
+- Shared device view, the default for a simulator or an emulator (chosen per connection by the kind of the device; a physical phone over USB, a WiFi connection, a client over HTTP and a view that could not start keep the pane above, with the reason shown; `PROBE_STUDIO_DEVICE_VIEW=0` turns it off, `=1` forces it for every connection, any other value is the default): the pane draws a loopback hub's frames with the shared
   component and relays tap, swipe, typing, hover and Alt+click selection to the app, "+ tap" and "+ see" write a tap or see step for the selected element at the editor cursor, and the header says when the device is view-only; the line under the toolbar says why when a click does not reach the app
 - The editor suggests the texts and keys of the connected screen after `tap`, `see`, `long press`, `wait until` and the like, and Workspace settings has an Environment box (`NAME=VALUE` lines under `environment:` in `probe.yaml`); see the [Studio page](https://flutterprobe.dev/tools/studio/).
 - Device settings panel ("Settings" in the device pane header): dark mode, font size, app language, orientation (Android) and deep links for the connected emulator or simulator, through `internal/devsettings`
@@ -210,6 +210,7 @@ Automated tests cover the browser mode; these checks need a person at an unlocke
 6. Open a second window on the same device (for example `probe device view`): the first pane shows "taken over" with a Reconnect button and does not reconnect by itself. Close the second window and press Reconnect: the view returns.
 7. Disconnect in Studio: the pane clears and no device view process or port stays behind (`lsof -iTCP -sTCP:LISTEN` shows no leftover loopback listener of Studio).
 8. Start Studio with `PROBE_STUDIO_DEVICE_VIEW=0` and connect: the old screenshot pane works as before (a click does nothing in the app).
+9. Connect a physical phone (USB or WiFi) with the variable not set: the screenshot pane shows the screen, the line under the toolbar says the device view is the default for a simulator or an emulator only and names `PROBE_STUDIO_DEVICE_VIEW=1`, and Record is enabled.
 
 VS Code panel (extension from this repository, one device connected):
 

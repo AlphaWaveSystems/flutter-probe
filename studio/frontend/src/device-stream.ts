@@ -12,28 +12,34 @@ import { GetDeviceView, GetWidgetTree } from "../wailsjs/go/main/App";
 import { mountDeviceView, selectorFor } from "./device-view";
 import { capsNote } from "./device-view/capsNote";
 import { paneNote, type PaneInput } from "./pane-note";
+import { paneChanged, planPane, type MountedView, type ViewAnswer } from "./pane-source";
 import type { DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
 
 // Two frame sources, chosen per connection by Studio (FP-317). A simulator or an emulator gets the shared device view: GetDeviceView returns
 // the address of a loopback hub and the pane mounts the shared component: frames, pointer input and hover/select all come over that WebSocket,
-// the inspector text is refreshed on a timer, and a click taps the app. A connection that cannot be clicked from Studio (a physical phone over
-// HTTP), or Studio started with PROBE_STUDIO_DEVICE_VIEW=0, gets the backend's streamLoop, which pushes `device:frame` events (above) and
-// forwards nothing. paneNote says, in words, when a click in the pane does not reach the app.
+// the inspector text is refreshed on a timer, and a click taps the app. Any other connection (a physical phone, a WiFi connection, a client over
+// HTTP, a view that could not start), or Studio started with PROBE_STUDIO_DEVICE_VIEW=0, gets the backend's streamLoop, which pushes
+// `device:frame` events (above) and forwards nothing. paneNote says, in words, when a click in the pane does not reach the app.
+// Studio sends `deviceview:changed` when the connection's client changes (a run's reconnect): the pane then asks again (syncPane).
 const TREE_POLL_MS = 1500;
 let viewHandle: DeviceViewHandle | null = null;
 let viewHost: HTMLElement | null = null;
+let viewAt: MountedView | null = null; // where the mounted view is connected
 let treeTimer: number | null = null;
+let syncSeq = 0; // only the answer to the newest question is used
 
 // What the pane knows about the way it is connected, and the sentence that says why a click does not reach the app (pane-note.ts). The window shows
 // it under the toolbar, and a recording says what it means for the recording.
 let pane: PaneInput = { fallbackReason: "", viewMounted: false, status: "", input: null };
 let lastNote = "";
-function setPane(next: Partial<PaneInput>): void {
+let recordBlock = ""; // why this connection cannot be recorded from Studio (from Studio), or ""
+function setPane(next: Partial<PaneInput>, block: string = recordBlock): void {
   pane = { ...pane, ...next };
   const note = paneNote(pane);
-  if (note === lastNote) return;
+  if (!paneChanged({ note: lastNote, recordBlock }, { note, recordBlock: block })) return;
   lastNote = note;
+  recordBlock = block;
   document.dispatchEvent(new CustomEvent("studio:pane", { detail: { note } }));
 }
 
@@ -42,9 +48,10 @@ export function devicePaneNote(): string {
   return lastNote;
 }
 
-/** Why this connection cannot be recorded from Studio (a phone over HTTP has no recorder), or "": the reason Studio gave for not using the device view. */
+/** Why this connection cannot be recorded from Studio (a connection over HTTP has no recorder), or "". It is not the reason for the old pane: a
+ * physical phone over a WebSocket keeps that pane and can be recorded. */
 export function deviceRecordBlock(): string {
-  return pane.fallbackReason;
+  return recordBlock;
 }
 
 type FrameEvent = {
@@ -97,6 +104,11 @@ export function initDeviceStream(): void {
     if (fpsLabel) fpsLabel.textContent = "no signal";
     console.warn("stream error:", msg);
   });
+
+  // The connection's client changed (a run's reconnect): what the pane may do can have changed with it.
+  EventsOn("deviceview:changed", () => {
+    if (connected) void syncPane();
+  });
 }
 
 /** Alt+click in the view: show the selector, copy it, and search the inspector for the element. */
@@ -146,28 +158,41 @@ async function pollTree(): Promise<void> {
   }
 }
 
-async function mountSharedView(): Promise<boolean> {
-  if (viewHandle) return true; // already mounted for this connection
-  let info;
+// syncPane asks Studio which frame source this connection has and makes the pane match: mount the device view, keep it, or drop it for the
+// frames Studio pushes, with the reason line and the reason Record is off. It runs on connect and whenever Studio says the client changed.
+async function syncPane(): Promise<void> {
+  const seq = ++syncSeq;
+  let answer: ViewAnswer | null = null;
   try {
-    info = await GetDeviceView();
+    answer = await GetDeviceView();
   } catch (err) {
     console.warn("device view unavailable:", err);
-    return false;
   }
-  if (info && !info.enabled) {
-    setPane({ fallbackReason: info.reason ?? "", viewMounted: false });
-    return false;
+  if (seq !== syncSeq || !connected || !viewEl) return; // disconnected, or asked again, while waiting
+  const plan = planPane(answer, viewHandle ? viewAt : null);
+  if (plan.action === "keep") {
+    if (answer) setPane({}, plan.recordBlock);
+    return;
   }
-  if (!info?.enabled || !info.url || !info.token || !viewEl || !connected) return false;
+  dropView();
+  if (plan.action === "screenshots" || !plan.view) {
+    setPane({ fallbackReason: plan.fallbackReason, viewMounted: false, status: "", input: null }, plan.recordBlock);
+    return;
+  }
   placeholderEl?.remove();
+  if (imgEl) {
+    // The frames Studio pushed before the view took over.
+    imgEl.remove();
+    imgEl = null;
+  }
   viewHost = document.createElement("div");
   viewHost.style.width = "100%";
   viewHost.style.height = "100%";
   viewEl.appendChild(viewHost);
+  viewAt = plan.view;
   viewHandle = mountDeviceView(viewHost, {
-    url: info.url,
-    token: info.token,
+    url: plan.view.url,
+    token: plan.view.token,
     onSelect,
     onHello: (h) => {
       // The hub's capabilities for this device: say what is off so a read-only view is not mistaken for a broken one.
@@ -182,24 +207,31 @@ async function mountSharedView(): Promise<boolean> {
       setPane({ status: s.state });
     },
   });
-  setPane({ viewMounted: true, status: "connecting", fallbackReason: "" });
+  setPane({ viewMounted: true, status: "connecting", fallbackReason: "", input: null }, plan.recordBlock);
   void pollTree();
   treeTimer = window.setInterval(() => void pollTree(), TREE_POLL_MS);
-  return true;
 }
 
-function unmountSharedView(): void {
+// dropView takes the mounted view out of the pane; what the pane says afterwards is the caller's.
+function dropView(): void {
   capsText = { label: "", title: "" };
-  setPane({ fallbackReason: "", viewMounted: false, status: "", input: null });
-  selectionHandler?.(null);
+  if (viewHandle) selectionHandler?.(null);
   if (treeTimer !== null) {
     window.clearInterval(treeTimer);
     treeTimer = null;
   }
   viewHandle?.destroy();
   viewHandle = null;
+  viewAt = null;
   viewHost?.remove();
   viewHost = null;
+}
+
+function unmountSharedView(): void {
+  syncSeq++; // an answer still on its way belongs to the connection that ended
+  dropView();
+  selectionHandler?.(null);
+  setPane({ fallbackReason: "", viewMounted: false, status: "", input: null }, "");
 }
 
 export function startStream(): void {
@@ -211,8 +243,8 @@ export function startStream(): void {
   frameMsInWindow = [];
   windowStartMs = performance.now();
   if (fpsLabel) fpsLabel.textContent = "…";
-  // When the shared device view is on this replaces the event-driven frames; otherwise it returns false at once.
-  void mountSharedView();
+  // When this connection gets the shared device view it replaces the event-driven frames; otherwise the pane keeps them and says why.
+  void syncPane();
 }
 
 export function stopStream(): void {

@@ -122,7 +122,8 @@ type connection struct {
 	versionWarning  string // the agent's version differs from Studio's (see handshake); empty when they match or one is unknown
 	streamCancel    context.CancelFunc
 	streamDone      chan struct{} // closed when the streaming loop exits
-	view            *deviceView   // the device view hub, when PROBE_STUDIO_DEVICE_VIEW=1 and the frontend asked for it
+	view            *deviceView   // the device view hub, when this connection gets the device view (see deviceViewFor) and the frontend asked for it
+	viewFailed      string        // why the device view could not start for this connection (it then keeps the old pane); empty otherwise
 }
 
 // NewApp creates a new App.
@@ -788,7 +789,7 @@ func (a *App) ConnectWiFi(host string, port int, token string) (ConnectionStatus
 		stopConnection(prev)
 	}
 
-	a.startFrameSource(streamCtx, streamDone, client)
+	a.startFrameSource(streamCtx, streamDone, newConn)
 
 	a.emit("connection:changed", a.Status())
 	return a.Status(), nil
@@ -970,7 +971,7 @@ func (a *App) Connect(deviceID string) (ConnectionStatus, error) {
 	}
 
 	// Kick off the streaming loop. It exits on streamCancel().
-	a.startFrameSource(streamCtx, streamDone, client)
+	a.startFrameSource(streamCtx, streamDone, newConn)
 
 	a.emit("connection:changed", a.Status())
 	return a.Status(), nil
@@ -1015,8 +1016,9 @@ func (a *App) clientOf(conn *connection) probelink.ProbeClient {
 }
 
 // adoptClient takes the client a run reconnected with (after a restart step) as the connection's client: the run has already left the
-// old one behind, so the live view and every later call use the new one. The streaming loop is stopped and started again on it, and
-// the old client is closed. A connection that was replaced or closed meanwhile is left alone.
+// old one behind, so the live view and every later call use the new one. The streaming loop is stopped, the old client is closed, and
+// the frame source is chosen again for the new client (exactly one runs: the device view hub or the loop); the frontend is told
+// (deviceViewChanged). A connection that was replaced or closed meanwhile is left alone.
 func (a *App) adoptClient(conn *connection, nc probelink.ProbeClient) {
 	a.mu.Lock()
 	if a.conn != conn || conn.client == nc {
@@ -1040,7 +1042,20 @@ func (a *App) adoptClient(conn *connection, nc probelink.ProbeClient) {
 		}
 	}
 	_ = old.Close() // the run may have closed it already: Close is safe to repeat (see TestClosingAnAlreadyClosedClientIsSafe)
-	a.startFrameSource(streamCtx, streamDone, nc)
+	// One frame source, chosen for the new client: a connection that no longer gets the device view (a reconnect over HTTP) has its hub
+	// stopped before the old loop starts, and one that still gets it keeps the hub (it follows the client, see liveClient) and no loop.
+	var stale *deviceView
+	a.mu.Lock()
+	if a.conn == conn {
+		if use, _ := conn.viewChoice(); !use {
+			stale, conn.view = conn.view, nil
+		}
+	}
+	a.mu.Unlock()
+	stale.stop()
+	a.startFrameSource(streamCtx, streamDone, conn)
+	// The pane asks again: the view or the old pane, the reason, and whether the connection can still be recorded.
+	a.emit(deviceViewChanged)
 }
 
 // carryRecording takes a recording that is on while the app restarts over to the new client: the handler moves from the old client to the
@@ -1173,10 +1188,14 @@ func (a *App) GetWidgetTree() (string, error) {
 	return client.DumpWidgetTree(ctx)
 }
 
-// startFrameSource starts the old per-connection capture loop, unless this connection gets the shared device view: then the
-// frontend gets its frames from the hub, and the loop would only capture the same screen twice.
-func (a *App) startFrameSource(ctx context.Context, done chan struct{}, client probelink.ProbeClient) {
-	if use, _ := deviceViewFor(client); use {
+// startFrameSource starts the old per-connection capture loop on the connection's client, unless this connection gets the shared
+// device view (see deviceViewFor): then the frontend gets its frames from the hub, and the loop would only capture the same screen twice.
+func (a *App) startFrameSource(ctx context.Context, done chan struct{}, conn *connection) {
+	a.mu.Lock()
+	use, _ := conn.viewChoice()
+	client := conn.client
+	a.mu.Unlock()
+	if use {
 		close(done)
 		return
 	}
