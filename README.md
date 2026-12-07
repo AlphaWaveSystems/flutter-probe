@@ -561,11 +561,11 @@ Add to your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.9
+  flutter_probe_annotation: ^0.10.0
   flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.9
+  flutter_probe_gen: ^0.10.0
   build_runner: ^2.15.0
 ```
 
@@ -863,7 +863,7 @@ pick **directly**, with your own key:
 ai:
   provider: anthropic                # openai | anthropic | local — required, no default
   api_key: ${ANTHROPIC_API_KEY}      # your own key; never sent to a FlutterProbe-operated service
-  redact:                            # black out these widgets before any screenshot leaves the device
+  redact:                            # black out these widgets in the screenshot the AI steps and --analyze send to the provider
     - selector: "#credit_card_field"
     - selector: "Account Balance"
 ```

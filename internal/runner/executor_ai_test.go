@@ -29,6 +29,18 @@ type fakeAIClient struct {
 	bounds         probelink.BoundsResult
 	boundsErr      error
 	boundsCalls    []probelink.SelectorParam
+	// viewW and viewH are the view's logical size the fake agent reports with a screenshot (probe.screenshot's logicalWidth/logicalHeight); 0 is an
+	// agent that does not say (before 0.26.0).
+	viewW, viewH float64
+	// seeErr is what `see` answers (the count check of an older agent: "Expected exactly 1 ... but found N"); nil is exactly one match.
+	seeErr error
+	// seeFor, when set, answers `see` per selector instead of seeErr; seeCalls is every selector `see` was asked about.
+	seeFor   func(sel probelink.SelectorParam) error
+	seeCalls []probelink.SeeParams
+	// boundsFor, when set, answers SelectorBounds per selector instead of bounds/boundsErr.
+	boundsFor func(sel probelink.SelectorParam) (probelink.BoundsResult, error)
+	// privateDirs is every folder a private capture was asked to go into, and privateFiles the files the fake wrote there.
+	privateDirs, privateFiles []string
 }
 
 func (f *fakeAIClient) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
@@ -46,7 +58,13 @@ func (f *fakeAIClient) Tap(ctx context.Context, sel probelink.SelectorParam) err
 func (f *fakeAIClient) TypeText(ctx context.Context, sel probelink.SelectorParam, text string) error {
 	return nil
 }
-func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error   { return nil }
+func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error {
+	f.seeCalls = append(f.seeCalls, params)
+	if f.seeFor != nil {
+		return f.seeFor(params.Selector)
+	}
+	return f.seeErr
+}
 func (f *fakeAIClient) Wait(ctx context.Context, params probelink.WaitParams) error { return nil }
 func (f *fakeAIClient) Swipe(ctx context.Context, direction string, sel *probelink.SelectorParam, startPercent, percent int) error {
 	return nil
@@ -60,7 +78,7 @@ func (f *fakeAIClient) PointerAt(ctx context.Context, p probelink.PointerParams)
 func (f *fakeAIClient) ReadText(ctx context.Context, sel probelink.SelectorParam) (string, error) {
 	return "", nil
 }
-func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error     { return nil }
+func (f *fakeAIClient) Clear(ctx context.Context, sel probelink.SelectorParam) error { return nil }
 
 func (f *fakeAIClient) Screenshot(ctx context.Context, name string) (string, error) {
 	if f.screenshotErr != nil {
@@ -68,10 +86,34 @@ func (f *fakeAIClient) Screenshot(ctx context.Context, name string) (string, err
 	}
 	return f.screenshotPath, nil
 }
+func (f *fakeAIClient) ScreenshotInfo(ctx context.Context, name string) (probelink.ScreenshotInfo, error) {
+	path, err := f.Screenshot(ctx, name)
+	return probelink.ScreenshotInfo{Path: path, ViewWidth: f.viewW, ViewHeight: f.viewH}, err
+}
+// ScreenshotInfoPrivate saves the fake's picture into dir as a 0600 file, the way a real client does (FP-314).
+func (f *fakeAIClient) ScreenshotInfoPrivate(ctx context.Context, name, dir string) (probelink.ScreenshotInfo, error) {
+	f.privateDirs = append(f.privateDirs, dir)
+	if f.screenshotErr != nil {
+		return probelink.ScreenshotInfo{}, f.screenshotErr
+	}
+	data, err := os.ReadFile(f.screenshotPath)
+	if err != nil {
+		return probelink.ScreenshotInfo{}, err
+	}
+	p := filepath.Join(dir, name+".png")
+	if err := os.WriteFile(p, data, 0o600); err != nil {
+		return probelink.ScreenshotInfo{}, err
+	}
+	f.privateFiles = append(f.privateFiles, p)
+	return probelink.ScreenshotInfo{Path: p, ViewWidth: f.viewW, ViewHeight: f.viewH}, nil
+}
 func (f *fakeAIClient) DumpWidgetTree(ctx context.Context) (string, error) { return "", nil }
 
 func (f *fakeAIClient) SelectorBounds(ctx context.Context, sel probelink.SelectorParam) (probelink.BoundsResult, error) {
 	f.boundsCalls = append(f.boundsCalls, sel)
+	if f.boundsFor != nil {
+		return f.boundsFor(sel)
+	}
 	if f.boundsErr != nil {
 		return probelink.BoundsResult{}, f.boundsErr
 	}
@@ -231,6 +273,7 @@ func TestRunAssertWithAI_RedactionBlacksOutConfiguredRegion(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}
@@ -315,6 +358,7 @@ func TestRunAssertNoDefects_RedactionApplied(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}
@@ -401,6 +445,7 @@ func TestRunReadWithAI_RedactionApplied(t *testing.T) {
 	client := &fakeAIClient{
 		screenshotPath: writeSolidPNGFixture(t),
 		bounds:         probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10},
+		viewW:          20, viewH: 20, // the 20x20 picture is at a ratio of 1
 	}
 	e.client = client
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#credit_card_field"}}
