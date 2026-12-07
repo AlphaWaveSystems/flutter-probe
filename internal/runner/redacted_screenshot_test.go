@@ -22,7 +22,7 @@ func TestRedactionNeverWritesOverTheScreenshotItCameFrom(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := newTestExecutor()
-	e.client = &fakeAIClient{screenshotPath: src, bounds: probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10}}
+	e.client = &fakeAIClient{screenshotPath: src, bounds: probelink.BoundsResult{X: 5, Y: 5, Width: 10, Height: 10}, viewW: 20, viewH: 20}
 	e.aiCfg.Redact = []config.RedactRule{{Selector: "#card"}}
 	e.aiProvider = &fakeVisionProvider{verdict: ai.VisionVerdict{True: true}}
 

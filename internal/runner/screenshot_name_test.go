@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 )
 
 // shotRecorder records the name each screenshot call is made with.
@@ -19,6 +20,12 @@ type shotRecorder struct {
 func (r *shotRecorder) Screenshot(ctx context.Context, name string) (string, error) {
 	r.names = append(r.names, name)
 	return "", nil
+}
+
+// ScreenshotInfo goes through the recorder's own Screenshot, not the embedded fake's (a promoted method would bypass it).
+func (r *shotRecorder) ScreenshotInfo(ctx context.Context, name string) (probelink.ScreenshotInfo, error) {
+	path, err := r.Screenshot(ctx, name)
+	return probelink.ScreenshotInfo{Path: path}, err
 }
 
 func shotExec(t *testing.T) (*Executor, *shotRecorder) {

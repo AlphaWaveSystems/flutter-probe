@@ -121,7 +121,7 @@ func TestAnalyzeReviewsFinalScreenOfPassingTest(t *testing.T) {
 // ai.redact: the model gets the screenshot with the redacted widget blacked out, never the original.
 func TestAnalyzeSendsTheRedactedScreenshot(t *testing.T) {
 	ep := newReviewEndpoint(t)
-	client := &fakeAIClient{screenshotPath: writeSolidPNGFixture(t), bounds: probelink.BoundsResult{X: 0, Y: 0, Width: 10, Height: 10}}
+	client := &fakeAIClient{screenshotPath: writeSolidPNGFixture(t), bounds: probelink.BoundsResult{X: 0, Y: 0, Width: 10, Height: 10}, viewW: 20, viewH: 20} // ratio 1
 	cfg := ep.aiConfig()
 	cfg.Redact = []config.RedactRule{{Selector: "#card_number"}}
 	r := analyzeRunner(t, client, cfg, RunOptions{Analyze: true})

@@ -170,8 +170,17 @@ func TestBothClientsUseSavedScreenshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(string(src), "savedScreenshot(result)") != 1 || strings.Contains(string(src), "return result.Path") || strings.Contains(string(src), "Path: result.Path") {
-		t.Errorf("screenshot_bytes.go must save the answer with savedScreenshot(result) and never return the agent's path")
+	// savedScreenshotTo is savedScreenshot with the folder and the modes (a private capture, FP-314): the one place the answer is read, and
+	// savedScreenshot itself is only the public-folder call of it.
+	if strings.Count(string(src), "savedScreenshotTo(result, dir, fileMode, dirMode)") != 1 || strings.Contains(string(src), "return result.Path") || strings.Contains(string(src), "Path: result.Path") {
+		t.Errorf("screenshot_bytes.go must save the answer with savedScreenshotTo(result, dir, fileMode, dirMode) and never return the agent's path")
+	}
+	save, err := os.ReadFile("screenshot_save.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(save), "return savedScreenshotTo(result, screenshotDir, 0o644, 0o755)") != 1 {
+		t.Errorf("savedScreenshot must be the call of savedScreenshotTo for the report folder")
 	}
 	t.Chdir(t.TempDir())
 	c := screenshotServer(t, `{"path":"/etc/passwd"}`, nil)
