@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -228,13 +229,19 @@ func TestListFilesCapsAVeryLongAnswer(t *testing.T) {
 	if !strings.Contains(lines[maxListedFiles], "and 3 more not listed") {
 		t.Errorf("the last line must say how many were cut: %q", lines[maxListedFiles])
 	}
-	// Exactly the cap is not cut.
+	// One file over the cap is cut too: a cap applied one file late would list all 5001.
 	if err := os.Remove(fmt.Sprintf("tests/t%05d.probe", maxListedFiles+2)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(fmt.Sprintf("tests/t%05d.probe", maxListedFiles+1)); err != nil {
 		t.Fatal(err)
 	}
+	got, _ = listFilesCall(t, `{"path":"tests"}`)
+	lines = strings.Split(got, "\n")
+	if len(lines) != maxListedFiles+1 || !strings.Contains(lines[len(lines)-1], "and 1 more not listed") {
+		t.Errorf("%d files: %d lines, last %q; want %d names and a line that says 1 more", maxListedFiles+1, len(lines), lines[len(lines)-1], maxListedFiles)
+	}
+	// Exactly the cap is not cut.
 	if err := os.Remove(fmt.Sprintf("tests/t%05d.probe", maxListedFiles)); err != nil {
 		t.Fatal(err)
 	}
@@ -417,5 +424,196 @@ func TestListFilesDoesNotResolveATargetOnAnotherVolume(t *testing.T) {
 	}
 	if len(resolved) == 0 {
 		t.Errorf("the link inside was not resolved either, so the count proves nothing")
+	}
+}
+
+// A path outside the working directory is refused by its text, before anything is read: the answer is the same whether or not the path exists (so the
+// tool does not tell which paths exist outside), and nothing is resolved for it (a UNC path given on Windows would open a connection).
+func TestListFilesAnswersOutsideForAPathOutsideWhetherOrNotItExists(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/in.probe")
+	prevEval := evalSymlinks
+	t.Cleanup(func() { evalSymlinks = prevEval })
+	var resolved []string
+	evalSymlinks = func(p string) (string, error) {
+		resolved = append(resolved, p)
+		return prevEval(p)
+	}
+	for _, p := range []string{
+		"/etc/nonexistent-xyz-fp308", "/etc", "../missing", "../missing/deeper.probe", "tests/../../missing", "..",
+		filepath.Join(outside, "missing.probe"), filepath.Join(outside, "secret.probe"), outside,
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if want := "The path is outside the working directory, so it is not listed: " + p; !isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+		}
+	}
+	if len(resolved) != 0 {
+		t.Errorf("a path that is outside by its text was looked at: %q", resolved)
+	}
+	// Through a link inside that points out, the answer is "outside" for what exists out there and for what does not.
+	if err := os.Symlink(outside, filepath.Join(dir, "tests", "link")); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	for _, p := range []string{"tests/link", "tests/link/secret.probe", "tests/link/missing.probe", "tests/link/no/such/folder"} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if !isErr || !strings.Contains(got, "outside the working directory") {
+			t.Errorf("%s: %q error=%v", p, got, isErr)
+		}
+	}
+	// A path that is missing inside is still said to be missing.
+	if got, isErr := listFilesCall(t, `{"path":"tests/missing"}`); !isErr || got != "The path does not exist: tests/missing" {
+		t.Errorf("missing inside: %q error=%v", got, isErr)
+	}
+}
+
+// An absolute path inside the working directory is listed, written with the working directory as it is named or with its links resolved (on macOS a
+// temporary folder is reached through a link, so the two differ).
+func TestListFilesTakesAnAbsolutePathInsideTheWorkingDirectory(t *testing.T) {
+	dir := isolate(t)
+	put(t, "tests/in.probe")
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{wd, realDir} {
+		abs := filepath.Join(base, "tests")
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, abs))
+		if want := filepath.ToSlash(filepath.Join(abs, "in.probe")); isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", abs, got, isErr, want)
+		}
+	}
+}
+
+// One rule for a file given as the path and a file met in the walk: the name decides (it ends in .probe; for a link, the name of the link), and what
+// it names must be a regular file inside the working directory.
+func TestListFilesTreatsAFileGivenAsThePathLikeAFileInTheWalk(t *testing.T) {
+	isolate(t)
+	put(t, "tests/login.probe")
+	put(t, "tests/notes.txt")
+	if err := syscall.Mkfifo("tests/pipe.probe", 0o644); err != nil {
+		t.Skip("no named pipes here:", err)
+	}
+	if err := os.Symlink("notes.txt", "tests/to-notes.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	if err := os.Symlink("login.probe", "tests/alias.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("pipe.probe", "tests/to-pipe.probe"); err != nil {
+		t.Fatal(err)
+	}
+	// The walk: the link named .probe is listed whatever its target is called, the link named .txt is not, the pipe is not, the link to the pipe is named.
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	want := "tests/login.probe\ntests/to-notes.probe\nNot listed: tests/to-pipe.probe (link that does not point to a file)"
+	if isErr || got != want {
+		t.Errorf("the walk: got\n%s\nerror=%v, want\n%s", got, isErr, want)
+	}
+	// The same four as the path itself.
+	if got, isErr := listFilesCall(t, `{"path":"tests/to-notes.probe"}`); isErr || got != "tests/to-notes.probe" {
+		t.Errorf("a link named .probe as the path: %q error=%v", got, isErr)
+	}
+	if got, isErr := listFilesCall(t, `{"path":"tests/alias.txt"}`); !isErr || got != "Not a .probe file: tests/alias.txt" {
+		t.Errorf("a link named .txt as the path: %q error=%v", got, isErr)
+	}
+	for _, p := range []string{"tests/pipe.probe", "tests/to-pipe.probe"} {
+		if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); !isErr || got != "Not a regular file, so it is not listed: "+p {
+			t.Errorf("%s as the path: %q error=%v", p, got, isErr)
+		}
+	}
+}
+
+func TestListFilesAnswersTheCleanedPath(t *testing.T) {
+	isolate(t)
+	put(t, "tests/login.probe")
+	put(t, "tests/empty/readme.txt")
+	for _, p := range []string{"./tests/../tests/login.probe", "tests//login.probe", "./tests/login.probe"} {
+		if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); isErr || got != "tests/login.probe" {
+			t.Errorf("%s: %q error=%v", p, got, isErr)
+		}
+	}
+	if got, isErr := listFilesCall(t, `{"path":"./tests/../tests/empty/"}`); isErr || got != "No .probe files found under tests/empty" {
+		t.Errorf("an empty folder: %q error=%v", got, isErr)
+	}
+}
+
+// A loop of links, and a link whose target cannot be reached, are not said to point outside the working directory; a relative link that leaves the
+// working directory and comes back to a file inside is listed; and a link whose target is outside by its text is said to point outside whether or not
+// the target exists.
+func TestListFilesSaysWhyALinkIsNotListed(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, "tests/real.probe")
+	links := [][2]string{
+		{"tests/loopa.probe", "loopb.probe"},
+		{"tests/loopb.probe", "loopa.probe"},
+		{"tests/self.probe", "self.probe"},
+		{"tests/back.probe", filepath.Join("..", "..", filepath.Base(dir), "tests", "real.probe")}, // leaves the working directory and returns
+		{"tests/gone-out-abs.probe", filepath.Join(outside, "missing.probe")},
+		{"tests/gone-out-rel.probe", filepath.Join("..", "..", "missing-fp308.probe")},
+		{"tests/gone-in.probe", "missing.probe"},
+	}
+	for _, l := range links {
+		if err := os.Symlink(l[1], l[0]); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	prevEval := evalSymlinks
+	t.Cleanup(func() { evalSymlinks = prevEval })
+	var resolved []string
+	evalSymlinks = func(p string) (string, error) {
+		resolved = append(resolved, p)
+		return prevEval(p)
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	// A target that is outside by its text is not looked at (the two missing ones outside; the missing one inside is answered by the root itself).
+	for _, p := range resolved {
+		if strings.Contains(p, "missing") {
+			t.Errorf("the target %q, outside by its text, was resolved", p)
+		}
+	}
+	if len(resolved) == 0 {
+		t.Errorf("no target was resolved at all, so the check above proves nothing")
+	}
+	const loop = " (link that cannot be resolved: a loop of links, or too many links in a row)"
+	const out = " (link that points outside the working directory)"
+	want := "tests/back.probe\ntests/real.probe\nNot listed: " +
+		"tests/gone-in.probe (link that cannot be resolved: no such file or directory); " +
+		"tests/gone-out-abs.probe" + out + "; tests/gone-out-rel.probe" + out + "; " +
+		"tests/loopa.probe" + loop + "; tests/loopb.probe" + loop + "; tests/self.probe" + loop
+	if isErr || got != want {
+		t.Errorf("got\n%s\nerror=%v, want\n%s", got, isErr, want)
+	}
+	// A loop given as the path is an error that says so.
+	if got, isErr := listFilesCall(t, `{"path":"tests/loopa.probe"}`); !isErr || got != "Cannot read tests/loopa.probe: a loop of links, or too many links in a row" {
+		t.Errorf("a loop as the path: %q error=%v", got, isErr)
+	}
+}
+
+// A link to a file in a folder that cannot be read is not said to point outside either.
+func TestListFilesNamesALinkIntoAFolderItCannotRead(t *testing.T) {
+	isolate(t)
+	put(t, "tests/a.probe")
+	put(t, "locked/x.probe")
+	if err := os.Symlink(filepath.Join("..", "locked", "x.probe"), "tests/to-locked.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	if err := os.Chmod("locked", 0o000); err != nil {
+		t.Skip("cannot take permissions away:", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod("locked", 0o755) })
+	if _, err := os.ReadDir("locked"); err == nil {
+		t.Skip("this user can read a folder without permissions (root?), so the case cannot be made")
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	want := "tests/a.probe\nNot listed: tests/to-locked.probe (link that cannot be resolved: permission denied)"
+	if isErr || got != want {
+		t.Errorf("got\n%s\nerror=%v, want\n%s", got, isErr, want)
 	}
 }

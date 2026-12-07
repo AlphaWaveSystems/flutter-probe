@@ -17,7 +17,8 @@ import (
 // internal/mcp calls every tool with a stand-in `probe` that accepts any arguments, so it could not see that. It writes the command lines the tools
 // run, with every optional argument, to internal/mcp/testdata/cli_invocations.golden. This test checks each line against the real command set:
 //
-//   - the first words name a subcommand that exists (not the root command with a stray word);
+//   - the first words name a subcommand that exists (not the root command with a stray word, and not a group of commands followed by a word that is none
+//     of its subcommands);
 //   - every flag exists on that command or is inherited, and takes a value exactly when the real flag does;
 //   - the positional arguments pass the command's own Args check.
 //
@@ -58,6 +59,17 @@ func checkInvocation(root *cobra.Command, argv []string) error {
 	cmd.InheritedFlags().VisitAll(add)
 	if err := fs.Parse(rest); err != nil {
 		return fmt.Errorf("%s: %w", cmd.CommandPath(), err)
+	}
+	// Find stops at a command group when the next word names none of its subcommands (`system-dialog lst`), and a group accepts any words: the real CLI
+	// then prints the group's help and exits 0, so nothing of what the tool asked for runs. A group is refused when it cannot run by itself, and when
+	// words are left over that it would have to take as a subcommand.
+	if cmd.HasSubCommands() {
+		if !cmd.Runnable() {
+			return fmt.Errorf("%s: a group of commands that does not run by itself; a subcommand is missing or unknown (words left: %q)", cmd.CommandPath(), fs.Args())
+		}
+		if len(fs.Args()) > 0 {
+			return fmt.Errorf("%s: %q is not one of its subcommands", cmd.CommandPath(), fs.Args()[0])
+		}
 	}
 	if err := cmd.ValidateArgs(fs.Args()); err != nil {
 		return fmt.Errorf("%s: %w", cmd.CommandPath(), err)
@@ -107,6 +119,12 @@ func TestTheInvocationCheckRefusesWhatTheCLIRefuses(t *testing.T) {
 		"a positional argument where the command takes none":  {"doctor", "extra"},
 		"one positional argument where the command takes two": {"device", "set", "--device", "d", "--", "language"},
 		"an empty command line":                               {},
+		// A nested subcommand that does not exist: Find stops at the group, and the real CLI prints the group's help and exits 0.
+		"a subcommand a group does not have (perf)":          {"perf", "cmp", "a.json", "b.json"},
+		"a subcommand a group does not have (system-dialog)": {"system-dialog", "lst"},
+		"a subcommand a group does not have (device)":        {"device", "sett", "language", "de"},
+		"a subcommand a group does not have (generate)":      {"generate", "promt"},
+		"a group without a subcommand":                       {"system-dialog"},
 	}
 	for name, argv := range refused {
 		if err := checkInvocation(rootCmd, argv); err == nil {

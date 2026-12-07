@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // maxListedFiles caps what list_files returns, so a folder of a hundred thousand files cannot fill the answer of a tool call.
@@ -28,13 +30,18 @@ var afterPathCheck func()
 // `probe lint <path> --list`, a flag the lint command has never had, so every call answered "unknown flag: --list" (FP-308).
 //
 // path is a folder, or one .probe file; empty means tests. It must lie inside the working directory (the project root the server is started
-// in), after symbolic links are resolved. Hidden folders, node_modules and build below the given path are not entered. A symbolic link to a folder
+// in). That is decided on the text of the path first, before anything is read: an absolute path that is not under the working directory, and a
+// relative path that leaves it (..), are refused whether or not they exist, so the answer does not tell which paths exist outside. It is decided again
+// after symbolic links are resolved. Hidden folders, node_modules and build below the given path are not entered. A symbolic link to a folder
 // is not followed; a symbolic link to a .probe file is listed when the file it points to lies inside the working directory.
+//
+// One rule for a file, whether it is the path itself or met in the walk: the name decides (it ends in .probe, the name of a link and not of its
+// target), and what it names must be a regular file inside the working directory. A single file is answered as the cleaned path.
 // The reads (the stat of the path and the walk) go through os.OpenRoot on the working directory, so a path is resolved once, inside it, and a link swapped
 // in after the check cannot lead out of it.
 //
 // What the walk does not list is not hidden: a folder below the path that cannot be opened, and a .probe link that is not listed (broken, outside
-// the working directory, not a file), are named after the list with the reason of each, up to maxNamedSkips, and the rest are counted. The list itself
+// the working directory, a loop of links, not a file), are named after the list with the reason of each, up to maxNamedSkips, and the rest are counted. The list itself
 // still succeeds. A hidden folder, node_modules and build are left out by rule and not named (run_tests, which runs the tests, does enter them).
 func (s *Server) listFiles(id any, path string) *mcpResponse {
 	text, err := listProbeFiles(path)
@@ -45,25 +52,36 @@ func listProbeFiles(path string) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		path = "tests"
 	}
-	root, err := workspaceRoot()
+	wd, root, err := workspaceRoot()
 	if err != nil {
 		return "Cannot read the working directory: " + err.Error(), err
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "Cannot resolve " + path + ": " + err.Error(), err
-	}
-	real, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			msg := "The path does not exist: " + path
-			return msg, errors.New(msg)
-		}
-		return "Cannot read " + path + ": " + err.Error(), err
-	}
-	if !within(root, real) {
+	outside := func() (string, error) {
 		msg := "The path is outside the working directory, so it is not listed: " + path
 		return msg, errors.New(msg)
+	}
+	// The text of the path decides first, and nothing is read for a path it puts outside: the answer for a path outside must not depend on whether it
+	// exists, and a UNC path given on Windows must not be resolved (that opens a connection to the host it names).
+	abs := filepath.Clean(path)
+	if filepath.IsAbs(path) {
+		if !within(root, abs) && !within(wd, abs) {
+			return outside()
+		}
+	} else {
+		if !filepath.IsLocal(path) {
+			return outside()
+		}
+		abs = filepath.Join(wd, path)
+	}
+	real, err := resolveInside(root, abs)
+	switch {
+	case errors.Is(err, errOutsideRoot):
+		return outside()
+	case errors.Is(err, fs.ErrNotExist):
+		msg := "The path does not exist: " + path
+		return msg, errors.New(msg)
+	case err != nil:
+		return "Cannot read " + path + ": " + reasonOf(err), err
 	}
 	if afterPathCheck != nil {
 		afterPathCheck()
@@ -84,12 +102,20 @@ func listProbeFiles(path string) (string, error) {
 	if err != nil {
 		return "Cannot read " + path + ": " + reasonOf(err), err
 	}
+	// path is echoed cleaned from here on (./tests/../tests/login.probe is tests/login.probe), as the walk writes the paths below a folder.
+	shown := filepath.ToSlash(filepath.Clean(path))
 	if !info.IsDir() {
-		if !strings.HasSuffix(real, ".probe") {
+		// The same rule as for a file met in the walk: the name that was given decides, not the name of what a link points to, and what it names must
+		// be a regular file (a named pipe, a socket or a device called x.probe is not a test).
+		if !strings.HasSuffix(shown, ".probe") {
 			msg := "Not a .probe file: " + path
 			return msg, errors.New(msg)
 		}
-		return filepath.ToSlash(path), nil
+		if !info.Mode().IsRegular() {
+			msg := "Not a regular file, so it is not listed: " + path
+			return msg, errors.New(msg)
+		}
+		return shown, nil
 	}
 
 	// below is a slash path under the root; under gives it relative to the given path.
@@ -125,17 +151,17 @@ func listProbeFiles(path string) (string, error) {
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			// The link is followed through the root, which refuses a target that is not inside it.
-			ti, err := statLinkInRoot(rootDir, root, p)
+			ti, err := statLinkInRoot(rootDir, root, wd, p)
 			switch {
 			case err == nil && ti.Mode().IsRegular():
 			case err == nil:
 				skip(p, "link that does not point to a file")
 				return nil
-			case errors.Is(err, fs.ErrNotExist):
-				skip(p, "link that cannot be resolved: "+reasonOf(err))
-				return nil
-			default:
+			case errors.Is(err, errOutsideRoot):
 				skip(p, "link that points outside the working directory")
+				return nil
+			default: // a target that does not exist, a loop of links, a folder on the way that cannot be read
+				skip(p, "link that cannot be resolved: "+reasonOf(err))
 				return nil
 			}
 		} else if !d.Type().IsRegular() {
@@ -160,7 +186,7 @@ func listProbeFiles(path string) (string, error) {
 		}
 	}
 	if len(files) == 0 {
-		return "No .probe files found under " + filepath.ToSlash(path) + notes, nil
+		return "No .probe files found under " + shown + notes, nil
 	}
 	sort.Strings(files)
 	var more int
@@ -190,43 +216,98 @@ func volumesDiffer(target, root string) bool {
 	return !strings.EqualFold(target, root)
 }
 
-// errOutsideRoot is the answer of statLinkInRoot for a link whose target is not inside the working directory.
-var errOutsideRoot = errors.New("link target is outside the working directory")
+// errOutsideRoot is the answer for a path, or the target of a link, that is not inside the working directory.
+var errOutsideRoot = errors.New("outside the working directory")
 
-// statLinkInRoot is Stat of a link under the root, following the link only inside it. The root refuses a link whose target is an absolute path, even one
-// that leads back inside, so an absolute target that lies inside root is followed here by its path under the root (and still through the root, so
-// nothing outside it is reached; the check only decides whether to try). It gives up after 40 hops, as the system does.
-func statLinkInRoot(rootDir *os.Root, root, p string) (fs.FileInfo, error) {
-	for hops := 0; hops < 40; hops++ {
-		info, err := rootDir.Stat(p)
-		if err == nil || errors.Is(err, fs.ErrNotExist) {
-			return info, err
+// errLinkLoop is the answer for a link that leads back to itself, or a chain of links longer than the system follows.
+var errLinkLoop = errors.New("a loop of links, or too many links in a row")
+
+// resolveInside resolves the symbolic links of p, an absolute path that lies inside root by its text, and answers errOutsideRoot when they lead out of
+// root. A path that does not exist is answered as outside too when the last part of it that does exist lies outside (tests/link/x, where link points
+// out of root): the answer must not tell whether x exists out there.
+func resolveInside(root, p string) (string, error) {
+	real, err := evalSymlinks(p)
+	if err == nil {
+		if !within(root, real) {
+			return "", errOutsideRoot
 		}
-		target, rerr := rootDir.Readlink(p)
-		if rerr != nil || !filepath.IsAbs(target) {
-			return nil, errOutsideRoot
+		return real, nil
+	}
+	if errors.Is(err, syscall.ELOOP) || strings.Contains(err.Error(), "too many links") {
+		return "", errLinkLoop
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		for parent := parentOf(p); parent != ""; parent = parentOf(parent) {
+			r, perr := evalSymlinks(parent)
+			if perr != nil {
+				continue
+			}
+			if !within(root, r) {
+				return "", errOutsideRoot
+			}
+			break
 		}
+	}
+	return "", err
+}
+
+// parentOf is p without its last element, by the text and without cleaning it (a/b/../c gives a/b/..): the system resolves a link before a .. that
+// follows it, and filepath.Dir would not. It is empty when nothing is left to cut.
+func parentOf(p string) string {
+	i := len(p) - 1
+	for i >= 0 && os.IsPathSeparator(p[i]) {
+		i--
+	}
+	for i >= 0 && !os.IsPathSeparator(p[i]) {
+		i--
+	}
+	for i > 0 && os.IsPathSeparator(p[i]) {
+		i--
+	}
+	if i <= 0 {
+		return ""
+	}
+	return p[:i+1]
+}
+
+// statLinkInRoot is Stat of the link p (a slash path under the root), following it only inside the working directory. The root refuses a link whose
+// target is an absolute path, and one whose relative target leaves the root on its way, even when it ends inside. For those the target is resolved
+// here to find where it lies under the root, and what is read is then read through the root again, so a link swapped in after this cannot lead out of
+// it. As for the path of the tool, the text of the target decides first: a target that is outside by its text is not looked at, so the reason does
+// not tell whether it exists. wd is the working directory as the system names it, root the same with its links resolved; a target may be written
+// either way.
+func statLinkInRoot(rootDir *os.Root, root, wd, p string) (fs.FileInfo, error) {
+	info, err := rootDir.Stat(p)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return info, err
+	}
+	target, rerr := rootDir.Readlink(p)
+	if rerr != nil {
+		return nil, err
+	}
+	if filepath.IsAbs(target) {
 		// A target on another volume (another drive, a UNC share, a device path) is outside, and is not looked at: resolving a UNC path would make
 		// Windows open a connection to the host the link names.
 		if volumesDiffer(volumeName(target), volumeName(root)) {
 			return nil, errOutsideRoot
 		}
-		// The target's own path is resolved only to find where it lies under the root (a temporary folder may be reached through a link, as on macOS);
-		// what is read is then read through the root, so a link swapped in after this cannot lead out of it.
-		t, eerr := evalSymlinks(target)
-		if eerr != nil {
-			return nil, eerr
-		}
-		if !within(root, t) {
-			return nil, errOutsideRoot
-		}
-		rel, rerr := filepath.Rel(root, t)
-		if rerr != nil {
-			return nil, errOutsideRoot
-		}
-		p = filepath.ToSlash(rel)
+	} else {
+		// p comes from the walk, which follows no link to a folder, so the folder of p is a real folder under the root. The target is appended as it
+		// is written, not cleaned, because the system resolves a link in it before a .. that follows.
+		target = filepath.Join(root, filepath.FromSlash(pathpkg.Dir(p))) + string(filepath.Separator) + target
 	}
-	return nil, errOutsideRoot
+	if c := filepath.Clean(target); !within(root, c) && !within(wd, c) {
+		return nil, errOutsideRoot
+	}
+	t, err := resolveInside(root, target)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(root, t)
+	if err != nil {
+		return nil, errOutsideRoot
+	}
+	return rootDir.Stat(filepath.ToSlash(rel))
 }
 
 // reasonOf is the system's reason without the absolute path that the error also carries ("permission denied").
@@ -238,13 +319,14 @@ func reasonOf(err error) string {
 	return err.Error()
 }
 
-// workspaceRoot is the working directory with symbolic links resolved.
-func workspaceRoot() (string, error) {
-	wd, err := os.Getwd()
+// workspaceRoot is the working directory as the system names it (wd), and with symbolic links resolved (root).
+func workspaceRoot() (wd, root string, err error) {
+	wd, err = os.Getwd()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return filepath.EvalSymlinks(wd)
+	root, err = filepath.EvalSymlinks(wd)
+	return wd, root, err
 }
 
 // within reports whether p is root or lies under it. Both are absolute and have their symbolic links resolved.
