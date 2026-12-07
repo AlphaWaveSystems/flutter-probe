@@ -146,6 +146,8 @@ export function StopRecording():Promise<string>;
 
 export function StopWiFiDiscovery():Promise<void>;
 
+export function StudioVersion():Promise<string>;
+
 export function TakeScreenshot():Promise<string>;
 
 export function TestAIConnection():Promise<main.AIConnectionReport>;
