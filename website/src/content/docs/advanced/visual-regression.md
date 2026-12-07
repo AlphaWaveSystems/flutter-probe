@@ -104,7 +104,9 @@ The agent measures a widget in logical pixels and the picture is in physical one
 ratio of 3 has three picture pixels to a logical one, an Android phone often 2.625 or 2.75), so the crop scales the
 widget's box onto the picture: the picture's size over the screen's logical size, both from the agent's answer to the
 capture. The region is rounded outward to whole pixels, so it always holds the whole widget; a widget partly off the
-screen gives its visible part, and one wholly off the screen, or with no size, fails the step. The agent has to report
+screen gives its visible part, and one wholly off the screen, or with no size, fails the step. From `probe_agent` 0.35.0 the
+box of a widget under a paint transform (a scale, a rotation) is the upright rectangle around where it is drawn; before, it
+was the widget's untransformed size at its transformed corner. The agent has to report
 the screen's size, which `probe_agent` does from 0.26.0: with an older one the step fails and says to update the
 package, because a region cut at the wrong scale is another part of the screen. **Baselines of an `of` comparison
 recorded before this fix** (0.34.0, on a device whose pixel ratio is not 1) hold the wrong region: delete them so the

@@ -1759,7 +1759,8 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 	}
 
 	// FP-314: with redact rules the capture is the unredacted picture, so it is taken into a private folder (mode 0700, a 0600 file) outside the
-	// report folder and removed on every way out of this function, success or failure. The only file a run keeps is the redacted one.
+	// report folder and removed on every way out of this function, success or failure. The file this step keeps is the redacted one. (The failure screenshot of a failed
+	// test is another capture, taken by the runner for the report: it is not redacted and is not sent to a provider.)
 	dir, err := os.MkdirTemp("", "probe-redact-*")
 	if err != nil {
 		return "", nil, fmt.Errorf("capture screenshot: no private folder for the unredacted picture: %w", err)
@@ -1818,31 +1819,43 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 }
 
 // redactMoreThanOne is what a redaction says when a selector matches several widgets and the agent reports only the first.
-const redactMoreThanOne = "this probe_agent reports the box of the first match only, so a selector that matches several widgets cannot be redacted; update probe_agent to 0.34.1 or later to redact several matches"
+const redactMoreThanOne = "this probe_agent reports the box of the first match only, so a selector that matches several widgets cannot be redacted; update probe_agent to 0.35.0 or later to redact several matches"
+
+// redactNotSent ends every refusal of a redaction: the step failed and no provider saw the picture.
+const redactNotSent = "the screenshot was not sent to the AI provider"
 
 var foundCountRE = regexp.MustCompile(`but found (\d+)`)
 
-// redactBoxes is the box of every widget the redact selector matches, in logical pixels. A picture is sent only when the host has established
-// that every match is covered (FP-314):
-//   - probe_agent 0.34.1 and later answers probe.selector_bounds with the count and the box of every match: all of them are covered, and when it
-//     reports more matches than boxes the step fails.
+// redactBoxes is the box of every widget the redact selector matches when the agent is asked, in logical pixels. A picture is sent only when the
+// host has established that every one of those matches is covered (FP-314):
+//   - probe_agent 0.35.0 and later answers probe.selector_bounds with the count and the box of every match: all of them are covered, and when it
+//     reports more matches than boxes (a match it could not measure, or more than its cap) the step fails.
 //   - An older agent answers with the first match only, so the host asks `see` for exactly one (the agent's own count check, which every released
 //     agent has): one match is covered; more than one fails, with the remedy; an answer the host cannot read fails.
-//   - A selector that matches nothing on this screen has nothing to leak: it is skipped, and a line says so, because a typo looks the same.
+//   - "Widget not found" alone is not believed. An agent before 0.35.0 gives that answer for a first match with no box of its own (a sliver),
+//     a widget that is on the screen. So the host confirms it with the same count check: only a count of zero is "nothing to hide", and the rule
+//     is skipped with a line that says so, because a typo looks the same. Any other count, or an answer it cannot read, fails.
 func (e *Executor) redactBoxes(ctx context.Context, selector string) ([]probelink.BoundsResult, error) {
 	sel := toSelectorParam(redactSelector(selector))
 	res, err := e.client.SelectorBounds(ctx, sel)
 	if err != nil {
 		var rpcErr *probelink.RPCError
-		if errors.As(err, &rpcErr) && rpcErr.Code == probelink.CodeWidgetNotFound {
-			fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matches nothing on this screen: there is nothing to hide (check the selector if the widget should be here)\n", selector)
-			return nil, nil
+		if !errors.As(err, &rpcErr) || rpcErr.Code != probelink.CodeWidgetNotFound {
+			return nil, fmt.Errorf("resolve redact selector %q: %w: %s", selector, err, redactNotSent)
 		}
-		return nil, fmt.Errorf("resolve redact selector %q: %w", selector, err)
+		n, countErr := e.redactMatchCount(ctx, sel)
+		switch {
+		case countErr != nil:
+			return nil, fmt.Errorf("redact screenshot: the agent found no box for the selector %q and the host could not confirm that it matches nothing (%v): %s", selector, countErr, redactNotSent)
+		case n > 0:
+			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widget(s) and the agent reported no box for it (a widget with no box of its own, such as a sliver; probe_agent 0.35.0 and later measures it): %s", selector, n, redactNotSent)
+		}
+		fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matches nothing on this screen: there is nothing to hide (check the selector if the widget should be here)\n", selector)
+		return nil, nil
 	}
-	if len(res.Matches) > 0 { // probe_agent 0.34.1 and later: every match
-		if res.Count > len(res.Matches) {
-			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets and the agent reported %d boxes: the screenshot was not sent to the AI provider", selector, res.Count, len(res.Matches))
+	if res.Count > 0 || len(res.Matches) > 0 { // probe_agent 0.35.0 and later: every match
+		if res.Count != len(res.Matches) {
+			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets and the agent reported %d boxes: %s", selector, res.Count, len(res.Matches), redactNotSent)
 		}
 		boxes := make([]probelink.BoundsResult, 0, len(res.Matches))
 		for _, m := range res.Matches {
@@ -1851,16 +1864,34 @@ func (e *Executor) redactBoxes(ctx context.Context, selector string) ([]probelin
 		return boxes, nil
 	}
 	// An older agent: is it exactly one?
+	n, countErr := e.redactMatchCount(ctx, sel)
+	switch {
+	case countErr != nil:
+		return nil, fmt.Errorf("redact screenshot: could not tell how many widgets the selector %q matches (%v): %s", selector, countErr, redactNotSent)
+	case n > 1:
+		return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets: %s: %s", selector, n, redactMoreThanOne, redactNotSent)
+	case n == 0:
+		return nil, fmt.Errorf("redact screenshot: the agent gave a box for the selector %q and then counted no match: %s", selector, redactNotSent)
+	}
+	return []probelink.BoundsResult{{X: res.X, Y: res.Y, Width: res.Width, Height: res.Height}}, nil
+}
+
+// redactMatchCount is how many widgets the selector matches by the agent's own count check, `see` with a count of one: no error is exactly one, and
+// its failure names the number it found. Any other answer is an error: the count is not known.
+func (e *Executor) redactMatchCount(ctx context.Context, sel probelink.SelectorParam) (int, error) {
 	seeErr := e.client.See(ctx, probelink.SeeParams{Selector: sel, Count: 1})
 	if seeErr == nil {
-		return []probelink.BoundsResult{{X: res.X, Y: res.Y, Width: res.Width, Height: res.Height}}, nil
+		return 1, nil
 	}
-	if m := foundCountRE.FindStringSubmatch(seeErr.Error()); m != nil {
-		if n, _ := strconv.Atoi(m[1]); n > 1 {
-			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets: %s: the screenshot was not sent to the AI provider", selector, n, redactMoreThanOne)
-		}
+	m := foundCountRE.FindStringSubmatch(seeErr.Error())
+	if m == nil {
+		return 0, seeErr
 	}
-	return nil, fmt.Errorf("redact screenshot: could not tell how many widgets the selector %q matches (%v): the screenshot was not sent to the AI provider", selector, seeErr)
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n == 1 {
+		return 0, fmt.Errorf("an answer that cannot be read: %v", seeErr)
+	}
+	return n, nil
 }
 
 // redactedScreenshotDir is where redacted screenshots are written.

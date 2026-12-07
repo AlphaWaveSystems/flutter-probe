@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -18,6 +19,7 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
+	"github.com/alphawavesystems/flutter-probe/internal/visual"
 )
 
 // FP-307 / FP-314: the agent measures a widget in logical pixels; its picture is physical. Both the crop of `of <widget>` and the redaction of ai.redact
@@ -496,10 +498,11 @@ func TestRedactionWithAnOlderAgentCountsTheMatches(t *testing.T) {
 		wantErr string
 	}{
 		{"exactly one match: covered", nil, ""},
-		{"two matches: refused with the remedy", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 2"), "0.34.1"},
+		{"two matches: refused with the remedy", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 2"), "0.35.0"},
 		{"five matches", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 5"), "5 widgets"},
 		{"an answer that cannot be read", errors.New("timed out"), "could not tell how many"},
-		{"the count says none although the box was found", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 0"), "could not tell"},
+		{"the count says none although the box was found", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 0"), "counted no match"},
+		{"a count of one in a failure is not an answer", errors.New("rpc error -32002: Expected exactly 1 \"#card\" but found 1"), "could not tell how many"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			shot, _ := scaledShot(t, 100, 200, 3, box)
@@ -533,6 +536,13 @@ func TestARedactSelectorThatMatchesNothingIsSkippedWithAWarning(t *testing.T) {
 		}
 		return box, nil
 	}
+	// the agent's own count agrees: no widget
+	client.seeFor = func(sel probelink.SelectorParam) error {
+		if sel.Text == "#typo" {
+			return foundError(0)
+		}
+		return nil
+	}
 	out := captureStdout(t, func() {
 		if err := e.runAssert(context.Background(), aiAssertStep("x")); err != nil {
 			t.Fatal(err)
@@ -550,5 +560,148 @@ func TestARedactSelectorThatMatchesNothingIsSkippedWithAWarning(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Errorf("selector lookups = %d, want both rules asked", calls)
+	}
+	if len(client.seeCalls) == 0 || client.seeCalls[0].Selector.Text != "#typo" || client.seeCalls[0].Count != 1 {
+		t.Errorf("the count was not asked for the selector with no box: %+v", client.seeCalls)
+	}
+}
+
+// foundError is what the agent's count check (`see` with a count of one) answers when the selector matches n widgets and n is not one.
+func foundError(n int) error {
+	return &probelink.RPCError{Code: -32002, Message: fmt.Sprintf("Expected exactly 1 \"x\" but found %d", n)}
+}
+
+// FP-314, review: "widget not found" from the agent is not proof that nothing is on the screen. An agent before 0.35.0 gives that answer for a
+// first match that has no box of its own (a keyed sliver), a widget that is drawn. The host believes it only when the agent's count says zero.
+func TestWidgetNotFoundAloneNeverSendsAnUnredactedPicture(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	for _, c := range []struct {
+		name    string
+		see     error
+		wantErr string // "" is: the rule is skipped with the warning and the picture is sent
+	}{
+		{"the count says one widget", nil, "matches 1 widget"},
+		{"the count says three widgets", foundError(3), "matches 3 widget"},
+		{"the count says none", foundError(0), ""},
+		{"the count cannot be asked", errors.New("connection lost"), "could not confirm"},
+		{"the count is an answer that cannot be read", &probelink.RPCError{Code: -32002, Message: "something else"}, "could not confirm"},
+		{"the count check also says not found", notFoundError(), "could not confirm"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			shot, _ := scaledShot(t, 100, 200, 3, box)
+			e, client, fp := redactExecutor(t, shot, box, 100, 200)
+			client.boundsErr = notFoundError()
+			client.seeErr = c.see
+			var err error
+			out := captureStdout(t, func() { err = e.runAssert(context.Background(), aiAssertStep("x")) })
+			if len(client.seeCalls) != 1 || client.seeCalls[0].Count != 1 || client.seeCalls[0].Selector.Text != "#card_number" {
+				t.Fatalf("the host did not confirm the answer by a count: %+v", client.seeCalls)
+			}
+			if c.wantErr == "" {
+				if err != nil || fp.gotImage == nil || !strings.Contains(out, "matches nothing") {
+					t.Fatalf("err = %v, sent %v, output %q; want the rule skipped with the warning", err, fp.gotImage != nil, out)
+				}
+				return
+			}
+			if fp.gotImage != nil {
+				t.Fatal("the unredacted picture was sent to the provider")
+			}
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) || !strings.Contains(err.Error(), "not sent to the AI provider") {
+				t.Fatalf("err = %v, want a refusal that names %q", err, c.wantErr)
+			}
+			if strings.Contains(out, "matches nothing") {
+				t.Errorf("the warning for no match was printed for a widget that is there: %q", out)
+			}
+			if files := reportPNGs(t); len(files) != 0 {
+				t.Errorf("a refused redaction wrote %v to the report folder", files)
+			}
+		})
+	}
+}
+
+// A count with no box at all (one match the agent could not measure) and more boxes than the count are both answers the host cannot rely on.
+func TestRedactionFailsClosedWhenCountAndBoxesDisagree(t *testing.T) {
+	one := probelink.BoundsBox{X: 10, Y: 20, Width: 30, Height: 10}
+	for _, c := range []struct {
+		name string
+		box  probelink.BoundsResult
+	}{
+		{"one match and no box", probelink.BoundsResult{Count: 1}},
+		{"two matches and no box", probelink.BoundsResult{Count: 2}},
+		{"more boxes than matches", probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10, Count: 1, Matches: []probelink.BoundsBox{one, one}}},
+		{"boxes and a count of zero", probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10, Matches: []probelink.BoundsBox{one}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			shot, _ := scaledShot(t, 100, 200, 3, probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10})
+			e, client, fp := redactExecutor(t, shot, c.box, 100, 200)
+			err := e.runAssert(context.Background(), aiAssertStep("x"))
+			if err == nil || !strings.Contains(err.Error(), "not sent to the AI provider") || fp.gotImage != nil {
+				t.Fatalf("err = %v, sent %v", err, fp.gotImage != nil)
+			}
+			if len(client.seeCalls) != 0 {
+				t.Errorf("an agent that reports its count was asked again: %+v", client.seeCalls)
+			}
+		})
+	}
+}
+
+// Any failure to resolve a redact selector says the picture was not sent.
+func TestARedactSelectorThatCannotBeResolvedSaysNothingWasSent(t *testing.T) {
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	shot, _ := scaledShot(t, 100, 200, 3, box)
+	e, client, fp := redactExecutor(t, shot, box, 100, 200)
+	client.boundsErr = &probelink.RPCError{Code: -32002, Message: "#card_number matches 2 widget(s), but the first has no box that can be measured"}
+	err := e.runAssert(context.Background(), aiAssertStep("x"))
+	if err == nil || !strings.Contains(err.Error(), "no box that can be measured") || !strings.Contains(err.Error(), "not sent to the AI provider") || fp.gotImage != nil {
+		t.Fatalf("err = %v, sent %v", err, fp.gotImage != nil)
+	}
+	if len(client.seeCalls) != 0 {
+		t.Errorf("see was asked: %+v", client.seeCalls)
+	}
+}
+
+// FP-307, review: `compare screenshot ... of <widget>` takes its picture from the surface under every --screenshot-source, like `take screenshot ... of`:
+// the widget's box is measured in the surface, so a crop of the device's screen would be another region. No device capture is made, and the baseline
+// it records is the widget.
+func TestACompareOfAWidgetIsAlwaysFromTheSurfaceWhateverTheScreenshotSource(t *testing.T) {
+	simulator := &DeviceContext{Platform: device.PlatformIOS}
+	box := probelink.BoundsResult{X: 10, Y: 20, Width: 30, Height: 10}
+	for _, mode := range []string{ShotSourceAuto, ShotSourceDevice, ShotSourceApp} {
+		t.Run(mode, func(t *testing.T) {
+			old := ScreenshotSource()
+			t.Cleanup(func() { _ = SetScreenshotSource(old) })
+			if err := SetScreenshotSource(mode); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			shot, _ := scaledShot(t, 100, 200, 3, box)
+			e, client := shotExecutor(t, dir, shot)
+			e.deviceCtx = simulator
+			client.bounds = box
+			client.viewW, client.viewH = 100, 200
+			deviceCaptures := 0
+			deviceScreenPNG = func(context.Context, *DeviceContext) ([]byte, error) {
+				deviceCaptures++
+				return nil, errors.New("the device's screen is not what a widget is cut from")
+			}
+			t.Cleanup(func() { deviceScreenPNG = realDeviceScreenPNG })
+			step := parseShotStep(t, `compare screenshot "card" of "Card"`)
+			want, err := e.compareShotWant(step.(parser.ActionStep), visual.Options{})
+			if err != nil || !want.surfaceOnly {
+				t.Fatalf("compareShotWant = %+v, %v; want the surface only", want, err)
+			}
+			for run, what := range []string{"records the baseline", "compares with it"} {
+				if err := e.runStep(context.Background(), step); err != nil {
+					t.Fatalf("run %d (%s): %v", run+1, what, err)
+				}
+			}
+			if deviceCaptures != 0 {
+				t.Errorf("the device's screen was captured %d time(s) for a widget comparison", deviceCaptures)
+			}
+			base := readPNG(t, filepath.Join(dir, "base", "card.png"))
+			if b := base.Bounds(); b.Dx() != 90 || b.Dy() != 30 || !isColour(base.At(0, 0), paintRed) || !isColour(base.At(89, 29), paintRed) {
+				t.Fatalf("the baseline is not the widget's 90x30 red region: %v", b)
+			}
+		})
 	}
 }

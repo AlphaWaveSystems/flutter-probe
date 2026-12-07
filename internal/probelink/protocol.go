@@ -377,7 +377,7 @@ type BoundsResult struct {
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
-	// Count is how many widgets the selector matches, and Matches the box of each of them (up to a cap), sent by probe_agent 0.34.1 and later. X, Y,
+	// Count is how many widgets the selector matches, and Matches the box of each of them (up to a cap), sent by probe_agent 0.35.0 and later. X, Y,
 	// Width and Height are the first match, as they always were. An agent that does not send them leaves both unset: the host then does not know
 	// whether there is more than one match (FP-314).
 	Count   int         `json:"count,omitempty"`

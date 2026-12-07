@@ -34,6 +34,9 @@ type fakeAIClient struct {
 	viewW, viewH float64
 	// seeErr is what `see` answers (the count check of an older agent: "Expected exactly 1 ... but found N"); nil is exactly one match.
 	seeErr error
+	// seeFor, when set, answers `see` per selector instead of seeErr; seeCalls is every selector `see` was asked about.
+	seeFor   func(sel probelink.SelectorParam) error
+	seeCalls []probelink.SeeParams
 	// boundsFor, when set, answers SelectorBounds per selector instead of bounds/boundsErr.
 	boundsFor func(sel probelink.SelectorParam) (probelink.BoundsResult, error)
 	// privateDirs is every folder a private capture was asked to go into, and privateFiles the files the fake wrote there.
@@ -55,7 +58,13 @@ func (f *fakeAIClient) Tap(ctx context.Context, sel probelink.SelectorParam) err
 func (f *fakeAIClient) TypeText(ctx context.Context, sel probelink.SelectorParam, text string) error {
 	return nil
 }
-func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error   { return f.seeErr }
+func (f *fakeAIClient) See(ctx context.Context, params probelink.SeeParams) error {
+	f.seeCalls = append(f.seeCalls, params)
+	if f.seeFor != nil {
+		return f.seeFor(params.Selector)
+	}
+	return f.seeErr
+}
 func (f *fakeAIClient) Wait(ctx context.Context, params probelink.WaitParams) error { return nil }
 func (f *fakeAIClient) Swipe(ctx context.Context, direction string, sel *probelink.SelectorParam, startPercent, percent int) error {
 	return nil
