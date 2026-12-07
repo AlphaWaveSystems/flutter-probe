@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { latestAnswer, paneChanged, planPane, VIEW_UNAVAILABLE_NOTE, type ViewAnswer } from "../src/pane-source.ts";
-import { handleRecorderEnded, paneNote, recorderKnownAlive, recordingEndedNote, recordingNote, type PaneInput } from "../src/pane-note.ts";
+import { handleRecorderEnded, paneNote, recordingEndedNote, recordingNote, type PaneInput } from "../src/pane-note.ts";
 import { nextStep, recordDisabled, recordReason, type FirstRunInput } from "../src/first-run.ts";
 
 const view = { url: "ws://127.0.0.1:50001/device/v1", token: "t1" };
@@ -79,7 +79,7 @@ describe("paneChanged: the window is told when Record's reason changes, not only
 });
 
 describe("Record follows the record block, not the reason for the old pane", () => {
-  const base: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: true, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recorderAlive: true, recordBlocked: "" };
+  const base: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: true, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recordBlocked: "" };
   it("a physical phone over a WebSocket has the reason line and can still be recorded", () => {
     const plan = planPane({ enabled: false, reason: PHYSICAL_REASON }, null);
     assert.equal(recordReason({ ...base, paneNote: plan.fallbackReason, recordBlocked: plan.recordBlock }), "");
@@ -172,45 +172,50 @@ describe("latestAnswer: only the answer to the newest question is used", () => {
   });
 });
 
-// What the line under the toolbar says while a recording is on, for every state the pane can be in. It claims that taps on the device itself are
-// recorded only when the connection the recorder listens on is known to be alive.
-describe("the line during a recording is true in every pane state", () => {
-  const base: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: true, running: false, listing: "files", adbNote: "", paneNote: "", recording: true, recorderAlive: true, recordBlocked: "" };
-  const STILL = /taps made on the device itself still are/;
+// What the line under the toolbar says while a recording is on, for every state the pane can be in. The pane has no signal for whether the app's
+// connection is up (a view that is taken over or a screenshot pane hears nothing of an agent that went away), so it never says taps on the device
+// are recorded: it says when they are, in every state but one that ends the recording.
+describe("the line during a recording asserts nothing the pane cannot know", () => {
+  const base: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: true, running: false, listing: "files", adbNote: "", paneNote: "", recording: true, recordBlocked: "" };
+  const CONDITIONAL = /Clicks in this pane are not recorded; taps made on the device itself are recorded while the app's connection is up\.$/;
   const view: PaneInput = { fallbackReason: "", viewMounted: true, status: "connected", input: true };
   // The line the window shows for a pane state while a recording is on (what main.ts builds from the pane and Studio's record block).
-  const line = (p: PaneInput, recordBlock = "") => nextStep({ ...base, paneNote: paneNote(p), recorderAlive: recorderKnownAlive(p), recordBlocked: recordBlock });
+  const line = (p: PaneInput, recordBlock = "") => nextStep({ ...base, paneNote: paneNote(p), recordBlocked: recordBlock });
+  const states: Array<[string, PaneInput]> = [
+    ["another window took the view over", { ...view, status: "taken" }],
+    ["an agent older than 0.26.0", { ...view, input: false }],
+    ["the screenshot pane of a phone", { fallbackReason: PHYSICAL_REASON, viewMounted: false, status: "", input: null }],
+    ["the view is connecting", { ...view, status: "connecting" }],
+    ["the view is reconnecting", { ...view, status: "reconnecting" }],
+    ["the view reports an error", { ...view, status: "error" }],
+    ["the view is closed", { ...view, status: "closed" }],
+  ];
 
-  it("says taps on the device are recorded where the app's connection is alive", () => {
-    assert.match(line({ ...view, status: "taken" }), STILL, "another window took the view over");
-    assert.match(line({ ...view, input: false }), STILL, "an agent older than 0.26.0");
-    assert.match(line({ fallbackReason: PHYSICAL_REASON, viewMounted: false, status: "", input: null }), STILL, "the screenshot pane on a live WebSocket connection");
-  });
+  for (const [name, state] of states) {
+    it(`${name}: the one conditional sentence, and no claim that taps are recorded`, () => {
+      const text = line(state);
+      assert.match(text, CONDITIONAL);
+      assert.doesNotMatch(text, /still are/);
+      assert.ok(text.startsWith("Recording: " + paneNote(state)), text);
+    });
+  }
 
-  it("says nothing about taps on the device while the view's connection is not up", () => {
-    for (const status of ["connecting", "reconnecting", "error", "closed"]) {
-      const text = line({ ...view, status });
-      assert.doesNotMatch(text, STILL, status);
-      assert.match(text, /^Recording: The device view lost its connection/, status);
-      assert.match(text, /only while the app's connection is up/, status);
+  it("a connection that cannot be recorded says the recording ends, also during the switch to HTTP, and claims nothing", () => {
+    for (const state of [{ fallbackReason: HTTP_REASON, viewMounted: false, status: "", input: null } as PaneInput, { ...view, status: "reconnecting" }]) {
+      const text = line(state, HTTP_BLOCK);
+      assert.match(text, /so the recording ends and what was recorded so far is kept/);
+      assert.doesNotMatch(text, /still are|are recorded while/);
     }
-  });
-
-  it("says the recording ends for a connection that cannot be recorded, also during the switch to HTTP", () => {
-    const text = line({ fallbackReason: HTTP_REASON, viewMounted: false, status: "", input: null }, HTTP_BLOCK);
-    assert.doesNotMatch(text, STILL);
-    assert.match(text, /so the recording ends and what was recorded so far is kept/);
-    // the old view is still mounted and reports its connection as lost while the pane switches
-    assert.doesNotMatch(line({ ...view, status: "reconnecting" }, HTTP_BLOCK), STILL);
   });
 
   it("keeps the plain note when nothing is recorded", () => {
     const note = paneNote({ ...view, status: "error" });
-    assert.equal(nextStep({ ...base, recording: false, paneNote: note, recorderAlive: false }), note);
+    assert.equal(nextStep({ ...base, recording: false, paneNote: note }), note);
   });
 
-  it("recordingNote defaults to the live sentence", () => {
-    assert.match(recordingNote("x."), STILL);
+  it("recordingNote never says taps are still recorded", () => {
+    assert.doesNotMatch(recordingNote("x."), /still are/);
+    assert.doesNotMatch(recordingNote("x.", true), /still are/);
   });
 });
 

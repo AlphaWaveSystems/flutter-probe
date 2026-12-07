@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { paneNote, recordingNote } from "../src/pane-note.ts";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "../src/first-run.ts";
 
-const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recorderAlive: true, recordBlocked: "" };
+const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recordBlocked: "" };
 const at = (extra: Partial<FirstRunInput>): FirstRunInput => ({ ...ready, ...extra });
 
 describe("nextStep", () => {
@@ -125,7 +125,7 @@ describe("the device pane's note", () => {
     assert.equal(nextStep(at({ connected: true, paneNote: note })), note);
     assert.equal(nextStep(at({ connected: true, fileOpen: false, paneNote: note })), note, "even with no file open");
     assert.equal(nextStep(at({ connected: true, paneNote: note, recording: true })), recordingNote(note));
-    assert.match(recordingNote(note), /Recording:.*Clicks in this pane are not recorded; taps made on the device itself still are\./);
+    assert.match(recordingNote(note), /Recording:.*Clicks in this pane are not recorded; taps made on the device itself are recorded while the app's connection is up\./);
     assert.equal(nextStep(at({ connected: false, paneNote: note })), nextStep(at({ connected: false })), "not connected: no pane, no note");
     assert.equal(nextStep(at({ connected: true, paneNote: "" })), "");
   });

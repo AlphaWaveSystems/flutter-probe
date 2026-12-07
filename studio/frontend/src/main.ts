@@ -24,7 +24,7 @@ import { askDiscard, initDiscardDialog } from "./discard-dialog";
 import { askSaveAsName, initSaveAsDialog } from "./save-as-dialog";
 import { connectFailureLine } from "./connect-failure";
 import { progressText, signalNote, waitingLine } from "./still-waiting";
-import { deviceHasNoSignal, devicePaneNote, deviceRecorderAlive, deviceRecordBlock } from "./device-stream";
+import { deviceHasNoSignal, devicePaneNote, deviceRecordBlock } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
@@ -371,7 +371,6 @@ function firstRunInput(): FirstRunInput {
     adbNote,
     paneNote: connected ? devicePaneNote() : "",
     recording,
-    recorderAlive: connected ? deviceRecorderAlive() : true,
     recordBlocked: connected ? deviceRecordBlock() : "",
   };
 }
