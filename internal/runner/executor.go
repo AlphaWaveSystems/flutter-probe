@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -1082,7 +1083,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		printFrameNote(frame)
 		// FP-263: "of <selector>" also saves the picture cropped to that widget (name_cropped.png), the way `compare screenshot ... of` does.
 		if a.Sel != nil && path != "" {
-			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", path, a.Sel)
+			croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", frame, a.Sel)
 			if err != nil {
 				return err
 			}
@@ -1125,7 +1126,7 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		// later actual image are the widget's region, not the full screen.
 		comparePath := path
 		if a.Sel != nil && path != "" {
-			croppedPath, err := e.cropShotToSelector(ctx, fmt.Sprintf("compare screenshot %q", a.Name), path, a.Sel)
+			croppedPath, err := e.cropShotToSelector(ctx, fmt.Sprintf("compare screenshot %q", a.Name), frame, a.Sel)
 			if err != nil {
 				return err
 			}
@@ -1729,46 +1730,171 @@ func (e *Executor) runReadWithAI(ctx context.Context, a parser.ActionStep) error
 	return nil
 }
 
+// readPictureIn reads the file the agent reported, through a handle on its folder: the name can only be a name in that folder.
+func readPictureIn(path string) ([]byte, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.ReadFile(filepath.Base(path))
+}
+
 // captureRedactedScreenshot takes a screenshot and applies any configured
 // ai.redact rules to it before any AI provider ever sees the bytes. Shared
 // by runAssertWithAI, runAssertNoDefects, and runReadWithAI. Does not touch
 // e.artifacts — callers append the returned path themselves once the
 // step's outcome is known.
 func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (string, []byte, error) {
-	path, err := e.client.Screenshot(ctx, name)
+	if len(e.aiCfg.Redact) == 0 {
+		path, err := e.client.Screenshot(ctx, name)
+		if err != nil {
+			return "", nil, fmt.Errorf("capture screenshot: %w", err)
+		}
+		imgBytes, err := readPictureIn(path)
+		if err != nil {
+			return "", nil, fmt.Errorf("read screenshot: %w", err)
+		}
+		return path, imgBytes, nil
+	}
+
+	// FP-314: with redact rules the capture is the unredacted picture, so it is taken into a private folder (mode 0700, a 0600 file) outside the
+	// report folder and removed on every way out of this function, success or failure. The file this step keeps is the redacted one. (The failure screenshot of a failed
+	// test is another capture, taken by the runner for the report: it is not redacted and is not sent to a provider.)
+	dir, err := os.MkdirTemp("", "probe-redact-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("capture screenshot: no private folder for the unredacted picture: %w", err)
+	}
+	defer os.RemoveAll(dir)
+	info, err := probelink.ScreenshotPrivate(ctx, e.client, name, dir)
 	if err != nil {
 		return "", nil, fmt.Errorf("capture screenshot: %w", err)
 	}
-	imgBytes, err := os.ReadFile(path)
+	// The picture is read through a handle on the private folder, by its name in it, so what the agent reported as the path cannot lead outside it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", nil, fmt.Errorf("read screenshot: %w", err)
+	}
+	defer root.Close()
+	imgBytes, err := root.ReadFile(filepath.Base(info.Path))
 	if err != nil {
 		return "", nil, fmt.Errorf("read screenshot: %w", err)
 	}
 
-	if len(e.aiCfg.Redact) == 0 {
-		return path, imgBytes, nil
+	// FP-307: the agent's bounds are logical pixels and the picture is physical ones, so each box is scaled onto the picture first. When the scale is
+	// not known nothing is redacted reliably, so nothing is sent: the step fails, and no AI provider sees the picture.
+	size, err := imageSizeOf(imgBytes)
+	if err != nil {
+		return "", nil, fmt.Errorf("redact screenshot: %w", err)
 	}
-
-	rects := make([]image.Rectangle, 0, len(e.aiCfg.Redact))
+	var rects []image.Rectangle
 	for _, rule := range e.aiCfg.Redact {
-		bounds, err := e.client.SelectorBounds(ctx, toSelectorParam(redactSelector(rule.Selector)))
+		boxes, err := e.redactBoxes(ctx, rule.Selector)
 		if err != nil {
-			return "", nil, fmt.Errorf("resolve redact selector %q: %w", rule.Selector, err)
+			return "", nil, err
 		}
-		rects = append(rects, image.Rect(
-			int(bounds.X), int(bounds.Y),
-			int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
-		))
+		for _, bounds := range boxes {
+			rect, err := visual.PixelRect(logicalBox(bounds, Frame{ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}), size)
+			switch {
+			case errors.Is(err, visual.ErrEmptyBox):
+				// A widget the agent measured with no size has nothing on screen to hide, and the picture is still sent; but a match that exists is
+				// never skipped without a word (the box of a match is read whole, see BoundsBox, so this is a measured zero, not a missing field).
+				fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matched a widget with no size on the screen (%v): there is nothing of it to hide\n", rule.Selector, err)
+				continue
+			case errors.Is(err, visual.ErrNoScale):
+				return "", nil, fmt.Errorf("redact screenshot: %s: the screenshot was not sent to the AI provider", noScaleMessage)
+			case err != nil:
+				return "", nil, fmt.Errorf("redact screenshot %q: %w: the screenshot was not sent to the AI provider", rule.Selector, err)
+			}
+			rects = append(rects, rect)
+		}
 	}
 	imgBytes, err = redact.Redact(imgBytes, rects)
 	if err != nil {
 		return "", nil, fmt.Errorf("redact screenshot: %w", err)
 	}
-	// The redacted image goes to a new file the run creates: it never writes over the file the screenshot came from.
+	// The redacted image goes to a new file the run creates.
 	out, err := writeRedactedScreenshot(name, imgBytes)
 	if err != nil {
 		return "", nil, fmt.Errorf("write redacted screenshot: %w", err)
 	}
 	return out, imgBytes, nil
+}
+
+// redactMoreThanOne is what a redaction says when a selector matches several widgets and the agent reports only the first.
+const redactMoreThanOne = "this probe_agent reports the box of the first match only, so a selector that matches several widgets cannot be redacted; update probe_agent to 0.35.0 or later to redact several matches"
+
+// redactNotSent ends every refusal of a redaction: the step failed and no provider saw the picture.
+const redactNotSent = "the screenshot was not sent to the AI provider"
+
+var foundCountRE = regexp.MustCompile(`but found (\d+)`)
+
+// redactBoxes is the box of every widget the redact selector matches when the agent is asked, in logical pixels. A picture is sent only when the
+// host has established that every one of those matches is covered (FP-314):
+//   - probe_agent 0.35.0 and later answers probe.selector_bounds with the count and the box of every match: all of them are covered, and when it
+//     reports more matches than boxes (a match it could not measure, or more than its cap) the step fails.
+//   - An older agent answers with the first match only, so the host asks `see` for exactly one (the agent's own count check, which every released
+//     agent has): one match is covered; more than one fails, with the remedy; an answer the host cannot read fails.
+//   - "Widget not found" alone is not believed. An agent before 0.35.0 gives that answer for a first match with no box of its own (a sliver),
+//     a widget that is on the screen. So the host confirms it with the same count check: only a count of zero is "nothing to hide", and the rule
+//     is skipped with a line that says so, because a typo looks the same. Any other count, or an answer it cannot read, fails.
+func (e *Executor) redactBoxes(ctx context.Context, selector string) ([]probelink.BoundsResult, error) {
+	sel := toSelectorParam(redactSelector(selector))
+	res, err := e.client.SelectorBounds(ctx, sel)
+	if err != nil {
+		var rpcErr *probelink.RPCError
+		if !errors.As(err, &rpcErr) || rpcErr.Code != probelink.CodeWidgetNotFound {
+			return nil, fmt.Errorf("resolve redact selector %q: %w: %s", selector, err, redactNotSent)
+		}
+		n, countErr := e.redactMatchCount(ctx, sel)
+		switch {
+		case countErr != nil:
+			return nil, fmt.Errorf("redact screenshot: the agent found no box for the selector %q and the host could not confirm that it matches nothing (%v): %s", selector, countErr, redactNotSent)
+		case n > 0:
+			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widget(s) and the agent reported no box for it (a widget with no box of its own, such as a sliver; probe_agent 0.35.0 and later measures it): %s", selector, n, redactNotSent)
+		}
+		fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matches nothing on this screen: there is nothing to hide (check the selector if the widget should be here)\n", selector)
+		return nil, nil
+	}
+	if res.Count > 0 || len(res.Matches) > 0 { // probe_agent 0.35.0 and later: every match
+		if res.Count != len(res.Matches) {
+			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets and the agent reported %d boxes: %s", selector, res.Count, len(res.Matches), redactNotSent)
+		}
+		boxes := make([]probelink.BoundsResult, 0, len(res.Matches))
+		for _, m := range res.Matches {
+			boxes = append(boxes, probelink.BoundsResult{X: m.X, Y: m.Y, Width: m.Width, Height: m.Height})
+		}
+		return boxes, nil
+	}
+	// An older agent: is it exactly one?
+	n, countErr := e.redactMatchCount(ctx, sel)
+	switch {
+	case countErr != nil:
+		return nil, fmt.Errorf("redact screenshot: could not tell how many widgets the selector %q matches (%v): %s", selector, countErr, redactNotSent)
+	case n > 1:
+		return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets: %s: %s", selector, n, redactMoreThanOne, redactNotSent)
+	case n == 0:
+		return nil, fmt.Errorf("redact screenshot: the agent gave a box for the selector %q and then counted no match: %s", selector, redactNotSent)
+	}
+	return []probelink.BoundsResult{{X: res.X, Y: res.Y, Width: res.Width, Height: res.Height}}, nil
+}
+
+// redactMatchCount is how many widgets the selector matches by the agent's own count check, `see` with a count of one: no error is exactly one, and
+// its failure names the number it found. Any other answer is an error: the count is not known.
+func (e *Executor) redactMatchCount(ctx context.Context, sel probelink.SelectorParam) (int, error) {
+	seeErr := e.client.See(ctx, probelink.SeeParams{Selector: sel, Count: 1})
+	if seeErr == nil {
+		return 1, nil
+	}
+	m := foundCountRE.FindStringSubmatch(seeErr.Error())
+	if m == nil {
+		return 0, seeErr
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n == 1 {
+		return 0, fmt.Errorf("an answer that cannot be read: %v", seeErr)
+	}
+	return n, nil
 }
 
 // redactedScreenshotDir is where redacted screenshots are written.
@@ -2750,21 +2876,32 @@ func matchMode(s parser.Selector) string {
 	return ""
 }
 
-// cropShotToSelector crops the screenshot at path to the on-screen bounds of sel and returns the path of the cropped file (FP-263).
-// step names the step in the error text.
-func (e *Executor) cropShotToSelector(ctx context.Context, step, path string, sel *parser.Selector) (string, error) {
+// cropShotToSelector crops the screenshot of frame to the on-screen bounds of sel and returns the path of the cropped file (FP-263). step names the step in
+// the error text. The agent's bounds are logical pixels and the picture is physical ones: the bounds are scaled onto it by the picture's size over the
+// view's logical size (FP-307), which the agent said with the capture. A picture whose scale is not known is not cropped, because a region from the wrong
+// scale is another part of the screen: the step fails and says how to fix it.
+func (e *Executor) cropShotToSelector(ctx context.Context, step string, frame Frame, sel *parser.Selector) (string, error) {
 	bounds, err := e.client.SelectorBounds(ctx, toSelectorParam(e.resolveSelector(*sel)))
 	if err != nil {
 		return "", fmt.Errorf("%s: resolve %q bounds: %w", step, sel.Text, err)
 	}
-	cropped, err := visual.CropToBounds(path, image.Rect(
-		int(bounds.X), int(bounds.Y),
-		int(bounds.X+bounds.Width), int(bounds.Y+bounds.Height),
-	))
+	cropped, err := visual.CropToLogicalBounds(frame.Path, logicalBox(bounds, frame))
 	if err != nil {
+		if errors.Is(err, visual.ErrNoScale) {
+			return "", fmt.Errorf("%s: crop to %q: %s", step, sel.Text, noScaleMessage)
+		}
 		return "", fmt.Errorf("%s: crop to %q: %w", step, sel.Text, err)
 	}
 	return cropped, nil
+}
+
+// noScaleMessage is what a step says when the scale between a widget's bounds and the picture is not known: the cause and the remedy.
+const noScaleMessage = "this app's probe_agent does not say how big the screen is (probe_agent before 0.26.0 does not), so the widget's region cannot be placed on the picture; " +
+	"update the probe_agent package of the app"
+
+// logicalBox is a widget's bounds with the view size the agent reported for the picture they are placed on.
+func logicalBox(b probelink.BoundsResult, f Frame) visual.LogicalBox {
+	return visual.LogicalBox{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height, ViewWidth: f.ViewWidth, ViewHeight: f.ViewHeight}
 }
 
 // shownDiff is the diff image path for an error message, or a plain "none" when no file was written.
@@ -2845,4 +2982,13 @@ func (e *Executor) restartApp(ctx context.Context, args []string) error {
 		e.onReconnect(newClient)
 	}
 	return nil
+}
+
+// imageSizeOf reads the pixel size of PNG bytes without decoding them.
+func imageSizeOf(png []byte) (image.Point, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(png))
+	if err != nil {
+		return image.Point{}, err
+	}
+	return image.Point{X: cfg.Width, Y: cfg.Height}, nil
 }

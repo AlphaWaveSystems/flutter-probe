@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 - not yet published (how it is published is not settled yet)
+
+- **Behaviour change: the build fails where it used to succeed.** An unresolved step (a misspelled `Tapp(...)`, an unknown step or selector, a missing import), a value the grammar cannot express (FP-220, FP-222), two `@ProbeSuite` in one file that set the same hook, and a `Repeat(0)` now stop `build_runner` with an error that names the annotation and the element. Before, `build_runner` exited 0 and wrote an empty `test "unnamed"` or a line the parser rejects. If a project builds today with a typo in an annotation, it will fail with 0.10.0 until the annotation is fixed; that is the point. The full list is below.
+- **Release note:** 0.9.9 on pub.dev is from 2026-05-13 and every change listed below is newer, so a project on `^0.9.9` has none of it. **To upgrade, change both lines in the project's pubspec to `flutter_probe_annotation: ^0.10.0` and `flutter_probe_gen: ^0.10.0`** (`^0.9.9` allows 0.9.x only and will not take 0.10.0). This version needs `flutter_probe_annotation` 0.10.x, never older than 0.10.0 (`>=0.10.0 <0.11.0`), because the generator writes classes that 0.9.9 does not have.
+
 
 - **Added (FP-242):** the emitter writes the new forms of `flutter_probe_annotation` (see its changelog) and validates their values: percent points from 0 to 100, `times` 2 to 50 and `everyMs` 1 to 10000 on repeated taps, `startPercent` and `distancePercent` 1 to 100, a swipe between two points of one unit, `Erase` 1 to 100, a font scale factor 0.5 to 3.0, `withinPercent` above 0 up to 100, the platform `android` or `ios`, a cap of 1 or more on `Repeat`, a header written `Name: value`, a route of at least one waypoint with latitude -90 to 90 and longitude -180 to 180. A point inside a widget takes percent only. Every string the new forms write goes through the same escaping as the older ones. Two new golden fixtures (`annotation_forms`, `annotation_forms_edges`) are parsed by the strict parser in the repository's `TestProbeGenGoldensLint` and `TestProbeGenAnnotationForms*`, which check that each line reads back as the step it was written for. `test/grammar_exclusions.txt` is empty: every grammar production is mapped in `test/grammar_annotation_map.txt`.
 

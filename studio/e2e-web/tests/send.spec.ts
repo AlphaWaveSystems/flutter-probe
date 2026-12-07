@@ -1,6 +1,8 @@
 import { expect, Page, test } from "@playwright/test";
+import * as fs from "node:fs";
 import * as http from "node:http";
 import * as net from "node:net";
+import * as path from "node:path";
 import { app, openPath, openStudio, workspace } from "./helpers";
 import { netEmail, netHome, netSecret, netToken } from "./explain-seed";
 
@@ -342,32 +344,35 @@ test.describe("Send request (fake backends on 127.0.0.1)", () => {
     await expect(page.locator("#send-panel")).toBeVisible();
   }
 
-  test("sr-10 Save as step inserts a call line into the open test: placeholders for what must not be written, no headers, no request", async ({ page }) => {
+  test("sr-10 Save as step inserts a call line into the open test: placeholders for what must not be written, headers as typed except credentials, no request", async ({ page }) => {
     const b = await backend();
     try {
       await openSendWithFile(page);
-      await expect(page.locator("#send-save-note")).toContainText("Headers are not saved");
+      await expect(page.locator("#send-save-note")).toContainText("never written");
       await expect(page.locator("#send-save-note")).toContainText("read the step before you save the file");
       await fill(page, `${b.url}/v1/reset/${netSecret}?token=${netSecret}&id=7`, { method: "POST", headers: `Authorization: Bearer ${netSecret}\nX-Note: hello`, body: JSON.stringify({ name: "Jane", password: netSecret, email: netEmail }) });
       await page.click("#btn-send-save");
       await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
-      await expect(page.locator("#send-status")).toContainText("2 headers were not saved");
+      await expect(page.locator("#send-status")).toContainText("PROBE_SAVED_AUTHORIZATION");
       await expect(page.locator("#send-status")).toContainText("PROBE_SAVED_TOKEN");
       const editor = page.locator("#editor .view-lines");
       await expect(editor).toContainText("call POST");
       await expect(editor).toContainText("${PROBE_SAVED_TOKEN}");
       await expect(editor).toContainText("${PROBE_SAVED_PASSWORD}");
       await expect(editor).toContainText("counter increments and resets"); // the test it went into is still there
-      const text = await editor.innerText();
-      for (const bad of [netSecret, netEmail, "jane.doe", "Authorization", "Bearer", "X-Note", "hunter2"]) expect(text, bad).not.toContain(bad);
+      const text = (await editor.innerText()).replace(/\u00a0/g, " "); // the editor draws a space as a no-break space
+      for (const bad of [netSecret, netEmail, "jane.doe", "Bearer", "hunter2"]) expect(text, bad).not.toContain(bad);
+      expect(text).toContain("${PROBE_SAVED_AUTHORIZATION}"); // the credential header is a variable, never its value
+      expect(text).toContain("X-Note: hello"); // a header that is not a credential is written as typed, and the file and the status say so
+      expect(text).toContain("written as typed, because the save cannot tell a secret from an ordinary value there: X-Note");
+      await expect(page.locator("#send-status")).toContainText("X-Note");
       expect(b.hits()).toBe(0); // saving asks nobody: no request, and no dialog
       await expect(overlay(page)).toBeHidden();
       // What the call step cannot say is not saved, and the editor does not change.
       const before = await editorLines(page);
-      await fill(page, `${b.url}/ok`, { method: "PATCH", body: "{}" });
+      await fill(page, `${b.url}/ok`, { method: "HEAD", body: "{}" });
       await page.click("#btn-send-save");
-      await expect(page.locator("#send-status")).toContainText("PATCH");
-      await expect(page.locator("#send-status")).toContainText("cannot be saved as a step");
+      await expect(page.locator("#send-status")).toContainText("a HEAD request has no body to save");
       // A request the runner would fill in is not saved either, and the sentence repeats nothing typed.
       await fill(page, `${b.url}/ok`, { method: "POST", body: '{"note":"${REV_DEPLOY_TOKEN}"}' });
       await page.click("#btn-send-save");
@@ -377,6 +382,85 @@ test.describe("Send request (fake backends on 127.0.0.1)", () => {
       const stored = await page.evaluate(() => JSON.stringify({ l: { ...localStorage }, s: { ...sessionStorage } }));
       expect(stored).not.toContain("call POST");
     } finally {
+      await b.close();
+    }
+  });
+
+  test("sr-12 Save as step writes an address in a header by the rule of the address box, and names the headers it wrote as typed", async ({ page }) => {
+    const b = await backend();
+    try {
+      await openSendWithFile(page);
+      await fill(page, `${b.url}/ok`, { method: "GET", headers: "Referer: https://a.example/reset?code=OnlyLettersSecret\nX-Trace: OnlyLettersTrace\nAccept: application/json" });
+      await page.click("#btn-send-save");
+      await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
+      const text = (await page.locator("#editor .view-lines").innerText()).replace(/\u00a0/g, " ");
+      expect(text).toContain("Referer: https://a.example/reset?code=${PROBE_SAVED_CODE}"); // the rule of the address box
+      expect(text).not.toContain("OnlyLettersSecret");
+      expect(text).toContain("# check before you save the file: the values of these headers are written as typed"); // the note in the file
+      expect(text).toMatch(/there: X-Trace\b/);
+      const status = await page.locator("#send-status").innerText();
+      expect(status).toContain("X-Trace"); // the status names the header
+      expect(status).toContain("PROBE_SAVED_CODE");
+      expect(status).not.toContain("OnlyLettersTrace"); // and never the value
+      expect(status).not.toContain("Accept"); // a structural header says nothing
+      if (process.env.SHOTS_DIR) { // a picture of the editor and of the panel with its status, for a person to look at
+        await page.setViewportSize({ width: 1480, height: 1180 });
+        await page.screenshot({ path: process.env.SHOTS_DIR + "/sr12-referer-saved.png" });
+        await page.locator("#send-status").scrollIntoViewIfNeeded();
+        await page.locator("#send-status").screenshot({ path: process.env.SHOTS_DIR + "/sr12-status-line.png" });
+        console.log("STATUS: " + status);
+        console.log("EDITOR: " + text.split("\n").slice(0, 6).join(" // "));
+      }
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("sr-13 Save as step with the cursor on a test header goes after the test's tags, never between the header and them (FP-319)", async ({ page }) => {
+    const b = await backend();
+    try {
+      await openSendWithFile(page); // counter.probe: `test "counter increments and resets"` with `@smoke` on the next line; the cursor is on line 1
+      await fill(page, `${b.url}/ok`, { method: "GET" });
+      await page.click("#btn-send-save");
+      await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
+      const lines = (await editorLines(page)).map((l) => l.replace(/\u00a0/g, " "));
+      expect(lines[0]).toContain('test "counter increments and resets"');
+      expect(lines[1].trim(), "the tags stay the first line under the header").toBe("@smoke");
+      expect(lines[2]).toContain("call GET");
+      const diagnostics = (await app<{ severity: number; message: string }[] | null>(page, "Lint", lines.join("\n"))) ?? [];
+      expect(diagnostics.filter((d) => d.severity === 1)).toEqual([]);
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: process.env.SHOTS_DIR + "/fp319-after-tags.png" });
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("sr-14 Save as step in a CRLF file: after the tags, the file stays CRLF, and the tag is kept when a step shares its line (FP-319)", async ({ page }) => {
+    const b = await backend();
+    const files = { "crlf-tags.probe": 'test "crlf tags"\r\n  @smoke # slow\r\n  open the app\r\n', "crlf-tag-step.probe": 'test "crlf tag and step"\r\n  @smoke open the app\r\n  go back\r\n' };
+    const at = (name: string) => path.join(workspace, "probe-tests", name);
+    try {
+      for (const [name, text] of Object.entries(files)) fs.writeFileSync(at(name), text);
+      for (const name of Object.keys(files)) {
+        await openStudio(page);
+        await openPath(page, `probe-tests/${name}`);
+        await expect(page.locator("#editor-filename")).toContainText(name); // the cursor is on line 1, the header
+        await page.click("#tab-network");
+        await page.click("#btn-net-send");
+        await fill(page, `${b.url}/ok`, { method: "GET" });
+        await page.click("#btn-send-save");
+        await expect(page.locator("#send-status")).toContainText("Inserted into the open file");
+        await page.click("#btn-save");
+        await expect(page.locator("#toast-container")).toContainText("Saved");
+      }
+      const call = `  call GET "${b.url}/ok"`;
+      // The tags (and their comment) stay the first line under the header, and every line of the file still ends in CRLF.
+      expect(fs.readFileSync(at("crlf-tags.probe"), "utf8")).toBe(`test "crlf tags"\r\n  @smoke # slow\r\n${call}\r\n  open the app\r\n`);
+      // A line with tags and a step: the new step goes after it (the second step), so the parser still reads the tag.
+      expect(fs.readFileSync(at("crlf-tag-step.probe"), "utf8")).toBe(`test "crlf tag and step"\r\n  @smoke open the app\r\n${call}\r\n  go back\r\n`);
+      expect(b.hits()).toBe(0);
+    } finally {
+      for (const name of Object.keys(files)) fs.rmSync(at(name), { force: true });
       await b.close();
     }
   });

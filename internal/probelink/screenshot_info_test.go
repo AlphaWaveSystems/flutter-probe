@@ -83,3 +83,73 @@ func TestSaveScreenshotBytesStaysInTheScreenshotFolder(t *testing.T) {
 		t.Error("a second capture of the same name overwrote the first")
 	}
 }
+
+// FP-307: the answer carries the view's logical size, the unit a widget's bounds are in; an agent before 0.26.0 sends none, and a value that is not a size is "not known".
+func TestScreenshotInfoReadsTheViewSize(t *testing.T) {
+	t.Chdir(t.TempDir())
+	data := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	for _, c := range []struct {
+		name         string
+		result       string
+		wantW, wantH float64
+	}{
+		{"a phone", `{"path":"/d/a_1.png","data":"` + data + `","width":1206,"height":2622,"logicalWidth":402,"logicalHeight":874,"dpr":3}`, 402, 874},
+		{"a fractional ratio", `{"path":"/d/a_2.png","data":"` + data + `","logicalWidth":411.4285714285714,"logicalHeight":914.2857142857143}`, 411.4285714285714, 914.2857142857143},
+		{"an agent before 0.26.0 sends none", `{"path":"/d/a_3.png","data":"` + data + `"}`, 0, 0},
+		{"zero is not a size", `{"path":"/d/a_4.png","data":"` + data + `","logicalWidth":0,"logicalHeight":0}`, 0, 0},
+		{"a negative value is not a size", `{"path":"/d/a_5.png","data":"` + data + `","logicalWidth":-402,"logicalHeight":874}`, 0, 874},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl := screenshotServer(t, c.result, nil)
+			info, err := cl.ScreenshotInfo(context.Background(), "a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.ViewWidth != c.wantW || info.ViewHeight != c.wantH {
+				t.Errorf("view = %v x %v; want %v x %v", info.ViewWidth, info.ViewHeight, c.wantW, c.wantH)
+			}
+		})
+	}
+}
+
+// FP-314: a private capture goes into the folder it is given as a file only the user can read, and nothing goes to the report folder.
+func TestScreenshotInfoPrivateSavesOnlyInThePrivateFolder(t *testing.T) {
+	t.Chdir(t.TempDir())
+	data := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	cl := screenshotServer(t, `{"path":"/d/a_1.png","data":"`+data+`","logicalWidth":402,"logicalHeight":874}`, nil)
+	dir, err := os.MkdirTemp("", "probe-private-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	info, err := ScreenshotPrivate(context.Background(), cl, "a", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(info.Path) != dir {
+		t.Errorf("saved in %q, want %q", filepath.Dir(info.Path), dir)
+	}
+	if st, err := os.Stat(info.Path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("file: %v, %v; want mode 0600", st, err)
+	}
+	if info.ViewWidth != 402 || info.ViewHeight != 874 {
+		t.Errorf("view = %v x %v", info.ViewWidth, info.ViewHeight)
+	}
+	if entries, _ := os.ReadDir("reports"); len(entries) != 0 {
+		t.Errorf("the report folder was written: %v", entries)
+	}
+}
+
+// A client that has no private save is an error, not a quiet save in the report folder.
+func TestScreenshotPrivateWithAClientThatCannotIsAnError(t *testing.T) {
+	t.Chdir(t.TempDir())
+	data := base64.StdEncoding.EncodeToString([]byte("PNGDATA"))
+	cl := screenshotServer(t, `{"path":"/d/a_1.png","data":"`+data+`"}`, nil)
+	var plain ProbeClient = struct{ ProbeClient }{cl}
+	if _, err := ScreenshotPrivate(context.Background(), plain, "a", t.TempDir()); err == nil {
+		t.Fatal("no error")
+	}
+	if entries, _ := os.ReadDir("reports"); len(entries) != 0 {
+		t.Errorf("the report folder was written: %v", entries)
+	}
+}

@@ -1378,7 +1378,12 @@ func (a *App) executeRun(runCtx context.Context, path string, sel runSelection, 
 	a.emit("run:plan", plan)
 
 	a.sources.reset() // the last run's text is not the new run's
-	r := runner.New(conn.cfg, a.clientOf(conn), conn.deviceCtx, a.runOptions(conn, path, sel))
+	// The Environment box (the `environment:` block) is read the same way, from the probe.yaml of the open workspace now (FP-303): a name added to the
+	// box after Connect is set in the next run, as the lint, which reads the same file, already says. The run gets its own copy of the config, so the
+	// connection's is not written to; a variable of Studio's own environment still wins over the box (runner EnvLayers).
+	runCfg := *conn.cfg
+	runCfg.Env = copyEnvironment(wsCfg.Env)
+	r := runner.New(&runCfg, a.clientOf(conn), conn.deviceCtx, a.runOptions(conn, path, sel))
 	r.OnResult(func(res runner.TestResult) {
 		rr := a.runResultFor(res, conn)
 		a.track.result(rr)

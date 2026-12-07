@@ -31,6 +31,13 @@ func (a keyAgent) reply(req Request) Response {
 		}
 		return Response{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(`{"ok":true}`)}
 	}
+	if req.Method == MethodSelectorBounds {
+		select {
+		case a.actions <- req.Params:
+		default:
+		}
+		return Response{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(`{"x":1,"y":2,"width":3,"height":4,"count":1,"matches":[{"x":1,"y":2,"width":3,"height":4}]}`)}
+	}
 	if req.Method != MethodPing {
 		return Response{JSONRPC: "2.0", ID: req.ID, Result: json.RawMessage(`{"ok":true}`)}
 	}

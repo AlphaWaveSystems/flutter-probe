@@ -299,6 +299,11 @@ func CropToBounds(path string, bounds image.Rectangle) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("crop: load %s: %w", path, err)
 	}
+	return cropImage(path, img, bounds)
+}
+
+// cropImage crops an image that is already loaded (from path) to bounds, clamped to the image, and writes <path>_cropped.png.
+func cropImage(path string, img image.Image, bounds image.Rectangle) (string, error) {
 	crop := bounds.Intersect(img.Bounds())
 	if crop.Empty() {
 		return "", fmt.Errorf("crop: requested region %v does not overlap the screenshot's bounds %v", bounds, img.Bounds())
