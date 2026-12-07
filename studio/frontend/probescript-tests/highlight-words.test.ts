@@ -56,6 +56,10 @@ describe("${NAME:-default} is one variable token", () => {
     const t = toks('  type "hi ${USER:-the world}!" into "Name"').filter((x) => x.token === "variable");
     assert.deepEqual(t.map((x) => x.text), ["${USER:-the world}"]);
   });
+  it("outside a string a default holds no space, so a spaced reference is not a variable", () => {
+    assert.deepEqual(variables("  tap ${NAME:-a b}"), []);
+    assert.deepEqual(variables("  open link ${API:-http://x y}"), []);
+  });
   it("a $ that does not start a reference stays in the string", () => {
     const t = toks('  see "cost: $5 and ${bad name}"');
     assert.equal(t.some((x) => x.token === "variable"), false, JSON.stringify(t));
