@@ -16,7 +16,7 @@ export function tokenize(
 ): Token[] {
   const out: Token[] = [];
   const stack = ["root"];
-  const keywords = new Set(language.keywords ?? []);
+  const keywords = new Set((language.keywords ?? []).map((w) => (language.ignoreCase ? w.toLowerCase() : w)));
   let pos = 0;
   while (pos < line.length) {
     const state = stack[stack.length - 1];
@@ -34,7 +34,8 @@ export function tokenize(
       let next: string | undefined;
       if (typeof action === "string") token = action;
       else if (action.cases) {
-        const key = keywords.has(text) ? "@keywords" : "@default";
+        // With ignoreCase Monarch looks a word up in lower case, against a list it has lowered too.
+        const key = keywords.has(language.ignoreCase ? text.toLowerCase() : text) ? "@keywords" : "@default";
         token = action.cases[key] ?? "";
       } else {
         token = action.token ?? "";
