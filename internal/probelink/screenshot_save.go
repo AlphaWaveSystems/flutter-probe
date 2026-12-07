@@ -31,18 +31,24 @@ var simulatorDevicesRoot = func() (string, error) {
 //     checked on the open file itself (internal/confined), and its bytes are saved like data. No caller ever opens the agent's path, so a
 //     link swapped in after the check cannot make the run read, change or copy another host file. Any other path is an error.
 func savedScreenshot(result ScreenshotResult) (string, error) {
+	return savedScreenshotTo(result, screenshotDir, 0o644, 0o755)
+}
+
+// savedScreenshotTo is savedScreenshot into dir, with the file and folder modes given: a private capture goes in a folder only the user can
+// read, with a file only the user can read (FP-314).
+func savedScreenshotTo(result ScreenshotResult, dir string, fileMode, dirMode os.FileMode) (string, error) {
 	if result.Data != "" {
 		decoded, err := base64Decode(result.Data)
 		if err != nil || len(decoded) == 0 {
 			return "", errors.New("screenshot: the agent's image data cannot be decoded")
 		}
-		return saveScreenshotFile(screenshotDir, result.Path, decoded)
+		return saveScreenshotFileMode(dir, result.Path, decoded, fileMode, dirMode)
 	}
 	data, err := simulatorScreenshotBytes(result.Path)
 	if err != nil {
 		return "", err
 	}
-	return saveScreenshotFile(screenshotDir, result.Path, data)
+	return saveScreenshotFileMode(dir, result.Path, data, fileMode, dirMode)
 }
 
 // screenshotFileName is the file name a screenshot is saved under: the base name of the agent's path, always ending in .png, or
@@ -77,10 +83,21 @@ func windowsReserved(stem string) bool {
 // saveScreenshotFile writes data to a new file in dir named after the base name of agentPath (screenshotFileName), adding
 // "-2", "-3"... when that name is taken. It returns the absolute path.
 func saveScreenshotFile(dir, agentPath string, data []byte) (string, error) {
+	return saveScreenshotFileMode(dir, agentPath, data, 0o644, 0o755)
+}
+
+func saveScreenshotFileMode(dir, agentPath string, data []byte, fileMode, dirMode os.FileMode) (string, error) {
 	base := screenshotFileName(agentPath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return "", fmt.Errorf("screenshot: %w", err)
 	}
+	// The folder is opened once and the file is made through that handle: the name can only be a name in this folder, and a link put in the folder's place
+	// after this cannot send the write elsewhere.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", fmt.Errorf("screenshot: %w", err)
+	}
+	defer root.Close()
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
 	for i := 1; i <= 1000; i++ {
@@ -88,8 +105,7 @@ func saveScreenshotFile(dir, agentPath string, data []byte) (string, error) {
 		if i > 1 {
 			name = fmt.Sprintf("%s-%d%s", stem, i, ext)
 		}
-		p := filepath.Join(dir, name)
-		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -99,9 +115,10 @@ func saveScreenshotFile(dir, agentPath string, data []byte) (string, error) {
 		_, werr := f.Write(data)
 		cerr := f.Close()
 		if werr != nil || cerr != nil {
-			_ = os.Remove(p)
+			_ = root.Remove(name)
 			return "", fmt.Errorf("screenshot: writing %s: %w", name, errors.Join(werr, cerr))
 		}
+		p := filepath.Join(dir, name)
 		if abs, err := filepath.Abs(p); err == nil {
 			return abs, nil
 		}

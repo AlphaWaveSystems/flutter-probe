@@ -1,7 +1,7 @@
 name: flutter_probe_gen
 description: >-
   build_runner generator for FlutterProbe — reads flutter_probe_annotation decorators on Flutter classes and writes .probe test files into tests/generated/.
-version: 0.9.9
+version: 0.10.0
 homepage: https://flutterprobe.dev
 repository: https://github.com/AlphaWaveSystems/flutter-probe
 issue_tracker: https://github.com/AlphaWaveSystems/flutter-probe/issues
@@ -19,7 +19,7 @@ environment:
 dependencies:
   analyzer: ">=8.0.0 <14.0.0"
   build: ">=3.0.0 <5.0.0"
-  flutter_probe_annotation: ^0.9.9
+  flutter_probe_annotation: ">=0.10.0 <0.11.0"
   source_gen: ^4.0.0
 
 dev_dependencies:
@@ -28,9 +28,9 @@ dev_dependencies:
   test: ^1.26.0
 
 # Path-based reference to the local annotation package during development.
-# Removed automatically by `dart pub publish` (path: dependencies are not
-# allowed on pub.dev — the version constraint above is what's used after
-# publication).
+# The override stays in the published pubspec; pub ignores dependency_overrides of a package that is
+# used as a dependency, so consumers resolve the version constraint above
+# (https://dart.dev/tools/pub/dependencies#dependency-overrides).
 dependency_overrides:
   flutter_probe_annotation:
     path: ../probe_annotation
