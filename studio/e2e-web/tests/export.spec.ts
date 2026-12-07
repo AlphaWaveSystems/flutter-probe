@@ -79,5 +79,7 @@ test.describe("Export of run results", () => {
     await expect(html(page)).toHaveAttribute("title", /You choose where/);
     await expect(htmlDetailed(page)).toHaveAttribute("title", /You choose where/);
     await expect(html(page)).toHaveAttribute("title", /in the workspace or in the folder this run saved them to/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /screenshots of every test/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /over 2 MB, or past 24 MB for the page, is linked by its path, not embedded/);
   });
 });

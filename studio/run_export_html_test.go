@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/gif"
+	"image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -740,6 +742,149 @@ func TestExportStageCopiesOnlyPicturesWithinTheLimit(t *testing.T) {
 		_, err := os.Stat(filepath.Join(stage.dir, name))
 		if (err == nil) != want {
 			t.Errorf("%s copied into the private folder = %v, want %v", name, err == nil, want)
+		}
+	}
+}
+
+// Two paths of one result whose shown names differ only by case (a workspace file Shot.png and an engine screenshot shot.png): on a case-insensitive file system the
+// private folder would hold one file for both, so the page would draw one picture under the other's name. The names are compared without regard to case: the first
+// file keeps the name and the other is taken out, so each kept path stands for its own picture on any file system. The check is on the bytes of each kept path, so it
+// holds on a case-sensitive file system too.
+func TestExportConfinedNeverGivesTwoPathsTheSameFileWhateverTheCase(t *testing.T) {
+	for _, engineFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("engine first=%v", engineFirst), func(t *testing.T) {
+			ws := t.TempDir()
+			t.Chdir(t.TempDir())
+			engineShot := engineScreenshot(t, "shot.png") // blue
+			wsShot := filepath.Join(ws, "Shot.png")
+			writePNG(t, wsShot) // red
+			arts := []string{wsShot, engineShot}
+			if engineFirst {
+				arts = []string{engineShot, wsShot}
+			}
+			stage, err := newExportStage(true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stage.discardStage()
+			got := exportConfined([]runner.TestResult{{TestName: "t", Error: errors.New("e"), Artifacts: arts}}, ws, stage)[0].Artifacts
+			if len(got) != 1 {
+				t.Fatalf("artifacts = %v: two names that differ only by case must not both stay", got)
+			}
+			want, _ := os.ReadFile(arts[0])
+			have, err := os.ReadFile(filepath.Join(stage.dir, got[0]))
+			if err != nil || !bytes.Equal(have, want) {
+				t.Errorf("the picture staged under %q is not the picture of %q (err %v)", got[0], arts[0], err)
+			}
+			if entries, _ := os.ReadDir(stage.dir); len(entries) != 1 {
+				t.Errorf("the private folder holds %d entries, want 1", len(entries))
+			}
+		})
+	}
+}
+
+// A successful export, and a failed one, leave no private folder behind.
+func TestExportLeavesNoPrivateFolderBehind(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
+	left := func() []string {
+		m, _ := filepath.Glob(filepath.Join(tmp, "probe-export-*"))
+		return m
+	}
+	out := filepath.Join(t.TempDir(), "r.html")
+	a, _ := stagedHTMLApp(t, htmlSample(), out)
+	for _, format := range []string{"html", "html-detailed"} {
+		if _, err := a.ExportRunResults(format); err != nil {
+			t.Fatal(err)
+		}
+		if l := left(); len(l) != 0 {
+			t.Errorf("%s: a successful export left %v", format, l)
+		}
+	}
+	// a name that cannot be written: the export fails after the folder was made
+	bad := filepath.Join(t.TempDir(), "sub")
+	if err := os.Mkdir(bad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a2, _ := stagedHTMLApp(t, htmlSample(), filepath.Join(bad, "r.html"))
+	if err := os.Chmod(bad, 0o555); err == nil && os.Getuid() != 0 {
+		defer os.Chmod(bad, 0o755)
+		if _, err := a2.ExportRunResults("html"); err == nil {
+			t.Fatal("exporting into a read-only folder did not fail")
+		}
+		if l := left(); len(l) != 0 {
+			t.Errorf("a failed export left %v", l)
+		}
+	}
+}
+
+// What the private folder takes is what decodes as a png, a jpeg or a gif: a file that only starts with a signature, a webp (no decoder in the
+// standard library) and a file that is not a picture are not copied, and a real jpeg and a real gif are.
+// pngHeaderOnly is the first bytes of a real png (signature and header chunk) with no image data after them: DecodeConfig accepts it, Decode does not.
+func pngHeaderOnly(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()[:8+25] // the signature and the IHDR chunk
+}
+
+// hugeGrayPNG is a valid png of 5000 by 5000 pixels (over maxStagedPixels) that is small as a file because it is all one grey.
+func hugeGrayPNG(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 5000, 5000))); err != nil {
+		t.Fatal(err)
+	}
+	if b.Len() > htmlreport.MaxEmbedImageBytes {
+		t.Fatalf("the test picture is %d bytes, over the one-image limit: the cap on pixels would not be what refuses it", b.Len())
+	}
+	return b.Bytes()
+}
+
+func TestExportStageTakesOnlyWhatDecodesAsAPicture(t *testing.T) {
+	ws := t.TempDir()
+	t.Chdir(t.TempDir())
+	img := image.NewRGBA(image.Rect(0, 0, 3, 3))
+	var jb, gb bytes.Buffer
+	if err := jpeg.Encode(&jb, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := gif.Encode(&gb, image.NewPaletted(image.Rect(0, 0, 3, 3), color.Palette{color.Black, color.White}), nil); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"real.jpg":        jb.Bytes(),
+		"real.gif":        gb.Bytes(),
+		"signature.png":   append([]byte("\x89PNG\r\n\x1a\n"), []byte("then only text, no header")...),
+		"signature.jpg":   append([]byte("\xff\xd8\xff"), []byte("then only text")...),
+		"signature.gif":   []byte("GIF89a and then text"),
+		"header-only.png": pngHeaderOnly(t),
+		"huge.png":        hugeGrayPNG(t),
+		"x.webp":          append(append([]byte("RIFF\x10\x00\x00\x00WEBP"), "VP8 "...), make([]byte, 16)...),
+	}
+	var arts []string
+	for name, data := range files {
+		p := filepath.Join(ws, name)
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		arts = append(arts, p)
+	}
+	stage, err := newExportStage(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stage.discardStage()
+	exportConfined([]runner.TestResult{{TestName: "t", Error: errors.New("e"), Artifacts: arts}}, ws, stage)
+	for name := range files {
+		_, err := os.Stat(filepath.Join(stage.dir, name))
+		want := name == "real.jpg" || name == "real.gif"
+		if (err == nil) != want {
+			t.Errorf("%s staged = %v, want %v", name, err == nil, want)
 		}
 	}
 }

@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"image"
+	_ "image/gif" // the decoders image.DecodeConfig uses for the kinds the page embeds
+	_ "image/jpeg"
+	_ "image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,25 +65,38 @@ func newExportStage(detailed bool) (*exportStage, error) {
 
 func (s *exportStage) discardStage() { _ = os.RemoveAll(s.dir) }
 
-// isEmbeddableImage says whether data starts like a png, a jpeg, a gif or a webp: the kinds the page embeds (it sniffs the content, not the name).
+// maxStagedPixels is the largest picture (width times height) the export decodes: a screenshot is a few million pixels, and a small file can declare a size far
+// beyond that, which decoding would allocate.
+const maxStagedPixels = 16 << 20
+
+// isEmbeddableImage says whether data is a png, a jpeg or a gif that decodes completely: the kinds the standard library can read. A file that only starts with a
+// signature, or whose header is fine and whose data is not, does not pass; neither does a picture of more than maxStagedPixels. A webp is not staged: the
+// standard library has no webp decoder and the engine saves screenshots as png.
 func isEmbeddableImage(data []byte) bool {
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")), bytes.HasPrefix(data, []byte("\xff\xd8\xff")), bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		return true
-	case len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
-		return true
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "png" && format != "jpeg" && format != "gif") {
+		return false
 	}
-	return false
+	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxStagedPixels {
+		return false
+	}
+	_, _, err = image.Decode(bytes.NewReader(data))
+	return err == nil
 }
 
-// stageImage copies the file at real into the folder under shown when the page would embed it: a png, jpeg, gif or webp by its content, within the renderer's limit for
+// foldName is the key of a shown name for the comparison of two names: two names that differ only by case are one name, because on a case-insensitive file
+// system (macOS, Windows) the private folder would hold one file for both and the page would draw one picture under the other's name.
+func foldName(shown string) string { return strings.ToLower(shown) }
+
+// stageImage copies the file at real into the folder under shown when the page would embed it: a png, jpeg or gif that decodes as far as its header, within the renderer's limit for
 // one image and for a page. The bytes are read from the file once it is open and checked to be a regular file with one name inside a root (internal/confined), so
 // what is copied is what was checked. Anything else is not copied, and the page shows its name.
 func (s *exportStage) stageImage(shown, real string, roots []string) {
-	if s.tried[shown] {
+	key := foldName(shown)
+	if s.tried[key] {
 		return
 	}
-	s.tried[shown] = true
+	s.tried[key] = true
 	fi, err := os.Lstat(real)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > htmlreport.MaxEmbedImageBytes || fi.Size() > s.left {
 		return
@@ -123,10 +140,12 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 					shown = rel
 				}
 			}
-			if other, taken := names[shown]; taken && other != real {
+			// names are compared without regard to case (see foldName): the first file keeps the name, a different file that would be shown under a name that
+			// differs only by case is taken out, so every kept path stands for its own file on any file system
+			if other, taken := names[foldName(shown)]; taken && other != real {
 				return "", false
 			}
-			names[shown] = real
+			names[foldName(shown)] = real
 			if embeds {
 				stage.stageImage(shown, real, roots)
 			}

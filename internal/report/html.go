@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,8 +139,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		Skipped      bool           `json:"skipped"`
 		DurMs        int64          `json:"dur_ms"`
 		Error        string         `json:"error,omitempty"`
-		Crash        string         `json:"crash,omitempty"` // why the app died, one line (--crash-evidence)
-		Files        []string       `json:"files,omitempty"` // text artifacts (crash text, device log), shown as links
+		Crash        string         `json:"crash,omitempty"`      // why the app died, one line (--crash-evidence)
+		Files        []string       `json:"files,omitempty"`      // text artifacts (crash text, device log), shown as links
+		FileHrefs    []string       `json:"file_hrefs,omitempty"` // the link of each of Files (fileHref), in the same order
 		Shots        []string       `json:"shots,omitempty"`
 		FrameNotes   []string       `json:"frame_notes,omitempty"` // where each frame came from: the device screen, or the app surface only and what that leaves out (FP-278)
 		Tags         []string       `json:"tags,omitempty"`
@@ -196,6 +198,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 			}
 			if ext := strings.ToLower(filepath.Ext(art)); ext == ".txt" || ext == ".log" {
 				rj.Files = append(rj.Files, shown) // text is a link, not an image
+				rj.FileHrefs = append(rj.FileHrefs, fileHref(shown))
 			} else {
 				rj.Shots = append(rj.Shots, shot(shown, embed))
 			}
@@ -459,7 +462,7 @@ function render(results) {
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
-    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
+    const filesHtml = (r.files||[]).map((f, i) => '<div class="error-msg"><a href="'+escHtml((r.file_hrefs||[])[i]||'')+'">'+escHtml(f)+'</a></div>').join('');
     const frameNotesHtml = (r.frame_notes||[]).map(n => '<div class="frame-note">'+escHtml(n)+'</div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>'+frameNotesHtml : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
@@ -582,4 +585,16 @@ func FrameLine(f runner.Frame) string {
 		return name + ": the app surface only: " + f.Note
 	}
 	return name + ": the app surface only (the keyboard, the status bar and system dialogs are not in it)"
+}
+
+// fileHref is the address a report's link to a text file of a run gets: the path, percent-encoded, as a relative or an absolute path and never as an address with a
+// scheme or a host. A name that starts like one (`javascript:alert(1)`, `C:\\logs\\a.txt`, `//host/share`) gets "./" in front of it, so a click goes to a file, not
+// to a script or another server. (The page used encodeURI, which leaves the scheme of such a name in place.)
+func fileHref(name string) string {
+	p := (&url.URL{Path: name}).EscapedPath()
+	first, _, _ := strings.Cut(p, "/")
+	if strings.HasPrefix(p, "//") || strings.Contains(first, ":") {
+		return "./" + p
+	}
+	return p
 }

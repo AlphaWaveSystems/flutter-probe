@@ -107,3 +107,49 @@ func TestHTMLReport_DataCannotEndTheScript(t *testing.T) {
 		}
 	}
 }
+
+// A link to a text file of a run is a path, never an address with a scheme or a host: a file name that looks like one ("javascript:...", a Windows drive, "//host/x")
+// gets "./" in front of it, and ordinary names are encoded as paths.
+func TestHTMLReport_FileLinksAreNeverAddressesWithASchemeOrAHost(t *testing.T) {
+	for name, want := range map[string]string{
+		"javascript:alert(1)":     "./javascript:alert%281%29",
+		"JaVaScRiPt:alert(1)":     "./JaVaScRiPt:alert%281%29",
+		"  javascript:alert(1)":   "./%20%20javascript:alert%281%29",
+		"\tjavascript:alert(1)":   "./%09javascript:alert%281%29",
+		"data:text/html,<script>": "./data:text/html,%3Cscript%3E",
+		"C:\\logs\\a.txt":         "./C:%5Clogs%5Ca.txt",
+		"//evil.example/x.txt":    ".///evil.example/x.txt",
+		"https://evil.example/x":  "./https://evil.example/x",
+		"reports/crash.txt":       "reports/crash.txt",
+		"reports/a b#c?d.txt":     "reports/a%20b%23c%3Fd.txt",
+		"/var/log/app.log":        "/var/log/app.log",
+		"sub/dir/with:colon.txt":  "sub/dir/with:colon.txt",
+		"crash.txt":               "crash.txt",
+		"ünï/日本.log":              "%C3%BCn%C3%AF/%E6%97%A5%E6%9C%AC.log",
+	} {
+		got := report.FileHref(name)
+		if got != want {
+			t.Errorf("FileHref(%q) = %q, want %q", name, got, want)
+		}
+		if strings.HasPrefix(strings.ToLower(strings.TrimLeft(got, " \t\r\n")), "javascript:") || strings.HasPrefix(got, "//") {
+			t.Errorf("FileHref(%q) = %q is an address with a scheme or a host", name, got)
+		}
+	}
+}
+
+// The page carries the link of each text file next to its name, and the script uses it (it no longer builds one from the name).
+func TestHTMLReport_TextFileLinksComeFromTheReportNotTheScript(t *testing.T) {
+	results := []runner.TestResult{{TestName: "t", File: "a.probe", Error: errors.New("e"), Artifacts: []string{"javascript:alert(1).txt", "ok.log"}}}
+	h := &report.HTMLReport{ProjectName: "P", Now: fixedNow, Dir: t.TempDir()}
+	var buf bytes.Buffer
+	if err := h.Render(&buf, results, nil); err != nil {
+		t.Fatal(err)
+	}
+	page := buf.String()
+	if !strings.Contains(page, `"file_hrefs":["./javascript:alert%281%29.txt","ok.log"]`) {
+		t.Errorf("the page's data lacks the links: %.400q", page[strings.Index(page, "const RESULTS"):])
+	}
+	if strings.Contains(page, "encodeURI(f)") {
+		t.Error("the script still builds a link from the name with encodeURI")
+	}
+}
