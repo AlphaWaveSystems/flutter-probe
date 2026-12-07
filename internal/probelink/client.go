@@ -652,6 +652,11 @@ func (c *Client) ScreenshotInfo(ctx context.Context, name string) (ScreenshotInf
 	return screenshotInfo(ctx, c, name)
 }
 
+// ScreenshotInfoPrivate is ScreenshotInfo saved into dir as a file only the user can read (FP-314).
+func (c *Client) ScreenshotInfoPrivate(ctx context.Context, name, dir string) (ScreenshotInfo, error) {
+	return screenshotInfoPrivate(ctx, c, name, dir)
+}
+
 func (c *Client) DumpWidgetTree(ctx context.Context) (string, error) {
 	raw, err := c.Call(ctx, MethodDumpTree, nil)
 	if err != nil {
@@ -680,7 +685,7 @@ func (c *Client) VisibleSummary(ctx context.Context) (VisibleSummaryResult, erro
 }
 
 func (c *Client) SelectorBounds(ctx context.Context, sel SelectorParam) (BoundsResult, error) {
-	raw, err := c.Call(ctx, MethodSelectorBounds, SelectorBoundsParams{Selector: sel})
+	raw, err := c.Call(ctx, MethodSelectorBounds, SelectorBoundsParams{Selector: sel, All: true})
 	if err != nil {
 		return BoundsResult{}, err
 	}

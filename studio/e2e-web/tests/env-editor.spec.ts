@@ -1,7 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { openStudio, workspace } from "./helpers";
+import { openStudio, settingsReady, workspace } from "./helpers";
 
 // The environment editor of Settings (FP-270): one NAME=VALUE per line, saved under `environment:` in probe.yaml, shown again when Settings is
 // reopened, and refused with the reason (probe.yaml untouched) when a name is not a name. The workspace's probe.yaml is put back after each test.
@@ -59,7 +59,8 @@ test.describe("Settings environment editor", () => {
     await expect(page.locator("#settings-overlay")).toBeHidden();
     expect(fs.readFileSync(yamlPath, "utf8")).not.toContain("DROP");
     await page.click("#btn-settings");
-    await expect(page.locator("#settings-environment")).toHaveValue("KEEP=one"); // the load has filled the form
+    await settingsReady(page); // the form is off until the load has filled it, so the next fill cannot be overwritten by it
+    await expect(page.locator("#settings-environment")).toHaveValue("KEEP=one");
     await page.fill("#settings-environment", "");
     await page.click("#btn-settings-save");
     await expect(page.locator("#settings-overlay")).toBeHidden();

@@ -2,7 +2,7 @@ import { expect, Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fakeProvider } from "./ai-fake";
-import { openStudio, workspace } from "./helpers";
+import { openStudio, settingsReady, workspace } from "./helpers";
 
 // The AI form is a snapshot of probe.yaml: Save writes only what the person changed, takes the rest from the file as it is now, refuses a change
 // to a field that the file changed under the form, and the form shows what the file holds after a save. The page is the real Studio window code
@@ -71,6 +71,7 @@ test.describe("Settings AI form snapshot", () => {
       expect(readYaml()).toContain("model: from-editor");
       await page.click("#btn-settings-close");
       await page.click("#btn-settings");
+      await settingsReady(page);
       await expect(page.locator("#settings-ai-model")).toHaveValue("from-editor"); // reopening reloads the file
       await page.fill("#settings-ai-model", "mine");
       await page.click("#btn-settings-save");

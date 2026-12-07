@@ -863,7 +863,7 @@ pick **directly**, with your own key:
 ai:
   provider: anthropic                # openai | anthropic | local — required, no default
   api_key: ${ANTHROPIC_API_KEY}      # your own key; never sent to a FlutterProbe-operated service
-  redact:                            # black out these widgets before any screenshot leaves the device
+  redact:                            # black out these widgets in the screenshot the AI steps and --analyze send to the provider
     - selector: "#credit_card_field"
     - selector: "Account Balance"
 ```
