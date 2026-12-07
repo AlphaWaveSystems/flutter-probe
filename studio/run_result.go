@@ -58,7 +58,8 @@ func earlierFailures(res runner.TestResult, ws string) []AttemptNote {
 }
 
 // wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives,
-// on Android (the only platform crash evidence exists for), with crash evidence off, and no evidence came with the result.
+// on Android, with crash evidence off, and no evidence came with the result. An iOS simulator has crash evidence too (internal/runner/crash_sim.go), but this
+// hint is not shown for one yet.
 func wantsCrashHint(res runner.TestResult, platform device.Platform, evidenceOn bool) bool {
 	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && platform == device.PlatformAndroid && runner.IsConnectionLost(res.Error)
 }

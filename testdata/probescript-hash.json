@@ -241,6 +241,23 @@
     "comment": "#${a#b}"
   },
   {
+    "name": "a # inside a ${...} part after an id ends the id before the $",
+    "line": "  tap #a${x#y}",
+    "ids": [
+      "#a",
+      "#y"
+    ],
+    "comment": null
+  },
+  {
+    "name": "a { inside a ${...} part after an id ends the id before the $",
+    "line": "  tap #a${x{y}",
+    "ids": [
+      "#a"
+    ],
+    "comment": null
+  },
+  {
     "name": "a space inside a ${...} part is not a reference",
     "line": "  tap #${a b}",
     "ids": [],

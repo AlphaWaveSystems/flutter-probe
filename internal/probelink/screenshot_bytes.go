@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"os"
 )
 
 // ScreenshotBytesProvider is implemented by clients that can return one screenshot without writing it to the
@@ -80,11 +82,32 @@ type ScreenshotInfo struct {
 	// KeyboardInset is the height of the on-screen keyboard in logical pixels, 0 when none is up or the agent does not say. The agent's capture
 	// is the Flutter surface only, so a keyboard that is up is not in the picture.
 	KeyboardInset float64
+	// ViewWidth and ViewHeight are the Flutter view's size in logical pixels, 0 when the agent does not say (agents before 0.26.0): with the picture's
+	// own size they give the scale from a widget's bounds, which are logical, to the picture's pixels (FP-307).
+	ViewWidth, ViewHeight float64
 }
 
 // ScreenshotInfoProvider is implemented by clients that can say what the agent reported with a screenshot.
 type ScreenshotInfoProvider interface {
 	ScreenshotInfo(ctx context.Context, name string) (ScreenshotInfo, error)
+}
+
+// PrivateScreenshotProvider is implemented by clients that can save a capture into a folder the caller made and keeps private, as a file only the
+// user can read: the capture an ai.redact run makes before it is redacted, which must never sit in the report folder (FP-314).
+type PrivateScreenshotProvider interface {
+	ScreenshotInfoPrivate(ctx context.Context, name, dir string) (ScreenshotInfo, error)
+}
+
+// ErrNoPrivateCapture means the client cannot save a capture privately, so a run that must not leave an unredacted picture behind cannot use it.
+var ErrNoPrivateCapture = errors.New("this connection cannot save a screenshot privately")
+
+// ScreenshotPrivate takes the agent's screenshot of c into dir (a folder the caller made, mode 0700) as a 0600 file. A client that cannot is an
+// error: nothing is written to the report folder instead.
+func ScreenshotPrivate(ctx context.Context, c ProbeClient, name, dir string) (ScreenshotInfo, error) {
+	if p, ok := c.(PrivateScreenshotProvider); ok {
+		return p.ScreenshotInfoPrivate(ctx, name, dir)
+	}
+	return ScreenshotInfo{}, ErrNoPrivateCapture
 }
 
 // ScreenshotWithInfo takes the agent's screenshot of c. A client that is not a ScreenshotInfoProvider answers with the path only.
@@ -102,6 +125,14 @@ type rpcCaller interface {
 }
 
 func screenshotInfo(ctx context.Context, c rpcCaller, name string) (ScreenshotInfo, error) {
+	return screenshotInfoTo(ctx, c, name, screenshotDir, 0o644, 0o755)
+}
+
+func screenshotInfoPrivate(ctx context.Context, c rpcCaller, name, dir string) (ScreenshotInfo, error) {
+	return screenshotInfoTo(ctx, c, name, dir, 0o600, 0o700)
+}
+
+func screenshotInfoTo(ctx context.Context, c rpcCaller, name, dir string, fileMode, dirMode os.FileMode) (ScreenshotInfo, error) {
 	type params struct {
 		Name string `json:"name"`
 	}
@@ -114,7 +145,7 @@ func screenshotInfo(ctx context.Context, c rpcCaller, name string) (ScreenshotIn
 		return ScreenshotInfo{}, err
 	}
 	// The agent's path is never used as a host path as it is: see savedScreenshot.
-	path, err := savedScreenshot(result)
+	path, err := savedScreenshotTo(result, dir, fileMode, dirMode)
 	if err != nil {
 		return ScreenshotInfo{}, err
 	}
@@ -122,7 +153,15 @@ func screenshotInfo(ctx context.Context, c rpcCaller, name string) (ScreenshotIn
 	if inset < 0 || inset != inset { // a negative or NaN value from the agent is not a height
 		inset = 0
 	}
-	return ScreenshotInfo{Path: path, KeyboardInset: inset}, nil
+	return ScreenshotInfo{Path: path, KeyboardInset: inset, ViewWidth: sizeOrZero(result.LogicalWidth), ViewHeight: sizeOrZero(result.LogicalHeight)}, nil
+}
+
+// sizeOrZero is v when it is a usable size, and 0 (not known) for a zero, negative, NaN or infinite one.
+func sizeOrZero(v float64) float64 {
+	if !(v > 0) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
 }
 
 // SaveScreenshotBytes saves a PNG the host captured itself (the device's screen) in the screenshot folder under name, in a new file, and returns its

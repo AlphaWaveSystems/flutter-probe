@@ -181,7 +181,7 @@ func FuzzSaveStep(f *testing.F) {
 			}
 		}
 		// What the runner would fill in is never saved as typed: the only ${...} are the generated ones, and no <name> is left.
-		if envForm.MatchString(in.URL) || envForm.MatchString(in.Body) || varForm.MatchString(in.URL) || varForm.MatchString(in.Body) {
+		if envForm.MatchString(in.URL) || envForm.MatchString(in.Body) || varForm(in.URL) || varForm(in.Body) {
 			t.Fatalf("a request with an interpolation form was saved: %q %q", in.URL, in.Body)
 		}
 		for _, m := range envForm.FindAllString(call.URL+"\x00"+call.Body, -1) {

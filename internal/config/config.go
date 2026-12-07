@@ -207,7 +207,7 @@ func (c AIConfig) Configured() bool {
 }
 
 // RedactRule identifies a widget whose on-screen bounding box is blacked out
-// in the screenshot before it's sent to an AI provider for a "with ai" assertion.
+// in the screenshot that the AI steps (`with ai`, the defects check, `read with ai`) and --analyze send to a provider.
 type RedactRule struct {
 	Selector string `yaml:"selector"` // ProbeScript selector text, e.g. "#credit_card_field" or "Card Number"
 }
@@ -249,7 +249,7 @@ type DefaultsConfig struct {
 	GrantPermissionsOnClear bool          `yaml:"grant_permissions_on_clear"` // auto-grant all permissions after clear app data
 	DisableAnimations       bool          `yaml:"disable_animations"`         // set timeDilation to 0.001 (animations end within a frame); 0 is not a valid Flutter value
 	Match                   string        `yaml:"match"`                      // text matching: "exact" (default, case-sensitive substring), "loose" (fold case, accents, apostrophes, whitespace) or "whole" (the selector text must equal the whole text of the widget, like Maestro; a step's own `exact`/`regex` wins). Overridden by --match-loose / --match-whole.
-	CrashEvidence           bool          `yaml:"crash_evidence"`             // when a step loses its connection and the app died (Android), keep why: the exit reason and the crash text, masked, as one line for the failed test. --crash-evidence turns it on for a run. Off by default
+	CrashEvidence           bool          `yaml:"crash_evidence"`             // when a step loses its connection and the app died (Android, iOS simulator), keep why: the exit reason and the crash text, masked, as one line for the failed test. --crash-evidence turns it on for a run. Off by default
 	ClearDataBeforeEachTest bool          `yaml:"clear_data_before_each_test"` // wipe the app's data and relaunch before every test, so each starts from a clean state (default: off). Asked once per run, like `clear app data`: --yes, or "clear-data-without-asking" on a simulator or emulator (`probe prefs`), answers it. Overridden by --clear-data-before-each-test.
 	CloseKeyboard           bool          `yaml:"close_keyboard_before_action"` // tap, long press, double tap and type into close the on-screen keyboard first when the target lies under it, instead of failing the step (default: off, the step fails and says the target is under the keyboard). Overridden by --close-keyboard-before-action.
 	ScreenshotSource        string        `yaml:"screenshot_source"`          // what screenshots show: auto (default: the device's whole screen for `take screenshot` and the failure frame on a local simulator or emulator, the Flutter surface elsewhere; `compare screenshot` keeps the surface), device or app (the Flutter surface only). Overridden by --screenshot-source (FP-278)
@@ -626,7 +626,7 @@ tools:
 # ai:
 #   provider: anthropic                # openai | anthropic | local — required, no default
 #   api_key: ${ANTHROPIC_API_KEY}      # or OPENAI_API_KEY for provider: openai; not used for provider: local
-#   redact:                            # black out these widgets before any screenshot leaves the device
+#   redact:                            # black out these widgets in the screenshot the AI steps and --analyze send to the provider
 #     - selector: "#credit_card_field"
 #
 # provider: local — nothing leaves the device/host at all. Points at any OpenAI-compatible
