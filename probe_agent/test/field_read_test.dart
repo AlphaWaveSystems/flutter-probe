@@ -754,7 +754,9 @@ void main() {
       final a = await _field(tester, 'a');
       expect(a['error'], isNull);
       expect(a['hasError'], false);
-      expect(_supports(a), contains('error')); // its own isError flag, which is off
+      // The group draws an error and the checkbox's own isError flag is off: "no error" would be a wrong answer, so the error is unsupported (FP-326 review).
+      expect(_supports(a), isNot(contains('error')));
+      expect(_unsupported(a)['error'], contains('has an error'));
       expect(jsonEncode(a), isNot(contains('Pick at least one')));
       final sw = await _field(tester, 's');
       expect(sw['error'], isNull);
@@ -1673,7 +1675,9 @@ void main() {
       expect(got['flag']!['error'], isNull); // a flag has no text
       expect(_supports(got['flag']!), contains('error'));
       expect(got['plain']!['hasError'], false);
-      expect(_supports(got['plain']!), contains('error'));
+      // not flagged, in a group that has an error: unsupported, never "no error" (the group draws it)
+      expect(_supports(got['plain']!), isNot(contains('error')));
+      expect(_unsupported(got['plain']!)['error'], contains('has an error'));
       for (final id in ['bare', 'sw', 'radio']) {
         expect(_supports(got[id]!), isNot(contains('error')), reason: id);
         expect(_unsupported(got[id]!)['error'], contains('several inputs'),
@@ -1867,5 +1871,218 @@ void main() {
     }
     expect(printed, isEmpty);
     expect(debugged, isEmpty);
+  });
+
+  // FP-326 review: what backs the value of a generic FormField, and what a checkbox in a group may answer.
+  group(
+      'a generic FormField returns its value only when the screen shows it (hidden inputs)',
+      () {
+    // The hidden input of a PIN field: an EditableText that holds the digits, and other widgets that draw dots.
+    Widget pin(Widget input) => FormField<String>(
+          key: const ValueKey('pin'),
+          initialValue: '4821',
+          builder: (state) => Stack(children: [input, const Text('••••')]),
+        );
+    TextField field({TextStyle? style}) => TextField(
+        style: style, controller: TextEditingController(text: '4821'));
+
+    final hidden = <String, Widget Function()>{
+      'an Opacity at 0': () => pin(Opacity(opacity: 0, child: field())),
+      'an AnimatedOpacity at 0': () => pin(AnimatedOpacity(
+          opacity: 0, duration: const Duration(seconds: 1), child: field())),
+      'a FadeTransition at 0': () => pin(FadeTransition(
+          opacity: const AlwaysStoppedAnimation<double>(0), child: field())),
+      'a fully transparent text colour': () =>
+          pin(field(style: const TextStyle(color: Colors.transparent))),
+      'a fully transparent foreground paint': () => pin(field(
+          style:
+              TextStyle(foreground: Paint()..color = const Color(0x00123456)))),
+      'an Opacity at 0 far above the field': () =>
+          Opacity(opacity: 0, child: _deep(5, pin(field()))),
+    };
+    for (final e in hidden.entries) {
+      testWidgets('${e.key}: the value is unsupported and not returned',
+          (tester) async {
+        await _show(tester, e.value());
+        final f = await _field(tester, 'pin');
+        expect(f['value'], isNull);
+        expect(f['obscured'], false);
+        expect(_supports(f), isNot(contains('value')));
+        expect(_unsupported(f)['value'], contains('faded to nothing'));
+        expect(jsonEncode(f), isNot(contains('4821')));
+      });
+    }
+
+    final shown = <String, Widget Function()>{
+      'an Opacity at 1': () => pin(Opacity(opacity: 1, child: field())),
+      'an Opacity at 0.5': () => pin(Opacity(opacity: 0.5, child: field())),
+      'an opaque text colour': () =>
+          pin(field(style: const TextStyle(color: Colors.black))),
+      'a nearly transparent text colour': () =>
+          pin(field(style: const TextStyle(color: Color(0x01000000)))),
+      'no text style': () => pin(field()),
+    };
+    for (final e in shown.entries) {
+      testWidgets('${e.key}: the value is returned (the screen shows it)',
+          (tester) async {
+        await _show(tester, e.value());
+        final f = await _field(tester, 'pin');
+        expect(f['value'], '4821');
+        expect(_supports(f), contains('value'));
+      });
+    }
+
+    // The same shapes with a FormField that holds a bare EditableText (no TextField): the generic FormField itself is the field.
+    EditableText raw({TextStyle? style}) => EditableText(
+          controller: TextEditingController(text: '4821'),
+          focusNode: FocusNode(),
+          style: style ?? const TextStyle(color: Colors.black),
+          cursorColor: Colors.black,
+          backgroundCursorColor: Colors.grey,
+        );
+    final rawHidden = <String, Widget Function()>{
+      'an Opacity at 0': () => pin(Opacity(opacity: 0, child: raw())),
+      'a transparent text colour': () =>
+          pin(raw(style: const TextStyle(color: Colors.transparent))),
+    };
+    for (final e in rawHidden.entries) {
+      testWidgets('a bare EditableText under a generic FormField, ${e.key}: not returned',
+          (tester) async {
+        await _show(tester, e.value());
+        final f = await _field(tester, 'pin');
+        expect(f['kind'], 'form_field');
+        expect(f['value'], isNull);
+        expect(_supports(f), isNot(contains('value')));
+        expect(_unsupported(f)['value'], contains('faded to nothing'));
+        expect(jsonEncode(f), isNot(contains('4821')));
+      });
+    }
+    testWidgets('a bare EditableText under a generic FormField, opaque: returned',
+        (tester) async {
+      await _show(tester, pin(raw()));
+      final f = await _field(tester, 'pin');
+      expect(f['kind'], 'form_field');
+      expect(f['value'], '4821');
+    });
+
+    testWidgets(
+        'an EditableText whose text is not the form state\'s value (a prefix or a longer text) does not back it',
+        (tester) async {
+      EditableText text(String t) => EditableText(
+            controller: TextEditingController(text: t),
+            focusNode: FocusNode(),
+            style: const TextStyle(color: Colors.black),
+            cursorColor: Colors.black,
+            backgroundCursorColor: Colors.grey,
+          );
+      await _show(
+          tester,
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            FormField<String>(
+              key: const ValueKey('short'),
+              initialValue: '12',
+              builder: (s) => text('1234'),
+            ),
+            FormField<String>(
+              key: const ValueKey('long'),
+              initialValue: '1234',
+              builder: (s) => text('12'),
+            ),
+          ]));
+      for (final id in ['short', 'long']) {
+        final f = await _field(tester, id);
+        expect(f['kind'], 'form_field', reason: id);
+        expect(f['value'], isNull, reason: id);
+        expect(_supports(f), isNot(contains('value')), reason: id);
+        expect(_unsupported(f)['value'], contains('no visible EditableText'),
+            reason: id);
+      }
+    });
+  });
+
+  testWidgets(
+      'a FormField remembered by its key stays secret when its element is replaced and its builder shows a visible input on a new controller',
+      (tester) async {
+    final mount = ValueNotifier<int>(0);
+    await _show(
+        tester,
+        ValueListenableBuilder<int>(
+          valueListenable: mount,
+          builder: (c, m, _) => KeyedSubtree(
+            key: ValueKey('mount$m'),
+            // FormField<int>, not <String>: the key memory of `isSecretEditable` only looks for a FormField<String>. (The write of the field's own key in
+            // `isSecretField` is not shown necessary by this test: the memory by element answers first, and no shape I could build removed that one
+            // and kept the other; it stays as defence in depth.)
+            child: FormField<int>(
+              key: const ValueKey('pw'),
+              initialValue: 4821,
+              builder: (s) => m == 0
+                  ? TextField(
+                      obscureText: true,
+                      controller: TextEditingController(text: '4821'))
+                  : TextField(controller: TextEditingController(text: '4821')),
+            ),
+          ),
+        ));
+    final seen = await _field(tester, 'pw');
+    expect(seen['obscured'], true);
+    mount.value = 1; // a new element for the FormField, the same ValueKey
+    await tester.pump();
+    final after = await _field(tester, 'pw');
+    expect(after['obscured'], true);
+    expect(after['value'], isNull);
+    expect(jsonEncode(after), isNot(contains('4821')));
+  });
+
+  group('a checkbox in a group FormField', () {
+    Widget group({required String? error, bool flagged = false}) =>
+        FormField<bool>(
+          validator: (_) => error,
+          autovalidateMode: AutovalidateMode.always,
+          builder: (s) => Column(mainAxisSize: MainAxisSize.min, children: [
+            Checkbox(
+                key: const ValueKey('a'),
+                value: false,
+                isError: flagged,
+                onChanged: (_) {}),
+            Checkbox(key: const ValueKey('b'), value: false, onChanged: (_) {}),
+            if (s.hasError) Text(s.errorText!),
+          ]),
+        );
+
+    testWidgets(
+        'the group shows an error and the checkbox is not flagged: its error is unsupported, never "no error"',
+        (tester) async {
+      await _show(tester, group(error: 'Pick at least one'));
+      for (final id in ['a', 'b']) {
+        final f = await _field(tester, id);
+        expect(f['hasError'], false, reason: id);
+        expect(f['error'], isNull, reason: id);
+        expect(_supports(f), isNot(contains('error')), reason: id);
+        expect(_unsupported(f)['error'],
+            contains('several inputs and has an error'),
+            reason: id);
+        expect(jsonEncode(f), isNot(contains('Pick at least one')), reason: id);
+      }
+    });
+
+    testWidgets('the group has no error: "no error" is true and supported',
+        (tester) async {
+      await _show(tester, group(error: null));
+      final f = await _field(tester, 'a');
+      expect(f['hasError'], false);
+      expect(_supports(f), contains('error'));
+    });
+
+    testWidgets(
+        'a flagged checkbox (isError) in a group with an error really has one: supported, hasError true',
+        (tester) async {
+      await _show(tester, group(error: 'Pick at least one', flagged: true));
+      final a = await _field(tester, 'a');
+      expect(a['hasError'], true);
+      expect(_supports(a), contains('error'));
+      final b = await _field(tester, 'b'); // the other one is not flagged
+      expect(_supports(b), isNot(contains('error')));
+    });
   });
 }

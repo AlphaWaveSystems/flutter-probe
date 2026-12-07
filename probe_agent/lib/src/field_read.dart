@@ -251,6 +251,9 @@ Map<String, dynamic> readField(
   final formElement = _formFieldOf(input);
   var formState = formElement == null ? null : _stateOf(formElement);
   final inGroup = formElement != null && _inputsBelow(formElement) > 1;
+  // What the group around this input says, before it is set aside: an input that cannot read an error of its own must not answer "none" while the
+  // group draws one (see the error check below).
+  final groupHasError = inGroup && _stateOf(formElement)?.hasError == true;
   // A FormField that holds several inputs is the error of the group, not of this input: the input answers with its own error only (the error of
   // its decoration, the isError flag of a checkbox), and an input that has no error of its own has none to read.
   if (inGroup) formState = null;
@@ -340,8 +343,21 @@ Map<String, dynamic> readField(
                 'its own; name the group by its #id'
             : 'a ${widget.runtimeType} with no decoration and no enclosing FormField has no error to read');
   }
-  final hasError = error != null ||
-      (isCheckbox && _member<bool>(() => (widget as dynamic).isError) == true);
+  final flagged =
+      isCheckbox && _member<bool>(() => (widget as dynamic).isError) == true;
+  // A checkbox in a group whose FormField has an error: the group draws that error (its text, or a red border around the checkboxes), and a checkbox
+  // that is not flagged cannot tell whose it is. "No error" would be a wrong answer, so the error of this input is unsupported then. A flagged
+  // checkbox (`isError`) really has an error, and says so.
+  if (isCheckbox &&
+      groupHasError &&
+      !flagged &&
+      !unsupported.containsKey('error')) {
+    no(
+        'error',
+        'the FormField around it holds several inputs and has an error, which belongs to the group and is not this checkbox\'s (its isError flag is off), '
+            'so "no error" would not be what the screen shows; name the group by its #id');
+  }
+  final hasError = error != null || flagged;
   if (widget is TextField && widget.decoration == null) {
     // With or without a FormField around it (a TextFormField with `decoration: null`): only the error can still come from the form state.
     for (final p in const ['hint', 'label', 'helper', 'counter']) {
@@ -372,6 +388,13 @@ Map<String, dynamic> readField(
   if (obscured) {
     no('value',
         'the field is obscured, or was at an earlier read, so its value is never returned');
+  } else if (isTextInput &&
+      editables.isNotEmpty &&
+      _paintedInvisible(editables.first)) {
+    // A text field the app fades to nothing or paints in transparent text (the hidden input of a PIN field, whose digits are drawn as dots by other
+    // widgets): its text is not what is on screen, so it is not returned.
+    no('value',
+        'the EditableText of this ${widget.runtimeType} is faded to nothing or has transparent text, so its text is not what is on screen');
   } else if (isTextInput && editables.isNotEmpty) {
     value = (editables.first.widget as EditableText).controller.text;
   } else if (widget is DropdownButtonFormField) {
@@ -384,12 +407,17 @@ Map<String, dynamic> readField(
     // obscured, that shows the very text of the form state.
     final stateText = formState?.value?.toString() ?? '';
     String? shown;
+    var hiddenInput = false;
     for (final e in editables) {
       final w = e.widget as EditableText;
-      if (shown == null &&
-          !w.obscureText &&
-          w.controller.text == stateText &&
-          shownOf(e)) shown = w.controller.text;
+      if (shown != null || w.controller.text != stateText || !shownOf(e)) {
+        continue;
+      }
+      if (_paintedInvisible(e)) {
+        hiddenInput = true;
+      } else {
+        shown = w.controller.text;
+      }
     }
     if (formState == null) {
       no('value', 'there is no FormFieldState to read the value of');
@@ -401,6 +429,9 @@ Map<String, dynamic> readField(
           editables.isEmpty
               ? 'this ${widget.runtimeType} draws its value itself: no EditableText below it shows the value of its form state, so what is '
                   'on screen cannot be read from it; read the text it shows instead'
+              : hiddenInput
+              ? 'the EditableText below this ${widget.runtimeType} that holds the text of its form state is faded to nothing or has transparent text, so '
+                  'its text is not what is on screen'
               : 'no visible EditableText below this ${widget.runtimeType} shows the value of its form state, so the value is not what is on screen');
     }
   } else {
@@ -451,6 +482,41 @@ Map<String, dynamic> readField(
     'value': value,
     'obscured': obscured,
   });
+}
+
+/// An EditableText that is built, laid out and in no hidden subtree, but that the screen does not show: under an Opacity (or an AnimatedOpacity, which builds a
+/// FadeTransition) at zero, or with text painted fully transparent (the usual hidden input of a PIN field: the digits are drawn as dots by other
+/// widgets). `shownOf` is the rule every selector uses and is not changed; this is the further question the value of a field must pass.
+///
+/// What it does not look for, so that "visible" is not taken for more than it is: an EditableText covered by another widget, clipped away, painted in
+/// the colour of its background, or in a very small font.
+bool _paintedInvisible(Element editable) {
+  final w = editable.widget as EditableText;
+  final c = w.style.color;
+  // ignore: deprecated_member_use
+  if (c != null && ((c.value >> 24) & 0xFF) == 0) return true;
+  final fg = w.style.foreground;
+  if (fg != null) {
+    // ignore: deprecated_member_use
+    if (((fg.color.value >> 24) & 0xFF) == 0) return true;
+  }
+  var hidden = false;
+  editable.visitAncestorElements((a) {
+    final x = a.widget;
+    double? opacity;
+    if (x is Opacity) {
+      opacity = x.opacity;
+    } else if (x is FadeTransition) {
+      // An AnimatedOpacity builds a FadeTransition, so it is seen here, at the opacity it has now.
+      opacity = x.opacity.value;
+    }
+    if (opacity != null && opacity <= 0) {
+      hidden = true;
+      return false;
+    }
+    return true;
+  });
+  return hidden;
 }
 
 /// The one place that makes an answer keep its word: a property that `unsupported` names is not in `supports` and reads as nothing (null, and
