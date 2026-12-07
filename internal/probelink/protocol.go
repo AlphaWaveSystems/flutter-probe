@@ -71,6 +71,11 @@ type TapParams struct {
 // SelectorBoundsParams requests a widget's on-screen bounding box.
 type SelectorBoundsParams struct {
 	Selector SelectorParam `json:"selector"`
+	// All asks for the count and the box of every match (probe_agent 0.35.0 and later). A caller that does not send it is answered with the first
+	// box when the selector matches one widget, and with an error when it matches several: the CLI before 0.35.0 covers the first box only and
+	// ignores every other field, so it must not be given the first box of several (FP-314). The CLI from 0.35.0 always sends it, for every use of
+	// the call, and reads the first match from X, Y, Width and Height as before. An older agent ignores the field.
+	All bool `json:"all,omitempty"`
 }
 
 // TypeParams enters text into a widget.
@@ -171,6 +176,10 @@ type ScreenshotResult struct {
 	// made; 0 or absent when no keyboard is up, or from an agent that predates the field (FP-278). The agent's capture is the Flutter surface
 	// only, so a keyboard that is up is not in the picture.
 	KeyboardInset float64 `json:"keyboardInset,omitempty"`
+	// LogicalWidth and LogicalHeight are the size of the Flutter view in logical pixels, the unit a widget's bounds (probe.selector_bounds) are in:
+	// the picture's pixel size over them is the scale between the two (FP-307). Agents before 0.26.0 do not send them.
+	LogicalWidth  float64 `json:"logicalWidth,omitempty"`
+	LogicalHeight float64 `json:"logicalHeight,omitempty"`
 }
 
 // MockParam registers an HTTP mock.
@@ -362,6 +371,9 @@ func (r *VisibleSummaryResult) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// CodeWidgetNotFound is the error code of the agent for a selector that matches nothing.
+const CodeWidgetNotFound = -32001
+
 // BoundsResult is a widget's on-screen pixel bounding box (top-left origin).
 // Used to redact a widget's region from a screenshot before it's sent to an
 // AI provider for a "with ai" assertion.
@@ -370,6 +382,35 @@ type BoundsResult struct {
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
+	// Count is how many widgets the selector matches, and Matches the box of each of them (up to a cap), sent by probe_agent 0.35.0 and later. X, Y,
+	// Width and Height are the first match, as they always were. An agent that does not send them leaves both unset: the host then does not know
+	// whether there is more than one match (FP-314).
+	Count   int         `json:"count,omitempty"`
+	Matches []BoundsBox `json:"matches,omitempty"`
+}
+
+// BoundsBox is one widget's box in logical pixels.
+type BoundsBox struct {
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+// UnmarshalJSON reads a box only when all four numbers are there. A box with a missing field would decode to zeros, and a zero size is a widget that has
+// nothing on screen: a malformed answer must fail the redaction, never read as a widget with nothing to hide (FP-314).
+func (b *BoundsBox) UnmarshalJSON(data []byte) error {
+	var f map[string]*float64
+	if err := json.Unmarshal(data, &f); err != nil {
+		return err
+	}
+	for _, k := range []string{"x", "y", "width", "height"} {
+		if f[k] == nil {
+			return fmt.Errorf("a match box of the agent's answer has no %q", k)
+		}
+	}
+	b.X, b.Y, b.Width, b.Height = *f["x"], *f["y"], *f["width"], *f["height"]
+	return nil
 }
 
 // DeviceActionParams handles device-level actions.

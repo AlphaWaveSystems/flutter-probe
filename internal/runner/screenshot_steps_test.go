@@ -52,7 +52,7 @@ func parseShotStep(t *testing.T, line string) parser.Step {
 
 func shotExecutor(t *testing.T, dir, shot string) (*Executor, *fakeAIClient) {
 	t.Helper()
-	client := &fakeAIClient{screenshotPath: shot, bounds: probelink.BoundsResult{X: 0, Y: 0, Width: 5, Height: 5}}
+	client := &fakeAIClient{screenshotPath: shot, bounds: probelink.BoundsResult{X: 0, Y: 0, Width: 5, Height: 5}, viewW: 10, viewH: 10} // the 10x10 shot is at a ratio of 1
 	e := NewExecutor(client, nil, nil, 5*time.Second, false)
 	e.SetVisual(&visual.Comparator{
 		ProjectDir:  dir,
