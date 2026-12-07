@@ -563,7 +563,8 @@ func TestLintProblemsKnowsTheNamesOfTheEnvironmentBox(t *testing.T) {
 	defer func() { envIsSet = old }()
 	a, file := lintWorkspace(t)
 	ws := filepath.Dir(filepath.Dir(file))
-	yaml := "project:\n  app: com.example.app\nenvironment:\n  FROM_THE_BOX: one\n  EMPTY_IN_THE_BOX: \"\"\n"
+	const boxValue, twinValue = "BOX-VALUE-must-not-appear-41d9", "TWIN-VALUE-must-not-appear-6a3f"
+	yaml := "project:\n  app: com.example.app\nenvironment:\n  FROM_THE_BOX: " + boxValue + "\n  EMPTY_IN_THE_BOX: \"\"\n  IN_NEITHER_TWIN: " + twinValue + "\n"
 	if err := os.WriteFile(filepath.Join(ws, "probe.yaml"), []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -581,9 +582,17 @@ func TestLintProblemsKnowsTheNamesOfTheEnvironmentBox(t *testing.T) {
 	if len(env) != 1 || env[0].Line != 5 || !strings.Contains(env[0].Message, "${IN_NEITHER} is not set") {
 		t.Fatalf("environment problems = %+v, want one warning, for IN_NEITHER on line 5", env)
 	}
-	for _, p := range env {
-		if strings.Contains(p.Message, "one") && strings.Contains(p.Message, "FROM_THE_BOX") {
-			t.Errorf("a box name or value is in a message: %q", p.Message)
+	// No value of the box is in any message of the answer, whatever its source, and no name of the box is in the one warning (it is about another name).
+	for _, p := range res.Problems {
+		for _, v := range []string{boxValue, twinValue} {
+			if strings.Contains(p.Message, v) {
+				t.Errorf("a value of the Environment box is in a message: %q", p.Message)
+			}
+		}
+	}
+	for _, n := range []string{"FROM_THE_BOX", "EMPTY_IN_THE_BOX", "IN_NEITHER_TWIN"} {
+		if strings.Contains(env[0].Message, n) {
+			t.Errorf("the box name %s is in the warning about another name: %q", n, env[0].Message)
 		}
 	}
 }
