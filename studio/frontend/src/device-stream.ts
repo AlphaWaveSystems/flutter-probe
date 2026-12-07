@@ -10,8 +10,9 @@
 import { EventsOn } from "../wailsjs/runtime/runtime";
 import { GetDeviceView, GetWidgetTree } from "../wailsjs/go/main/App";
 import { mountDeviceView, selectorFor } from "./device-view";
+import type { StepTarget } from "./device-view/insertStep";
 import { capsNote } from "./device-view/capsNote";
-import type { DeviceViewHandle, DeviceNode } from "./device-view";
+import type { DevicePick, DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
 
 // Two frame sources. By default the backend's streamLoop pushes `device:frame` events (above). When Studio runs with
@@ -94,6 +95,21 @@ export function onElementSelected(fn: (selector: string | null) => void): void {
   selectionHandler = fn;
 }
 
+let pickHandler: ((t: StepTarget | null) => void) | null = null;
+export function onStepTarget(fn: (t: StepTarget | null) => void): void {
+  pickHandler = fn;
+}
+
+function onPick(p: DevicePick | null): void {
+  if (!p) {
+    pickHandler?.(null);
+    return;
+  }
+  let selector = p.node ? selectorFor(p.node) : null;
+  if (selector !== null && CONTROL_CHARS.test(selector)) selector = null;
+  pickHandler?.({ selector, ...(p.scope ? { scope: p.scope } : {}), xPct: p.xPct, yPct: p.yPct });
+}
+
 function onSelect(node: DeviceNode): void {
   const selector = selectorFor(node);
   if (CONTROL_CHARS.test(selector)) {
@@ -141,6 +157,7 @@ async function mountSharedView(): Promise<boolean> {
     url: info.url,
     token: info.token,
     onSelect,
+    onPick,
     onHello: (h) => {
       // The hub's capabilities for this device: say what is off so a read-only view is not mistaken for a broken one.
       capsText = capsNote(h.caps);

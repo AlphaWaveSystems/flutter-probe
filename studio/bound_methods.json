@@ -707,6 +707,22 @@
    ]
   },
   {
+   "method": "CheckStepInsert",
+   "category": "ui",
+   "does": "Says whether a ProbeScript text is another text plus exactly one given step, as the parser reads both (every other step the same, in the same body); reads nothing.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [],
+   "confirm": "none",
+   "tests": [
+    "TestCheckStepInsertAcceptsOnlyTheFileBeforePlusTheOneStep",
+    "TestInsertPlacesFixtureThroughTheCheck",
+    "TestEveryStepFormIsAStepForTheCheck"
+   ]
+  },
+  {
    "method": "LintProblems",
    "category": "readsWorkspace",
    "does": "Checks an open file's editor text with the rules of `probe lint`; reads project files.",
