@@ -19,6 +19,7 @@ diff** is `docs/compat/catalog.json` between the two releases. Anything not in o
 - **Tool requirements:** not assessed. The 3.50.0 values in the entry below stay the reference.
 - **Fixture suite on 3.50.2:** not run. **Assessed:** no.
 - **Why this entry exists:** the 0.34.0 release preparation noticed a newer stable release than the newest entry of this log (the standing rule: whoever touches the repo and notices one records it before finishing). The entry records the release; the assessment above is still open, and so is the one of 3.50.1.
+- **Re-checked for the 0.35.0 release preparation (2026-12-07):** the manifest (`releases_macos.json`) still names 3.50.2 (hash `7ba05ddf9b7af365a5d690bd7c42718d74a17a75`, Dart 3.14.2) as the current stable release, and no stable release newer than 3.50.2 is in the part of the manifest that was read (it runs newest first, from 2026-12-04 back to about 2026-04-30; the rest of the file was not read). The latest stable Dart SDK is 3.14.2, dated 2026-12-01 (`https://storage.googleapis.com/dart-archive/channels/stable/release/latest/VERSION`). So there is no new entry for 0.35.0: the open items above (the 3.50.1 and 3.50.2 assessment, the catalog, the fixture suite on 3.50.x) are unchanged and still open. The catalog was not regenerated: it is stamped from 3.50.0 and the installed SDK is 3.44.8, older than the stamp, so a regeneration would move the stamp backwards.
 
 ## Flutter 3.50.1 (stable) with Dart 3.14.0
 

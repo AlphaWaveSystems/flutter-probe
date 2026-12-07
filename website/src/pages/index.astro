@@ -189,20 +189,18 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   </section>
   <div class="divider"></div>
 
-  <!-- New in this release: shown only while the released version is 0.34.x, so it cannot go stale -->
-  {version.startsWith('0.34.') && (
+  <!-- New in this release: shown only while the released version is 0.35.x, so it cannot go stale -->
+  {version.startsWith('0.35.') && (
   <Fragment>
   <section class="sec" id="new" aria-labelledby="new-h">
-    <div class="sec-h"><h2 id="new-h">New in 0.34</h2><p>Close to Maestro's step set, and steps that fail when a person could not have done them. <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/tag/v0.34.0">Release notes</a></p></div>
+    <div class="sec-h"><h2 id="new-h">New in 0.35</h2><p>A redaction you can rely on, and Studio that agrees with the CLI. <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/tag/v0.35.0">Release notes</a></p></div>
     <div class="features">
-      <div class="feat"><h3>Maestro flows convert, and say what they lost</h3><p><code>probe migrate maestro</code> converts flows and a whole <code>config.yaml</code>, never drops an option without a word, and <code>--strict</code> fails on any loss. The <a href="/comparisons/maestro-compatibility/">compatibility table</a> lists each Maestro form and what it becomes; a test checks the table against the converter.</p></div>
-      <div class="feat"><h3>More precise selectors</h3><p><code>exact "Item 1"</code> and <code>regex "..."</code> texts, state words (<code>tap "Save" enabled</code>), containers inside containers, and a repeated tap (<code>tap "Add" 3 times</code>).</p></div>
-      <div class="feat"><h3>Screenshots show the device</h3><p>On a simulator or emulator a screenshot and a failure frame are the whole device screen: the keyboard, the status bar and system dialogs are in the picture. Screenshot steps crop to a widget and match within a percentage. Baselines stay on the app surface unless you ask for the device screen.</p></div>
-      <div class="feat"><h3>A covered button fails the tap</h3><p>A tap on a widget under the on-screen keyboard used to pass. It now fails and says so, or closes the keyboard first with <code>--close-keyboard-before-action</code>. Needs agent 0.34.0 in the app.</p></div>
-      <div class="feat"><h3>Two devices, no port to set</h3><p>A second emulator or simulator gets its own agent port; a second simulator needs agent 0.34.0 in the app to find it. <code>--shard-split N</code> spreads a suite over N running devices.</p></div>
-      <div class="feat"><h3>The device as steps</h3><p><code>press lock</code> and the volume keys, <code>set font scale 1.3</code>, <code>set dark mode on</code>, <code>bring the app to the foreground</code>, and <code>unset permission "camera"</code> so the app is asked again the next time it requests it. Each step says which devices take it.</p></div>
-      <div class="feat"><h3>Recipes and HTTP calls</h3><p>A recipe takes arguments by name and keeps them to the call. <code>call</code> sends headers, <code>PATCH</code> and multipart, and stores values from the JSON answer.</p></div>
-      <div class="feat"><h3>Read before you upgrade</h3><p>Some steps that used to pass now fail, and a bare <code>type</code> inserts at the caret. The <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/v0.34.0/CHANGELOG.md#0340---2026-12-05">Changed (behaviour)</a> list has each one with what to do.</p></div>
+      <div class="feat"><h3>Redaction that fails closed</h3><p><code>ai.redact</code> now blacks out the whole widget on a phone, every widget a selector matches, and one that is drawn scaled or rotated. If it cannot be sure it covered them all, the step fails and nothing is sent to the AI provider. It covers the AI steps and <code>--analyze</code>; a screenshot you take through the MCP tool or Studio is not redacted. Needs agent 0.35.0 in the app.</p></div>
+      <div class="feat"><h3>Crops of one widget are the right size</h3><p><code>take screenshot "card" of "Card"</code> and <code>compare screenshot ... of</code> cut the widget out of the picture at its real size on a phone. Baselines recorded with <code>of</code> before this are wrong; delete them and record again.</p></div>
+      <div class="feat"><h3>Save as step writes headers and every method</h3><p>Studio's Send panel saves PATCH, HEAD and OPTIONS requests and their headers as a <code>call</code> step. A credential header is saved as an environment variable to set, never as its value.</p></div>
+      <div class="feat"><h3>Studio says when versions differ</h3><p>Studio shows its version, warns when the app's agent is another one, and refuses an agent of another major version, as <code>probe test</code> does.</p></div>
+      <div class="feat"><h3>An editor that reads ProbeScript like the parser</h3><p>An <code>#id</code> is no longer coloured as a comment, every reserved word is coloured in any case, and the selector chip in the device view writes <code>#login-button</code> for a key with a hyphen, a dot or a colon. Settings stays closed until <code>probe.yaml</code> has been read, so a failed load can never be saved over the file.</p></div>
+      <div class="feat"><h3>Read before you upgrade</h3><p>A percent point on a widget under a scale or a rotation, and the tap the recorder writes for it, now land on the middle of the drawn widget. The <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/v0.35.0/CHANGELOG.md#0350---YYYY-MM-DD">Changed (behaviour)</a> list has each one with what to do.</p></div>
     </div>
   </section>
   <div class="divider"></div>

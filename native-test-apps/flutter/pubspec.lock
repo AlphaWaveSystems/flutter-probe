@@ -148,7 +148,7 @@ packages:
       path: "../../probe_agent"
       relative: true
     source: path
-    version: "0.34.0"
+    version: "0.35.0"
   flutter_test:
     dependency: "direct dev"
     description: flutter
