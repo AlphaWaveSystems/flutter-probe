@@ -108,12 +108,20 @@ String _kindOf(Widget w) {
   return 'form_field';
 }
 
-/// The nearest FormField above [input] (or the input itself when it is one), unless the climb meets a boundary first. Null when there is none.
+/// A field that draws a decoration of its own. A control inside it (a Checkbox in the suffixIcon of a TextFormField) is part of that decoration, not a
+/// control of the FormField around the field, so the search for a control's FormField does not climb past it.
+bool _ownsDecoration(Widget w) =>
+    w is TextField || w is CupertinoTextField || w is DropdownButtonFormField;
+
+/// The nearest FormField above [input] (or the input itself when it is one), unless the climb first meets a boundary, another field that draws its own
+/// decoration, or its 40-level limit. Null when there is none.
 Element? _formFieldOf(Element input) {
   if (input.widget is FormField) return input;
   Element? found;
   var depth = 0;
   input.visitAncestorElements((a) {
+    // Before the FormField test: a DropdownButtonFormField is both, and a control in its decoration is not its control either.
+    if (_ownsDecoration(a.widget)) return false;
     if (a.widget is FormField) {
       found = a;
       return false;
@@ -162,18 +170,18 @@ InputDecorator? _decoratorBelow(Element input) {
   return found;
 }
 
-EditableText? _editableBelow(Element input) {
-  EditableText? found;
+/// Every EditableText at or below [input], as elements (the secrecy rule needs the element, to find the key of the field around it).
+List<Element> _editablesBelow(Element input) {
+  final found = <Element>[];
   void visit(Element c) {
-    if (found != null) return;
     if (c.widget is EditableText) {
-      found = c.widget as EditableText;
+      found.add(c);
       return;
     }
     c.visitChildren(visit);
   }
 
-  input.visitChildren(visit);
+  visit(input);
   return found;
 }
 
@@ -211,11 +219,18 @@ InputDecorator? Function(Element input) probeFindDecorator =
 /// What [readField] needs from the executor, which owns the readers of the checked and the enabled state.
 typedef ProbeBoolReader = bool? Function(Element e);
 
-/// The answer of `probe.read_field` for the field whose input is [input]. It never includes the value of an obscured field.
+/// True for the element of an EditableText whose value must not be read: `ProbeFinder.isSecretEditable`, the one rule every reader of a value uses
+/// (obscured now, or at an earlier read, by its controller or by the key of its field).
+typedef ProbeSecretReader = bool Function(Element editable);
+
+/// The answer of `probe.read_field` for the field whose input is [input]. It never includes the value of a secret field: one that holds an EditableText
+/// that is obscured now or was at an earlier read ([secretOf]), whatever the kind of the field. Such a field answers `obscured: true`, no value, and
+/// `value` outside `supports`.
 Map<String, dynamic> readField(
   Element input, {
   required ProbeBoolReader checkedOf,
   required ProbeBoolReader disabledOf,
+  required ProbeSecretReader secretOf,
 }) {
   final widget = input.widget;
   final kind = _kindOf(widget);
@@ -231,7 +246,9 @@ Map<String, dynamic> readField(
         'the FormField around it holds several inputs, so its error belongs to the group; name the group by its #id');
   }
 
-  String? error;
+  // The error of the form state is what the form says, not what is drawn, and it comes first: the decoration's error is read only when the form state
+  // has none, so an error widget that cannot be read does not make an error that the form state gives unsupported.
+  String? error = formState?.errorText;
   var hasError = false;
   String? hint;
   String? label;
@@ -269,7 +286,7 @@ Map<String, dynamic> readField(
       decoration = decorator.decoration;
     }
     if (decoration != null) {
-      error = decoration.errorText;
+      error ??= decoration.errorText;
       if (error == null && decoration.error != null)
         error = widgetText('error', decoration.error);
       hint = decoration.hintText ??
@@ -300,11 +317,6 @@ Map<String, dynamic> readField(
     }
   }
 
-  // The error of the form state is what the form says, not what is drawn.
-  if (formState != null) {
-    final stateError = formState.errorText;
-    if (stateError != null) error = stateError;
-  }
   hasError = error != null;
   if ((widget is Checkbox || widget is CheckboxListTile) &&
       _member<bool>(() => (widget as dynamic).isError) == true) hasError = true;
@@ -320,22 +332,26 @@ Map<String, dynamic> readField(
     no('error',
         'a ${widget.runtimeType} with no decoration and no enclosing FormField has no error to read');
   }
-  if (isTextField &&
-      widget is TextField &&
-      widget.decoration == null &&
-      formState == null) {
+  if (widget is TextField && widget.decoration == null) {
+    // With or without a FormField around it (a TextFormField with `decoration: null`): only the error can still come from the form state.
     for (final p in const ['hint', 'label', 'helper', 'counter']) {
       no(p, 'this TextField has no decoration, so it shows no $p');
     }
   }
 
   // value and the state of the control
-  final editable = (widget is TextField || widget is CupertinoTextField)
-      ? _editableBelow(input)
-      : null;
-  if (editable != null) {
-    obscured = editable.obscureText;
-    value = obscured ? null : editable.controller.text;
+  // Secret is asked of every EditableText of the field, of whatever kind (a generic FormField can wrap an obscured one), and by the rule every other
+  // reader uses: obscured now or at an earlier read. Each one is asked (no short circuit), so each is remembered.
+  final editables = _editablesBelow(input);
+  for (final e in editables) {
+    if (secretOf(e)) obscured = true;
+  }
+  final isTextInput = widget is TextField || widget is CupertinoTextField;
+  if (obscured) {
+    no('value',
+        'the field is obscured, or was at an earlier read, so its value is never returned');
+  } else if (isTextInput && editables.isNotEmpty) {
+    value = (editables.first.widget as EditableText).controller.text;
   } else if (widget is DropdownButtonFormField || (kind == 'form_field')) {
     value = formState?.value?.toString();
     if (formState == null)

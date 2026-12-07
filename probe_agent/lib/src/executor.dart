@@ -410,7 +410,10 @@ class ProbeExecutor {
       case ProbeMethods.readField:
         // FP-326: what the field a selector names says about itself. The selector may name the field, the EditableText inside it or a Text of
         // its decoration; all three answer with the same field. Nothing of an obscured field's value is returned, and nothing is logged.
-        final sel = req.params['selector'] as Map<String, dynamic>;
+        final sel = req.params['selector'];
+        if (sel is! Map<String, dynamic>) {
+          throw ProbeError(ProbeError.invalidParams, 'expected object "selector"');
+        }
         final matches = _finder.findElements(sel);
         if (matches.isEmpty) {
           throw ProbeError(
@@ -429,7 +432,7 @@ class ProbeExecutor {
           );
         }
         return {
-          'field': readField(resolved.input!, checkedOf: _checkedState, disabledOf: _isDisabled),
+          'field': readField(resolved.input!, checkedOf: _checkedState, disabledOf: _isDisabled, secretOf: _finder.isSecretEditable),
         };
 
       case ProbeMethods.saveLogs:
