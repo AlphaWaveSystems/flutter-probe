@@ -23,7 +23,8 @@ void main() {
       id: 1,
       method: ProbeMethods.selectorBounds,
       params: {
-        'selector': {'kind': 'id', 'text': '#$id'}
+        'selector': {'kind': 'id', 'text': '#$id'},
+        'all': true, // what the CLI from 0.35.0 sends: the count and the box of every match
       },
     ));
     return jsonDecode(sent!) as Map<String, dynamic>;

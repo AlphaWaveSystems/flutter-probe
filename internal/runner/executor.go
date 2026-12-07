@@ -1797,7 +1797,10 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 			rect, err := visual.PixelRect(logicalBox(bounds, Frame{ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}), size)
 			switch {
 			case errors.Is(err, visual.ErrEmptyBox):
-				continue // a widget with no size has nothing on screen to hide
+				// A widget the agent measured with no size has nothing on screen to hide, and the picture is still sent; but a match that exists is
+				// never skipped without a word (the box of a match is read whole, see BoundsBox, so this is a measured zero, not a missing field).
+				fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matched a widget with no size on the screen (%v): there is nothing of it to hide\n", rule.Selector, err)
+				continue
 			case errors.Is(err, visual.ErrNoScale):
 				return "", nil, fmt.Errorf("redact screenshot: %s: the screenshot was not sent to the AI provider", noScaleMessage)
 			case err != nil:

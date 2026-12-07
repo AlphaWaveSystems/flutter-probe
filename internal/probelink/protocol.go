@@ -71,6 +71,11 @@ type TapParams struct {
 // SelectorBoundsParams requests a widget's on-screen bounding box.
 type SelectorBoundsParams struct {
 	Selector SelectorParam `json:"selector"`
+	// All asks for the count and the box of every match (probe_agent 0.35.0 and later). A caller that does not send it is answered with the first
+	// box when the selector matches one widget, and with an error when it matches several: the CLI before 0.35.0 covers the first box only and
+	// ignores every other field, so it must not be given the first box of several (FP-314). The CLI from 0.35.0 always sends it, for every use of
+	// the call, and reads the first match from X, Y, Width and Height as before. An older agent ignores the field.
+	All bool `json:"all,omitempty"`
 }
 
 // TypeParams enters text into a widget.
@@ -390,6 +395,22 @@ type BoundsBox struct {
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
+}
+
+// UnmarshalJSON reads a box only when all four numbers are there. A box with a missing field would decode to zeros, and a zero size is a widget that has
+// nothing on screen: a malformed answer must fail the redaction, never read as a widget with nothing to hide (FP-314).
+func (b *BoundsBox) UnmarshalJSON(data []byte) error {
+	var f map[string]*float64
+	if err := json.Unmarshal(data, &f); err != nil {
+		return err
+	}
+	for _, k := range []string{"x", "y", "width", "height"} {
+		if f[k] == nil {
+			return fmt.Errorf("a match box of the agent's answer has no %q", k)
+		}
+	}
+	b.X, b.Y, b.Width, b.Height = *f["x"], *f["y"], *f["width"], *f["height"]
+	return nil
 }
 
 // DeviceActionParams handles device-level actions.

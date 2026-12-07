@@ -18,10 +18,10 @@ is sent anywhere.
   stops after the first provider error instead of calling a dead endpoint once per failure. Selector
   proposals make at most 3 requests per run.
 - **Private by choice.** With `provider: local`, nothing leaves your machine. `redact:` rules black out
-  screenshot regions before any provider sees them. A widget's region is scaled from the agent's logical pixels onto
+  screenshot regions in what the AI steps (`see ... with ai`, `see no defects with ai`, `read ... with ai`) and `--analyze` send to the provider. A screenshot you take through the MCP `take_screenshot` tool or Probe Studio is the raw device picture and is not redacted. A widget's region is scaled from the agent's logical pixels onto
   the picture (needs `probe_agent` 0.26.0 or later; a text selector that matches a `Text` needs 0.28.0 or later, because 0.26.0 to 0.27.x count
   it twice and the step is refused), and every widget the selector matches when the agent is asked, right after the capture, is covered (an agent
-  older than 0.35.0 reports only the first match, so a selector that matches several widgets makes the step fail). From `probe_agent` 0.35.0 a
+  older than 0.35.0 reports only the first match, so a selector that matches several widgets makes the step fail; the other way round, a `probe` older than 0.35.0 with an agent from 0.35.0 gets an error for a selector that matches several widgets, because the agent answers every match only to a caller that asks for them, and sends nothing). From `probe_agent` 0.35.0 a
   region is where the widget is drawn, with its scale, rotation or translation applied, and a match with no box of its own (a sliver) is measured
   through what it draws. If the scale is not known, or the host does not have a box for every match, the step fails and **nothing is sent**. A
   selector that matches nothing on the screen is skipped, with a warning, and only after the agent's own count has confirmed that it matches

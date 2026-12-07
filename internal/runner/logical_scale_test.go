@@ -337,11 +337,17 @@ func TestRedactionOfAWidgetWithNoSizeHasNothingToHide(t *testing.T) {
 	box := probelink.BoundsResult{X: 10, Y: 20, Width: 0, Height: 0}
 	shot, _ := scaledShot(t, 100, 200, 3, probelink.BoundsResult{X: 1, Y: 1, Width: 1, Height: 1})
 	e, _, fp := redactExecutor(t, shot, box, 100, 200)
-	if err := e.runAssert(context.Background(), aiAssertStep("x")); err != nil {
+	var err error
+	out := captureStdout(t, func() { err = e.runAssert(context.Background(), aiAssertStep("x")) })
+	if err != nil {
 		t.Fatalf("a widget with no size stopped the step: %v", err)
 	}
 	if fp.gotImage == nil {
 		t.Error("the picture was not sent")
+	}
+	// a match that exists is never skipped without a word: the line names the rule
+	if !strings.Contains(out, "ai.redact selector") || !strings.Contains(out, "no size on the screen") || !strings.Contains(out, e.aiCfg.Redact[0].Selector) {
+		t.Errorf("no warning that names the rule in %q", out)
 	}
 }
 

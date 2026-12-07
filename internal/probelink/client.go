@@ -685,7 +685,7 @@ func (c *Client) VisibleSummary(ctx context.Context) (VisibleSummaryResult, erro
 }
 
 func (c *Client) SelectorBounds(ctx context.Context, sel SelectorParam) (BoundsResult, error) {
-	raw, err := c.Call(ctx, MethodSelectorBounds, SelectorBoundsParams{Selector: sel})
+	raw, err := c.Call(ctx, MethodSelectorBounds, SelectorBoundsParams{Selector: sel, All: true})
 	if err != nil {
 		return BoundsResult{}, err
 	}
