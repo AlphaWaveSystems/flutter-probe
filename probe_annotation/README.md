@@ -28,6 +28,8 @@ dev_dependencies:
   build_runner: ^2.15.0
 ```
 
+Upgrading from 0.9.x: `^0.9.9` allows 0.9.x only and does not take 0.10.0, so change both lines to `^0.10.0` (`flutter_probe_annotation` and `flutter_probe_gen` move together).
+
 ## Use
 
 ```dart

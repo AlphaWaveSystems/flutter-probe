@@ -35,8 +35,8 @@ if git rev-parse "v$VERSION" >/dev/null 2>&1; then
   exit 1
 fi
 
-# A stable release publishes flutter_probe_annotation and flutter_probe_gen too, but pub.dev refuses a version it already has and the publish
-# workflow skips it, so a package whose contents changed without a version bump would silently stay at the old code. Stop here instead.
+# The publish workflow has jobs for flutter_probe_annotation and flutter_probe_gen as well (how a publish is accepted is open, see
+# docs/ops/release-pipeline.md), but pub.dev refuses a version it already has and the workflow skips it, so a package whose contents changed without a version bump would silently stay at the old code. Stop here instead.
 if [[ "$VERSION" != *-next.* ]]; then
   # The tree is clean (checked above); the check judges the commit HEAD points at and prints it. Say so when that is not main's head: the
   # publish workflow, which runs the same check on the tag, is the authority.

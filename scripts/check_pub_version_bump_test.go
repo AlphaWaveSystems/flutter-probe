@@ -409,4 +409,91 @@ func TestPubVersionBump(t *testing.T) {
 			t.Fatalf("exit %d:\n%s", code, out)
 		}
 	})
+
+	// A merge commit of a side branch is ONE commit on the first-parent walk. When the bump is inside the merge, the merge is the baseline and the edit
+	// that came after the bump on the side branch is part of that version (ok). When the version was already set on main, a side branch that only edits
+	// lib/ fails like any later edit: a merge commit does not reset the check. Dropping --first-parent from the script makes the first case fail.
+	t.Run("a merge commit that brings a bump and a later edit is the baseline and passes", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.git("checkout", "-q", "-b", "side")
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.write("alpha/lib/a.dart", "// a edited after the bump\n")
+		r.commit("edit alpha after the bump")
+		r.git("checkout", "-q", "main")
+		r.write("beta/lib/b.dart", "// b edited on main\n") // main moved on, so the merge is a real merge commit
+		r.commit("main moves")
+		r.git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+		out, code := runBump(t, r.dir, "alpha")
+		if code != 0 || !strings.Contains(out, "ok   alpha 1.1.0") || !strings.Contains(out, "merge side") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a merge commit of a side branch that edits a package whose version was set earlier fails", func(t *testing.T) {
+		r := newPubRepo(t)
+		r.write("alpha/pubspec.yaml", pubspec("alpha", "1.1.0", "first"))
+		r.commit("bump alpha")
+		r.git("checkout", "-q", "-b", "side")
+		r.write("alpha/lib/a.dart", "// a edited on the side branch\n")
+		r.commit("edit alpha")
+		r.git("checkout", "-q", "main")
+		r.write("beta/lib/b.dart", "// b edited on main\n")
+		r.commit("main moves")
+		r.git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+		out, code := runBump(t, r.dir, "alpha")
+		if code != 1 || !strings.Contains(out, "alpha/lib/a.dart") {
+			t.Fatalf("exit %d, want 1 naming the edited file:\n%s", code, out)
+		}
+	})
+
+	// A failure of git diff must not read as "nothing changed": the check used to end that pipeline with `|| true`, so a diff that could not run
+	// printed ok. A git that fails on `diff` stands in for a repository whose objects are damaged.
+	t.Run("a git diff that fails is an error, not ok", func(t *testing.T) {
+		r := newPubRepo(t)
+		real, err := exec.LookPath("git")
+		if err != nil {
+			t.Skip("no git on the PATH")
+		}
+		shim := t.TempDir()
+		writeFile(t, filepath.Join(shim, "git"), "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = diff ]; then echo 'fatal: bad object' >&2; exit 3; fi\ndone\nexec "+real+" \"$@\"\n")
+		if err := os.Chmod(filepath.Join(shim, "git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, code := runBump(t, r.dir, "alpha")
+		if code != 2 || !strings.Contains(out, "git diff") || !strings.Contains(out, "cannot be judged") || strings.Contains(out, "ok   alpha") {
+			t.Fatalf("exit %d, want 2 and no ok:\n%s", code, out)
+		}
+	})
+
+	t.Run("a package that is not a directory of the repository is named as such, not as a missing version line", func(t *testing.T) {
+		r := newPubRepo(t)
+		out, code := runBump(t, r.dir, "nope")
+		if code != 2 || !strings.Contains(out, `"nope" is not a directory of this repository at HEAD`) || strings.Contains(out, "no version line") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+		// a file is not a package either
+		out, code = runBump(t, r.dir, "alpha/pubspec.yaml")
+		if code != 2 || strings.Contains(out, "ok   ") {
+			t.Fatalf("a file as the package: exit %d:\n%s", code, out)
+		}
+		out, code = runBump(t, r.dir, "")
+		if code != 2 || !strings.Contains(out, "is not a directory") {
+			t.Fatalf("an empty argument: exit %d:\n%s", code, out)
+		}
+	})
+
+	t.Run("a package written with a trailing slash is refused with a message that says so", func(t *testing.T) {
+		r := newPubRepo(t)
+		out, code := runBump(t, r.dir, "alpha/")
+		if code != 2 || !strings.Contains(out, "ends with a slash") || !strings.Contains(out, "alpha") || strings.Contains(out, "no version line") {
+			t.Fatalf("exit %d:\n%s", code, out)
+		}
+		// the other package in the same call is still judged
+		out, code = runBump(t, r.dir, "alpha/", "beta")
+		if code != 2 || !strings.Contains(out, "ok   beta 2.0.0") {
+			t.Fatalf("exit %d, want 2 and beta judged:\n%s", code, out)
+		}
+	})
 }

@@ -8,8 +8,10 @@
 # The baseline is the first commit, on the first-parent history of the pubspec, whose version VALUE is the current one. A change of
 # spacing, a comment or the position of the line is not a bump and does not move it. A value that changed and changed back (0.10.0, 0.10.1,
 # 0.10.0) has the commit of its first appearance as the baseline: pub.dev may hold 0.10.0 with the contents of that time, so a later return to
-# the value is not a new version. The rule assumes the package changes reach main by squash merge, one commit per pull request. A merge commit
-# that brings a bump followed by a later edit fails closed: it asks for one more bump, it never skips silently.
+# the value is not a new version. The rule assumes the package changes reach main by squash merge, one commit per pull request, and walks the
+# first-parent history for that reason. A merge commit (`git merge --no-ff`) of a side branch that holds a bump and then a later edit is ONE commit
+# on that walk: it is the baseline, the edit in it counts as part of the bump, and the check prints ok. That is right for an unpublished version (the
+# bump and the edit ship together), but the check cannot see the bump commit inside the merge, so do not merge a package change that way.
 #
 # More than lib/ ships: probe_gen/build.yaml is the builder definition, and the pubspec's dependency ranges, environment and description are what a
 # consumer resolves. So everything in the package directory counts since the baseline, the whole pubspec.yaml included (a changed version LINE with
@@ -55,6 +57,20 @@ echo "check-pub-version-bump: judging $(git -C "$root" rev-parse --abbrev-ref HE
 
 status=0
 for pkg in "$@"; do
+  # A package is a directory of the repository, written without a trailing slash and present at HEAD: anything else would otherwise be reported as a
+  # missing version line, which says nothing about the real mistake.
+  case "$pkg" in
+    */)
+      echo "check-pub-version-bump: the package argument \"$pkg\" ends with a slash; write the directory without it (for example ${pkg%/})" >&2
+      status=2
+      continue
+      ;;
+  esac
+  if [ -z "$pkg" ] || ! git -C "$root" cat-file -e "HEAD:$pkg" 2>/dev/null; then
+    echo "check-pub-version-bump: \"$pkg\" is not a directory of this repository at HEAD (the packages are probe_annotation and probe_gen)" >&2
+    status=2
+    continue
+  fi
   pubspec="$pkg/pubspec.yaml"
   text="$(git -C "$root" show "HEAD:$pubspec" 2>/dev/null || true)"
   lines="$(printf '%s\n' "$text" | grep -c '^version:' || true)"
@@ -92,8 +108,13 @@ for pkg in "$@"; do
   fi
 
   # Files of the package changed since then, without the exclusions. The whole pubspec counts, the version line too.
-  changed="$(git -C "$root" diff --no-renames --name-only "$bump" "$head_sha" -- "$pkg" \
-    | grep -v -x -e "$pkg/CHANGELOG.md" -e "$pkg/README.md" | grep -v "^$pkg/test/" || true)"
+  # A failure of git diff is an error (exit 2), not "nothing changed": only the filter below may find nothing.
+  if ! diffed="$(git -C "$root" diff --no-renames --name-only "$bump" "$head_sha" -- "$pkg")"; then
+    echo "check-pub-version-bump: git diff $bump $head_sha failed for $pkg, so the package cannot be judged" >&2
+    status=2
+    continue
+  fi
+  changed="$(printf '%s\n' "$diffed" | grep -v -x -e '' -e "$pkg/CHANGELOG.md" -e "$pkg/README.md" | grep -v "^$pkg/test/" || true)"
   if [ -n "$changed" ]; then
     count="$(printf '%s\n' "$changed" | wc -l | tr -d ' ')"
     echo "FAIL $pkg: version $version was first set in $(git -C "$root" log -1 --format='%h %s' "$bump"), and $count part(s) of the package contents changed after it:" >&2
