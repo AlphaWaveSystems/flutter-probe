@@ -386,14 +386,41 @@ class ProbeExecutor {
 
       case ProbeMethods.selectorBounds:
         final sel = req.params['selector'] as Map<String, dynamic>;
-        final bounds = _finder.boundsFor(sel);
-        if (bounds == null) {
+        // FP-314: how many widgets the selector matches and the box of each, so a redaction can cover every match; x, y, width and height are the
+        // first match, as they always were. "Widget not found" is only ever a selector that matches no widget: a host skips a redaction rule on it,
+        // so a widget that is there but cannot be measured must never be answered that way.
+        //
+        // The count and the boxes are sent only to a caller that asks for them (`all: true`, which the CLI from 0.35.0 sends). A CLI before 0.35.0
+        // covers the first box only and ignores every other field, so answering it with the first box when the selector matches several widgets would
+        // let it send a picture with the others visible. To a caller that does not ask, a selector with more than one match is answered with an error
+        // (assert_failed, never widget-not-found: the released CLI stops on any error here, and a newer host skips a rule only on widget-not-found).
+        // One match, and a caller that does not ask, get the answer they always got.
+        final asked = req.params['all'] == true;
+        final all = _finder.boundsForAll(sel);
+        if (all.count == 0) {
           throw ProbeError(
             ProbeError.widgetNotFound,
             'Widget not found: ${_selDesc(sel)}',
           );
         }
-        return bounds;
+        final first = all.first;
+        if (first == null) {
+          throw ProbeError(
+            ProbeError.assertFailed,
+            '${_selDesc(sel)} matches ${all.count} widget(s), but the first has no box that can be measured',
+          );
+        }
+        if (!asked) {
+          if (all.count > 1) {
+            throw ProbeError(
+              ProbeError.assertFailed,
+              '${_selDesc(sel)} matches ${all.count} widgets, and this caller measures the first one only: name a single widget '
+              '(an #id, a more specific text, or "2nd ..."), or use probe 0.35.0 or later, which asks for every match',
+            );
+          }
+          return first;
+        }
+        return {...first, 'count': all.count, 'matches': all.boxes};
 
       case ProbeMethods.readText:
         // FP-170: the text of the first widget the selector matches, read the way `see ... contains` reads it.

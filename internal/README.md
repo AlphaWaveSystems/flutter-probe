@@ -18,7 +18,7 @@ Go packages behind the `probe` CLI and `probe-mcp`.
 | `config` | `probe.yaml` loading and defaults |
 | `report` | HTML report |
 | `visual` | Screenshot regression comparison |
-| `redact` | Region redaction applied before any screenshot goes to an AI provider |
+| `redact` | Region redaction of the screenshot the AI steps and --analyze send to a provider (not of a screenshot taken through the MCP tool or Studio) |
 | `ai` | **Optional** AI helpers: vision/text assertions, failure triage, generation, `probe ai doctor`. Tests never depend on it: only a step the author wrote with `with ai` can use it to decide a result |
 | `cloud` | Device-farm providers and FlutterProbe Cloud upload |
 | `migrate` | Maestro YAML to ProbeScript |

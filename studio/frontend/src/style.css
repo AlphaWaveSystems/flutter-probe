@@ -510,6 +510,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   border: 1px solid var(--border-strong); border-radius: var(--radius);
   display: flex; flex-direction: column; gap: 10px;
 }
+.settings-form fieldset.settings-guard { border: 0; padding: 0; border-radius: 0; }
 .settings-form legend { padding: 0 6px; font-size: 12px; color: var(--fg-strong); }
 .settings-form fieldset p { margin: 0; font-size: 12px; line-height: 1.4; }
 .settings-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.4; }
@@ -629,8 +630,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #send-allow-overlay .overlay-card { width: min(560px, 92vw); }
 
 /* Inspector search */
+/* The header row of the Inspector holds the title, the search field and the LIVE badge, 8px apart. The field gives way (min-width 0, as wide as the
+   room allows up to 200px); the title and the badge are one word each and keep their width, so the badge is never cut at the window's edge. */
+#inspector-pane .pane-title { gap: 8px; }
 .inspector-search {
-  flex: 1; max-width: 200px; margin-left: auto; margin-right: 8px;
+  flex: 1 1 0; min-width: 0; max-width: 200px; margin-left: auto;
   padding: 2px 8px; box-sizing: border-box;
   background: var(--bg-1); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); color: var(--fg-strong);

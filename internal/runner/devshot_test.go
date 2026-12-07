@@ -62,7 +62,7 @@ func (c *kbClient) ScreenshotInfo(ctx context.Context, name string) (probelink.S
 	if c.err != nil {
 		return probelink.ScreenshotInfo{}, c.err
 	}
-	return probelink.ScreenshotInfo{Path: c.path, KeyboardInset: c.inset}, nil
+	return probelink.ScreenshotInfo{Path: c.path, KeyboardInset: c.inset, ViewWidth: c.viewW, ViewHeight: c.viewH}, nil
 }
 
 func (c *kbClient) WaitSettled(ctx context.Context, d time.Duration) error {
@@ -587,6 +587,7 @@ func TestTakeScreenshotStepRecordsTheFrame(t *testing.T) {
 	t.Cleanup(func() { deviceScreenPNG = old })
 	cl2 := &kbClient{path: writeSurfacePNG(t, t.TempDir(), pngOf(t, 24, 40, color.RGBA{R: 240, G: 240, B: 250, A: 255}, true))}
 	cl2.fakeAIClient.bounds = probelink.BoundsResult{X: 2, Y: 2, Width: 10, Height: 10}
+	cl2.fakeAIClient.viewW, cl2.fakeAIClient.viewH = 24, 40 // the 24x40 picture is at a ratio of 1
 	e2 := NewExecutor(cl2, simDC(), nil, time.Second, false)
 	step := parser.ActionStep{Verb: parser.VerbTakeShot, Name: "crop", Line: 1, Sel: &parser.Selector{Kind: parser.SelectorText, Text: "Card"}}
 	if err := e2.runStep(context.Background(), step); err != nil {

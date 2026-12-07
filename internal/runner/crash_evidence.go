@@ -18,7 +18,7 @@ import (
 
 // Crash evidence in a run (docs/proposals/crash-anr-capture.md, slice S2): when a step fails with a lost connection, the runner asks whether the app under test
 // died, and if it did, collects the evidence once, before anything relaunches the app. It is off unless the run asks for it (defaults.crash_evidence or
-// --crash-evidence), Android only, and it adds no adb call to a run in which no step lost its connection. The evidence is held in memory and printed as one line
+// --crash-evidence), Android and iOS simulator only (crash_sim.go), and it adds no adb call to a run in which no step lost its connection. The evidence is held in memory and printed as one line
 // when the test fails; writing it into the reports and files is slice S3.
 
 const (
@@ -233,7 +233,8 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 //   - Signature: a method of *Executor taking the step's context, returning nothing. The result is read with CrashReport().
 //   - It is called when a step has failed with a lost connection (before the reconnect attempts) and when any other step has failed (after it failed, before it is
 //     reported); a caller that ends a test attempt for another reason, such as a per-test timeout, may call it once at that moment.
-//   - It does nothing unless the run asked for crash evidence (DeviceContext.CrashEvidence) on an Android device with a valid app id, a serial and an adb.
+//   - It does nothing unless the run asked for crash evidence (DeviceContext.CrashEvidence) on an Android device with a valid app id, a serial and an adb, or
+//     on an iOS simulator (not a physical iOS device) with a valid simulator UDID and an app id, where collectSimCrashOnce does the looking.
 //   - It is once per test attempt in effect: it stops at the first report, and a slow app is looked at again at most crashMaxCollections times in all.
 //   - It is read-only, bounded (crashTotalTimeout, and the caller's context ends it at once) and never changes the step's error or any later behaviour; a failure
 //     to read the device leaves the report nil.
