@@ -770,20 +770,26 @@ async function openSettingsOverlay() {
   overlay.hidden = false;
   holdFocus("settings-overlay", "btn-settings-close", closeSettingsOverlay);
 
+  // Every open takes a new number, also one without a workspace: whatever an earlier open still has in flight (probe.yaml, the AI settings, the
+  // Studio preferences) is then ignored when it answers, so it can neither fill this view nor put its failure on it.
+  const mine = ++settingsLoadToken;
+  loadedSettings = undefined;
   if (!workspaceRoot) {
     noWorkspace.hidden = false;
     form.hidden = true;
+    setSettingsLoad("none"); // nothing is being read: no "Loading probe.yaml…" and no failure of an earlier open under "Pick a workspace first"
     return;
   }
   noWorkspace.hidden = true;
   form.hidden = false;
-  const prefsLoaded = loadStudioPrefs(); // it answers on its own box and never rejects; the form waits for it too
-
   // The form is switched off until probe.yaml has been read, so nothing can be typed and then overwritten by the load, and a form that is empty
   // because the load failed can never be saved over the file (FP-320).
-  const mine = ++settingsLoadToken;
-  loadedSettings = undefined;
   setSettingsLoad("loading");
+  // The preferences are read next to probe.yaml and shown when they answer, but only by the open that asked: an answer that comes after the
+  // overlay was opened again would put the box back to what it was before the person pressed it. It never rejects; the form waits for it too.
+  const prefsShown = readStudioPrefs().then((prefs) => {
+    if (mine === settingsLoadToken) showStudioPrefs(prefs);
+  });
   try {
     const s = await LoadWorkspaceSettings(workspaceRoot);
     if (mine !== settingsLoadToken) return; // the overlay was opened again: that load answers
@@ -805,7 +811,7 @@ async function openSettingsOverlay() {
     const ai = await LoadAISettings(workspaceRoot);
     if (mine !== settingsLoadToken) return;
     fillAIForm(ai);
-    await prefsLoaded;
+    await prefsShown;
     if (mine !== settingsLoadToken) return;
     setSettingsLoad("ready");
   } catch (err) {
@@ -817,13 +823,14 @@ async function openSettingsOverlay() {
 }
 
 // "loading": the fields and Save are off and the note says why. "ready": the form shows what probe.yaml holds. "failed": they stay off, and the note
-// says nothing here can be saved (the form is empty or half filled, and Save would write that over the file).
-type SettingsLoadState = "loading" | "ready" | "failed";
+// says nothing here can be saved (the form is empty or half filled, and Save would write that over the file). "none": no workspace is open, so
+// nothing is read: the fields and Save are off and there is no note.
+type SettingsLoadState = "loading" | "ready" | "failed" | "none";
 let settingsLoadToken = 0;
 function setSettingsLoad(state: SettingsLoadState, why = ""): void {
   ($("settings-guard") as HTMLFieldSetElement).disabled = state !== "ready";
   const note = $("settings-load-note");
-  note.hidden = state === "ready";
+  note.hidden = state === "ready" || state === "none";
   note.className = state === "failed" ? "ai-error" : "dim";
   note.textContent = state === "loading" ? "Loading probe.yaml…" : state === "failed" ? `probe.yaml could not be read, so nothing in this form can be saved: ${why}` : "";
 }
@@ -832,18 +839,20 @@ function setSettingsLoad(state: SettingsLoadState, why = ""): void {
 let loadedSettings: main.WorkspaceSettings | undefined;
 
 // The person's own Studio preferences (not in probe.yaml). The box is saved the moment it is pressed, and put back if Studio refuses.
-async function loadStudioPrefs(): Promise<void> {
+// readStudioPrefs only asks, and answers undefined when they cannot be read; the open that asked shows the answer (showStudioPrefs), if it is still the latest.
+async function readStudioPrefs(): Promise<main.StudioPrefs | undefined> {
+  try {
+    return await GetStudioPrefs();
+  } catch {
+    return undefined;
+  }
+}
+function showStudioPrefs(prefs: main.StudioPrefs | undefined): void {
   const box = $("settings-clear-data-sim") as HTMLInputElement;
   const warning = $("settings-prefs-warning");
-  try {
-    const prefs = await GetStudioPrefs();
-    box.checked = prefs.clearDataWithoutAsking === true;
-    warning.textContent = prefs.warning ?? ""; // text, never markup
-    warning.hidden = !prefs.warning;
-  } catch {
-    box.checked = false;
-    warning.hidden = true;
-  }
+  box.checked = prefs?.clearDataWithoutAsking === true;
+  warning.textContent = prefs?.warning ?? ""; // text, never markup
+  warning.hidden = !prefs?.warning;
 }
 $("settings-clear-data-sim").addEventListener("change", async (e) => {
   const box = e.target as HTMLInputElement;
