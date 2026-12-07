@@ -547,6 +547,19 @@ func TestListFilesAPathThatIsALinkOutAnswersAlikeWhetherOrNotItsTargetExists(t *
 			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
 		}
 	}
+	// A link to a folder inside, with a path below it that does not exist: the rest of the path is kept when the link is followed, so what is missing below
+	// the link is said missing (and the folder the link points to is not listed in its place).
+	if err := os.MkdirAll(filepath.Join(dir, "tests", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link("tests/dir-in", "sub")
+	link("tests/dir-in-abs", filepath.Join(dir, "tests", "sub"))
+	for _, p := range []string{"tests/dir-in/nope.probe", "tests/dir-in/a/b/c.probe", "tests/dir-in-abs/nope.probe"} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if want := "The path does not exist: " + p; !isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+		}
+	}
 	// A link to a real file inside is listed as the path itself; a loop of links is not called outside or missing.
 	link("tests/real-link.probe", "in.probe")
 	if got, isErr := listFilesCall(t, `{"path":"tests/real-link.probe"}`); isErr || got != "tests/real-link.probe" {

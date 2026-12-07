@@ -263,8 +263,8 @@ func resolveInsideN(root, wd, p string, hops int) (string, error) {
 	return "", err
 }
 
-// followDanglingLink looks, from the top of p down, for the first component that is a symbolic link (an Lstat of each prefix of p: all of them lie inside
-// root or wd by the text of p, so nothing outside is touched before a link that leads out is met). Where there is one, the rest of the path is rebuilt on
+// followDanglingLink looks, from the working directory down, for the first component of p that is a symbolic link (an Lstat of each prefix of p through the
+// workspace root, which refuses to look outside it). Where there is one, the rest of the path is rebuilt on
 // the target of the link, as the system would resolve it, and:
 //   - a target that lies outside by its text (an absolute path out of root and wd, a relative one that leaves it, another volume) is errOutsideRoot, and
 //     nothing is looked at;
@@ -276,22 +276,40 @@ func followDanglingLink(root, wd, p string, hops int) (string, bool, error) {
 	if hops >= maxLinkHops {
 		return "", true, errLinkLoop
 	}
-	vol := filepath.VolumeName(p)
-	rest := p[len(vol):]
+	// The components are looked at through the workspace root, as every other read of the tool is, so nothing outside it can be reached whatever the path
+	// is made of: p is cut to its part below the working directory (as the root names it, or as the system names it).
 	sep := string(filepath.Separator)
-	elems := strings.FieldsFunc(rest, func(r rune) bool { return r < 128 && os.IsPathSeparator(byte(r)) })
-	cur := vol
+	var base string
+	switch {
+	case p == root || strings.HasPrefix(p, root+sep):
+		base = root
+	case p == wd || strings.HasPrefix(p, wd+sep):
+		base = wd
+	default:
+		return "", false, nil // not written with the working directory under either name: the text of p was decided before, and nothing more is looked at
+	}
+	rootDir, err := os.OpenRoot(root)
+	if err != nil {
+		return "", false, nil
+	}
+	defer rootDir.Close()
+	elems := strings.FieldsFunc(strings.TrimPrefix(p, base), func(r rune) bool { return r < 128 && os.IsPathSeparator(byte(r)) })
+	curRel := ""
 	for i, e := range elems {
 		// By text, without cleaning: the system resolves a link before a .. that follows it.
-		cur += sep + e
-		fi, err := os.Lstat(cur)
+		if curRel == "" {
+			curRel = e
+		} else {
+			curRel += sep + e
+		}
+		fi, err := rootDir.Lstat(curRel)
 		if err != nil {
-			return "", false, nil // this part does not exist, and no link came before it
+			return "", false, nil // this part does not exist (or the root refuses it), and no link came before it
 		}
 		if fi.Mode()&fs.ModeSymlink == 0 {
 			continue
 		}
-		target, err := os.Readlink(cur)
+		target, err := rootDir.Readlink(curRel)
 		if err != nil {
 			return "", true, err
 		}
@@ -302,7 +320,7 @@ func followDanglingLink(root, wd, p string, hops int) (string, bool, error) {
 			}
 			np = target
 		} else {
-			np = parentOf(cur) + sep + target
+			np = parentOf(base+sep+curRel) + sep + target
 		}
 		if tail := elems[i+1:]; len(tail) > 0 {
 			np += sep + strings.Join(tail, sep)
