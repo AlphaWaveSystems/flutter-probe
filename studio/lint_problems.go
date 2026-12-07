@@ -92,7 +92,7 @@ func (a *App) LintProblems(path, content string) (LintProblemsResult, error) {
 		return LintProblemsResult{Problems: []LintProblem{}, Unavailable: lintUnavailable(err, root)}, nil
 	}
 	out := lintToProblems(rep, root)
-	out.Problems = append(out.Problems, unsetEnvProblems(content)...)
+	out.Problems = append(out.Problems, unsetEnvProblems(content, cfg.Env)...)
 	return out, nil
 }
 
@@ -106,11 +106,18 @@ var envIsSet = func(name string) bool {
 // maxEnvProblems is how many unset-variable warnings one file lists.
 const maxEnvProblems = 20
 
-// unsetEnvProblems turns the ${NAME} references of the text that are not set in Studio's environment into warnings. A run would use the text as
-// written, where `probe test` read the variable from the shell it was started in: a Studio opened from the Dock or Finder does not have the shell's
-// variables. Only names appear in the message, never a value.
-func unsetEnvProblems(content string) []LintProblem {
-	refs, err := runner.UnsetEnvRefs(content, envIsSet)
+// unsetEnvProblems turns the ${NAME} references of the text that are set neither in the Environment box (the `environment:` block of probe.yaml, boxed)
+// nor in Studio's environment into warnings. A run would use the text as written. A run reads the box and the environment it was started in (FP-270: the box
+// is the layer below `probe test -e` and the process environment), and a Studio opened from the Dock or Finder does not have the shell's variables, so the way out
+// is the box, or for a secret a terminal. Only names appear in the message, never a value.
+func unsetEnvProblems(content string, boxed map[string]string) []LintProblem {
+	isSet := func(name string) bool {
+		if _, ok := boxed[name]; ok {
+			return true
+		}
+		return envIsSet(name)
+	}
+	refs, err := runner.UnsetEnvRefs(content, isSet)
 	if err != nil {
 		return nil
 	}
@@ -122,7 +129,7 @@ func unsetEnvProblems(content string) []LintProblem {
 		out = append(out, LintProblem{
 			Line:    r.Line,
 			Warning: true,
-			Message: "${" + r.Name + "} is not set in Studio's environment, so this step uses the text as written. Studio does not read your shell: start Studio from a terminal where " + r.Name + " is set (`probe test` reads it from the shell it runs in).",
+			Message: "${" + r.Name + "} is not set in the Environment box or in Studio's environment, so this step uses the text as written. Add " + r.Name + " to the Environment box of Workspace settings (it is saved as plain text in probe.yaml), or for a secret start Studio from a terminal where " + r.Name + " is set: Studio does not read your shell otherwise (`probe test` reads it from the shell it runs in).",
 			Source:  "environment",
 		})
 	}

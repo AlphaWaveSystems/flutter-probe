@@ -66,7 +66,7 @@ func TestCrashHintOnlyForALostConnectionOnAndroidWithEvidenceOff(t *testing.T) {
 	}{
 		{"lost connection, android, evidence off", lost, device.PlatformAndroid, false, true},
 		{"evidence is on", lost, device.PlatformAndroid, true, false},
-		{"ios has no crash evidence", lost, device.PlatformIOS, false, false},
+		{"ios: the hint is Android only for now, although a simulator has crash evidence", lost, device.PlatformIOS, false, false},
 		{"an ordinary failure", runner.TestResult{Error: errors.New("Expected to see \"x\"")}, device.PlatformAndroid, false, false},
 		{"no error", runner.TestResult{}, device.PlatformAndroid, false, false},
 		{"it passed", runner.TestResult{Passed: true, Error: lostConnection()}, device.PlatformAndroid, false, false},
