@@ -14,6 +14,17 @@ import (
 // FP-308: list_files used to run `probe lint <path> --list`; lint has no such flag, so the tool answered "unknown flag: --list" on every call.
 // These tests run the tool through the JSON-RPC entry point with no probe on the PATH (isolate), so the answer can only come from the server itself.
 
+// recordReads records every read of the file system that the list_files resolver makes (the hook `rootRead`: the operation and the path below the root), for the
+// test that is running.
+func recordReads(t *testing.T) *[]string {
+	t.Helper()
+	var reads []string
+	prev := rootRead
+	t.Cleanup(func() { rootRead = prev })
+	rootRead = func(op, rel string) { reads = append(reads, op+" "+rel) }
+	return &reads
+}
+
 func put(t *testing.T, name string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -417,19 +428,15 @@ func TestListFilesDoesNotResolveATargetOnAnotherVolume(t *testing.T) {
 	if err := os.Symlink("/remote-host/share/secret.probe", "tests/remote.probe"); err != nil {
 		t.Skip("no symbolic links here:", err)
 	}
-	prevVol, prevEval := volumeName, evalSymlinks
-	t.Cleanup(func() { volumeName, evalSymlinks = prevVol, prevEval })
+	prevVol := volumeName
+	t.Cleanup(func() { volumeName = prevVol })
 	volumeName = func(p string) string {
 		if strings.HasPrefix(p, "/remote-host/") {
 			return `\\remote-host\share`
 		}
 		return ""
 	}
-	var resolved []string
-	evalSymlinks = func(p string) (string, error) {
-		resolved = append(resolved, p)
-		return prevEval(p)
-	}
+	reads := recordReads(t)
 	got, isErr := listFilesCall(t, `{"path":"tests"}`)
 	if isErr {
 		t.Fatalf("error %q", got)
@@ -438,13 +445,23 @@ func TestListFilesDoesNotResolveATargetOnAnotherVolume(t *testing.T) {
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	for _, p := range resolved {
-		if strings.HasPrefix(p, "/remote-host/") {
-			t.Errorf("the target %q on another volume was resolved", p)
+	remote, inside := 0, 0
+	for _, r := range *reads {
+		if strings.Contains(r, "remote-host") {
+			t.Errorf("the target on another volume was looked at: %q", r)
+		}
+		if strings.HasSuffix(r, "tests/remote.probe") {
+			remote++
+		}
+		if strings.HasSuffix(r, "tests/inside.probe") {
+			inside++
 		}
 	}
-	if len(resolved) == 0 {
-		t.Errorf("the link inside was not resolved either, so the count proves nothing")
+	if remote != 2 { // the link itself: one lstat and one readlink, and nothing after them
+		t.Errorf("the link on the other volume was read %d times, want 2 (lstat and readlink): %q", remote, *reads)
+	}
+	if inside == 0 {
+		t.Errorf("the link inside was not read either, so the count proves nothing")
 	}
 }
 
@@ -455,13 +472,7 @@ func TestListFilesAnswersOutsideForAPathOutsideWhetherOrNotItExists(t *testing.T
 	outside := t.TempDir()
 	put(t, filepath.Join(outside, "secret.probe"))
 	put(t, "tests/in.probe")
-	prevEval := evalSymlinks
-	t.Cleanup(func() { evalSymlinks = prevEval })
-	var resolved []string
-	evalSymlinks = func(p string) (string, error) {
-		resolved = append(resolved, p)
-		return prevEval(p)
-	}
+	reads := recordReads(t)
 	for _, p := range []string{
 		"/etc/nonexistent-xyz-fp308", "/etc", "../missing", "../missing/deeper.probe", "tests/../../missing", "..",
 		filepath.Join(outside, "missing.probe"), filepath.Join(outside, "secret.probe"), outside,
@@ -471,8 +482,8 @@ func TestListFilesAnswersOutsideForAPathOutsideWhetherOrNotItExists(t *testing.T
 			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
 		}
 	}
-	if len(resolved) != 0 {
-		t.Errorf("a path that is outside by its text was looked at: %q", resolved)
+	if len(*reads) != 0 {
+		t.Errorf("a path that is outside by its text was looked at: %q", *reads)
 	}
 	// Through a link inside that points out, the answer is "outside" for what exists out there and for what does not.
 	if err := os.Symlink(outside, filepath.Join(dir, "tests", "link")); err != nil {
@@ -572,6 +583,138 @@ func TestListFilesAPathThatIsALinkOutAnswersAlikeWhetherOrNotItsTargetExists(t *
 	}
 }
 
+// A chain of links answers the same whether or not the last target exists, for any length: up to maxLinkHops links the first target that is outside by its text
+// decides (so "outside" for an existing and a missing target), and one more link than that is the loop answer for both (the hop that exceeds the limit comes
+// before the target is looked at). The old limit was 40 links in this tool and 255 in the system, so a chain of 41 to 254 links told whether its target exists.
+func TestListFilesAChainOfLinksAnswersAlikeWhetherOrNotItsTargetExistsForAnyLength(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/in.probe")
+	rel := func(from, to string) string {
+		r, err := filepath.Rel(filepath.Join(dir, filepath.Dir(from)), to)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	// chain makes name-1 -> name-2 -> ... -> name-n -> target, the links between written relative (the last one as given), and returns the first.
+	chain := func(name string, n int, target string) string {
+		t.Helper()
+		for i := 1; i <= n; i++ {
+			from := fmt.Sprintf("tests/%s-%d.probe", name, i)
+			to := fmt.Sprintf("%s-%d.probe", name, i+1)
+			if i == n {
+				to = target
+			}
+			if err := os.Symlink(to, filepath.Join(dir, from)); err != nil {
+				t.Skip("no symbolic links here:", err)
+			}
+		}
+		return fmt.Sprintf("tests/%s-1.probe", name)
+	}
+	const loop = "a loop of links, or too many links in a row"
+	const systemLinkHops = 255 // the limit of filepath.EvalSymlinks, which the tool's own limit must equal: written out here and not read from the code under test
+	for _, n := range []int{1, 2, 40, 41, 100, 254, 255, 256, 257, 300} {
+		var answers = map[string]string{}
+		for _, kind := range []struct{ name, target string }{
+			{"abs-exists", filepath.Join(outside, "secret.probe")},
+			{"abs-missing", filepath.Join(outside, "missing.probe")},
+			{"rel-exists", rel("tests/x", filepath.Join(outside, "secret.probe"))},
+			{"rel-missing", rel("tests/x", filepath.Join(outside, "missing.probe"))},
+		} {
+			p := chain(fmt.Sprintf("c%d-%s", n, kind.name), n, kind.target)
+			// the path is the same text for every kind, but the answer names it: compare with the name taken out
+			got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+			if !isErr {
+				t.Fatalf("n=%d %s: %q is not an error", n, kind.name, got)
+			}
+			answers[kind.name] = strings.ReplaceAll(got, p, "<path>")
+		}
+		var want string
+		switch {
+		case n <= systemLinkHops:
+			want = "The path is outside the working directory, so it is not listed: <path>"
+		default:
+			want = "Cannot read <path>: " + loop
+		}
+		for kind, got := range answers {
+			if got != want {
+				t.Errorf("a chain of %d links, %s: %q, want %q", n, kind, got, want)
+			}
+		}
+	}
+	// A chain that ends inside answers for what is there: a file is listed, a missing one is not there, and a chain over the limit is the loop either way.
+	for _, n := range []int{1, 40, 41, 255, 256} {
+		present := chain(fmt.Sprintf("in%d-present", n), n, "in.probe")
+		missing := chain(fmt.Sprintf("in%d-missing", n), n, "no-such.probe")
+		gotP, errP := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, present))
+		gotM, errM := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, missing))
+		if n <= systemLinkHops {
+			if errP || gotP != present {
+				t.Errorf("a chain of %d links to a file inside: %q error=%v, want it listed", n, gotP, errP)
+			}
+			if want := "The path does not exist: " + missing; !errM || gotM != want {
+				t.Errorf("a chain of %d links to a missing file inside: %q error=%v, want %q", n, gotM, errM, want)
+			}
+			continue
+		}
+		if !errP || !strings.HasSuffix(gotP, loop) || !errM || !strings.HasSuffix(gotM, loop) {
+			t.Errorf("a chain of %d links inside: %q error=%v / %q error=%v, want the loop answer for both", n, gotP, errP, gotM, errM)
+		}
+	}
+}
+
+// Nothing is read outside the working directory for a link that points out: a link in the project to a file in a folder that cannot be searched answers
+// "outside", as it does for a folder that can (a read of that file would answer "permission denied", and tell the difference). The first resolver read the
+// target by its own path through the system; this one reads only through the root and decides the target by its text.
+func TestListFilesDoesNotReadOutsideTheRootForALinkThatPointsOut(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a process with the privileges of root can search any folder, so the difference cannot show")
+	}
+	dir := isolate(t)
+	locked := t.TempDir()
+	put(t, filepath.Join(locked, "secret.probe"))
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Skip("cannot make a folder that cannot be searched:", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	put(t, "tests/in.probe")
+	for name, target := range map[string]string{"locked-file.probe": filepath.Join(locked, "secret.probe"), "locked-dir": filepath.Join(locked, "sub")} {
+		if err := os.Symlink(target, filepath.Join(dir, "tests", name)); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	for _, p := range []string{"tests/locked-file.probe", "tests/locked-dir", "tests/locked-dir/x.probe"} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if want := "The path is outside the working directory, so it is not listed: " + p; !isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+		}
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if want := "tests/in.probe\nNot listed: tests/locked-file.probe (link that points outside the working directory)"; isErr || got != want {
+		t.Errorf("the walk: %q error=%v, want %q", got, isErr, want)
+	}
+}
+
+// A file given as the path that is swapped for a link to the outside after the check is not listed: the first stat goes through the root, which refuses the
+// link. (A stat of the path through the system follows the link and lists a path that now points outside.)
+func TestListFilesTheFirstStatCannotBeLedOutByAFileSwappedAfterTheCheck(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "secret.probe"))
+	put(t, "tests/one.probe")
+	t.Cleanup(func() { afterPathCheck = nil })
+	afterPathCheck = func() {
+		_ = os.Remove(filepath.Join(dir, "tests", "one.probe"))
+		_ = os.Symlink(filepath.Join(outside, "secret.probe"), filepath.Join(dir, "tests", "one.probe"))
+	}
+	got, isErr := listFilesCall(t, `{"path":"tests/one.probe"}`)
+	if !isErr || got == "tests/one.probe" {
+		t.Errorf("a file swapped for a link to the outside after the check was listed: %q error=%v", got, isErr)
+	}
+}
+
 // An absolute path inside the working directory is listed, written with the working directory as it is named or with its links resolved (on macOS a
 // temporary folder is reached through a link, so the two differ).
 func TestListFilesTakesAnAbsolutePathInsideTheWorkingDirectory(t *testing.T) {
@@ -667,22 +810,17 @@ func TestListFilesSaysWhyALinkIsNotListed(t *testing.T) {
 			t.Skip("no symbolic links here:", err)
 		}
 	}
-	prevEval := evalSymlinks
-	t.Cleanup(func() { evalSymlinks = prevEval })
-	var resolved []string
-	evalSymlinks = func(p string) (string, error) {
-		resolved = append(resolved, p)
-		return prevEval(p)
-	}
+	reads := recordReads(t)
 	got, isErr := listFilesCall(t, `{"path":"tests"}`)
 	// A target that is outside by its text is not looked at (the two missing ones outside; the missing one inside is answered by the root itself).
-	for _, p := range resolved {
-		if strings.Contains(p, "missing") {
-			t.Errorf("the target %q, outside by its text, was resolved", p)
+	for _, r := range *reads {
+		// The missing target inside (tests/missing.probe) is read, and is answered by the root; the two outside are not.
+		if strings.Contains(r, "missing-fp308") || strings.Contains(r, filepath.Base(outside)) {
+			t.Errorf("the target %q, outside by its text, was looked at", r)
 		}
 	}
-	if len(resolved) == 0 {
-		t.Errorf("no target was resolved at all, so the check above proves nothing")
+	if len(*reads) == 0 {
+		t.Errorf("nothing was read at all, so the check above proves nothing")
 	}
 	const loop = " (link that cannot be resolved: a loop of links, or too many links in a row)"
 	const out = " (link that points outside the working directory)"

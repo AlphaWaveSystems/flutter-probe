@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	pathpkg "path"
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 )
 
 // maxListedFiles caps what list_files returns, so a folder of a hundred thousand files cannot fill the answer of a tool call.
@@ -77,7 +75,16 @@ func listProbeFiles(path string) (string, error) {
 		}
 		abs = filepath.Join(wd, path)
 	}
-	real, err := resolveInside(root, wd, abs)
+	// Everything below the text check goes through the workspace root: a path is resolved once, inside it, and nothing outside it is read whatever is
+	// swapped for a link after the check (a folder for a link to the outside, say). The resolver reads only through the root, link by link, and decides a
+	// link's target by its text before it looks at anything beyond it, so the answer for a link that points out does not depend on whether its target
+	// exists out there.
+	rootDir, err := os.OpenRoot(root)
+	if err != nil {
+		return "Cannot read the working directory: " + err.Error(), err
+	}
+	defer rootDir.Close()
+	real, err := resolveInside(rootDir, root, wd, abs)
 	switch {
 	case errors.Is(err, errOutsideRoot):
 		return outside()
@@ -90,13 +97,6 @@ func listProbeFiles(path string) (string, error) {
 	if afterPathCheck != nil {
 		afterPathCheck()
 	}
-	// Everything below the check goes through the workspace root: a path is resolved once, inside it, and nothing outside it can be reached whatever is
-	// swapped for a link after the check above (a folder for a link to the outside, say). The check above only chooses the message.
-	rootDir, err := os.OpenRoot(root)
-	if err != nil {
-		return "Cannot read the working directory: " + err.Error(), err
-	}
-	defer rootDir.Close()
 	rel, err := filepath.Rel(root, real)
 	if err != nil {
 		return "Cannot read " + path + ": " + err.Error(), err
@@ -208,11 +208,12 @@ func listProbeFiles(path string) (string, error) {
 	return out + notes, nil
 }
 
-// volumeName and evalSymlinks are the system's, as variables so a test can stand in for a Windows volume (the table below runs on every system) and count
-// the resolutions. They are never set in the server.
+// volumeName is the system's, a variable so a test can stand in for a Windows volume (the table below runs on every system). rootRead is a test hook,
+// called before every read of the file system that the resolver makes (the operation and the path below the root); it is nil in the server. Neither is
+// set in the server.
 var (
-	volumeName   = filepath.VolumeName
-	evalSymlinks = filepath.EvalSymlinks
+	volumeName = filepath.VolumeName
+	rootRead   func(op, rel string)
 )
 
 // volumesDiffer reports whether two volume names (filepath.VolumeName of a target and of the working directory) name different volumes. A drive letter and
@@ -229,164 +230,125 @@ var errOutsideRoot = errors.New("outside the working directory")
 // errLinkLoop is the answer for a link that leads back to itself, or a chain of links longer than the system follows.
 var errLinkLoop = errors.New("a loop of links, or too many links in a row")
 
-// maxLinkHops bounds how many links a path that does not exist is followed through (the system's own limit is the same order).
-const maxLinkHops = 40
+// maxLinkHops is how many links one resolution follows: the limit of filepath.EvalSymlinks, which this resolver replaces. A chain longer than this answers the
+// same whatever its last target is, because the hop that exceeds the limit comes before the target is looked at.
+const maxLinkHops = 255
 
-// resolveInside resolves the symbolic links of p, an absolute path that lies inside root (or wd, the working directory as the system names it) by its
-// text, and answers errOutsideRoot when they lead out of root.
+// resolveInside resolves p, an absolute path that lies inside root (or wd, the working directory as the system names it) by its text, to the path it names
+// with every symbolic link resolved, reading only through rootDir and only inside the root.
 //
-// A path that does not exist is answered as outside too when a link on the way to it, taken by the first link met from the top of the path, points
-// outside: tests/link/x where link points out of root, and tests/link where link itself is dangling and points to <outside>/missing.probe. The answer for a
-// link that points out must not depend on whether its target exists out there (else the tool would tell which paths exist outside), so the target of
-// that link is decided by its text, as for any other path, before anything beyond it is looked at (see followDanglingLink). A path that does not exist
-// and has no link on the way, or whose links lead to a missing place inside root, is answered with the error of the system (does not exist).
-func resolveInside(root, wd, p string) (string, error) {
-	return resolveInsideN(root, wd, p, 0)
-}
-
-func resolveInsideN(root, wd, p string, hops int) (string, error) {
-	real, err := evalSymlinks(p)
-	if err == nil {
-		if !within(root, real) {
-			return "", errOutsideRoot
-		}
-		return real, nil
-	}
-	if errors.Is(err, syscall.ELOOP) || strings.Contains(err.Error(), "too many links") {
-		return "", errLinkLoop
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		if r, handled, ferr := followDanglingLink(root, wd, p, hops); handled {
-			return r, ferr
-		}
-	}
-	return "", err
-}
-
-// followDanglingLink looks, from the working directory down, for the first component of p that is a symbolic link (an Lstat of each prefix of p through the
-// workspace root, which refuses to look outside it). Where there is one, the rest of the path is rebuilt on
-// the target of the link, as the system would resolve it, and:
-//   - a target that lies outside by its text (an absolute path out of root and wd, a relative one that leaves it, another volume) is errOutsideRoot, and
-//     nothing is looked at;
-//   - any other target is resolved the same way (so a chain of links is followed, up to maxLinkHops), and answers what that resolution answers: outside,
-//     a loop, or does not exist.
-//
-// handled is false when no component of p is a link before the first one that does not exist: the path simply does not exist.
-func followDanglingLink(root, wd, p string, hops int) (string, bool, error) {
-	if hops >= maxLinkHops {
-		return "", true, errLinkLoop
-	}
-	// The components are looked at through the workspace root, as every other read of the tool is, so nothing outside it can be reached whatever the path
-	// is made of: p is cut to its part below the working directory (as the root names it, or as the system names it).
+// It walks the path component by component, as the system does: a link is replaced by its target and the walk goes on (a .. that follows a link is taken
+// from the link's target, not from the folder the link was in). Nothing is read for a part of a path that lies above the root or outside it by its text, and
+// a link whose target is outside by its text (an absolute path that is not under the root, a relative one that goes up out of it and does not come back,
+// another volume) answers errOutsideRoot before anything beyond it is looked at: so a link that points out answers alike whether or not its target exists out
+// there, for a chain of links as well (and a chain over maxLinkHops answers errLinkLoop, whatever is at its end). A component that does not exist
+// answers the system's error (fs.ErrNotExist), which is true to say about a place inside.
+func resolveInside(rootDir *os.Root, root, wd, p string) (string, error) {
 	sep := string(filepath.Separator)
-	var base string
-	switch {
-	case p == root || strings.HasPrefix(p, root+sep):
-		base = root
-	case p == wd || strings.HasPrefix(p, wd+sep):
-		base = wd
-	default:
-		return "", false, nil // not written with the working directory under either name: the text of p was decided before, and nothing more is looked at
-	}
-	rootDir, err := os.OpenRoot(root)
-	if err != nil {
-		return "", false, nil
-	}
-	defer rootDir.Close()
-	elems := strings.FieldsFunc(strings.TrimPrefix(p, base), func(r rune) bool { return r < 128 && os.IsPathSeparator(byte(r)) })
-	curRel := ""
-	for i, e := range elems {
-		// By text, without cleaning: the system resolves a link before a .. that follows it.
-		if curRel == "" {
-			curRel = e
-		} else {
-			curRel += sep + e
+	vol := filepath.VolumeName(root)
+	rootElems := pathElems(root[len(vol):])
+	depth0 := len(rootElems)
+	isRoot := func(stack []string) bool {
+		if len(stack) < depth0 {
+			return false
 		}
-		fi, err := rootDir.Lstat(curRel)
-		if err != nil {
-			return "", false, nil // this part does not exist (or the root refuses it), and no link came before it
+		for i, e := range rootElems {
+			if stack[i] != e {
+				return false
+			}
 		}
-		if fi.Mode()&fs.ModeSymlink == 0 {
+		return true
+	}
+	// start gives the stack and the components still to walk for an absolute path: a path written with the working directory as the system names it is the
+	// same place as one written with the root, so it starts from the root; any other path starts from the top and is decided by its text as it is walked.
+	start := func(abs string) ([]string, []string) {
+		if abs == wd || strings.HasPrefix(abs, wd+sep) {
+			abs = root + abs[len(wd):]
+		}
+		if abs == root || strings.HasPrefix(abs, root+sep) {
+			return append([]string(nil), rootElems...), pathElems(abs[len(root):])
+		}
+		return nil, pathElems(abs[len(filepath.VolumeName(abs)):])
+	}
+	stack, pending := start(p)
+	hops := 0
+	for len(pending) > 0 {
+		e := pending[0]
+		pending = pending[1:]
+		switch e {
+		case ".":
+			continue
+		case "..":
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
 			continue
 		}
-		target, err := rootDir.Readlink(curRel)
+		if len(stack) < depth0 {
+			stack = append(stack, e) // above the root: a part of the text of the path, nothing to read
+			continue
+		}
+		if !isRoot(stack) {
+			return "", errOutsideRoot
+		}
+		rel := strings.Join(append(append([]string(nil), stack[depth0:]...), e), sep)
+		if rootRead != nil {
+			rootRead("lstat", rel)
+		}
+		fi, err := rootDir.Lstat(rel)
 		if err != nil {
-			return "", true, err
+			return "", err
 		}
-		var np string
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			stack = append(stack, e)
+			continue
+		}
+		if hops++; hops > maxLinkHops {
+			return "", errLinkLoop
+		}
+		if rootRead != nil {
+			rootRead("readlink", rel)
+		}
+		target, err := rootDir.Readlink(rel)
+		if err != nil {
+			return "", err
+		}
 		if filepath.IsAbs(target) {
+			// A target on another volume (another drive, a UNC share, a device path) is outside and is not looked at: resolving a UNC path would make
+			// Windows open a connection to the host the link names.
 			if volumesDiffer(volumeName(target), volumeName(root)) {
-				return "", true, errOutsideRoot
+				return "", errOutsideRoot
 			}
-			np = target
+			var rest []string
+			stack, rest = start(target)
+			pending = append(rest, pending...)
 		} else {
-			np = parentOf(base+sep+curRel) + sep + target
+			pending = append(pathElems(target), pending...)
 		}
-		if tail := elems[i+1:]; len(tail) > 0 {
-			np += sep + strings.Join(tail, sep)
-		}
-		if c := filepath.Clean(np); !within(root, c) && !within(wd, c) {
-			return "", true, errOutsideRoot
-		}
-		r, err := resolveInsideN(root, wd, np, hops+1)
-		return r, true, err
 	}
-	return "", false, nil
+	if !isRoot(stack) {
+		return "", errOutsideRoot
+	}
+	if len(stack) == depth0 {
+		return root, nil
+	}
+	return root + sep + strings.Join(stack[depth0:], sep), nil
 }
 
-// parentOf is p without its last element, by the text and without cleaning it (a/b/../c gives a/b/..): the system resolves a link before a .. that
-// follows it, and filepath.Dir would not. It is empty when nothing is left to cut.
-func parentOf(p string) string {
-	i := len(p) - 1
-	for i >= 0 && os.IsPathSeparator(p[i]) {
-		i--
-	}
-	for i >= 0 && !os.IsPathSeparator(p[i]) {
-		i--
-	}
-	for i > 0 && os.IsPathSeparator(p[i]) {
-		i--
-	}
-	if i <= 0 {
-		return ""
-	}
-	return p[:i+1]
+// pathElems splits a path into its components, without cleaning it: a .. stays where it is written, because the system resolves a link before a .. that
+// follows it.
+func pathElems(p string) []string {
+	return strings.FieldsFunc(p, func(r rune) bool { return r < 128 && os.IsPathSeparator(byte(r)) })
 }
 
-// statLinkInRoot is Stat of the link p (a slash path under the root), following it only inside the working directory. The root refuses a link whose
-// target is an absolute path, and one whose relative target leaves the root on its way, even when it ends inside. For those the target is resolved
-// here to find where it lies under the root, and what is read is then read through the root again, so a link swapped in after this cannot lead out of
-// it. As for the path of the tool, the text of the target decides first: a target that is outside by its text is not looked at, so the reason does
-// not tell whether it exists. wd is the working directory as the system names it, root the same with its links resolved; a target may be written
-// either way.
+// statLinkInRoot is Stat of the link p (a slash path under the root, met in the walk), following it only inside the working directory: the link is resolved
+// by resolveInside, which decides a target outside by its text and reads nothing outside the root, and what it names is then read through the root again.
 func statLinkInRoot(rootDir *os.Root, root, wd, p string) (fs.FileInfo, error) {
-	info, err := rootDir.Stat(p)
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		return info, err
-	}
-	target, rerr := rootDir.Readlink(p)
-	if rerr != nil {
-		return nil, err
-	}
-	if filepath.IsAbs(target) {
-		// A target on another volume (another drive, a UNC share, a device path) is outside, and is not looked at: resolving a UNC path would make
-		// Windows open a connection to the host the link names.
-		if volumesDiffer(volumeName(target), volumeName(root)) {
-			return nil, errOutsideRoot
-		}
-	} else {
-		// p comes from the walk, which follows no link to a folder, so the folder of p is a real folder under the root. The target is appended as it
-		// is written, not cleaned, because the system resolves a link in it before a .. that follows.
-		target = filepath.Join(root, filepath.FromSlash(pathpkg.Dir(p))) + string(filepath.Separator) + target
-	}
-	if c := filepath.Clean(target); !within(root, c) && !within(wd, c) {
-		return nil, errOutsideRoot
-	}
-	t, err := resolveInside(root, wd, target)
+	real, err := resolveInside(rootDir, root, wd, root+string(filepath.Separator)+filepath.FromSlash(p))
 	if err != nil {
 		return nil, err
 	}
-	rel, err := filepath.Rel(root, t)
+	rel, err := filepath.Rel(root, real)
 	if err != nil {
 		return nil, errOutsideRoot
 	}
