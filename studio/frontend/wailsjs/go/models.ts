@@ -978,6 +978,20 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class StepInsertVerdict {
+	    ok: boolean;
+	    why: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StepInsertVerdict(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.why = source["why"];
+	    }
+	}
 	export class StepTriage {
 	    fix?: string;
 	    reason: string;

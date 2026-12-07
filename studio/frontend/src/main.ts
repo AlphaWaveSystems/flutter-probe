@@ -2,9 +2,9 @@ import "./style.css";
 import * as monaco from "monaco-editor";
 import { chatLabelRefresher, labelText, type ChatLabelParts } from "./chat-label";
 import { PROBESCRIPT_LANGUAGE_ID, registerProbeScript } from "./probescript";
-import { initDeviceStream, onElementSelected, startStream, stopStream } from "./device-stream";
+import { initDeviceStream, onElementSelected, onStepTarget, startStream, stopStream } from "./device-stream";
 import { initDeviceSettings } from "./device-settings";
-import { planStepInsert, type InsertVerb } from "./device-view/insertStep";
+import { buildStep, checkedInsert, offersFor, type InsertVerb } from "./device-view/insertStep";
 import { screenSuggestions, selectorSlot } from "./probescript/screen-completions";
 import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
@@ -65,6 +65,7 @@ import {
   InitialWorkspace,
   SetWorkspace,
   Lint,
+  CheckStepInsert,
   LintProblems,
   ListAIModels,
   ListDevices,
@@ -2747,20 +2748,70 @@ onElementSelected((selector) => {
   selectedSelector = selector;
   for (const [btn] of insertButtons) btn.disabled = selector === null;
 });
+/**
+ * Writes one step at the editor cursor (see planInsert for where it goes). Nothing is written, and the sentence says why, when the
+ * editor is read-only, the cursor is not inside a test, a recipe or a hook (a step there would be dropped by ProbeScript without an error), or the file
+ * with the step is not the file before plus exactly that step: the parser says so (CheckStepInsert compares every other step and the body it is in, not a
+ * count; which body the new step goes into is planInsert's decision, the check does not judge it), like Save as step checks Lint. See checkedInsert.
+ */
+async function insertStepAtCursor(step: string | undefined): Promise<boolean> {
+  if (step === undefined) return false;
+  if (editor.getOption(monaco.editor.EditorOption.readOnly)) {
+    toast("Nothing was inserted: the file is read-only.", "error", 3500);
+    return false;
+  }
+  const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
+  // The lines without their line ends, and the file's line end: a "\r\n" file is checked, and written, with "\r\n".
+  const res = await checkedInsert(step, model.getLinesContent(), pos.lineNumber - 1, model.getEOL(), CheckStepInsert);
+  if ("reason" in res) {
+    toast(res.reason, "error", 4500);
+    return false;
+  }
+  if (model.getValue() !== res.before) {
+    toast("Nothing was inserted: the file changed while it was checked. Try again.", "error", 3500);
+    return false;
+  }
+  editor.executeEdits("device-view", [{ range: new monaco.Range(res.line + 1, res.column + 1, res.line + 1, res.column + 1 + res.replace), text: res.text }]);
+  editor.focus();
+  return true;
+}
+
 for (const [btn, verb] of insertButtons) {
   btn.addEventListener("click", () => {
     if (selectedSelector === null) return;
-    const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
-    const plan = planStepInsert(verb, model.getLineContent(pos.lineNumber), selectedSelector);
-    if (!plan) {
+    const step = buildStep({ form: verb, selector: selectedSelector });
+    if (step === undefined) {
       toast(`That element cannot be written as a ${verb} step.`, "error", 3000);
       return;
     }
-    const col = plan.column + 1;
-    editor.executeEdits("device-view", [{ range: new monaco.Range(pos.lineNumber, col, pos.lineNumber, col), text: plan.text }]);
-    editor.focus();
+    void insertStepAtCursor(step);
   });
 }
+
+// "+ more": the other step forms for the last Alt+click, each listed as the exact line it inserts.
+const insertMore = $("insert-more") as HTMLSelectElement;
+function fillInsertMore(offers: string[]): void {
+  insertMore.replaceChildren();
+  const head = document.createElement("option");
+  head.value = "";
+  head.textContent = "+ more";
+  insertMore.append(head);
+  for (const step of offers) {
+    const o = document.createElement("option");
+    o.value = step;
+    o.textContent = step;
+    insertMore.append(o);
+  }
+  insertMore.disabled = offers.length === 0;
+}
+fillInsertMore([]);
+onStepTarget((t) => fillInsertMore(t ? offersFor(t) : []));
+insertMore.addEventListener("change", () => {
+  const step = insertMore.value;
+  insertMore.value = "";
+  if (step === "") return;
+  void insertStepAtCursor(step);
+});
 
 // Screen-aware suggestions (FP-270): after `tap`, `see` and the other steps that take a selector, the editor offers the texts and keys that are on
 // the connected app's screen. The screen is read when a list opens (not by a timer) and kept for a moment; nothing is offered without a device.

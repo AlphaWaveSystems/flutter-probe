@@ -1,0 +1,416 @@
+[
+ {
+  "name": "tap #save",
+  "request": {
+   "form": "tap",
+   "selector": "#save"
+  },
+  "line": "tap #save"
+ },
+ {
+  "name": "see #save",
+  "request": {
+   "form": "see",
+   "selector": "#save"
+  },
+  "line": "see #save"
+ },
+ {
+  "name": "wait #save",
+  "request": {
+   "form": "wait",
+   "selector": "#save"
+  },
+  "line": "wait until #save appears"
+ },
+ {
+  "name": "tap \"Save\"",
+  "request": {
+   "form": "tap",
+   "selector": "\"Save\""
+  },
+  "line": "tap \"Save\""
+ },
+ {
+  "name": "see \"Save\"",
+  "request": {
+   "form": "see",
+   "selector": "\"Save\""
+  },
+  "line": "see \"Save\""
+ },
+ {
+  "name": "wait \"Save\"",
+  "request": {
+   "form": "wait",
+   "selector": "\"Save\""
+  },
+  "line": "wait until \"Save\" appears"
+ },
+ {
+  "name": "tap \"Say \\\"hi\\\" \\\\ \\n x\"",
+  "request": {
+   "form": "tap",
+   "selector": "\"Say \\\"hi\\\" \\\\ \\n x\""
+  },
+  "line": "tap \"Say \\\"hi\\\" \\\\ \\n x\""
+ },
+ {
+  "name": "see \"Say \\\"hi\\\" \\\\ \\n x\"",
+  "request": {
+   "form": "see",
+   "selector": "\"Say \\\"hi\\\" \\\\ \\n x\""
+  },
+  "line": "see \"Say \\\"hi\\\" \\\\ \\n x\""
+ },
+ {
+  "name": "wait \"Say \\\"hi\\\" \\\\ \\n x\"",
+  "request": {
+   "form": "wait",
+   "selector": "\"Say \\\"hi\\\" \\\\ \\n x\""
+  },
+  "line": "wait until \"Say \\\"hi\\\" \\\\ \\n x\" appears"
+ },
+ {
+  "name": "tap #login-button",
+  "request": {
+   "form": "tap",
+   "selector": "#login-button"
+  },
+  "line": "tap #login-button"
+ },
+ {
+  "name": "see #login-button",
+  "request": {
+   "form": "see",
+   "selector": "#login-button"
+  },
+  "line": "see #login-button"
+ },
+ {
+  "name": "wait #login-button",
+  "request": {
+   "form": "wait",
+   "selector": "#login-button"
+  },
+  "line": "wait until #login-button appears"
+ },
+ {
+  "name": "tap #row:3",
+  "request": {
+   "form": "tap",
+   "selector": "#row:3"
+  },
+  "line": "tap #row:3"
+ },
+ {
+  "name": "see #row:3",
+  "request": {
+   "form": "see",
+   "selector": "#row:3"
+  },
+  "line": "see #row:3"
+ },
+ {
+  "name": "wait #row:3",
+  "request": {
+   "form": "wait",
+   "selector": "#row:3"
+  },
+  "line": "wait until #row:3 appears"
+ },
+ {
+  "name": "see state enabled",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "enabled"
+  },
+  "line": "see \"Submit\" is enabled"
+ },
+ {
+  "name": "see state disabled",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "disabled"
+  },
+  "line": "see \"Submit\" is disabled"
+ },
+ {
+  "name": "see state checked",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "checked"
+  },
+  "line": "see \"Submit\" is checked"
+ },
+ {
+  "name": "see state focused",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "focused"
+  },
+  "line": "see \"Submit\" is focused"
+ },
+ {
+  "name": "see state selected",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "selected"
+  },
+  "line": "see \"Submit\" is selected"
+ },
+ {
+  "name": "see state filled",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "filled"
+  },
+  "line": "see \"Submit\" is filled"
+ },
+ {
+  "name": "see state empty",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "empty"
+  },
+  "line": "see \"Submit\" is empty"
+ },
+ {
+  "name": "see state on an id",
+  "request": {
+   "form": "see-state",
+   "selector": "#agree",
+   "state": "disabled"
+  },
+  "line": "see #agree is disabled"
+ },
+ {
+  "name": "a state that is not one of the seven",
+  "request": {
+   "form": "see-state",
+   "selector": "\"Submit\"",
+   "state": "contains"
+  },
+  "line": null
+ },
+ {
+  "name": "tap in a keyed parent (text)",
+  "request": {
+   "form": "tap-in",
+   "selector": "\"Buy\"",
+   "scope": "#card_a"
+  },
+  "line": "tap \"Buy\" in #card_a"
+ },
+ {
+  "name": "tap in a keyed parent (id)",
+  "request": {
+   "form": "tap-in",
+   "selector": "#buy",
+   "scope": "#row-1"
+  },
+  "line": "tap #buy in #row-1"
+ },
+ {
+  "name": "scope that is not an id",
+  "request": {
+   "form": "tap-in",
+   "selector": "\"Buy\"",
+   "scope": "\"Card\""
+  },
+  "line": null
+ },
+ {
+  "name": "scope with a space",
+  "request": {
+   "form": "tap-in",
+   "selector": "\"Buy\"",
+   "scope": "#a b"
+  },
+  "line": null
+ },
+ {
+  "name": "the widget is its own scope",
+  "request": {
+   "form": "tap-in",
+   "selector": "#card",
+   "scope": "#card"
+  },
+  "line": null
+ },
+ {
+  "name": "store from an id",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "total"
+  },
+  "line": "store text of #total as total"
+ },
+ {
+  "name": "store from a text",
+  "request": {
+   "form": "store",
+   "selector": "\"Total price\"",
+   "name": "total_price"
+  },
+  "line": "store text of \"Total price\" as total_price"
+ },
+ {
+  "name": "store with the name 'Total'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "Total"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name '1a'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "1a"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name 'a b'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "a b"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name 'a-b'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "a-b"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name 'clipboard'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "clipboard"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name 'response'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "response"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name 'response_code'",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": "response_code"
+  },
+  "line": null
+ },
+ {
+  "name": "store with the name ''",
+  "request": {
+   "form": "store",
+   "selector": "#total",
+   "name": ""
+  },
+  "line": null
+ },
+ {
+  "name": "point in the middle",
+  "request": {
+   "form": "tap-at",
+   "xPct": 50,
+   "yPct": 50
+  },
+  "line": "tap at 50%,50%"
+ },
+ {
+  "name": "point rounds to a whole percent",
+  "request": {
+   "form": "tap-at",
+   "xPct": 33.4,
+   "yPct": 66.6
+  },
+  "line": "tap at 33%,67%"
+ },
+ {
+  "name": "point on the edges",
+  "request": {
+   "form": "tap-at",
+   "xPct": 0,
+   "yPct": 100
+  },
+  "line": "tap at 0%,100%"
+ },
+ {
+  "name": "point beyond the screen is clamped",
+  "request": {
+   "form": "tap-at",
+   "xPct": -5,
+   "yPct": 140
+  },
+  "line": "tap at 0%,100%"
+ },
+ {
+  "name": "point that is not a number",
+  "request": {
+   "form": "tap-at",
+   "xPct": null,
+   "yPct": 10
+  },
+  "line": null
+ },
+ {
+  "name": "an empty selector",
+  "request": {
+   "form": "tap",
+   "selector": ""
+  },
+  "line": null
+ },
+ {
+  "name": "a selector with a line break",
+  "request": {
+   "form": "see",
+   "selector": "\"a\"\nrun x"
+  },
+  "line": null
+ },
+ {
+  "name": "a state check with a line break",
+  "request": {
+   "form": "see-state",
+   "selector": "\"a\"\nrun x",
+   "state": "enabled"
+  },
+  "line": null
+ },
+ {
+  "name": "a wait with a line break",
+  "request": {
+   "form": "wait",
+   "selector": "\"a\"\r\nrun x"
+  },
+  "line": null
+ }
+]
