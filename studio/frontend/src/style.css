@@ -629,11 +629,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #send-allow-overlay .overlay-card { width: min(560px, 92vw); }
 
 /* Inspector search */
-/* The header row of the Inspector holds the title, the search field and the LIVE badge. The field gives way (min-width 0, as wide as the room allows up to
-   200px); the title and the badge keep their text, so the badge is never cut at the window's edge. */
-#inspector-pane .pane-title { gap: 8px; min-width: 0; }
-#inspector-pane .pane-title > span:first-child { flex: none; }
-#inspector-status { flex: none; white-space: nowrap; }
+/* The header row of the Inspector holds the title, the search field and the LIVE badge, 8px apart. The field gives way (min-width 0, as wide as the
+   room allows up to 200px); the title and the badge are one word each and keep their width, so the badge is never cut at the window's edge. */
+#inspector-pane .pane-title { gap: 8px; }
 .inspector-search {
   flex: 1 1 0; min-width: 0; max-width: 200px; margin-left: auto;
   padding: 2px 8px; box-sizing: border-box;
