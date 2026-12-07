@@ -226,6 +226,8 @@
           <em>Pick a workspace first (📂 in the file pane).</em>
         </div>
         <form id="settings-form" class="settings-form">
+          <p id="settings-load-note" class="dim" role="status" aria-live="polite">Loading probe.yaml…</p>
+          <fieldset id="settings-guard" class="settings-guard" disabled>
           <label class="settings-row">
             <span>Agent port</span>
             <input id="settings-port" type="number" min="0" max="65535" placeholder="48686" />
@@ -330,6 +332,7 @@
           <div class="settings-actions">
             <button type="button" id="btn-settings-save" class="btn btn-primary">Save</button>
           </div>
+          </fieldset>
         </form>
       </div>
     </div>

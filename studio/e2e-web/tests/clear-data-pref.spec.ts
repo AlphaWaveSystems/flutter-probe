@@ -1,5 +1,5 @@
 import { expect, Page, test } from "@playwright/test";
-import { app, openStudio, workspace } from "./helpers";
+import { app, openStudio, settingsReady, workspace } from "./helpers";
 
 // The person's setting "run clear app data on simulators and emulators without asking": a box in Settings, saved the moment it is pressed, kept
 // in the person's own preferences file (never in probe.yaml), off by default. The enforcement (a simulator is not asked, anything else is) is
@@ -34,6 +34,7 @@ test.describe("Clear app data without asking (simulators and emulators)", () => 
     expect(await app<{ clearDataWithoutAsking: boolean }>(page, "GetStudioPrefs")).toEqual({ clearDataWithoutAsking: true });
     await page.click("#btn-settings-close");
     await page.click("#btn-settings");
+    await settingsReady(page);
     await expect(box(page)).toBeChecked();
     await box(page).uncheck();
     await expect(page.locator("#toast-container .toast", { hasText: "asks again" })).toBeVisible();
