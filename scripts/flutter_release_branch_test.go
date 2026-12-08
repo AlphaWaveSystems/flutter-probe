@@ -2,7 +2,10 @@ package scripts
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -494,5 +497,166 @@ func TestReleaseBranchCrashedAnalysisIsNotZeroIssues(t *testing.T) {
 	}
 	if got := runReleaseScript(t, "analysis-annotation", releaseFixtures+"analysis-crash.txt", "3.50.2").stdout; !strings.HasPrefix(got, "::error ") {
 		t.Errorf("annotation for a crashed analysis = %q, want an error", got)
+	}
+}
+
+// verifyResume runs verify-resume on a fresh catalog, the branch's catalog and log, and the base log, against the manifest of the release.
+func verifyResume(t *testing.T, fresh, branchCatalog, base, branchLog string) scriptRun {
+	t.Helper()
+	return runReleaseScript(t, "verify-resume", releaseFixtures+"manifest-stable.json", "3.50.2", fresh, branchCatalog, base, branchLog)
+}
+
+// stubOf is the RELEASES.md the workflow writes on top of base for the release: the stub command's own output.
+func stubOf(t *testing.T, base string) string {
+	t.Helper()
+	log := copyFixture(t, filepathBase(base))
+	if r := runReleaseScript(t, "stub", releaseFixtures+"manifest-stable.json", "3.50.2", log); r.code != 0 {
+		t.Fatalf("stub: exit %d (stderr %q)", r.code, r.stderr)
+	}
+	return log
+}
+
+// filepathBase names a fixture from its path under releaseFixtures.
+func filepathBase(p string) string {
+	return strings.TrimPrefix(p, releaseFixtures)
+}
+
+// writeTemp writes text to a new file in a temporary folder and returns its path.
+func writeTemp(t *testing.T, name, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The resume check is a content check: the branch's catalog must be byte-identical to a fresh generate of the Flutter version, and its
+// RELEASES.md to the stub the workflow writes on the base the branch was made from. Anything else is refused: a person decides.
+func TestReleaseBranchResumeVerifiesTheFilesAgainstAFreshGenerate(t *testing.T) {
+	base := releaseFixtures + "log-unlogged.md"
+	fresh := releaseFixtures + "catalog-new.json"
+	branchLog := stubOf(t, base)
+	catalog, err := os.ReadFile(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logText, err := os.ReadFile(branchLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := verifyResume(t, fresh, fresh, base, branchLog); r.code != 0 || !strings.Contains(r.stdout, "verified") {
+		t.Fatalf("the workflow's own files: exit %d, %q (stderr %q)", r.code, r.stdout, r.stderr)
+	}
+	madeUpCatalog := writeTemp(t, "catalog.json", string(catalog)+" ")
+	if r := verifyResume(t, fresh, madeUpCatalog, base, branchLog); r.code == 0 {
+		t.Error("a catalog that is not a fresh generate was accepted")
+	}
+	madeUpLog := writeTemp(t, "RELEASES.md", string(logText)+"\nmade-up line\n")
+	if r := verifyResume(t, fresh, fresh, base, madeUpLog); r.code == 0 {
+		t.Error("a RELEASES.md that is not the stub on the base was accepted")
+	}
+	if r := verifyResume(t, fresh, fresh, base, base); r.code == 0 {
+		t.Error("a RELEASES.md with no stub (the base itself) was accepted")
+	}
+}
+
+// The reviewer's case: a commit with the bot's name and address, changing both files to made-up content, passes own-branch (the
+// identity and the files are the expected ones), and is refused by the content check. So no PR, issue or dispatch follows.
+func TestReleaseBranchABotCommitWithMadeUpContentIsRefusedByTheContentCheck(t *testing.T) {
+	own := ownBranch(t, botCommit, twoFiles)
+	if got := decideWithOwn(t, own); got["action"] != "resume" {
+		t.Fatalf("the bot's identity and the two names pass own-branch: decision %v, want resume", got)
+	}
+	madeUp := writeTemp(t, "catalog.json", "{\"made\": \"up\"}\n")
+	madeUpLog := writeTemp(t, "RELEASES.md", "# made up\n")
+	if r := verifyResume(t, releaseFixtures+"catalog-new.json", madeUp, releaseFixtures+"log-unlogged.md", madeUpLog); r.code == 0 {
+		t.Error("made-up content by the bot's identity was verified")
+	}
+}
+
+// The head that own-branch checked travels with the decision, and the publish job compares it with the head it fetched: only the same
+// head is resumed. An empty head is refused.
+func TestReleaseBranchTheCheckedHeadIsTheDecidedHead(t *testing.T) {
+	own := ownBranch(t, "abc123\tgithub-actions[bot]\t41898282+github-actions[bot]@users.noreply.github.com\tyes\n", twoFiles)
+	got := decideWithOwn(t, own)
+	if got["head"] != "abc123" {
+		t.Errorf("decide's head = %q, want the checked commit abc123 (decision %v)", got["head"], got)
+	}
+	if r := runReleaseScript(t, "same-head", "abc123", "abc123"); r.code != 0 {
+		t.Errorf("the same head: exit %d (stderr %q)", r.code, r.stderr)
+	}
+	if r := runReleaseScript(t, "same-head", "abc123", "def456"); r.code == 0 {
+		t.Error("a head that moved after the check was accepted")
+	}
+	if r := runReleaseScript(t, "same-head", "", ""); r.code == 0 {
+		t.Error("an empty head was accepted")
+	}
+}
+
+// verify-sums takes exactly two files, named catalog.json and RELEASES.md, with a plain name each, and checks their checksums.
+// A third line, a folder in a name, another name, a missing one, a repeated one, or a changed file is refused.
+func TestReleaseBranchChecksumsNameExactlyTheTwoFiles(t *testing.T) {
+	catalog, err := os.ReadFile(releaseFixtures + "catalog-new.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logText, err := os.ReadFile(releaseFixtures + "log-unlogged.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := func(b []byte) string {
+		h := sha256.Sum256(b)
+		return hex.EncodeToString(h[:])
+	}
+	cases := []struct {
+		name, lines string
+		ok          bool
+	}{
+		{"the two files", fmt.Sprintf("%s  catalog.json\n%s  RELEASES.md\n", sum(catalog), sum(logText)), true},
+		{"a third line", fmt.Sprintf("%s  catalog.json\n%s  RELEASES.md\n%s  extra.json\n", sum(catalog), sum(logText), sum(catalog)), false},
+		{"a path with a folder", fmt.Sprintf("%s  sub/catalog.json\n%s  RELEASES.md\n", sum(catalog), sum(logText)), false},
+		{"another name", fmt.Sprintf("%s  catalog.json\n%s  README.md\n", sum(catalog), sum(logText)), false},
+		{"a missing file", fmt.Sprintf("%s  catalog.json\n", sum(catalog)), false},
+		{"a repeated file", fmt.Sprintf("%s  catalog.json\n%s  catalog.json\n", sum(catalog), sum(catalog)), false},
+		{"a third line repeating a name", fmt.Sprintf("%s  catalog.json\n%s  RELEASES.md\n%s  catalog.json\n", sum(catalog), sum(logText), sum(catalog)), false},
+		{"a line that is not sha256  name", "not a checksum line\n", false},
+	}
+	for _, c := range cases {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "catalog.json"), catalog, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "RELEASES.md"), logText, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// the same catalog in a folder, with the right checksum: only the name rule can refuse a line that names it
+		if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sub", "catalog.json"), catalog, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(c.lines), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r := runReleaseScript(t, "verify-sums", dir)
+		if (r.code == 0) != c.ok {
+			t.Errorf("%s: exit %d, want ok=%v (stdout %q, stderr %q)", c.name, r.code, c.ok, r.stdout, r.stderr)
+		}
+	}
+	// a changed file is refused even when the names are right
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "catalog.json"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "RELEASES.md"), logText, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(fmt.Sprintf("%s  catalog.json\n%s  RELEASES.md\n", sum(catalog), sum(logText))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := runReleaseScript(t, "verify-sums", dir); r.code == 0 {
+		t.Error("a changed catalog.json passed the checksums")
 	}
 }

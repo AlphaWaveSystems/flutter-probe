@@ -6,6 +6,9 @@
 #   flutter-release-branch.sh version       MANIFEST
 #   flutter-release-branch.sh decide        MANIFEST LOG BRANCHES PULLS REPO OWN
 #   flutter-release-branch.sh own-branch    COMMITS FILES
+#   flutter-release-branch.sh same-head     DECIDED FETCHED
+#   flutter-release-branch.sh verify-resume MANIFEST VERSION FRESH_CATALOG BRANCH_CATALOG BASE_LOG BRANCH_LOG
+#   flutter-release-branch.sh verify-sums   DIR
 #   flutter-release-branch.sh own-pulls     PULLS REPO BRANCH
 #   flutter-release-branch.sh drift-state   PULLS REPO BRANCH NOW_EPOCH MAX_DAYS
 #   flutter-release-branch.sh has-entry     LOG VERSION
@@ -92,7 +95,7 @@ BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
 # with the first condition it fails otherwise. The conditions, in order: no commit on top of main; more than one commit; the commit
 # is not the bot's (name and address); its parent is not in main's history; the files changed are not exactly the two generated files.
 cmd_own_branch() {
-	local commits=$1 files=$2 n name email onmain
+	local commits=$1 files=$2 n sha name email onmain
 	[ -r "$commits" ] && [ -r "$files" ] || die "own-branch needs the commits and the files of the branch"
 	n=$(grep -c . "$commits" || true)
 	if [ "$n" -eq 0 ]; then
@@ -103,7 +106,7 @@ cmd_own_branch() {
 		echo "own=no reason=extra-commit"
 		return 0
 	fi
-	IFS=$'\t' read -r _ name email onmain <"$commits"
+	IFS=$'\t' read -r sha name email onmain <"$commits"
 	if [ "$name" != "$BOT_NAME" ] || [ "$email" != "$BOT_EMAIL" ]; then
 		echo "own=no reason=not-bot-author"
 		return 0
@@ -116,7 +119,7 @@ cmd_own_branch() {
 		echo "own=no reason=changed-other-files"
 		return 0
 	fi
-	echo "own=yes reason=run-work"
+	echo "own=yes reason=run-work head=$sha"
 }
 
 cmd_decide() {
@@ -159,11 +162,13 @@ cmd_decide() {
 	versions=$(release_versions "$branches")
 	if grep -Fxq "$version" <<<"$versions"; then
 		# The branch exists and no pull request of this repository was opened for it. It is resumed only when it is this workflow's own
-		# work (an earlier run stopped half-way). Anything else is a branch a person made: nothing is written, and a person decides.
-			[ -r "$ownfile" ] || die "decide needs the output of own-branch"
-	if [ "$(awk '{ print $1 }' "$ownfile")" = "own=yes" ]; then
+		# work (an earlier run stopped half-way), and the head that own-branch checked goes to the job outputs. Anything else is a branch a
+		# person made: nothing is written, and a person decides.
+		[ -r "$ownfile" ] || die "decide needs the output of own-branch"
+		if [ "$(awk '{ print $1 }' "$ownfile")" = "own=yes" ]; then
 			echo "action=resume"
 			echo "reason=branch-without-pr"
+			echo "head=$(awk '{ print $3 }' "$ownfile" | sed 's/^head=//')"
 			return 0
 		fi
 		echo "action=none"
@@ -372,6 +377,61 @@ cmd_analysis_annotation() {
 	fi
 }
 
+# same_head DECIDED FETCHED succeeds when the head that own-branch checked is the head the branch has now. Both are needed: an empty one fails.
+cmd_same_head() {
+	local decided=$1 fetched=$2
+	[ -n "$decided" ] && [ -n "$fetched" ] || die "same-head needs both heads"
+	if [ "$decided" != "$fetched" ]; then
+		die "the branch is at $fetched, not the $decided that was checked: it moved after the check, so nothing is written; a person decides"
+	fi
+	echo "same head: $decided"
+}
+
+# verify_resume checks that a branch is what the workflow writes for the release: the catalog is byte-identical to a fresh generate of
+# that Flutter version, and the RELEASES.md is byte-identical to the stub written on top of the base the branch was made from. Anything
+# else stops the run: a person decides. It proves the content matches the generator, not who committed it.
+cmd_verify_resume() {
+	local manifest=$1 version=$2 fresh=$3 branch_catalog=$4 base=$5 branch_log=$6
+	expected=$(mktemp "${TMPDIR:-/tmp}/release-log-expected.XXXXXX")
+	trap 'rm -f "${expected:-}"' EXIT
+	cp "$base" "$expected"
+	cmd_stub "$manifest" "$version" "$expected"
+	if ! cmp -s "$fresh" "$branch_catalog"; then
+		die "the branch's catalog is not the catalog of Flutter $version from a fresh generate: a person decides"
+	fi
+	if ! cmp -s "$expected" "$branch_log"; then
+		die "the branch's RELEASES.md is not the stub of Flutter $version on its base: a person decides"
+	fi
+	echo "verified: the branch's files are what the workflow writes for Flutter $version"
+}
+
+# verify_sums DIR checks SHA256SUMS in DIR before a file in it is published: exactly two lines, one for catalog.json and one for
+# RELEASES.md, each a plain name (no folder), and then the checksums themselves. It checks the transfer between two jobs, not who made the files.
+cmd_verify_sums() {
+	local dir=$1 sums line name lines seen_catalog=no seen_log=no
+	sums="$dir/SHA256SUMS"
+	[ -r "$sums" ] || die "no SHA256SUMS in $dir"
+	lines=$(grep -c . "$sums" || true)
+	[ "$lines" -eq 2 ] || die "SHA256SUMS lists $lines files: it must list exactly catalog.json and RELEASES.md"
+	while IFS= read -r line; do
+		if ! [[ $line =~ ^[0-9a-f]{64}\ \ (.+)$ ]]; then
+			die "a SHA256SUMS line is not 'sha256  name': refused"
+		fi
+		name=${BASH_REMATCH[1]}
+		case "$name" in
+		catalog.json) seen_catalog=yes ;;
+		RELEASES.md) seen_log=yes ;;
+		*) die "SHA256SUMS names a file that is not one of the two generated files: refused" ;;
+		esac
+	done <"$sums"
+	[ "$seen_catalog" = yes ] && [ "$seen_log" = yes ] || die "SHA256SUMS must name catalog.json and RELEASES.md, each once"
+	if command -v sha256sum >/dev/null 2>&1; then
+		(cd "$dir" && sha256sum --check SHA256SUMS)
+	else
+		(cd "$dir" && shasum -a 256 --check SHA256SUMS)
+	fi
+}
+
 main() {
 	local cmd=${1:-}
 	if [ $# -gt 0 ]; then
@@ -389,6 +449,18 @@ main() {
 	own-branch)
 		[ $# -eq 2 ] || die "usage: own-branch COMMITS FILES"
 		cmd_own_branch "$1" "$2"
+		;;
+	same-head)
+		[ $# -eq 2 ] || die "usage: same-head DECIDED FETCHED"
+		cmd_same_head "$1" "$2"
+		;;
+	verify-resume)
+		[ $# -eq 6 ] || die "usage: verify-resume MANIFEST VERSION FRESH_CATALOG BRANCH_CATALOG BASE_LOG BRANCH_LOG"
+		cmd_verify_resume "$1" "$2" "$3" "$4" "$5" "$6"
+		;;
+	verify-sums)
+		[ $# -eq 1 ] || die "usage: verify-sums DIR"
+		cmd_verify_sums "$1"
 		;;
 	own-pulls)
 		[ $# -eq 3 ] || die "usage: own-pulls PULLS REPO BRANCH"
@@ -423,7 +495,7 @@ main() {
 		cmd_analysis_annotation "$1" "$2"
 		;;
 	*)
-		die "usage: flutter-release-branch.sh version|decide|own-branch|own-pulls|drift-state|has-entry|stub|check-entry|pr-body|analysis-summary|analysis-annotation ..."
+		die "usage: flutter-release-branch.sh version|decide|own-branch|same-head|verify-resume|verify-sums|own-pulls|drift-state|has-entry|stub|check-entry|pr-body|analysis-summary|analysis-annotation ..."
 		;;
 	esac
 }
