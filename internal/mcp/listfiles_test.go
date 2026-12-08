@@ -1339,4 +1339,41 @@ func TestResolveInsideAPathOnTheWorkingDirectorysVolumeMustBeUnderTheWorkingDire
 			t.Errorf("%s (%s): %q, %v; want %q", c.p, c.comment, got.real, err, c.want)
 		}
 	}
+	// The working directory is matched by whole names, not by the start of the text: with the working directory //c/wd and the root //d/wd2, //c/wd2/x.probe
+	// starts with the text of the working directory and is not under it (its first name is wd2, not wd), and with the root's components it would be the root's file.
+	got, err := resolveInside(rootDir, "//d/wd2", wd, "//c/wd2/x.probe")
+	if !errors.Is(err, errOutsideRoot) {
+		t.Errorf("//c/wd2/x.probe next to the working directory //c/wd: %q, %v; want outside", got.real, err)
+	}
+	if err := os.Symlink("//c/wd2/x.probe", filepath.Join(dir, "lnk-wd2")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveInside(rootDir, "//d/wd2", wd, "lnk-wd2"); !errors.Is(err, errOutsideRoot) {
+		t.Errorf("a link to it: %q, %v; want outside", got.real, err)
+	}
+	if got, err := resolveInside(rootDir, "//d/wd2", wd, "//c/wd/x.probe"); err != nil || got.real != "//d/wd2/x.probe" {
+		t.Errorf("under the working directory, with this root: %q, %v; want //d/wd2/x.probe", got.real, err)
+	}
+}
+
+// A .. that a link's own target holds goes up inside the target and says nothing about the path as written: with lnk pointing to deep/inner/.. (which is
+// deep), lnk/x.probe is the file deep/x.probe, and is answered as it was written. Only a .. written in the path after a followed link makes the answer the
+// resolved path; counting the .. of the target as well answered deep/x.probe, the same file under another name.
+func TestListFilesADotDotInALinksTargetDoesNotChangeTheEchoedPath(t *testing.T) {
+	isolate(t)
+	put(t, "deep/x.probe")
+	if err := os.MkdirAll("deep/inner", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkIn(t, "lnk", "deep/inner/..")
+	for _, c := range []struct{ path, want string }{
+		{"lnk/x.probe", "lnk/x.probe"},
+		{"lnk", "lnk/x.probe"},
+		{"lnk/", "lnk/x.probe"},
+		{"lnk/./x.probe", "lnk/x.probe"},
+	} {
+		if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path)); isErr || got != c.want {
+			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+		}
+	}
 }
