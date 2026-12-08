@@ -18,7 +18,7 @@ is sent anywhere.
   stops after the first provider error instead of calling a dead endpoint once per failure. Selector
   proposals make at most 3 requests per run.
 - **Private by choice.** With `provider: local`, nothing leaves your machine. `redact:` rules black out
-  screenshot regions in what the AI steps (`see ... with ai`, `see no defects with ai`, `read ... with ai`) and `--analyze` send to the provider. A screenshot you take through the MCP `take_screenshot` tool or Probe Studio is the raw device picture and is not redacted. A widget's region is scaled from the agent's logical pixels onto
+  screenshot regions in what the AI steps (`see ... with ai`, `see no defects with ai`, `read ... with ai`) and `--analyze` send to the provider. The same rules cover the pictures the MCP `take_screenshot` and `studio_screenshot` tools return to the AI session that calls them: the Flutter surface only, with the widgets blacked out, or no picture and an error when a rule cannot be applied. A widget's region is scaled from the agent's logical pixels onto
   the picture (needs `probe_agent` 0.26.0 or later; a text selector that matches a `Text` needs 0.28.0 or later, because 0.26.0 to 0.27.x count
   it twice and the step is refused), and every widget the selector matches when the agent is asked, right after the capture, is covered (an agent
   older than 0.35.0 reports only the first match, so a selector that matches several widgets makes the step fail; the other way round, a `probe` older than 0.35.0 with an agent from 0.35.0 gets an error for a selector that matches several widgets, because the agent answers every match only to a caller that asks for them, and sends nothing). From `probe_agent` 0.35.0 a
@@ -30,7 +30,7 @@ is sent anywhere.
 - **Known limits of `redact:`.** The widgets are looked up after the capture, not in the same frame: a widget that is in the picture and has
   left the screen by the time the agent is asked is not covered, so redact on a settled screen. A widget that paints outside its own box
   (overflow, a shadow) is covered only inside the box. The failure screenshot of a failed step (`reports/screenshots/failure_*.png`) is a
-  separate capture and is not redacted; it stays on your machine and is not sent to a provider by these steps.
+  separate capture and is not redacted; it stays on your machine and is not sent to a provider by these steps. **Native screens.** A picture that goes to an AI (an AI step, `--analyze`, `take_screenshot`, `studio_screenshot`) is the agent's picture of the Flutter surface. A native layer (the keyboard, a system dialog, a permission sheet) is not in it and has no widgets the rules could select, so with rules set `take_screenshot` never returns the device's whole screen. A native screen in front of a running Flutter app is not in the picture either (the agent captures the Flutter surface behind it); when the app cannot answer the agent at all there is no picture. A platform view inside a Flutter screen (a web view, a map) is not a widget a rule can cover from inside it: select the widget that holds it; whether its content is in the agent's picture was not checked on a device. **What is not an AI exit.** A picture saved to disk or shown in the Studio window (the device view, a `take screenshot` step in your own test run, the failure screenshot, reports and recordings) is not handed to an AI by a tool and is not redacted; an AI session that can read your files can read those files, which these rules do not control.
 
 ## Use a local model
 

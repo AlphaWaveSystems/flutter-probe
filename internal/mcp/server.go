@@ -498,6 +498,7 @@ Key flags for the flags parameter:
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
   --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
+  --redact-screenshots        the take screenshot step saves its picture with the ai.redact regions of probe.yaml blacked out (the Flutter surface only; --screenshot-source device is refused with rules; a rule that cannot be applied fails the step and saves no picture). The take_screenshot tool sets it itself
   --screenshot-source auto|device|app  what screenshots show (the take screenshot step, the failure frame, the HTML report): auto (default) is the device's whole screen on a local simulator or emulator, so the keyboard and system dialogs are in the picture, and the Flutter surface elsewhere; device asks for the device's whole screen wherever a tool can take it; app is the Flutter surface only. A compare screenshot baseline keeps the kind it was recorded from (a baseline without a .meta.json is the surface); asking for the other kind fails and says to delete the baseline. The JSON result has a frames list that says where each picture came from
   --close-keyboard-before-action  close the on-screen keyboard first when the target of a tap, long press, double tap or type into lies under it (without it that step fails with "is under the on-screen keyboard"; a script can also say close keyboard before the step)
   --video                     record device screen during the run
@@ -598,7 +599,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "take_screenshot",
-		Description: "Capture the current screen of the running Flutter app and return the image. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned).",
+		Description: "Capture the current screen of the running Flutter app and return the image. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned). With ai.redact rules in probe.yaml the picture is redacted before it is returned: it is the Flutter surface only, whatever source says (device is refused), with the widgets of the rules blacked out; if a rule cannot be applied no picture is returned and the answer says why. Without rules nothing changes.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -611,7 +612,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "get_report",
-		Description: "Read the most recently modified JSON test run report. Use generate_report to convert it to HTML.",
+		Description: "Read the most recently modified JSON test run report. Use generate_report to convert it to HTML. An HTML report has its screenshots inside it as data: URIs; with ai.redact rules in probe.yaml (or a probe.yaml that cannot be read) they are left out of the text that is returned.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -1253,8 +1254,16 @@ func (s *Server) getReport(id any, path string) *mcpResponse {
 	if err != nil {
 		return textResp(id, "Cannot read report: "+err.Error(), err)
 	}
+	text := string(data)
+	// FP-322: an HTML report carries its screenshots inside it as data: URIs, taken before any ai.redact rule is applied. The text goes to an AI session, so
+	// with rules in probe.yaml (or a probe.yaml that cannot be read, so the rules are not known) the pictures are left out of what is returned.
+	if embeddedPictureRE.MatchString(text) {
+		if cfg, cfgErr := config.Load("."); cfgErr != nil || cfg == nil || len(cfg.AI.Redact) > 0 {
+			text = embeddedPictureRE.ReplaceAllString(text, "data:image/png;base64,"+embeddedPictureOmitted)
+		}
+	}
 	return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
-		"content": []map[string]any{{"type": "text", "text": string(data)}},
+		"content": []map[string]any{{"type": "text", "text": text}},
 	}}
 }
 
@@ -1278,20 +1287,38 @@ func (s *Server) takeScreenshot(id any, rawName, deviceID, source, portFlags str
 	if err != nil {
 		return textResp(id, err.Error(), err)
 	}
-	flags = strings.TrimSpace(portFlags + " " + flags)
+	// FP-322: the picture goes to the AI session that called this tool, so the run redacts it with the ai.redact rules of probe.yaml (or fails and saves
+	// none). The tool then returns a picture only from a run that succeeded and only the file that run says it saved: a failed run leaves a failure
+	// frame, and another run in the same folder may leave a picture of the same name, and neither is redacted.
+	flags = strings.Join(strings.Fields(portFlags+" "+flags+" --redact-screenshots"), " ")
 	run := s.inlineRunner
 	if run == nil {
 		run = s.runInlineScript
 	}
 	started := time.Now()
-	cmdOut, _ := run(mcpShotScript(name), flags, deviceID)
+	cmdOut, runErr := run(mcpShotScript(name), flags, deviceID)
 
-	f, latestPath, err := findMCPScreenshot(filepath.Join("reports", "screenshots"), name, started)
-	if err != nil {
+	notFound := func(why string) *mcpResponse {
 		return &mcpResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{
-			"content": []map[string]any{{"type": "text", "text": "Screenshot not found.\n" + cmdOut}},
+			"content": []map[string]any{{"type": "text", "text": why + cmdOut}},
 			"isError": true,
 		}}
+	}
+	if strings.Contains(cmdOut, redactRefusal) {
+		return notFound("Screenshot not returned: the ai.redact rules of probe.yaml could not be applied, so no picture is returned.\n")
+	}
+	if runErr != nil {
+		return notFound("Screenshot not found: the capture run failed (" + runErr.Error() + ").\n")
+	}
+	f, latestPath, err := findMCPScreenshot(filepath.Join("reports", "screenshots"), name, started)
+	if err == nil {
+		if want := screenshotFrameFile(cmdOut); want != "" && want != filepath.Base(latestPath) {
+			f.Close()
+			err = fmt.Errorf("the run saved %s, not %s", want, filepath.Base(latestPath))
+		}
+	}
+	if err != nil {
+		return notFound("Screenshot not found.\n")
 	}
 	defer f.Close()
 	imgData, note, err := boundedScreenshot(f)

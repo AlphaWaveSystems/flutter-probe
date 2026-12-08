@@ -108,7 +108,7 @@ func TestDeviceToolsPassThePort(t *testing.T) {
 		return "ok", nil
 	}
 	portCallTool(s, "take_screenshot", map[string]string{"device": "UDID-2", "port": "48688"})
-	if gotFlags != "--agent-port 48688" || gotDevice != "UDID-2" {
+	if gotFlags != "--agent-port 48688 --redact-screenshots" || gotDevice != "UDID-2" {
 		t.Errorf("take_screenshot: flags %q device %q", gotFlags, gotDevice)
 	}
 }

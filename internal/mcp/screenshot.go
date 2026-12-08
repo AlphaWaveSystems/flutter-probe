@@ -254,3 +254,30 @@ func screenshotSourceCaption(out string) string {
 	}
 	return ""
 }
+
+// redactRefusal is how the output of a capture run says that the ai.redact rules could not be applied and no picture was saved (runner.RedactNotReturned;
+// a test holds the two equal).
+const redactRefusal = "the screenshot was not returned to the AI session"
+
+// screenshotFrameFile is the file the take screenshot step says it saved, read from the same line as screenshotSourceCaption: "" when the output has no such
+// line.
+func screenshotFrameFile(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(ansiRE.ReplaceAllString(line, ""))
+		if !strings.HasPrefix(line, "\U0001F4F7") {
+			continue
+		}
+		text := strings.TrimSpace(strings.TrimPrefix(line, "\U0001F4F7"))
+		text = strings.TrimSpace(strings.TrimPrefix(text, "screenshot "))
+		if i := strings.Index(text, ": "); i >= 0 {
+			return text[:i]
+		}
+	}
+	return ""
+}
+
+// embeddedPictureRE matches a picture embedded in a text as a data: URI (the HTML report does this for its screenshots).
+var embeddedPictureRE = regexp.MustCompile(`data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+`)
+
+// embeddedPictureOmitted stands in the text for a picture that is not returned.
+const embeddedPictureOmitted = "[picture omitted: ai.redact rules are set in probe.yaml, and a report's pictures are not redacted]"
