@@ -563,11 +563,11 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "list_files",
-		Description: "List all .probe test files in a directory.",
+		Description: "List the .probe test files under a directory (or one file), one path per line, sorted. Walks the directory itself; hidden directories, node_modules and build are not entered, list_files does not enter them while run_tests does run tests in them; a folder it could not open, or a .probe link it does not list (one that cannot be resolved, such as a missing target or a loop of links; one that points outside the working directory; one that does not point to a file), is named after the list under \"Not listed:\" with the reason of each (up to 10, the rest counted), a path (a directory or a file) that is not under the working directory is refused, and an answer is cut at 5000 files.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"path": {Type: "string", Description: "Directory to search (default: tests/)"},
+				"path": {Type: "string", Description: "Directory or .probe file to list, under the working directory (default: tests)"},
 			},
 		},
 	},
@@ -891,8 +891,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "cancel_tests":
 		return s.cancelTests(req.ID, args)
 	case "list_files":
-		out, err := s.runProbe("lint", args["path"], "", "--list", "")
-		return textResp(req.ID, out, err)
+		return s.listFiles(req.ID, args["path"])
 	case "migrate_maestro":
 		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true", args["strict"] == "true")
 	case "lint":
@@ -1777,6 +1776,19 @@ func (s *Server) runProbe(subcommand, paths, tag, extra, deviceID string) (strin
 	return string(out), err
 }
 
+// inlineScriptArgs is the `probe test` command line that runs a script file written for one inline step (run_script, get_widget_tree,
+// take_screenshot). A test replaces the runner of the screenshot tool and records this line, so the line has one builder.
+func inlineScriptArgs(file, flags, deviceID string) []string {
+	cmdArgs := []string{"test", file}
+	if flags != "" {
+		cmdArgs = append(cmdArgs, strings.Fields(flags)...)
+	}
+	if deviceID != "" {
+		cmdArgs = append(cmdArgs, "--device", deviceID)
+	}
+	return cmdArgs
+}
+
 func (s *Server) runInlineScript(script, flags, deviceID string) (string, error) {
 	tmp, err := os.CreateTemp("", "probe-mcp-*.probe")
 	if err != nil {
@@ -1788,13 +1800,7 @@ func (s *Server) runInlineScript(script, flags, deviceID string) (string, error)
 	}
 	tmp.Close()
 
-	cmdArgs := []string{"test", tmp.Name()}
-	if flags != "" {
-		cmdArgs = append(cmdArgs, strings.Fields(flags)...)
-	}
-	if deviceID != "" {
-		cmdArgs = append(cmdArgs, "--device", deviceID)
-	}
+	cmdArgs := inlineScriptArgs(tmp.Name(), flags, deviceID)
 	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
