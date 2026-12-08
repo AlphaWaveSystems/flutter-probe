@@ -1357,6 +1357,64 @@ void main() {
     });
 
     testWidgets(
+        'a keyed FormField that is rebuilt as a new element under the same key keeps the secret (remembered by its key, not by its element)',
+        (tester) async {
+      // A FormField<int>: `ProbeFinder.isSecretEditable` takes the key only of a TextField, a FormField<String> or a CupertinoTextField, so the
+      // only memory of this key is the one `isSecretField` writes. Replacing the whole tree gives the field a new element, so the memory by
+      // element cannot answer either.
+      Widget pad(Widget Function() input) => FormField<int>(
+          key: const ValueKey('keyedPad'), initialValue: 1, builder: (_) => input());
+      await _show(
+          tester,
+          pad(() => EditableText(
+              controller: TextEditingController(text: _secret),
+              focusNode: FocusNode(),
+              obscureText: true,
+              style: const TextStyle(),
+              cursorColor: Colors.black,
+              backgroundCursorColor: Colors.grey)));
+      final before = await _field(tester, 'keyedPad');
+      expect(before['obscured'], true);
+      expect(before['value'], isNull);
+      final firstElement = tester.element(find.byKey(const ValueKey('keyedPad')));
+
+      await tester.pumpWidget(const SizedBox()); // the field is gone, its element with it
+      await _show(tester, pad(() => const Text('********')));
+      final secondElement = tester.element(find.byKey(const ValueKey('keyedPad')));
+      expect(identical(firstElement, secondElement), false);
+
+      final after = await _field(tester, 'keyedPad');
+      expect(after['obscured'], true);
+      expect(after['value'], isNull);
+      expect(_supports(after), isNot(contains('value')));
+      expect(_unsupported(after)['value'], contains('obscured'));
+      expect(jsonEncode(after), isNot(contains(_secret)));
+    });
+
+    testWidgets(
+        'a FormField under another key is not made secret by the key of a secret one (the key memory is not a blanket)',
+        (tester) async {
+      Widget pad(String key, Widget Function() input) => FormField<int>(
+          key: ValueKey(key), initialValue: 1, builder: (_) => input());
+      await _show(
+          tester,
+          pad(
+              'secretPad',
+              () => EditableText(
+                  controller: TextEditingController(text: _secret),
+                  focusNode: FocusNode(),
+                  obscureText: true,
+                  style: const TextStyle(),
+                  cursorColor: Colors.black,
+                  backgroundCursorColor: Colors.grey)));
+      expect((await _field(tester, 'secretPad'))['obscured'], true);
+      await tester.pumpWidget(const SizedBox());
+      await _show(tester, pad('otherPad', () => const Text('plain')));
+      final other = await _field(tester, 'otherPad');
+      expect(other['obscured'], false);
+    });
+
+    testWidgets(
         'a generic FormField that never holds an EditableText (a PIN pad that draws dots) does not return its form state\'s value',
         (tester) async {
       await _show(

@@ -5,8 +5,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart' show CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch;
-import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
+import 'package:flutter/cupertino.dart' show CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch, CupertinoTextField;
+import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, DropdownButtonFormField, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/services.dart';
@@ -2545,14 +2545,14 @@ class ProbeExecutor {
   ///    `ElevatedButton`) that is not that class, as with `package:material_ui` (issue #852). Reading it as enabled was a false pass.
   ///  - [controlOnly] (FP-279, the state filter): a widget with no control on any of those reads is null, where `see` takes it as enabled.
   bool? _isDisabled(Element e, {bool controlOnly = false}) {
-    final own = _controlDisabled(e.widget);
+    final own = _controlDisabledAt(e);
     if (own != null) return own;
     if (_isLookalike(e.widget, _enabledReadNames)) return null;
 
     final held = <Element>[];
     var lookalikeHeld = false;
     void visit(Element c) {
-      if (_controlDisabled(c.widget) != null) {
+      if (_controlDisabledAt(c) != null) {
         held.add(c);
         return;
       }
@@ -2565,9 +2565,9 @@ class ProbeExecutor {
 
     e.visitChildren(visit);
     if (lookalikeHeld) return null;
-    final states = held.map((c) => _controlDisabled(c.widget)!).toSet();
+    final states = held.map((c) => _controlDisabledAt(c)!).toSet();
     if (states.length > 1) {
-      final names = held.map((c) => '${_typeName(c.widget)} (${_controlDisabled(c.widget)! ? 'disabled' : 'enabled'})').join(', ');
+      final names = held.map((c) => '${_typeName(c.widget)} (${_controlDisabledAt(c)! ? 'disabled' : 'enabled'})').join(', ');
       throw ProbeError(ProbeError.assertFailed,
           '"is enabled" and "is disabled" cannot be evaluated: the target holds ${held.length} controls that disagree ($names), so its '
           'state is not one answer; put the id on the control to check');
@@ -2578,7 +2578,7 @@ class ProbeExecutor {
     var unread = false;
     var depth = 0;
     e.visitAncestorElements((a) {
-      final d = _controlDisabled(a.widget);
+      final d = _controlDisabledAt(a);
       if (d != null) {
         found = d;
         return false;
@@ -2626,8 +2626,15 @@ class ProbeExecutor {
     'IconButton': (w) => w is IconButton,
     'FloatingActionButton': (w) => w is FloatingActionButton,
     'TextField': (w) => w is TextField,
+    'CupertinoTextField': (w) => w is CupertinoTextField,
     'Switch': (w) => w is Switch,
+    'CupertinoSwitch': (w) => w is CupertinoSwitch,
     'Checkbox': (w) => w is Checkbox,
+    'CupertinoCheckbox': (w) => w is CupertinoCheckbox,
+    'Radio': (w) => w is Radio,
+    'CupertinoRadio': (w) => w is CupertinoRadio,
+    'RadioListTile': (w) => w is RadioListTile,
+    'DropdownButtonFormField': (w) => w is DropdownButtonFormField,
   };
   static final Map<String, bool Function(Widget)> _checkedReadNames = {
     'Checkbox': (w) => w is Checkbox,
@@ -2683,9 +2690,27 @@ class ProbeExecutor {
     if (w is ButtonStyleButton) return !w.enabled;
     if (w is IconButton) return w.onPressed == null;
     if (w is FloatingActionButton) return w.onPressed == null;
-    if (w is TextField) return w.enabled == false;
+    // The framework's own rule: the field's `enabled`, else the decoration's, else enabled.
+    if (w is TextField) return !(w.enabled ?? w.decoration?.enabled ?? true);
+    if (w is CupertinoTextField) return !w.enabled;
     if (w is Switch) return w.onChanged == null;
     if (w is Checkbox) return w.onChanged == null;
+    if (w is CupertinoSwitch) return w.onChanged == null;
+    if (w is CupertinoCheckbox) return w.onChanged == null;
+    return null;
+  }
+
+  /// [_controlDisabled] for the controls that need their element: a radio, a radio tile and a dropdown form field are read by the reader
+  /// `probe.read_field` uses (`probeEnabledOf`), which asks the `RawRadio` or the `DropdownButton` they build. null when the control cannot be
+  /// told, as for a widget that is not a control.
+  bool? _controlDisabledAt(Element e) {
+    final own = _controlDisabled(e.widget);
+    if (own != null) return own;
+    final w = e.widget;
+    if (w is Radio || w is CupertinoRadio || w is RadioListTile || w is DropdownButtonFormField) {
+      final enabled = probeEnabledOf(e);
+      return enabled == null ? null : !enabled;
+    }
     return null;
   }
 
