@@ -73,6 +73,28 @@ test.describe("Export of run results", () => {
     await expect(junit(page)).toBeDisabled();
   });
 
+  test("xr-04 each HTML button asks Studio for its own format", async ({ page }) => {
+    const asked: string[] = [];
+    await page.route("**/__headless/call", async (route) => {
+      const body = route.request().postData() ?? "";
+      if (body.includes('"method":"ExportRunResults"')) asked.push(body.includes('"html-detailed"') ? "html-detailed" : body.includes('"html"') ? "html" : body);
+      await route.continue();
+    });
+    for (const [button, format] of [
+      [html(page), "html"],
+      [htmlDetailed(page), "html-detailed"],
+    ] as const) {
+      await fire(page, "run:started", "probe-tests/a.probe");
+      await fire(page, "run:finished", [result]); // the page believes there is a report; Studio holds none, so the call fails after it was asked
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect(page.locator("#toast-container .toast", { hasText: "Export failed" })).toHaveCount(format === "html" ? 1 : 2);
+      await expect(html(page)).toBeDisabled(); // the follow-up question to Studio has answered: nothing to export, so the next round starts from a settled page
+      await expect(htmlDetailed(page)).toBeDisabled();
+    }
+    expect(asked).toEqual(["html", "html-detailed"]);
+  });
+
   test("xr-03 the buttons say where the report goes and that the person chooses", async ({ page }) => {
     await expect(json(page)).toHaveAttribute("title", /You choose where/);
     await expect(junit(page)).toHaveAttribute("title", /probe test --format junit/);

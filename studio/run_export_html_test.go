@@ -888,3 +888,129 @@ func TestExportStageTakesOnlyWhatDecodesAsAPicture(t *testing.T) {
 		}
 	}
 }
+
+// Studio runs a file by its absolute path, so the results hold it, and the HTML page writes the file of every test. A page made for sharing must not carry the
+// name of a person's home folder on every test line: the JUnit export hides it (Base: workspace), and so do the two HTML pages (FP-296 review). The path inside
+// the workspace is relative to it, a file outside shows its name only, and what the page does with images is as before.
+func TestExportHTMLShowsNoAbsolutePathOfATestFile(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	t.Chdir(t.TempDir())
+	inside := filepath.Join(ws, "probe-tests", "checkout", "pay.probe")
+	outside := filepath.Join(home, "secret-folder", "elsewhere.probe")
+	shot := filepath.Join(ws, "reports", "screenshots", "failed.png")
+	writePNG(t, shot)
+	results := []runner.TestResult{
+		{TestName: "pay", File: inside, Error: errors.New("boom"), Duration: time.Second, Attempts: 1, Artifacts: []string{shot}},
+		{TestName: "elsewhere", File: outside, Passed: true, Duration: time.Second, Attempts: 1},
+		{TestName: "already relative", File: "probe-tests/rel.probe", Passed: true, Duration: time.Second, Attempts: 1},
+	}
+	for _, format := range []string{"html", "html-detailed"} {
+		t.Run(format, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "r.html")
+			a := &App{ctx: context.Background()}
+			a.SetWorkspace(ws)
+			a.export.keep(results, exportMeta, ws)
+			a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+			if _, err := a.ExportRunResults(format); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := os.ReadFile(out)
+			s := string(got)
+			realWS, _ := filepath.EvalSymlinks(ws)
+			realHome, _ := filepath.EvalSymlinks(home)
+			for _, leak := range []string{ws, realWS, home, realHome, "secret-folder"} {
+				if strings.Contains(s, leak) {
+					t.Errorf("the page holds %q: the absolute path of a test file reached it", leak)
+				}
+			}
+			for _, want := range []string{"probe-tests/checkout/pay.probe", "elsewhere.probe", "probe-tests/rel.probe"} {
+				if !strings.Contains(s, want) {
+					t.Errorf("the page lacks the file %q", want)
+				}
+			}
+			if !strings.Contains(s, "data:image/png;base64,") {
+				t.Errorf("the failed test's picture is not in the page: the filter still has to work")
+			}
+		})
+	}
+	// the stored results are not changed
+	if results[0].File != inside {
+		t.Errorf("exporting changed the stored results: %q", results[0].File)
+	}
+}
+
+func TestExportFileName(t *testing.T) {
+	ws := t.TempDir()
+	realWS, _ := filepath.EvalSymlinks(ws)
+	outside := t.TempDir()
+	link := filepath.Join(t.TempDir(), "ws-link")
+	linked := os.Symlink(ws, link) == nil
+	for _, c := range []struct {
+		name, file, want string
+	}{
+		{"a file in the workspace", filepath.Join(ws, "tests", "a.probe"), filepath.Join("tests", "a.probe")},
+		{"a file at the top of the workspace", filepath.Join(ws, "a.probe"), "a.probe"},
+		{"the same file by its resolved path", filepath.Join(realWS, "tests", "a.probe"), filepath.Join("tests", "a.probe")},
+		{"a file outside", filepath.Join(outside, "deep", "b.probe"), "b.probe"},
+		{"a relative file inside", filepath.Join("tests", "c.probe"), filepath.Join("tests", "c.probe")},
+		{"a relative file that climbs out", filepath.Join("..", "..", "etc", "d.probe"), "d.probe"},
+		{"no file", "", ""},
+		{"a path that only starts like the workspace", ws + "-other" + string(filepath.Separator) + "e.probe", "e.probe"},
+	} {
+		if got := exportFileName(c.file, ws, realWS); got != c.want {
+			t.Errorf("%s: exportFileName(%q) = %q, want %q", c.name, c.file, got, c.want)
+		}
+	}
+	if linked {
+		// a path through a link to the workspace names a file inside it (the file has to be there for the link to be resolved)
+		if err := os.MkdirAll(filepath.Join(ws, "tests"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(ws, "tests", "f.probe"), []byte("test \"t\"\n  tap \"x\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := exportFileName(filepath.Join(link, "tests", "f.probe"), ws, realWS); got != filepath.Join("tests", "f.probe") {
+			t.Errorf("through a link: %q", got)
+		}
+	}
+}
+
+// The detailed page embeds the screenshots of every test, passed or failed; the plain page only those of the failed ones. This pins the difference: the stage is
+// made for the detailed page with every test's pictures, and a passed test's picture is in that page and not in the other.
+func TestExportDetailedHTMLEmbedsThePicturesOfAPassedTestAndPlainHTMLDoesNot(t *testing.T) {
+	ws := t.TempDir()
+	t.Chdir(t.TempDir())
+	shot := filepath.Join(ws, "reports", "screenshots", "passed.png")
+	writePNG(t, shot)
+	results := []runner.TestResult{{TestName: "passes", File: "tests/a.probe", Passed: true, Duration: time.Second, Attempts: 1, Artifacts: []string{shot}}}
+	count := func(format string) int {
+		out := filepath.Join(t.TempDir(), "r.html")
+		a := &App{ctx: context.Background()}
+		a.SetWorkspace(ws)
+		a.export.keep(results, exportMeta, ws)
+		a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+		if _, err := a.ExportRunResults(format); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(out)
+		return strings.Count(string(got), "data:image/png;base64,")
+	}
+	if n := count("html-detailed"); n < 1 {
+		t.Errorf("the detailed page has %d pictures of a passed test, want at least 1", n)
+	}
+	if n := count("html"); n != 0 {
+		t.Errorf("the plain page has %d pictures of a passed test, want 0", n)
+	}
+}
+
+// Which format each export asks the engine for, and that the two HTML pages are not the same page: the button for the plain page gets the plain reporter and the
+// detailed one the detailed reporter.
+func TestEachHTMLExportFormatMapsToItsOwnReporter(t *testing.T) {
+	for name, want := range map[string]runner.Format{"html": runner.FormatHTML, "html-detailed": runner.FormatHTMLDetailed} {
+		f, ok := exportFormats[name]
+		if !ok || f.format != want || f.ext != ".html" {
+			t.Errorf("%s: %+v (found %v), want format %v and .html", name, f, ok, want)
+		}
+	}
+}

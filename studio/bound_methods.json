@@ -477,7 +477,9 @@
     "TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrTheEnginesScreenshots",
     "TestExportHTMLEmbedsAWorkspaceImageWhateverTheWorkingFolderIs",
     "TestExportHTMLShowsAFileOutsideTheWorkspaceByItsNameOnly",
-    "TestExportHTMLEscapesTheProjectNameTheDeviceAndTheApp"
+    "TestExportHTMLEscapesTheProjectNameTheDeviceAndTheApp",
+    "TestExportHTMLShowsNoAbsolutePathOfATestFile",
+    "TestExportDetailedHTMLEmbedsThePicturesOfAPassedTestAndPlainHTMLDoesNot"
    ]
   },
   {

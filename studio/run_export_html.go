@@ -152,6 +152,7 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 			return shown, true
 		}
 		out[i] = r
+		out[i].File = exportFileName(r.File, workspace, ws)
 		kept := map[string]string{} // the path the result had, and the one the page gets
 		var arts []string
 		for _, p := range r.Artifacts {
@@ -242,4 +243,37 @@ func confinedArtifact(p string, roots []string) (string, bool) {
 		return "", false
 	}
 	return real, true
+}
+
+// exportFileName is the file of a test as the HTML page shows it: the path inside the workspace, relative to it, as the JUnit export writes it, and the file name
+// alone for a file outside the workspace, so a page made for sharing does not carry the name of a person's home folder on every test line. Studio runs a file by
+// its absolute path, so the results hold one. A path that is already relative and stays inside is kept as it is. workspace is the open folder as written, ws the
+// same folder resolved (see confinedRoots); both are tried, and so is the resolved file, because a path through a link names the same folder.
+func exportFileName(file, workspace, ws string) string {
+	if file == "" {
+		return ""
+	}
+	if !filepath.IsAbs(file) {
+		if clean := filepath.Clean(file); clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+			return file
+		}
+		return filepath.Base(file)
+	}
+	candidates := []string{file}
+	if real, err := filepath.EvalSymlinks(file); err == nil && real != file {
+		candidates = append(candidates, real)
+	}
+	for _, root := range []string{workspace, ws} {
+		if root == "" {
+			continue
+		}
+		for _, f := range candidates {
+			if confined.Under(root, f) {
+				if rel, err := filepath.Rel(root, f); err == nil {
+					return rel
+				}
+			}
+		}
+	}
+	return filepath.Base(file)
 }
