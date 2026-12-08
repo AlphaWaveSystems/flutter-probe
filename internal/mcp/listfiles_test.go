@@ -21,8 +21,23 @@ func recordReads(t *testing.T) *[]string {
 	var reads []string
 	prev := rootRead
 	t.Cleanup(func() { rootRead = prev })
-	rootRead = func(op, rel string) { reads = append(reads, op+" "+rel) }
+	rootRead = func(op, rel string) {
+		reads = append(reads, op+" "+rel)
+		failAfterTooManyReads(t, len(reads))
+	}
 	return &reads
+}
+
+// readBudget is far more reads than any case here makes (the longest chain of links is 300, which is about 600 reads). A resolver that does not stop at a
+// loop of links reads for ever, and without this the test would hang until the timeout of ten minutes.
+const readBudget = 10000
+
+// failAfterTooManyReads fails the test, from the goroutine that runs it, when a resolution has made more than readBudget reads.
+func failAfterTooManyReads(t *testing.T, n int) {
+	t.Helper()
+	if n > readBudget {
+		t.Fatalf("the resolver made more than %d reads: it does not stop at a loop of links", readBudget)
+	}
 }
 
 func put(t *testing.T, name string) {
@@ -37,6 +52,11 @@ func put(t *testing.T, name string) {
 
 func listFilesCall(t *testing.T, args string) (text string, isErr bool) {
 	t.Helper()
+	if rootRead == nil { // no test hook of its own: count the reads anyway, so a resolver that loops fails here and does not hang
+		n := 0
+		rootRead = func(string, string) { n++; failAfterTooManyReads(t, n) }
+		defer func() { rootRead = nil }()
+	}
 	s := &Server{}
 	resp := s.handle(toolsCallLine(1, "list_files", args))
 	if resp == nil {
@@ -856,5 +876,314 @@ func TestListFilesNamesALinkIntoAFolderItCannotRead(t *testing.T) {
 	want := "tests/a.probe\nNot listed: tests/to-locked.probe (link that cannot be resolved: permission denied)"
 	if isErr || got != want {
 		t.Errorf("got\n%s\nerror=%v, want\n%s", got, isErr, want)
+	}
+}
+
+// linkIn makes the link name (a path below the working directory) that points to target, and skips the test where links cannot be made.
+func linkIn(t *testing.T, name, target string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, name); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+}
+
+// A .. after a link is taken from the link's target, as the system does it, and not from the text of the path: with lnk pointing to deep/inner,
+// lnk/../tests/x.probe is deep/tests/x.probe, and lnk/../deep/tests/x.probe is deep/deep/tests/x.probe, which does not exist. The path was cleaned by its text
+// before it was resolved, so the tool answered the other way round for both (and said "does not exist" where the system opens the file). The path that is
+// answered is the one that was resolved.
+func TestListFilesTakesADotDotAfterALinkFromTheLinksTarget(t *testing.T) {
+	dir := isolate(t)
+	put(t, "deep/tests/x.probe")
+	put(t, "tests/y.probe")
+	if err := os.MkdirAll("deep/inner", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkIn(t, "lnk", filepath.Join("deep", "inner"))
+	linkIn(t, "lnk-abs", filepath.Join(dir, "deep", "inner"))
+	// links below deep: the path is answered with the name that was given (a link's own name), in the folder it was found in, and not with the name of the target
+	linkIn(t, "deep/tests/alias.probe", "x.probe")
+	linkIn(t, "deep/tests-link", "tests")
+	missing := func(p string) string { return "The path does not exist: " + p }
+	for _, c := range []struct{ path, want string }{
+		// the system's answer is the file in deep/tests
+		{"lnk/../tests/x.probe", "deep/tests/x.probe"},
+		{"lnk-abs/../tests/x.probe", "deep/tests/x.probe"},
+		{"lnk/./../tests/x.probe", "deep/tests/x.probe"},
+		{"lnk//../tests/x.probe", "deep/tests/x.probe"},
+		{"tests/../lnk/../tests/x.probe", "deep/tests/x.probe"},
+		{"lnk/../tests", "deep/tests/alias.probe\ndeep/tests/x.probe"},
+		{"lnk/../tests/", "deep/tests/alias.probe\ndeep/tests/x.probe"},
+		{"lnk/..", "deep/tests/alias.probe\ndeep/tests/x.probe"},
+		{"lnk/../.", "deep/tests/alias.probe\ndeep/tests/x.probe"},
+		{"lnk/../tests/alias.probe", "deep/tests/alias.probe"},
+		{"lnk/../tests-link", "deep/tests-link/alias.probe\ndeep/tests-link/x.probe"},
+		// what the text of the path would say is not there
+		{"lnk/../deep/tests/x.probe", missing("lnk/../deep/tests/x.probe")},
+		{"lnk/../y.probe", missing("lnk/../y.probe")},
+		{"lnk/../tests/y.probe", missing("lnk/../tests/y.probe")},
+		// a .. that follows a folder (not a link) is still taken from the text, and the path is answered as written and cleaned
+		{"tests/../tests/y.probe", "tests/y.probe"},
+		{"deep/inner/../tests/x.probe", "deep/tests/x.probe"},
+		{"./deep/../tests/", "tests/y.probe"},
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path))
+		if isErr != strings.HasPrefix(c.want, "The path does not exist") || got != c.want {
+			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+		}
+	}
+}
+
+// The same with a link that points outside the working directory: lnk/../tests/x.probe is a file next to the target, outside, and is answered "outside"
+// (it used to be "does not exist", or, with a tests/x.probe inside, that other file, which is not what the system opens). The answer does not depend on
+// whether anything is there.
+func TestListFilesADotDotAfterALinkOutAnswersOutside(t *testing.T) {
+	dir := isolate(t)
+	outside := t.TempDir()
+	put(t, filepath.Join(outside, "tests", "x.probe"))
+	if err := os.MkdirAll(filepath.Join(outside, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, "tests/x.probe") // the file the cleaned text would name
+	relOut, err := filepath.Rel(dir, filepath.Join(outside, "sub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	linkIn(t, "lnk", filepath.Join(outside, "sub"))
+	linkIn(t, "lnk-rel", relOut)
+	for _, base := range []string{"lnk", "lnk-rel"} {
+		for _, rest := range []string{"/../tests/x.probe", "/../tests", "/..", "/../missing/x.probe", "/../../x"} {
+			p := base + rest
+			got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+			if want := "The path is outside the working directory, so it is not listed: " + p; !isErr || got != want {
+				t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+			}
+		}
+	}
+	// The one that leaves by its text is refused by its text, as before.
+	if got, isErr := listFilesCall(t, `{"path":"lnk/../../x"}`); !isErr || !strings.Contains(got, "outside the working directory") {
+		t.Errorf("a path that climbs out: %q error=%v", got, isErr)
+	}
+}
+
+// A path that ends in a separator, or in a . or .., names a folder: a file with one of them after it is "not a directory" for the system, and the path
+// cleaned by its text was listed as the file. A link whose target ends in a separator is the same.
+func TestListFilesAPathThatEndsInASeparatorOrADotNamesAFolder(t *testing.T) {
+	isolate(t)
+	put(t, "tests/in.probe")
+	linkIn(t, "tests-link", "tests")
+	linkIn(t, "file-link.probe", filepath.Join("tests", "in.probe"))
+	linkIn(t, "file-slash.probe", filepath.Join("tests", "in.probe")+"/")
+	for _, p := range []string{
+		"tests/in.probe/", "tests/in.probe/.", "tests/in.probe/./", "tests/in.probe/..", "tests/in.probe/../", "tests/in.probe//", "tests/in.probe/x",
+		"file-link.probe/", "file-link.probe/.", "file-link.probe/..", "file-slash.probe", "file-slash.probe/x",
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if want := "Cannot read " + p + ": not a directory"; !isErr || got != want {
+			t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+		}
+	}
+	// what is a folder is still listed, with a separator or a . after it, and a link to a file is still the file without them
+	for _, c := range []struct{ path, want string }{
+		{"tests/", "tests/in.probe"}, {"tests/.", "tests/in.probe"}, {"tests/./", "tests/in.probe"}, {"./tests/../tests/", "tests/in.probe"},
+		{"tests-link/", "tests-link/in.probe"}, {"tests-link/.", "tests-link/in.probe"}, {"tests-link/../tests", "tests/in.probe"},
+		{"tests/in.probe", "tests/in.probe"}, {"file-link.probe", "file-link.probe"}, {"tests/../tests/in.probe", "tests/in.probe"},
+	} {
+		if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path)); isErr || got != c.want {
+			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+		}
+	}
+	// a link met in the walk, whose target ends in a separator after a file, is named with the reason
+	linkIn(t, "tests/slash.probe", "in.probe/")
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if want := "tests/in.probe\nNot listed: tests/slash.probe (link that cannot be resolved: not a directory)"; isErr || got != want {
+		t.Errorf("the walk: %q error=%v, want %q", got, isErr, want)
+	}
+}
+
+// The working directory as the system names it may be a link (a temporary folder on macOS, a project reached through a link): an absolute path written with
+// it, with dots in it or a link after it, is the same place as one written with the root. The prefix is matched on the text as it is walked, so a path
+// that was written with a . or a .. before the working directory is reached is not taken for outside.
+func TestListFilesAnAbsolutePathThroughALinkedWorkingDirectoryWithDots(t *testing.T) {
+	dir := isolate(t)
+	put(t, "tests/in.probe")
+	put(t, "deep/tests/x.probe")
+	if err := os.MkdirAll("deep/inner", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkIn(t, "lnk", filepath.Join("deep", "inner"))
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	t.Chdir(alias)
+	if wd, err := os.Getwd(); err != nil || wd != alias {
+		t.Skipf("the working directory is %q (%v), not the link %q", wd, err, alias)
+	}
+	for _, c := range []struct{ path, want string }{
+		{alias + "/tests", alias + "/tests/in.probe"},
+		{alias + "/./tests/../tests", alias + "/tests/in.probe"},
+		{alias + "//tests/in.probe", alias + "/tests/in.probe"},
+		{alias + "/tests/in.probe", alias + "/tests/in.probe"},
+		{alias + "/lnk/../tests/x.probe", "deep/tests/x.probe"},
+		{alias + "/lnk/../tests", "deep/tests/x.probe"},
+		{filepath.Dir(alias) + "/./alias/tests", filepath.Dir(alias) + "/alias/tests/in.probe"},
+		{filepath.Dir(alias) + "/x/../alias/tests", filepath.Dir(alias) + "/alias/tests/in.probe"},
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path))
+		if isErr || got != c.want {
+			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+		}
+	}
+	if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, alias+"/lnk/../deep/tests/x.probe")); !isErr || got != "The path does not exist: "+alias+"/lnk/../deep/tests/x.probe" {
+		t.Errorf("a path that the system does not have: %q error=%v", got, isErr)
+	}
+}
+
+// The volume of a link's target is compared with the volume of the working directory before it is taken off, whatever is left of the path: a target on
+// another drive or on a UNC share (\\host\share\proj\x.probe, with the working directory C:\proj) has the same components as a file inside the working
+// directory once its volume is stripped, and was listed as that file. This runs on every system: the volume names are stood in for here (the real ones
+// are empty on this one), and what is left of each target after its volume is the root and a file in it.
+func TestListFilesAnotherVolumeIsComparedBeforeTheVolumeIsStripped(t *testing.T) {
+	dir := isolate(t)
+	put(t, "tests/real.probe")
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevVol := volumeName
+	t.Cleanup(func() { volumeName = prevVol })
+	volumeName = func(p string) string {
+		for _, v := range []string{`//host/share`, `//HOST/Share`, `//other/share`, `C:`, `d:`} {
+			if strings.HasPrefix(p, v+"/") || p == v {
+				return v
+			}
+		}
+		return ""
+	}
+	inside := root + "/tests/real.probe" // the same file, written without a volume: a file inside
+	if err := os.Symlink(inside, "tests/same.probe"); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	var names []string
+	for i, v := range []string{`//host/share`, `//HOST/Share`, `//other/share`, `C:`, `d:`} {
+		name := fmt.Sprintf("tests/v%d.probe", i)
+		if err := os.Symlink(v+inside, name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	// in the walk
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	want := "tests/real.probe\ntests/same.probe\nNot listed: "
+	for i, n := range names {
+		if i > 0 {
+			want += "; "
+		}
+		want += n + " (link that points outside the working directory)"
+	}
+	if isErr || got != want {
+		t.Errorf("the walk: got\n%s\nerror=%v, want\n%s", got, isErr, want)
+	}
+	// as the path itself, and as a link in the middle of a path
+	for _, n := range names {
+		for _, p := range []string{n, n + "/x"} {
+			got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+			if want := "The path is outside the working directory, so it is not listed: " + p; !isErr || got != want {
+				t.Errorf("%s: %q error=%v, want %q", p, got, isErr, want)
+			}
+		}
+	}
+	if got, isErr := listFilesCall(t, `{"path":"tests/same.probe"}`); isErr || got != "tests/same.probe" {
+		t.Errorf("a target without a volume: %q error=%v", got, isErr)
+	}
+}
+
+// A target with a volume and no separator after it (C:dir) is relative to the current folder of that drive, which is not known here: it is not looked at
+// as a name below the link's folder, and is said to point outside.
+func TestListFilesATargetRelativeToTheCurrentFolderOfADriveIsNotLookedAt(t *testing.T) {
+	isolate(t)
+	put(t, "tests/real.probe")
+	prevVol := volumeName
+	t.Cleanup(func() { volumeName = prevVol })
+	volumeName = func(p string) string {
+		if strings.HasPrefix(p, "C:") {
+			return "C:"
+		}
+		return ""
+	}
+	linkIn(t, "tests/drive.probe", "C:tests/real.probe")
+	reads := recordReads(t)
+	got, isErr := listFilesCall(t, `{"path":"tests"}`)
+	if want := "tests/real.probe\nNot listed: tests/drive.probe (link that points outside the working directory)"; isErr || got != want {
+		t.Errorf("got\n%s\nerror=%v, want\n%s", got, isErr, want)
+	}
+	for _, r := range *reads {
+		if strings.Contains(r, "C:") {
+			t.Errorf("the target was looked at: %q", r)
+		}
+	}
+}
+
+// A chain of links longer than the limit is refused before the target of the link that exceeds it is read: the number of reads of a link is exactly the
+// limit, so a resolver that reads first and counts after (256 reads) or that does not count (reads for ever, which the read budget of the helpers stops)
+// is told apart from this one.
+func TestListFilesRefusesTheLinkOverTheLimitBeforeReadingIt(t *testing.T) {
+	isolate(t)
+	put(t, "tests/in.probe")
+	const limit = 255 // written out here and not read from the code under test
+	chain := func(name string, n int) string {
+		for i := 1; i <= n; i++ {
+			to := fmt.Sprintf("%s-%d.probe", name, i+1)
+			if i == n {
+				to = "in.probe"
+			}
+			linkIn(t, fmt.Sprintf("tests/%s-%d.probe", name, i), to)
+		}
+		return fmt.Sprintf("tests/%s-1.probe", name)
+	}
+	readlinks := func(reads []string) (n int) {
+		for _, r := range reads {
+			if strings.HasPrefix(r, "readlink ") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, c := range []struct {
+		name   string
+		n      int
+		loop   bool
+		reads  int
+		answer string
+	}{
+		{"ok", limit, false, limit, ""},
+		{"over", limit + 1, true, limit, "Cannot read %s: a loop of links, or too many links in a row"},
+		{"far-over", limit + 40, true, limit, "Cannot read %s: a loop of links, or too many links in a row"},
+	} {
+		p := chain(c.name, c.n)
+		reads := recordReads(t)
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p))
+		if c.loop {
+			if want := fmt.Sprintf(c.answer, p); !isErr || got != want {
+				t.Errorf("%s: %q error=%v, want %q", c.name, got, isErr, want)
+			}
+		} else if isErr || got != p {
+			t.Errorf("%s: %q error=%v, want it listed", c.name, got, isErr)
+		}
+		if n := readlinks(*reads); n != c.reads {
+			t.Errorf("%s: %d links were read, want exactly %d", c.name, n, c.reads)
+		}
+	}
+	// a link to itself stops at the limit as well, and does not read for ever
+	linkIn(t, "tests/self.probe", "self.probe")
+	reads := recordReads(t)
+	if got, isErr := listFilesCall(t, `{"path":"tests/self.probe"}`); !isErr || got != "Cannot read tests/self.probe: a loop of links, or too many links in a row" {
+		t.Errorf("a link to itself: %q error=%v", got, isErr)
+	}
+	if n := readlinks(*reads); n != limit {
+		t.Errorf("a link to itself: %d reads of the link, want %d", n, limit)
 	}
 }
