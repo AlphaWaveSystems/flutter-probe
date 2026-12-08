@@ -86,3 +86,51 @@ export function latestAnswer(ask: () => Promise<ViewAnswer>, apply: (answer: Vie
     },
   };
 }
+
+/** What the pane does with a plan; each is DOM work, so it stays in device-stream.ts. */
+export interface PaneActions {
+  /** The window is connected and has a pane to put things in. An answer that comes after a disconnect is not applied. */
+  ready: () => boolean;
+  /** The view that is mounted now, or null. */
+  mounted: () => MountedView | null;
+  /** "keep": leave the pane. `answer` is null when Studio could not be asked (then nothing about the connection is learned). */
+  keep: (plan: PanePlan, answer: ViewAnswer | null) => void;
+  /** Takes the mounted view (if any) out of the pane. */
+  drop: () => void;
+  /** No device view: the pane shows the frames Studio pushes, with the reason in `plan.fallbackReason`. */
+  showScreenshots: (plan: PanePlan) => void;
+  /** Mounts the device view at `plan.view`. Runs after `drop`. */
+  mount: (plan: PanePlan, view: MountedView) => void;
+  /** After the connection ended: nothing is mounted any more and the pane says nothing. Runs after `drop`. */
+  cleared: () => void;
+}
+
+/**
+ * The pane's controller: `sync` asks Studio which frame source the connection has and applies the answer (only the newest answer, and none after
+ * `unmount`); `unmount` ends the pane's view when the connection ends. The order matters and is tested here: a view is dropped before another is
+ * mounted, and an answer to a question asked before the disconnect is dropped, not applied to the next connection.
+ */
+export function createPaneSync(ask: () => Promise<ViewAnswer>, actions: PaneActions): { sync: () => Promise<void>; unmount: () => void } {
+  const latest = latestAnswer(ask, (answer) => {
+    if (!actions.ready()) return; // disconnected while waiting
+    const plan = planPane(answer, actions.mounted());
+    if (plan.action === "keep") {
+      actions.keep(plan, answer);
+      return;
+    }
+    actions.drop();
+    if (plan.action === "screenshots" || !plan.view) {
+      actions.showScreenshots(plan);
+      return;
+    }
+    actions.mount(plan, plan.view);
+  });
+  return {
+    sync: latest.sync,
+    unmount: () => {
+      latest.cancel(); // an answer still on its way belongs to the connection that ended
+      actions.drop();
+      actions.cleared();
+    },
+  };
+}

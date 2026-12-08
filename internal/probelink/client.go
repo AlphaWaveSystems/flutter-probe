@@ -374,6 +374,10 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
+// Done is closed when the connection ends, whoever ended it: Close, or a read that failed (the app was killed, the cable was pulled, the
+// network dropped). A caller that has to react to the loss of the connection waits on it instead of asking Connected again and again.
+func (c *Client) Done() <-chan struct{} { return c.done }
+
 // Connected returns true if the client has not been closed.
 func (c *Client) Connected() bool {
 	c.mu.Lock()

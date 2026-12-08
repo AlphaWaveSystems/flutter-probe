@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { latestAnswer, paneChanged, planPane, VIEW_UNAVAILABLE_NOTE, type ViewAnswer } from "../src/pane-source.ts";
-import { handleRecorderEnded, paneNote, recordingEndedNote, recordingNote, type PaneInput } from "../src/pane-note.ts";
+import { createPaneSync, latestAnswer, paneChanged, planPane, VIEW_UNAVAILABLE_NOTE, type MountedView, type PaneActions, type ViewAnswer } from "../src/pane-source.ts";
+import { handleRecorderEnded, paneNote, RECORDER_ENDED_EVENT, recordingEndedNote, recordingNote, registerRecorderEnded, type PaneInput } from "../src/pane-note.ts";
 import { nextStep, recordDisabled, recordReason, type FirstRunInput } from "../src/first-run.ts";
 
 const view = { url: "ws://127.0.0.1:50001/device/v1", token: "t1" };
@@ -235,5 +235,164 @@ describe("handleRecorderEnded: what the window does when Studio ends a recording
     const d = deps();
     await handleRecorderEnded(false, "http", d.deps);
     assert.deepEqual(d.calls, []);
+  });
+});
+
+describe("the recording that ends with the app's connection", () => {
+  it("says, in words, that the connection was lost and that what was recorded is kept", () => {
+    const text = recordingEndedNote("connection");
+    assert.match(text, /^Recording stopped: the app's connection was lost\. What was recorded so far is kept in the editor\./);
+    assert.match(text, /Connect again and press Record to start a new recording\.$/);
+    assert.notEqual(text, recordingEndedNote("http"));
+    assert.notEqual(text, recordingEndedNote("something else"));
+    assert.doesNotMatch(text, /HTTP/);
+  });
+
+  it("takes the recorded steps first and then says why", async () => {
+    const calls: string[] = [];
+    await handleRecorderEnded(true, "connection", { finish: async () => { calls.push("finish"); }, say: (m) => calls.push("say:" + m) });
+    assert.deepEqual(calls, ["finish", "say:" + recordingEndedNote("connection")]);
+  });
+});
+
+// main.ts calls registerRecorderEnded(EventsOn, () => recording, ...): the name of the event, that the window's own recording flag is read when the event comes,
+// and what the callback does with the reason. The Go constant is recorderEnded in studio/app.go (a Go test pins the same string).
+describe("registerRecorderEnded: the window's registration for a recording Studio ended", () => {
+  const setup = (recording: { on: boolean }) => {
+    const registered: Array<{ event: string; cb: (reason: string) => void }> = [];
+    const calls: string[] = [];
+    registerRecorderEnded(
+      (event, cb) => registered.push({ event, cb }),
+      () => recording.on,
+      { finish: async () => { calls.push("finish"); }, say: (m) => calls.push("say:" + m) },
+    );
+    return { registered, calls };
+  };
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  it("registers exactly one handler, for the event Studio sends", () => {
+    const { registered } = setup({ on: true });
+    assert.equal(registered.length, 1);
+    assert.equal(registered[0].event, "recorder:ended");
+    assert.equal(RECORDER_ENDED_EVENT, "recorder:ended");
+  });
+
+  it("takes the steps and says why when a recording is on in this window", async () => {
+    const { registered, calls } = setup({ on: true });
+    registered[0].cb("connection");
+    await settle();
+    assert.deepEqual(calls, ["finish", "say:" + recordingEndedNote("connection")]);
+  });
+
+  it("reads the recording flag when the event comes, not when it registered", async () => {
+    const recording = { on: false };
+    const { registered, calls } = setup(recording);
+    registered[0].cb("connection");
+    await settle();
+    assert.deepEqual(calls, [], "no recording yet: nothing happens");
+    recording.on = true;
+    registered[0].cb("connection");
+    await settle();
+    assert.deepEqual(calls, ["finish", "say:" + recordingEndedNote("connection")], "a recording started after the registration is ended");
+    recording.on = false;
+    calls.length = 0;
+    registered[0].cb("connection");
+    await settle();
+    assert.deepEqual(calls, [], "and once it is over, a second event does nothing: a second Stop is harmless");
+  });
+
+  it("passes the reason Studio gave on to the sentence", async () => {
+    const { registered, calls } = setup({ on: true });
+    registered[0].cb("http");
+    await settle();
+    assert.deepEqual(calls, ["finish", "say:" + recordingEndedNote("http")]);
+  });
+});
+
+// The pane's call site (device-stream.ts): what it does with Studio's answer, in which order, and what it never does after the connection ended.
+describe("createPaneSync: the pane's use of Studio's answer", () => {
+  const A: ViewAnswer = { enabled: true, url: view.url, token: view.token };
+  const B: ViewAnswer = { enabled: true, url: "ws://127.0.0.1:50002/device/v1", token: "t2" };
+  const SCREENSHOTS: ViewAnswer = { enabled: false, reason: HTTP_REASON, recordBlock: HTTP_BLOCK };
+
+  const setup = (answers: Array<Promise<ViewAnswer> | ViewAnswer | Error>) => {
+    const log: string[] = [];
+    const state = { ready: true, mounted: null as MountedView | null };
+    const pending = [...answers];
+    const actions: PaneActions = {
+      ready: () => state.ready,
+      mounted: () => state.mounted,
+      keep: (plan, answer) => log.push(`keep(${plan.recordBlock},${answer ? "answer" : "none"})`),
+      drop: () => { log.push("drop"); state.mounted = null; },
+      showScreenshots: (plan) => log.push(`screenshots(${plan.fallbackReason})`),
+      mount: (_plan, v) => { log.push(`mount(${v.token})`); state.mounted = v; },
+      cleared: () => log.push("cleared"),
+    };
+    const sync = createPaneSync(async () => {
+      const next = pending.shift()!;
+      if (next instanceof Error) throw next;
+      return next;
+    }, actions);
+    return { log, state, ...sync };
+  };
+
+  it("mounts the view, keeps it for the same answer, and drops it before it mounts another", async () => {
+    const p = setup([A, A, B]);
+    await p.sync();
+    await p.sync();
+    await p.sync();
+    assert.deepEqual(p.log, ["drop", "mount(t1)", "keep(,answer)", "drop", "mount(t2)"]);
+  });
+
+  it("drops the view before it shows the screenshots", async () => {
+    const p = setup([A, SCREENSHOTS]);
+    await p.sync();
+    await p.sync();
+    assert.deepEqual(p.log, ["drop", "mount(t1)", "drop", `screenshots(${HTTP_REASON})`]);
+  });
+
+  it("applies nothing once the window is not connected any more", async () => {
+    const p = setup([A]);
+    p.state.ready = false;
+    await p.sync();
+    assert.deepEqual(p.log, []);
+  });
+
+  it("a question that failed keeps a mounted view, and shows the notice when there is none", async () => {
+    const quiet = console.warn;
+    console.warn = () => {};
+    try {
+      const mounted = setup([A, new Error("down")]);
+      await mounted.sync();
+      await mounted.sync();
+      assert.deepEqual(mounted.log, ["drop", "mount(t1)", "keep(,none)"]);
+      const none = setup([new Error("down")]);
+      await none.sync();
+      assert.deepEqual(none.log, ["drop", `screenshots(${VIEW_UNAVAILABLE_NOTE})`]);
+    } finally {
+      console.warn = quiet;
+    }
+  });
+
+  it("only the answer to the newest question is applied", async () => {
+    let first!: (a: ViewAnswer) => void;
+    const slow = new Promise<ViewAnswer>((resolve) => { first = resolve; });
+    const p = setup([slow, B]);
+    const one = p.sync();
+    await p.sync(); // the newer question: answered at once
+    first(A); // the older one answers late
+    await one;
+    assert.deepEqual(p.log, ["drop", "mount(t2)"]);
+  });
+
+  it("unmount drops the view, clears the pane, and an answer still on its way is not applied to the next connection", async () => {
+    let late!: (a: ViewAnswer) => void;
+    const slow = new Promise<ViewAnswer>((resolve) => { late = resolve; });
+    const p = setup([slow]);
+    const asked = p.sync();
+    p.unmount();
+    late(A);
+    await asked;
+    assert.deepEqual(p.log, ["drop", "cleared"]);
   });
 });

@@ -101,6 +101,9 @@ type App struct {
 	recClient  *probelink.Client
 	recHandler func(method string, params json.RawMessage)
 	recLastAt  time.Time
+	// recStop is closed when the recording it belongs to is over, so the goroutine that waits for the recorded client's connection to end (watchRecordedClient)
+	// goes away with it and does not wait for a connection that outlives many recordings.
+	recStop chan struct{}
 }
 
 // connection holds the active agent client and cleanup callback.
@@ -1080,10 +1083,12 @@ func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 	}
 	to.OnNotify = a.recHandler
 	a.recClient = to
+	stop := a.newRecStopLocked() // the old client's watcher is done: it watched the client the recording has left
 	// The restart took time that was not a pause of the person's: the next event is measured from now, so no "wait N seconds" line is
 	// written for the gap.
 	a.recLastAt = time.Now()
 	a.recMu.Unlock()
+	go a.watchRecordedClient(to, stop)
 	if carryHook != nil {
 		carryHook(carryMoved)
 	}
@@ -1110,18 +1115,25 @@ func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 	}
 }
 
-// recorderEnded is the event that tells the window a recording ended without a Stop from the person; its argument is the reason, recordEndedHTTP
-// for a restart that reconnected over HTTP. The window asks for the recorded steps with StopRecording, as it does for its own Stop.
+// recorderEnded is the event that tells the window a recording ended without a Stop from the person; its argument is the reason: recordEndedHTTP
+// for a restart that reconnected over HTTP, recordEndedConnection for an app whose connection was lost. The window asks for the recorded steps
+// with StopRecording, as it does for its own Stop.
 const (
-	recorderEnded   = "recorder:ended"
-	recordEndedHTTP = "http"
+	recorderEnded         = "recorder:ended"
+	recordEndedHTTP       = "http"
+	recordEndedConnection = "connection"
 )
 
 // endRecordingNoNotifications ends a recording that is on because the connection moved to a client that cannot send notifications (a restart
 // of a physical phone reconnects over HTTP): the handler comes off the old client, the recorder is no longer active, the recorded lines stay.
-func (a *App) endRecordingNoNotifications() {
+func (a *App) endRecordingNoNotifications() { a.endRecording(recordEndedHTTP, nil) }
+
+// endRecording ends the recording that is on and tells the window why, once: the handler comes off its client, the recorder is no longer active,
+// the recorded lines stay for the StopRecording the window then asks for. With [only] set it ends the recording only when it is on that client:
+// a recording that has moved to another client (a run's reconnect) is not the one whose connection was lost.
+func (a *App) endRecording(reason string, only *probelink.Client) {
 	a.recMu.Lock()
-	if !a.recActive {
+	if !a.recActive || (only != nil && a.recClient != only) {
 		a.recMu.Unlock()
 		return
 	}
@@ -1130,8 +1142,36 @@ func (a *App) endRecordingNoNotifications() {
 	}
 	a.recActive = false
 	a.recClient, a.recHandler = nil, nil
+	a.closeRecStopLocked()
 	a.recMu.Unlock()
-	a.emit(recorderEnded, recordEndedHTTP)
+	a.emit(recorderEnded, reason)
+}
+
+// newRecStopLocked starts the life of a recording's watcher: the one of the recording before it, if any, is told it is done. recMu is held.
+func (a *App) newRecStopLocked() chan struct{} {
+	a.closeRecStopLocked()
+	a.recStop = make(chan struct{})
+	return a.recStop
+}
+
+// closeRecStopLocked tells the watcher of the recording that its recording is over. recMu is held.
+func (a *App) closeRecStopLocked() {
+	if a.recStop != nil {
+		close(a.recStop)
+		a.recStop = nil
+	}
+}
+
+// watchRecordedClient ends the recording when the connection of the client it is recorded on ends by itself (the app was killed or crashed, the
+// device was unplugged, the network dropped): the agent's notifications stop with it, and a recording left on would sit "active" with nothing
+// to record. Studio knows it here, from the client, and not by asking again and again. A restart that reconnects does not resume the recording:
+// the person starts a new one on the new connection. [stop] ends the watch when the recording ends another way (a Stop, a move to another client).
+func (a *App) watchRecordedClient(c *probelink.Client, stop <-chan struct{}) {
+	select {
+	case <-c.Done():
+		a.endRecording(recordEndedConnection, c)
+	case <-stop:
+	}
 }
 
 // carryHook is called at two points of carryRecording so a test can put a StopRecording between its steps; nil in the product.
@@ -1594,6 +1634,7 @@ func (a *App) StartRecording() error {
 	a.recActive = true
 	a.recLines = nil
 	a.recLastAt = time.Now()
+	stop := a.newRecStopLocked()
 	a.recMu.Unlock()
 	wsClient.OnNotify = handler
 
@@ -1604,9 +1645,12 @@ func (a *App) StartRecording() error {
 		a.recMu.Lock()
 		a.recActive = false
 		a.recClient, a.recHandler = nil, nil
+		a.closeRecStopLocked()
 		a.recMu.Unlock()
 		return fmt.Errorf("start recording: %w", err)
 	}
+	// From here a lost connection ends the recording. The watch starts after the start call: one that failed has already cleared the recording.
+	go a.watchRecordedClient(wsClient, stop)
 	return nil
 }
 
@@ -1617,10 +1661,14 @@ func (a *App) StopRecording() (string, error) {
 	conn := a.conn
 	a.mu.Unlock()
 
+	// The agent is told to stop only when the connection is up: one that was lost cannot answer, and waiting for it would hold the person's Stop for the
+	// whole timeout (the recording that ended with the connection is the usual case).
 	if conn != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = a.clientOf(conn).Call(ctx, probelink.MethodStopRecording, nil)
+		if client := a.clientOf(conn); client.Connected() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = client.Call(ctx, probelink.MethodStopRecording, nil)
+		}
 	}
 
 	a.recMu.Lock()
@@ -1632,6 +1680,7 @@ func (a *App) StopRecording() (string, error) {
 		a.recClient.OnNotify = nil
 	}
 	a.recClient, a.recHandler = nil, nil
+	a.closeRecStopLocked()
 	a.recMu.Unlock()
 
 	return strings.Join(lines, "\n") + "\n", nil

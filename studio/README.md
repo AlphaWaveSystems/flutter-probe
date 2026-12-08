@@ -149,7 +149,7 @@ studio/
   component and relays tap, swipe, typing, hover and Alt+click selection to the app, "+ tap" and "+ see" write a tap or see step for the selected element at the editor cursor and "+ more" lists the other forms (a state check, wait until, store text, a tap inside a keyed parent, a tap at the point), and the header says when the device is view-only; the line under the toolbar says why when a click does not reach the app
 - The editor suggests the texts and keys of the connected screen after `tap`, `see`, `long press`, `wait until` and the like, and Workspace settings has an Environment box (`NAME=VALUE` lines under `environment:` in `probe.yaml`); see the [Studio page](https://flutterprobe.dev/tools/studio/).
 - Device settings panel ("Settings" in the device pane header): dark mode, font size, app language, orientation (Android) and deep links for the connected emulator or simulator, through `internal/devsettings`
-- Recorder: records taps made on the device itself into ProbeScript lines
+- Recorder: records taps made on the device itself into ProbeScript lines. It ends by itself, keeping what was recorded, when the app's connection is lost (the app was closed or crashed, the device was unplugged) or a run's restart moves the connection to HTTP; the window says why, and a reconnect does not resume the recording
 - Lint markers (live, on every edit)
 - "Run all" button → results timeline driven by in-process runner
 

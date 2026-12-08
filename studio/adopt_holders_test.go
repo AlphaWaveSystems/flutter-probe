@@ -29,6 +29,7 @@ type fakeAgent struct {
 	methods   []string
 	port      int
 	srv       *http.Server
+	conns     []*websocket.Conn // the agent's side of each connection, so a test can drop one
 }
 
 func newFakeAgent(t *testing.T) *fakeAgent {
@@ -42,6 +43,9 @@ func newFakeAgent(t *testing.T) *fakeAgent {
 			return
 		}
 		defer conn.Close()
+		f.mu.Lock()
+		f.conns = append(f.conns, conn)
+		f.mu.Unlock()
 		for {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
@@ -89,6 +93,16 @@ func (f *fakeAgent) dial(t *testing.T) *probelink.Client {
 	}
 	t.Cleanup(func() { c.Close() })
 	return c
+}
+
+// drop closes the agent's side of every connection it holds: the app was killed, crashed or unplugged, as the client sees it.
+func (f *fakeAgent) drop() {
+	f.mu.Lock()
+	conns := append([]*websocket.Conn(nil), f.conns...)
+	f.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
 }
 
 func (f *fakeAgent) asked(method string) int {
