@@ -130,6 +130,7 @@ func init() {
 	f.StringP("output", "o", "", "write report to file instead of stdout")
 	f.Bool("stream", false, "with --format json, emit one ndjson event per test as it completes (in addition to the final report)")
 	f.String("screenshot-source", "", "what screenshots show: auto (default; the device's whole screen on a local simulator or emulator, the Flutter surface elsewhere), device, or app (the Flutter surface only); also defaults.screenshot_source")
+	f.Bool("redact-screenshots", false, "the take screenshot step saves its picture with the ai.redact regions of probe.yaml blacked out, for a picture that is handed to an AI session (the MCP take_screenshot tool uses it): the picture is then the Flutter surface only, whatever --screenshot-source says (device is refused), and a rule that cannot be resolved fails the step and saves no picture. Without ai.redact rules it changes nothing")
 	f.Bool("close-keyboard-before-action", false, "close the on-screen keyboard first when a tap, long press, double tap or type-into target lies under it (also defaults.close_keyboard_before_action in probe.yaml); off, such a step fails and says the target is under the keyboard")
 	f.Bool("match-whole", false, "match text selectors against the whole text of a widget instead of part of it, like Maestro (also defaults.match: whole in probe.yaml); a step can say `exact \"...\"` or `regex \"...\"` itself")
 	f.Bool("match-loose", false, "match text selectors loosely: fold case, accents, typographic apostrophes/dashes and whitespace (also defaults.match: loose in probe.yaml)")
@@ -1976,6 +1977,7 @@ func applyRunSettings(cmd *cobra.Command, cfg *config.Config) error {
 	f.MatchWhole, _ = cmd.Flags().GetBool("match-whole")
 	f.CloseKeyboard, _ = cmd.Flags().GetBool("close-keyboard-before-action")
 	f.ScreenshotSrc, _ = cmd.Flags().GetString("screenshot-source")
+	f.RedactShots, _ = cmd.Flags().GetBool("redact-screenshots")
 	return runner.ApplyRunSettings(cfg.Defaults, f)
 }
 

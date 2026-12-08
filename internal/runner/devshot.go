@@ -70,6 +70,15 @@ func ScreenshotSource() string {
 	return ShotSourceAuto
 }
 
+var redactShotsMode atomic.Bool
+
+// SetRedactScreenshots sets whether the `take screenshot` step saves its picture with the ai.redact regions of probe.yaml blacked out (`--redact-screenshots`,
+// FP-322). The MCP take_screenshot tool turns it on: the picture goes to the AI session that called the tool. Without ai.redact rules it changes nothing.
+func SetRedactScreenshots(on bool) { redactShotsMode.Store(on) }
+
+// RedactScreenshots reports whether `take screenshot` redacts its picture: off until it is set.
+func RedactScreenshots() bool { return redactShotsMode.Load() }
+
 // Frame is one picture a test took, with where it came from.
 type Frame struct {
 	Path string `json:"path"`

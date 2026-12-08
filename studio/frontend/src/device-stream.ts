@@ -13,7 +13,7 @@ import { mountDeviceView, selectorFor } from "./device-view";
 import type { StepTarget } from "./device-view/insertStep";
 import { capsNote } from "./device-view/capsNote";
 import { paneNote, type PaneInput } from "./pane-note";
-import { latestAnswer, paneChanged, planPane, type MountedView, type ViewAnswer } from "./pane-source";
+import { createPaneSync, paneChanged, type MountedView, type PanePlan } from "./pane-source";
 import type { DevicePick, DeviceViewHandle, DeviceNode } from "./device-view";
 import { toast } from "./toast";
 
@@ -175,21 +175,26 @@ async function pollTree(): Promise<void> {
 
 // syncPane asks Studio which frame source this connection has and makes the pane match: mount the device view, keep it, or drop it for the
 // frames Studio pushes, with the reason line and the reason Record is off. It runs on connect and whenever Studio says the client changed.
-const asker = latestAnswer(() => GetDeviceView(), applyAnswer); // only the answer to the newest question is used
-const syncPane = asker.sync;
-
-function applyAnswer(answer: ViewAnswer | null): void {
-  if (!connected || !viewEl) return; // disconnected while waiting
-  const plan = planPane(answer, viewHandle ? viewAt : null);
-  if (plan.action === "keep") {
+// The order of it (an answer for an older question or a closed connection is dropped; a view is dropped before another is mounted) is createPaneSync's,
+// tested in pane-source.test.ts; what each step does to the DOM is below.
+const paneSync = createPaneSync(() => GetDeviceView(), {
+  ready: () => connected && !!viewEl,
+  mounted: () => (viewHandle ? viewAt : null),
+  keep: (plan, answer) => {
     if (answer) setPane({}, plan.recordBlock);
-    return;
-  }
-  dropView();
-  if (plan.action === "screenshots" || !plan.view) {
-    setPane({ fallbackReason: plan.fallbackReason, viewMounted: false, status: "", input: null }, plan.recordBlock);
-    return;
-  }
+  },
+  drop: dropView,
+  showScreenshots: (plan) => setPane({ fallbackReason: plan.fallbackReason, viewMounted: false, status: "", input: null }, plan.recordBlock),
+  mount: mountView,
+  cleared: () => {
+    selectionHandler?.(null);
+    setPane({ fallbackReason: "", viewMounted: false, status: "", input: null }, "");
+  },
+});
+const syncPane = paneSync.sync;
+
+function mountView(plan: PanePlan, view: MountedView): void {
+  if (!viewEl) return;
   placeholderEl?.remove();
   if (imgEl) {
     // The frames Studio pushed before the view took over.
@@ -200,10 +205,10 @@ function applyAnswer(answer: ViewAnswer | null): void {
   viewHost.style.width = "100%";
   viewHost.style.height = "100%";
   viewEl.appendChild(viewHost);
-  viewAt = plan.view;
+  viewAt = view;
   viewHandle = mountDeviceView(viewHost, {
-    url: plan.view.url,
-    token: plan.view.token,
+    url: view.url,
+    token: view.token,
     onSelect,
     onPick,
     onHello: (h) => {
@@ -240,10 +245,7 @@ function dropView(): void {
 }
 
 function unmountSharedView(): void {
-  asker.cancel(); // an answer still on its way belongs to the connection that ended
-  dropView();
-  selectionHandler?.(null);
-  setPane({ fallbackReason: "", viewMounted: false, status: "", input: null }, "");
+  paneSync.unmount();
 }
 
 export function startStream(): void {
