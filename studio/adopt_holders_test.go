@@ -29,6 +29,7 @@ type fakeAgent struct {
 	methods   []string
 	port      int
 	srv       *http.Server
+	conns     []*websocket.Conn // the agent's side of each connection, so a test can drop one
 }
 
 func newFakeAgent(t *testing.T) *fakeAgent {
@@ -42,6 +43,9 @@ func newFakeAgent(t *testing.T) *fakeAgent {
 			return
 		}
 		defer conn.Close()
+		f.mu.Lock()
+		f.conns = append(f.conns, conn)
+		f.mu.Unlock()
 		for {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
@@ -89,6 +93,16 @@ func (f *fakeAgent) dial(t *testing.T) *probelink.Client {
 	}
 	t.Cleanup(func() { c.Close() })
 	return c
+}
+
+// drop closes the agent's side of every connection it holds: the app was killed, crashed or unplugged, as the client sees it.
+func (f *fakeAgent) drop() {
+	f.mu.Lock()
+	conns := append([]*websocket.Conn(nil), f.conns...)
+	f.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
 }
 
 func (f *fakeAgent) asked(method string) int {
@@ -177,13 +191,13 @@ func TestRecordingFollowsAnAdoptionAndStopClearsTheClientItSetItOn(t *testing.T)
 	a.conn = conn
 	handler := func(string, json.RawMessage) {}
 	a.recActive, a.recHandler, a.recClient = true, handler, c1
-	c1.OnNotify = handler
+	c1.SetOnNotify(handler)
 
 	a.carryRecording(c1, c2)
-	if c1.OnNotify != nil {
+	if c1.NotifyHandler() != nil {
 		t.Error("the old client still has the recorder's handler")
 	}
-	if c2.OnNotify == nil {
+	if c2.NotifyHandler() == nil {
 		t.Error("the recording did not move to the new client")
 	}
 	if agent2.asked(probelink.MethodStartRecording) != 1 {
@@ -197,7 +211,7 @@ func TestRecordingFollowsAnAdoptionAndStopClearsTheClientItSetItOn(t *testing.T)
 	if _, err := a.StopRecording(); err != nil {
 		t.Fatal(err)
 	}
-	if c2.OnNotify != nil {
+	if c2.NotifyHandler() != nil {
 		t.Error("StopRecording left the handler on the client it was set on")
 	}
 	if a.recActive || a.recClient != nil || a.recHandler != nil {
@@ -212,9 +226,9 @@ func TestNoRecordingMeansAnAdoptionLeavesTheHandlersAlone(t *testing.T) {
 	agent := newFakeAgent(t)
 	c1, c2 := agent.dial(t), agent.dial(t)
 	a := &App{}
-	c1.OnNotify = func(string, json.RawMessage) {}
+	c1.SetOnNotify(func(string, json.RawMessage) {})
 	a.carryRecording(c1, c2)
-	if c1.OnNotify == nil || c2.OnNotify != nil || agent.asked(probelink.MethodStartRecording) != 0 {
+	if c1.NotifyHandler() == nil || c2.NotifyHandler() != nil || agent.asked(probelink.MethodStartRecording) != 0 {
 		t.Error("an adoption with no recording on touched the handlers or the agent")
 	}
 }
@@ -303,9 +317,9 @@ func TestAdoptClientCarriesARecordingThatIsOn(t *testing.T) {
 	a.conn = conn
 	handler := func(string, json.RawMessage) {}
 	a.recActive, a.recHandler, a.recClient = true, handler, c1
-	c1.OnNotify = handler
+	c1.SetOnNotify(handler)
 	a.adoptClient(conn, c2)
-	if c2.OnNotify == nil || c1.OnNotify != nil || agent2.asked(probelink.MethodStartRecording) != 1 {
+	if c2.NotifyHandler() == nil || c1.NotifyHandler() != nil || agent2.asked(probelink.MethodStartRecording) != 1 {
 		t.Error("adoptClient did not take the recording over to the new client")
 	}
 	a.mu.Lock()
@@ -401,8 +415,8 @@ func TestStartRecordingSetsTheHandlerBeforeItMarksTheRecordingActive(t *testing.
 	a, c1, _, agent1, _ := newRecordingApp(t)
 	a.recMu.Lock()
 	defer a.recMu.Unlock()
-	if !a.recActive || a.recHandler == nil || a.recClient != c1 || c1.OnNotify == nil {
-		t.Errorf("recorder state after Start: active %v, handler set %v, client ok %v, OnNotify set %v", a.recActive, a.recHandler != nil, a.recClient == c1, c1.OnNotify != nil)
+	if !a.recActive || a.recHandler == nil || a.recClient != c1 || c1.NotifyHandler() == nil {
+		t.Errorf("recorder state after Start: active %v, handler set %v, client ok %v, OnNotify set %v", a.recActive, a.recHandler != nil, a.recClient == c1, c1.NotifyHandler() != nil)
 	}
 	if agent1.asked(probelink.MethodStartRecording) != 1 {
 		t.Error("the agent was not asked to record")
@@ -425,7 +439,7 @@ func TestStopRecordingBetweenTheMoveAndTheStartCallSkipsTheStart(t *testing.T) {
 	if agent2.asked(probelink.MethodStartRecording) != 0 {
 		t.Error("the new agent was asked to record after the recording had ended")
 	}
-	if c2.OnNotify != nil || c1.OnNotify != nil {
+	if c2.NotifyHandler() != nil || c1.NotifyHandler() != nil {
 		t.Error("a handler was left on a client")
 	}
 	if a.recActive {
@@ -446,7 +460,7 @@ func TestStopRecordingDuringTheStartCallStopsTheNewAgent(t *testing.T) {
 	if agent2.asked(probelink.MethodStartRecording) != 1 || agent2.asked(probelink.MethodStopRecording) != 1 {
 		t.Errorf("new agent: %d start, %d stop; want 1 and 1", agent2.asked(probelink.MethodStartRecording), agent2.asked(probelink.MethodStopRecording))
 	}
-	if c2.OnNotify != nil {
+	if c2.NotifyHandler() != nil {
 		t.Error("a handler was left on the new client")
 	}
 }
@@ -458,7 +472,7 @@ func TestACarriedRecordingWritesNoWaitLineForTheRestartGap(t *testing.T) {
 	a.recLastAt = time.Now().Add(-10 * time.Second)
 	a.recMu.Unlock()
 	a.carryRecording(c1, c2)
-	c2.OnNotify(probelink.NotifyRecordedEvent, json.RawMessage(`{"action":"tap","text":"Go"}`))
+	c2.NotifyHandler()(probelink.NotifyRecordedEvent, json.RawMessage(`{"action":"tap","text":"Go"}`))
 	a.recMu.Lock()
 	lines := append([]string(nil), a.recLines...)
 	a.recMu.Unlock()
