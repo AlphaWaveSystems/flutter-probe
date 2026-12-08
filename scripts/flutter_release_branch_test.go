@@ -549,12 +549,21 @@ func TestReleaseBranchResumeVerifiesTheFilesAgainstAFreshGenerate(t *testing.T) 
 		t.Fatalf("the workflow's own files: exit %d, %q (stderr %q)", r.code, r.stdout, r.stderr)
 	}
 	madeUpCatalog := writeTemp(t, "catalog.json", string(catalog)+" ")
-	if r := verifyResume(t, fresh, madeUpCatalog, base, branchLog); r.code == 0 {
+	r := verifyResume(t, fresh, madeUpCatalog, base, branchLog)
+	if r.code == 0 {
 		t.Error("a catalog that is not a fresh generate was accepted")
 	}
+	// The refusal names its likely cause in the same line, since a refused branch stays refused until a person acts.
+	if !strings.Contains(r.stderr, "main's generator changed after the branch was made") {
+		t.Errorf("the catalog refusal does not name its cause: stderr %q", r.stderr)
+	}
 	madeUpLog := writeTemp(t, "RELEASES.md", string(logText)+"\nmade-up line\n")
-	if r := verifyResume(t, fresh, fresh, base, madeUpLog); r.code == 0 {
+	r = verifyResume(t, fresh, fresh, base, madeUpLog)
+	if r.code == 0 {
 		t.Error("a RELEASES.md that is not the stub on the base was accepted")
+	}
+	if !strings.Contains(r.stderr, "main's stub text changed after the branch was made") {
+		t.Errorf("the RELEASES.md refusal does not name its cause: stderr %q", r.stderr)
 	}
 	if r := verifyResume(t, fresh, fresh, base, base); r.code == 0 {
 		t.Error("a RELEASES.md with no stub (the base itself) was accepted")
@@ -591,6 +600,39 @@ func TestReleaseBranchTheCheckedHeadIsTheDecidedHead(t *testing.T) {
 	}
 	if r := runReleaseScript(t, "same-head", "", ""); r.code == 0 {
 		t.Error("an empty head was accepted")
+	}
+}
+
+// The dispatch job compares the head that publish pushed with the head the branch has now, before it starts the test workflow, the same
+// way generate and publish compare theirs, and it prints the head it checked in the run summary. The job's text is checked: a dispatch
+// without the comparison, with it after the dispatch, or with publish giving no head is refused.
+func TestReleaseBranchDispatchComparesTheHeadBeforeDispatch(t *testing.T) {
+	raw, err := os.ReadFile("../.github/workflows/flutter-release-branch.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	start := strings.Index(text, "\n  dispatch:\n")
+	if start < 0 {
+		t.Fatal("the workflow has no dispatch job")
+	}
+	job := text[start:]
+	publish := text[strings.Index(text, "\n  publish:\n"):start]
+	if !strings.Contains(publish, "head: ${{ steps.branch.outputs.head }}") {
+		t.Error("publish does not hand the head it pushed to dispatch")
+	}
+	compare := strings.Index(job, "same-head")
+	dispatch := strings.Index(job, "gh workflow run")
+	if compare < 0 {
+		t.Error("dispatch does not compare the branch's head with the head publish pushed")
+	} else if dispatch < 0 || compare > dispatch {
+		t.Error("dispatch starts the test workflow before it compares the head")
+	}
+	if !strings.Contains(job, "needs.publish.outputs.head") || !strings.Contains(job, `same-head "$PUBLISHED"`) {
+		t.Error("the comparison is not against the head publish pushed")
+	}
+	if !strings.Contains(job, "GITHUB_STEP_SUMMARY") {
+		t.Error("dispatch does not print the head it checked in the run summary")
 	}
 }
 

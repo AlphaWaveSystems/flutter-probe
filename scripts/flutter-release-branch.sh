@@ -397,10 +397,10 @@ cmd_verify_resume() {
 	cp "$base" "$expected"
 	cmd_stub "$manifest" "$version" "$expected"
 	if ! cmp -s "$fresh" "$branch_catalog"; then
-		die "the branch's catalog is not the catalog of Flutter $version from a fresh generate: a person decides"
+		die "the branch's catalog is not a fresh generate of Flutter $version: main's generator changed after the branch was made, or its output is not reproducible on this runner: a person decides"
 	fi
 	if ! cmp -s "$expected" "$branch_log"; then
-		die "the branch's RELEASES.md is not the stub of Flutter $version on its base: a person decides"
+		die "the branch's RELEASES.md is not the stub of Flutter $version on its base: main's stub text changed after the branch was made, or the file was edited: a person decides"
 	fi
 	echo "verified: the branch's files are what the workflow writes for Flutter $version"
 }

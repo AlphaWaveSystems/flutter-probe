@@ -12,7 +12,8 @@
 #   publish   makes the branch from main (create) or fetches the branch and checks its head against the decided one (resume), pushes,
 #             opens the draft pull request with the checklist, says on the older release pull requests of this repository that a newer
 #             patch has its own branch, and files or updates the issue. It runs only when generate succeeded.
-#   dispatch  starts flutter-release-test.yml on the branch. It has actions: write and reads the repository, nothing else.
+#   dispatch  compares the branch's head with the head publish pushed, then starts flutter-release-test.yml on the branch and prints
+#             the head it checked in its summary. It has actions: write and reads the repository, nothing else.
 #
 # What the checks prove: a branch of this repository with no pull request is resumed only when its one commit is on top of main's
 # history, authored by github-actions[bot] (name and address), changing exactly the two generated files, and when its files are what
@@ -212,24 +213,31 @@ jobs:
         run: |
           set -euo pipefail
           branch="release/flutter-$VERSION"
+          # A refusal leaves its one-line reason where the summary of this run reads it.
+          refuse() { echo "$1" > "$RUNNER_TEMP/reason.txt"; echo "$1" >&2; exit 1; }
           git fetch --no-tags --depth=2 origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-          bash scripts/flutter-release-branch.sh same-head "$DECIDED_HEAD" "$(git rev-parse "origin/$branch")"
+          bash scripts/flutter-release-branch.sh same-head "$DECIDED_HEAD" "$(git rev-parse "origin/$branch")" ||
+            refuse "the branch moved after decide checked it: its head is not the head that was checked"
           base=$(git rev-parse "origin/$branch^")
           git show "origin/$branch:docs/compat/catalog.json" > "$RUNNER_TEMP/branch-catalog.json"
           git show "origin/$branch:docs/compat/RELEASES.md" > "$RUNNER_TEMP/branch-log.md"
           git show "$base:docs/compat/RELEASES.md" > "$RUNNER_TEMP/base-log.md"
           curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
-          bash scripts/flutter-release-branch.sh verify-resume "$RUNNER_TEMP/manifest.json" "$VERSION" docs/compat/catalog.json "$RUNNER_TEMP/branch-catalog.json" "$RUNNER_TEMP/base-log.md" "$RUNNER_TEMP/branch-log.md"
+          verdict=$(bash scripts/flutter-release-branch.sh verify-resume "$RUNNER_TEMP/manifest.json" "$VERSION" docs/compat/catalog.json "$RUNNER_TEMP/branch-catalog.json" "$RUNNER_TEMP/base-log.md" "$RUNNER_TEMP/branch-log.md" 2>&1) ||
+            refuse "$verdict"
+          echo "$verdict"
 
       - name: Say that a person decides (a stop)
         if: failure() && needs.decide.outputs.action == 'resume'
         run: |
           set -euo pipefail
+          reason=$(cat "$RUNNER_TEMP/reason.txt" 2>/dev/null || echo "the check stopped before it could give a reason: read the log of this step")
           {
             echo "## Flutter $VERSION release branch: a person decides"
             echo
-            echo "release/flutter-$VERSION is not what this workflow writes for Flutter $VERSION (its head moved, or its files differ from a fresh generate)."
-            echo "Nothing was pushed, and no pull request, issue or test run was started. Read the branch, then decide."
+            echo "- Not resumed: $reason"
+            echo "- Nothing was pushed, and no pull request, issue or test run was started."
+            echo "- Every run refuses the branch the same way until a person acts. Owner action, one of: delete release/flutter-$VERSION, so that the next run makes the branch again from the current main; or finish the branch by hand and open its pull request, which makes the next run stop with pr-open."
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
@@ -244,6 +252,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    outputs:
+      head: ${{ steps.branch.outputs.head }}
     env:
       ACTION: ${{ needs.decide.outputs.action }}
       VERSION: ${{ needs.decide.outputs.version }}
@@ -278,6 +288,7 @@ jobs:
           bash scripts/flutter-release-branch.sh verify-sums "$RUNNER_TEMP/release-files"
 
       - name: Make the branch (create) or resume it
+        id: branch
         run: |
           set -euo pipefail
           branch="release/flutter-$VERSION"
@@ -296,6 +307,7 @@ jobs:
             bash scripts/flutter-release-branch.sh has-entry docs/compat/RELEASES.md "$VERSION"
           fi
           git push -u origin "$branch"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Open the draft pull request
         run: |
@@ -358,10 +370,34 @@ jobs:
       actions: write
     env:
       VERSION: ${{ needs.decide.outputs.version }}
+      PUBLISHED: ${{ needs.publish.outputs.head }}
       REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check the branch's head against the head publish pushed
+        id: head
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          fetched=$(gh api "repos/$REPO/git/ref/heads/$branch" --jq '.object.sha')
+          bash scripts/flutter-release-branch.sh same-head "$PUBLISHED" "$fetched"
+          echo "head=$fetched" >> "$GITHUB_OUTPUT"
+
       - name: Dispatch flutter-release-test.yml on the branch
+        env:
+          CHECKED: ${{ steps.head.outputs.head }}
         run: |
           set -euo pipefail
           gh workflow run flutter-release-test.yml --repo "$REPO" --ref "release/flutter-$VERSION" -f version="$VERSION"
+          {
+            echo "## Flutter $VERSION release branch: test run started"
+            echo
+            echo "- Head checked just before the dispatch: $CHECKED (release/flutter-$VERSION)."
+            echo "- The test run checks out the branch when it starts. A push between this check and that start would be the commit it tests; the run's own page shows the commit it checked out."
+          } >> "$GITHUB_STEP_SUMMARY"
