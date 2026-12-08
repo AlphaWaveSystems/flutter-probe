@@ -562,7 +562,7 @@ Add to your Flutter app's `pubspec.yaml`:
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.10.0
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.10.0

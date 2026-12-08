@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -26,6 +27,7 @@ var (
 	countClaim    = regexp.MustCompile(`\b(\d+) (step|selector) classes\b`)
 	pinClaim      = regexp.MustCompile(`(flutter_probe_(?:agent|annotation|gen)): \^(\S+)`)
 	pubVersion    = regexp.MustCompile(`(?m)^version: (\S+)`)
+	agentRelease  = regexp.MustCompile(`(?m)^## (\d+\.\d+\.\d+) - `)
 	staleClaim    = regexp.MustCompile(`(?i)fully type-checked|type-checked by|type-checks every step|\ball 31\b|\b31 (?:ProbeScript )?(?:verbs|actions|step classes)`)
 )
 
@@ -60,6 +62,15 @@ func TestAnnotationDocsCountsAndPinsMatchSources(t *testing.T) {
 		versions[pkg] = m[1]
 	}
 
+	// The agent snippet is moved to a new version only after the agent is on pub.dev (docs/ops/release-pipeline.md, "Install snippets"): a snippet ahead of
+	// pub.dev makes `flutter pub get` fail for every new user. So until then it may name the release before the one the pubspec carries, which is the
+	// one the agent's changelog lists next. The annotation and gen pins are not held back this way.
+	allowed := map[string][]string{}
+	for pkg, v := range versions {
+		allowed[pkg] = []string{v}
+	}
+	allowed["flutter_probe_agent"] = allowedAgentPins(versions["flutter_probe_agent"], readRepoFile(t, "probe_agent/CHANGELOG.md"))
+
 	claims := 0
 	for _, doc := range annotationDocs {
 		text := readRepoFile(t, doc)
@@ -71,8 +82,8 @@ func TestAnnotationDocsCountsAndPinsMatchSources(t *testing.T) {
 		}
 		for _, m := range pinClaim.FindAllStringSubmatch(text, -1) {
 			claims++
-			if m[2] != versions[m[1]] {
-				t.Errorf("%s pins %s ^%s; %s has version %s", doc, m[1], m[2], pubspecs[m[1]], versions[m[1]])
+			if !slices.Contains(allowed[m[1]], m[2]) {
+				t.Errorf("%s pins %s ^%s; %s has version %s (allowed: %v)", doc, m[1], m[2], pubspecs[m[1]], versions[m[1]], allowed[m[1]])
 			}
 		}
 		if loc := staleClaim.FindString(text); loc != "" {
@@ -95,5 +106,43 @@ func TestAnnotationDocsKeepTheCheckedClaims(t *testing.T) {
 		if !pinClaim.MatchString(text) {
 			t.Errorf("%s no longer has an install snippet", doc)
 		}
+	}
+}
+
+// allowedAgentPins is what an agent install snippet may name: the pubspec's version, and, when the changelog's newest release is that version, the release
+// before it (the one pub.dev serves until the new agent is published).
+func allowedAgentPins(pubspecVersion, changelog string) []string {
+	pins := []string{pubspecVersion}
+	if rel := agentRelease.FindAllStringSubmatch(changelog, -1); len(rel) >= 2 && rel[0][1] == pubspecVersion {
+		pins = append(pins, rel[1][1])
+	}
+	return pins
+}
+
+func TestAllowedAgentPins(t *testing.T) {
+	log := "## [Unreleased]\n## 0.35.0 - 2026-12-08\n## 0.34.0 - 2026-12-05\n## 0.33.0 - 2026-12-04\n"
+	for name, c := range map[string]struct {
+		pubspec, changelog string
+		want               []string
+	}{
+		"the new version and the release before it": {"0.35.0", log, []string{"0.35.0", "0.34.0"}},
+		"a pubspec the changelog has not released":  {"0.36.0", log, []string{"0.36.0"}},
+		"an older pubspec than the changelog head":  {"0.34.0", log, []string{"0.34.0"}},
+		"only one release in the changelog":         {"0.35.0", "## 0.35.0 - 2026-12-08\n", []string{"0.35.0"}},
+	} {
+		if got := allowedAgentPins(c.pubspec, c.changelog); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// The agent snippet may name the release before the pubspec's version, and nothing else: a pin two minors back, or one ahead of the pubspec, fails.
+func TestAgentSnippetMayLagByOneReleaseOnly(t *testing.T) {
+	rel := agentRelease.FindAllStringSubmatch("## 0.35.0 - 2026-12-08\n- x\n## 0.34.0 - 2026-12-05\n- y\n## 0.33.0 - 2026-12-04\n", -1)
+	if len(rel) != 3 || rel[0][1] != "0.35.0" || rel[1][1] != "0.34.0" {
+		t.Fatalf("the heading pattern reads %v", rel)
+	}
+	if rel := agentRelease.FindAllStringSubmatch("## 0.35.0\n## [Unreleased]\n", -1); len(rel) != 0 {
+		t.Errorf("a heading with no date was read as a release: %v", rel)
 	}
 }

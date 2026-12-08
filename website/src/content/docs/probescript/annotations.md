@@ -16,7 +16,7 @@ Selectors live in the same file as the widget that owns them, so a renamed butto
 # pubspec.yaml
 dependencies:
   flutter_probe_annotation: ^0.10.0
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.10.0
