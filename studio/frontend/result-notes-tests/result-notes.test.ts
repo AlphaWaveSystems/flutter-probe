@@ -50,7 +50,7 @@ describe("resultNotes", () => {
     assert.equal(n.length, 1);
     assert.equal(n[0].kind, "hint");
     assert.match(n[0].text, /defaults\.crash_evidence: true/);
-    assert.match(n[0].text, /Android/);
+    assert.match(n[0].text, /Android and iOS simulator/);
     assert.deepEqual(resultNotes({ ...failed }), []);
   });
   it("orders the timeout before the crash line", () => {
