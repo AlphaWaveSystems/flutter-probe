@@ -160,7 +160,7 @@ func runRecord(cmd *cobra.Command, args []string) error {
 	var events []recordedEvent
 
 	// Subscribe to recording notifications from the agent
-	client.OnNotify = func(method string, params json.RawMessage) {
+	client.SetOnNotify(func(method string, params json.RawMessage) {
 		if method == probelink.NotifyRecordedEvent {
 			var p map[string]interface{}
 			if err := json.Unmarshal(params, &p); err == nil {
@@ -173,7 +173,7 @@ func runRecord(cmd *cobra.Command, args []string) error {
 				printRecordedEvent(ev)
 			}
 		}
-	}
+	})
 
 	// Tell the agent to enter recording mode
 	recCtx, cancel := context.WithTimeout(ctx, timeout)

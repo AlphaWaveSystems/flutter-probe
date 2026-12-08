@@ -28,7 +28,6 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/l10n"
 	"github.com/alphawavesystems/flutter-probe/internal/parser"
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
-	"github.com/alphawavesystems/flutter-probe/internal/redact"
 	"github.com/alphawavesystems/flutter-probe/internal/sysdialog"
 	"github.com/alphawavesystems/flutter-probe/internal/visual"
 )
@@ -1073,6 +1072,23 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		if err != nil {
 			return err
 		}
+		// FP-322: a picture that goes to an AI session is redacted with the ai.redact rules, or not taken at all.
+		if RedactScreenshots() && len(e.aiCfg.Redact) > 0 {
+			frame, err := e.captureRedactedFrame(ctx, name)
+			if err != nil {
+				return err
+			}
+			e.AddFrame(frame)
+			printFrameNote(frame)
+			if a.Sel != nil {
+				croppedPath, err := e.cropShotToSelector(ctx, "take screenshot", frame, a.Sel)
+				if err != nil {
+					return err
+				}
+				e.artifacts = append(e.artifacts, croppedPath)
+			}
+			return nil
+		}
 		// FP-278: the device's whole screen on a local simulator or emulator; "of <selector>" crops in the surface's own coordinates, so it takes the surface.
 		frame, err := captureFrame(ctx, e.client, e.deviceCtx, name, shotWant{use: useEvidence, surfaceOnly: a.Sel != nil})
 		if err != nil {
@@ -1759,59 +1775,11 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 	}
 
 	// FP-314: with redact rules the capture is the unredacted picture, so it is taken into a private folder (mode 0700, a 0600 file) outside the
-	// report folder and removed on every way out of this function, success or failure. The file this step keeps is the redacted one. (The failure screenshot of a failed
+	// report folder and removed on every way out of the capture. The file this step keeps is the redacted one. (The failure screenshot of a failed
 	// test is another capture, taken by the runner for the report: it is not redacted and is not sent to a provider.)
-	dir, err := os.MkdirTemp("", "probe-redact-*")
+	imgBytes, _, err := e.redactor().capture(ctx, name)
 	if err != nil {
-		return "", nil, fmt.Errorf("capture screenshot: no private folder for the unredacted picture: %w", err)
-	}
-	defer os.RemoveAll(dir)
-	info, err := probelink.ScreenshotPrivate(ctx, e.client, name, dir)
-	if err != nil {
-		return "", nil, fmt.Errorf("capture screenshot: %w", err)
-	}
-	// The picture is read through a handle on the private folder, by its name in it, so what the agent reported as the path cannot lead outside it.
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return "", nil, fmt.Errorf("read screenshot: %w", err)
-	}
-	defer root.Close()
-	imgBytes, err := root.ReadFile(filepath.Base(info.Path))
-	if err != nil {
-		return "", nil, fmt.Errorf("read screenshot: %w", err)
-	}
-
-	// FP-307: the agent's bounds are logical pixels and the picture is physical ones, so each box is scaled onto the picture first. When the scale is
-	// not known nothing is redacted reliably, so nothing is sent: the step fails, and no AI provider sees the picture.
-	size, err := imageSizeOf(imgBytes)
-	if err != nil {
-		return "", nil, fmt.Errorf("redact screenshot: %w", err)
-	}
-	var rects []image.Rectangle
-	for _, rule := range e.aiCfg.Redact {
-		boxes, err := e.redactBoxes(ctx, rule.Selector)
-		if err != nil {
-			return "", nil, err
-		}
-		for _, bounds := range boxes {
-			rect, err := visual.PixelRect(logicalBox(bounds, Frame{ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}), size)
-			switch {
-			case errors.Is(err, visual.ErrEmptyBox):
-				// A widget the agent measured with no size has nothing on screen to hide, and the picture is still sent; but a match that exists is
-				// never skipped without a word (the box of a match is read whole, see BoundsBox, so this is a measured zero, not a missing field).
-				fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matched a widget with no size on the screen (%v): there is nothing of it to hide\n", rule.Selector, err)
-				continue
-			case errors.Is(err, visual.ErrNoScale):
-				return "", nil, fmt.Errorf("redact screenshot: %s: the screenshot was not sent to the AI provider", noScaleMessage)
-			case err != nil:
-				return "", nil, fmt.Errorf("redact screenshot %q: %w: the screenshot was not sent to the AI provider", rule.Selector, err)
-			}
-			rects = append(rects, rect)
-		}
-	}
-	imgBytes, err = redact.Redact(imgBytes, rects)
-	if err != nil {
-		return "", nil, fmt.Errorf("redact screenshot: %w", err)
+		return "", nil, err
 	}
 	// The redacted image goes to a new file the run creates.
 	out, err := writeRedactedScreenshot(name, imgBytes)
@@ -1821,80 +1789,14 @@ func (e *Executor) captureRedactedScreenshot(ctx context.Context, name string) (
 	return out, imgBytes, nil
 }
 
-// redactMoreThanOne is what a redaction says when a selector matches several widgets and the agent reports only the first.
-const redactMoreThanOne = "this probe_agent reports the box of the first match only, so a selector that matches several widgets cannot be redacted; update probe_agent to 0.35.0 or later to redact several matches"
-
-// redactNotSent ends every refusal of a redaction: the step failed and no provider saw the picture.
-const redactNotSent = "the screenshot was not sent to the AI provider"
-
-var foundCountRE = regexp.MustCompile(`but found (\d+)`)
-
-// redactBoxes is the box of every widget the redact selector matches when the agent is asked, in logical pixels. A picture is sent only when the
-// host has established that every one of those matches is covered (FP-314):
-//   - probe_agent 0.35.0 and later answers probe.selector_bounds with the count and the box of every match: all of them are covered, and when it
-//     reports more matches than boxes (a match it could not measure, or more than its cap) the step fails.
-//   - An older agent answers with the first match only, so the host asks `see` for exactly one (the agent's own count check, which every released
-//     agent has): one match is covered; more than one fails, with the remedy; an answer the host cannot read fails.
-//   - "Widget not found" alone is not believed. An agent before 0.35.0 gives that answer for a first match with no box of its own (a sliver),
-//     a widget that is on the screen. So the host confirms it with the same count check: only a count of zero is "nothing to hide", and the rule
-//     is skipped with a line that says so, because a typo looks the same. Any other count, or an answer it cannot read, fails.
-func (e *Executor) redactBoxes(ctx context.Context, selector string) ([]probelink.BoundsResult, error) {
-	sel := toSelectorParam(redactSelector(selector))
-	res, err := e.client.SelectorBounds(ctx, sel)
-	if err != nil {
-		var rpcErr *probelink.RPCError
-		if !errors.As(err, &rpcErr) || rpcErr.Code != probelink.CodeWidgetNotFound {
-			return nil, fmt.Errorf("resolve redact selector %q: %w: %s", selector, err, redactNotSent)
-		}
-		n, countErr := e.redactMatchCount(ctx, sel)
-		switch {
-		case countErr != nil:
-			return nil, fmt.Errorf("redact screenshot: the agent found no box for the selector %q and the host could not confirm that it matches nothing (%v): %s", selector, countErr, redactNotSent)
-		case n > 0:
-			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widget(s) and the agent reported no box for it (a widget with no box of its own, such as a sliver; probe_agent 0.35.0 and later measures it): %s", selector, n, redactNotSent)
-		}
-		fmt.Printf("    \033[33m⚠\033[0m  ai.redact selector %q matches nothing on this screen: there is nothing to hide (check the selector if the widget should be here)\n", selector)
-		return nil, nil
+// redactor is the redaction of this run's ai.redact rules for the pictures its AI steps send to a provider.
+func (e *Executor) redactor() shotRedactor {
+	return shotRedactor{
+		client:  e.client,
+		rules:   e.aiCfg.Redact,
+		notSent: redactNotSent,
+		warn:    func(msg string) { fmt.Printf("    \033[33m⚠\033[0m  %s\n", msg) },
 	}
-	if res.Count > 0 || len(res.Matches) > 0 { // probe_agent 0.35.0 and later: every match
-		if res.Count != len(res.Matches) {
-			return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets and the agent reported %d boxes: %s", selector, res.Count, len(res.Matches), redactNotSent)
-		}
-		boxes := make([]probelink.BoundsResult, 0, len(res.Matches))
-		for _, m := range res.Matches {
-			boxes = append(boxes, probelink.BoundsResult{X: m.X, Y: m.Y, Width: m.Width, Height: m.Height})
-		}
-		return boxes, nil
-	}
-	// An older agent: is it exactly one?
-	n, countErr := e.redactMatchCount(ctx, sel)
-	switch {
-	case countErr != nil:
-		return nil, fmt.Errorf("redact screenshot: could not tell how many widgets the selector %q matches (%v): %s", selector, countErr, redactNotSent)
-	case n > 1:
-		return nil, fmt.Errorf("redact screenshot: the selector %q matches %d widgets: %s: %s", selector, n, redactMoreThanOne, redactNotSent)
-	case n == 0:
-		return nil, fmt.Errorf("redact screenshot: the agent gave a box for the selector %q and then counted no match: %s", selector, redactNotSent)
-	}
-	return []probelink.BoundsResult{{X: res.X, Y: res.Y, Width: res.Width, Height: res.Height}}, nil
-}
-
-// redactMatchCount is how many widgets the selector matches by the agent's own count check, `see` with a count of one: no error is exactly one, and
-// its failure names the number it found. Any other answer is an error: the count is not known.
-func (e *Executor) redactMatchCount(ctx context.Context, sel probelink.SelectorParam) (int, error) {
-	seeErr := e.client.See(ctx, probelink.SeeParams{Selector: sel, Count: 1})
-	if seeErr == nil {
-		return 1, nil
-	}
-	m := foundCountRE.FindStringSubmatch(seeErr.Error())
-	if m == nil {
-		return 0, seeErr
-	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil || n == 1 {
-		return 0, fmt.Errorf("an answer that cannot be read: %v", seeErr)
-	}
-	return n, nil
 }
 
 // redactedScreenshotDir is where redacted screenshots are written.
