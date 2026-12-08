@@ -1284,10 +1284,29 @@ type FrameEvent struct {
 // TakeScreenshot returns one PNG immediately. Kept for callers that want a
 // single shot (e.g. a Studio "save screenshot" action). The streaming loop
 // uses the same client.Screenshot RPC under the hood.
+//
+// FP-322: the answer goes to a caller that is not a person looking at the Studio window (Studio's automation interface, so the MCP studio_screenshot tool
+// and the AI session behind it), so with ai.redact rules in the open workspace's probe.yaml it is the picture with those widgets blacked out, the same
+// redaction the AI steps use (runner.CaptureRedactedForSession), and the Flutter surface only. A probe.yaml that cannot be read, or a rule that cannot be
+// resolved, is an error and no picture. Without rules the picture is the agent's, as before. The frames of the device view are not this: they stay in
+// the Studio window.
 func (a *App) TakeScreenshot() (string, error) {
 	client, err := a.activeClient()
 	if err != nil {
 		return "", err
+	}
+	cfg, err := a.workspaceConfig()
+	if err != nil {
+		return "", fmt.Errorf("the screenshot was not returned to the AI session: %w", err)
+	}
+	if rules := cfg.AI.Redact; len(rules) > 0 {
+		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		defer cancel()
+		data, err := runner.CaptureRedactedForSession(ctx, client, rules, "studio", func(msg string) { fmt.Fprintln(os.Stderr, "studio screenshot:", msg) })
+		if err != nil {
+			return "", err
+		}
+		return base64.StdEncoding.EncodeToString(data), nil
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 	defer cancel()

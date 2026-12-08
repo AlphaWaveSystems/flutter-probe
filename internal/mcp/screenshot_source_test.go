@@ -68,7 +68,7 @@ func TestTakeScreenshotPassesTheSourceAndSaysWhatItShows(t *testing.T) {
 	resp := s.takeScreenshot(1, "", "", "device", "")
 	content := resp.Result.(map[string]any)["content"].([]map[string]any)
 	text, _ := content[0]["text"].(string)
-	if gotFlags != "--screenshot-source device" {
+	if gotFlags != "--screenshot-source device" { // no ai.redact rules in this folder: the run is started as before, so any probe binary takes it
 		t.Errorf("flags = %q; want --screenshot-source device", gotFlags)
 	}
 	if !strings.Contains(text, "mcp_capture_5.png") || !strings.Contains(text, "this picture is the device screen") {
@@ -79,7 +79,7 @@ func TestTakeScreenshotPassesTheSourceAndSaysWhatItShows(t *testing.T) {
 	gotFlags = "unset"
 	s.takeScreenshot(2, "", "", "", "")
 	if gotFlags != "" {
-		t.Errorf("flags = %q; want none for the default", gotFlags)
+		t.Errorf("flags = %q; want none for the default source", gotFlags)
 	}
 	ran := false
 	s2 := &Server{inlineRunner: func(sc, flags, dev string) (string, error) { ran = true; return "", nil }}
