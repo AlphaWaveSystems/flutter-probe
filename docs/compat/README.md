@@ -53,34 +53,41 @@ A tool added to `internal/mcp` needs a line in `mcp-tools.txt` and a valid case 
 
 ## Flutter release branches (the weekly automation)
 
-A new stable Flutter release gets a branch, `release/flutter-<version>`, from `.github/workflows/flutter-release-branch.yml`. It runs on Mondays after the drift check, and on demand. A manual run is a dry run unless its `dry-run` input is unticked. It reads Flutter's release manifest. When the newest stable release has no entry in `RELEASES.md` and no branch for it exists, it:
+A new stable Flutter release gets a branch, `release/flutter-<version>`, from `.github/workflows/flutter-release-branch.yml`. It runs on Mondays at 05:30 UTC, and on demand. A manual run is a dry run unless its `dry-run` input is unticked. It runs before the drift check (06:00 UTC, `compat-drift.yml`), which then sees the release pull request and stays quiet for it.
 
-1. makes the branch from `main`, regenerates `catalog.json` from that SDK, and writes the `RELEASES.md` stub of the release (its items are `TODO`);
-2. opens a draft pull request whose body is the checklist of rule 4 and the catalog diff: the added, removed and changed widgets (a rename shows as one removal and one addition, which the reviewer checks);
-3. says on any older open release pull request that a newer patch release has its own branch;
-4. files or updates one issue labelled `flutter-release` that links the pull request;
-5. starts `.github/workflows/flutter-release-test.yml` on the branch.
+The run reads Flutter's release manifest and the release branches and pull requests of this repository (a pull request from a fork that uses the same branch name is ignored everywhere). It decides one thing:
 
-A run that finds the release in `RELEASES.md`, or its branch made, changes nothing. A patch release (3.50.3 after 3.50.2) gets its own branch. The workflow only uses `GITHUB_TOKEN`: a push or a pull request made with it starts no other workflow, so the test workflow is started by `workflow_dispatch`.
+- **create**: the newest stable release has no entry in `RELEASES.md`, no branch and no pull request of this repository for it. Four jobs follow. `generate` reads only: it installs that Flutter release, regenerates `catalog.json` from it and writes the `RELEASES.md` stub, and uploads the two files. `publish` makes the branch from `main`, commits the two files, pushes, opens a draft pull request whose body is the checklist of rule 4 and the catalog diff (the added, removed and changed widgets; a rename shows as one removal and one addition, which the reviewer checks), says on any older open release pull request of this repository that a newer patch release has its own branch, and files or updates one issue labelled `flutter-release`. `dispatch` starts `flutter-release-test.yml` on the branch.
+- **resume**: the branch exists in this repository and no pull request of this repository was opened for it. An earlier run stopped half-way, so `publish` finishes it: it checks that the branch's `RELEASES.md` has the entry, opens the pull request, files the issue and dispatches the tests. A branch whose `RELEASES.md` has no entry stops the job: a person decides what that branch is.
+- **none**: nothing is made. The reasons are `logged` (the version is in `RELEASES.md`), `pr-open` (a pull request of this repository is open for the version) and `pr-closed` (one was closed, with or without a merge).
+
+The workflow only uses `GITHUB_TOKEN`. A push or a pull request made with it starts no other workflow, so `flutter-release-test.yml` is started by `workflow_dispatch`. The draft pull request's own checks start when someone pushes to the branch or reopens the pull request: that is an owner step.
 
 **Who does what.** The workflow makes the branch, the catalog and the stub. The person who takes the release does the rest on the branch: the `TODO` items of the `RELEASES.md` entry, the `MATRIX.md` rows of the families the catalog diff touches, the fixture suite on a named simulator and a named emulator (a manual step: hosted runners cannot run the device suite), and the test changes the release needs.
 
-**What the test workflow checks.** `flutter-release-test.yml` runs on every push to a `release/flutter-*` branch. The version comes from the branch name and must be `x.y.z`. It installs that Flutter release and runs:
+**What the test workflow checks.** `flutter-release-test.yml` runs on every push to a `release/flutter-*` branch and when dispatched. The version comes from the branch name and must be `x.y.z`. It installs that Flutter release and runs:
 
-- the probe_agent analysis and tests. Errors fail the job. Infos and warnings are counted in the job summary and as a warning annotation, and do not fail it: the release's entry records what they mean;
+- the probe_agent analysis: `dart analyze lib/ --no-fatal-warnings`. Errors fail the job. Warnings and infos do not: they are written to the job summary, with a warning annotation, and the release's entry records what they mean. If the analysis did not run, the summary says so;
+- the probe_agent tests;
 - the catalog check against that SDK (`tools/flutter-catalog -check`);
 - the `RELEASES.md` entry check: it fails while a `TODO` item remains in the entry;
 - the fixture app built for Android (Ubuntu) and for iOS (macOS, `--no-codesign`).
 
-The run that the release-branch workflow starts also dispatches the E2E workflow on the branch for Android with that version. Its result is on its own run.
+When the run was dispatched by the release-branch workflow, it also starts the E2E workflow on the branch for Android with that version. Its result is on its own run.
 
-**How the branch ends.** The owner squash-merges the pull request to `main`, and the branch is deleted. Nothing merges by automation. A release branch that is closed without a merge is not made again: the workflow sees the branch and does nothing, and the owner decides.
+**How the branch ends.** The owner squash-merges the pull request to `main`, and then deletes the branch. Nothing merges by automation.
+
+**A release that is not wanted.** Close its pull request without a merge: the run stops for that version from then on (`pr-closed`), whether or not the branch still exists. To start it again, reopen the pull request. To end it for good, add the version to `RELEASES.md` on `main` with the reason it was dropped (that is `logged`). Do not delete a branch that has an open pull request. A branch with no pull request is not dropped by the workflow: the next weekly run resumes it.
+
+**Drift while a release pull request is open.** `compat-drift.yml` skips its catalog and log checks for that release while a pull request of this repository is open and at most 30 days old. After 30 days it runs them again, and its issue says the pull request is stale. The 30 days are counted from the opening of the pull request.
+
+**Not checked by any workflow.** The Dart SDK version beyond the manifest, and the tool requirements of Gradle, AGP, Kotlin and Xcode, are not checked by `compat-drift.yml` or by the release-branch workflows. They are items of the checklist in the release's pull request and of its `RELEASES.md` entry, read by hand. Adding a check for them is a separate change.
 
 **Limits.**
 
-- A pull request made with `GITHUB_TOKEN` does not start its checks. They start when someone pushes to the branch. That is an owner step.
-- The Dart SDK alone, and the other tools (Gradle, AGP, Kotlin, Xcode), stay in the drift issue path of rule 5: `compat-drift.yml` checks the catalog and the log only. While a release pull request is open, that check does not run for its release, and it runs again when the pull request merges.
-- Hosted runners cannot run the real-device fixture suite, so that stays a manual checklist item.
+- The fixture suite on a device or emulator is a manual checklist item.
+- While a release pull request is open, the drift check for that release is silenced for at most 30 days, as above.
+- The first run of the release-branch workflow after a change to it needs the change on `main`: a schedule or a dispatch reads the workflow files of the default branch.
 
 ## The test app follows the catalog
 

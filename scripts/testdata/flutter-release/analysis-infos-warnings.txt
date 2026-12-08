@@ -1,0 +1,6 @@
+Analyzing lib...
+   info • Use of deprecated member 'MaterialStateProperty' • lib/src/finder.dart:10:5 • deprecated_member_use
+   info • Use of deprecated member 'ButtonBar' • lib/src/finder.dart:22:9 • deprecated_member_use
+   warning • Unused import • lib/src/device_view.dart:3:8 • unused_import
+
+3 issues found.

@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0 (the exact release; the v7 tag is the same commit)
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
 
@@ -57,20 +57,24 @@ jobs:
           echo "dart=$dart" >> "$GITHUB_OUTPUT"
           echo "Newest stable: Flutter $version (Dart $dart)"
 
-      - name: Is a release branch open for that release
+      - name: Is a release pull request of this repository open for that release
         id: progress
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           STABLE: ${{ steps.manifest.outputs.version }}
         run: |
           set -euo pipefail
-          # The catalog and the log of a new release are on its release branch until its pull request merges (docs/compat/README.md, rule 6).
-          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "release/flutter-$STABLE" --state open --json number --jq 'length')
-          if [ "$open" != "0" ]; then
-            echo "open=true" >> "$GITHUB_OUTPUT"
-            echo "release/flutter-$STABLE has an open pull request: the catalog and the log are checked when it merges"
-          else
-            echo "open=false" >> "$GITHUB_OUTPUT"
+          # The catalog and the log of a new release are on its release branch until its pull request merges (docs/compat/README.md,
+          # rule 6). Only a pull request of this repository counts, and only for 30 days: an older one is stale, and the checks run again.
+          gh api -X GET "repos/$REPO/pulls" -f state=open -f head="${REPO%%/*}:release/flutter-$STABLE" > "$RUNNER_TEMP/release-pulls.json"
+          bash scripts/flutter-release-branch.sh drift-state "$RUNNER_TEMP/release-pulls.json" "$REPO" "release/flutter-$STABLE" "$(date +%s)" 30 > "$RUNNER_TEMP/drift.txt"
+          cat "$RUNNER_TEMP/drift.txt" >> "$GITHUB_OUTPUT"
+          state=$(sed -n 's/^state=//p' "$RUNNER_TEMP/drift.txt")
+          if [ "$state" = "fresh" ]; then
+            echo "release/flutter-$STABLE has an open pull request of this repository, open at most 30 days: the catalog and the log are checked when it merges"
+          elif [ "$state" = "stale" ]; then
+            echo "release/flutter-$STABLE has an open pull request older than 30 days: the checks run again"
           fi
 
       - name: Install that Flutter release
@@ -82,7 +86,7 @@ jobs:
 
       - name: The catalog matches the installed SDK
         id: catalog
-        if: steps.progress.outputs.open != 'true'
+        if: steps.progress.outputs.state != 'fresh'
         continue-on-error: true
         env:
           WANT: ${{ steps.manifest.outputs.version }}
@@ -98,7 +102,7 @@ jobs:
 
       - name: The newest stable release is in RELEASES.md
         id: log
-        if: steps.progress.outputs.open != 'true'
+        if: steps.progress.outputs.state != 'fresh'
         continue-on-error: true
         env:
           STABLE: ${{ steps.manifest.outputs.version }}
@@ -124,6 +128,8 @@ jobs:
           DART: ${{ steps.manifest.outputs.dart }}
           CATALOG: ${{ steps.catalog.outcome }}
           LOG: ${{ steps.log.outcome }}
+          PR_STATE: ${{ steps.progress.outputs.state }}
+          PR_DAYS: ${{ steps.progress.outputs.days }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -136,6 +142,9 @@ jobs:
             echo "- Newest stable Flutter (Flutter's release manifest): $STABLE (Dart $DART)"
             echo "- Catalog matches that SDK: $CATALOG"
             echo "- docs/compat/RELEASES.md has that release: $LOG"
+            if [ "$PR_STATE" = "stale" ]; then
+              echo "- A release pull request of this repository for $STABLE is open for $PR_DAYS days, more than 30: it is stale, so the checks ran again. Merge it, or close it and decide what the release needs."
+            fi
             echo
             if [ -s "$RUNNER_TEMP/catalog-check.txt" ]; then
               echo '```'

@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0 (the exact release; the v7 tag is the same commit)
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
 
@@ -101,36 +101,18 @@ jobs:
       - name: Dependencies
         run: cd probe_agent && flutter pub get
 
-      - name: Analyze (errors fail the job)
-        run: cd probe_agent && dart analyze lib/
-
-      - name: "Analyze (infos and warnings: reported, not blocking)"
-        id: infos
-        continue-on-error: true
+      - name: Analyze lib/ (errors fail the job; warnings and infos are reported)
         run: |
           set -o pipefail
           cd probe_agent
-          dart analyze lib/ --fatal-infos 2>&1 | tee "$RUNNER_TEMP/analysis.txt"
+          dart analyze lib/ --no-fatal-warnings 2>&1 | tee "$RUNNER_TEMP/analysis.txt"
 
       - name: Report the analysis
         if: always()
         run: |
           set -euo pipefail
-          file="$RUNNER_TEMP/analysis.txt"
-          infos=0
-          warnings=0
-          if [ -f "$file" ]; then
-            infos=$(grep -cE '^\s*info ' "$file" || true)
-            warnings=$(grep -cE '^\s*warning ' "$file" || true)
-          fi
-          {
-            echo "## Analyzer on Flutter $VERSION"
-            echo
-            echo "probe_agent: $infos info(s) and $warnings warning(s). Errors fail the job; these do not. The release's RELEASES.md entry records what they mean."
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$infos" != "0" ] || [ "$warnings" != "0" ]; then
-            echo "::warning title=Analyzer on Flutter $VERSION::$infos info(s) and $warnings warning(s) in probe_agent (not blocking)"
-          fi
+          bash scripts/flutter-release-branch.sh analysis-summary "$RUNNER_TEMP/analysis.txt" "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/flutter-release-branch.sh analysis-annotation "$RUNNER_TEMP/analysis.txt" "$VERSION"
 
       - name: Tests
         run: cd probe_agent && flutter test

@@ -1,30 +1,35 @@
 #!/usr/bin/env bash
 # Release-branch automation for stable Flutter releases (docs/compat/README.md, rule 6). The workflows
-# .github/workflows/flutter-release-branch.yml and flutter-release-test.yml call this script; the Go tests in
-# flutter_release_branch_test.go run it against manifest fixtures. It never pushes and never calls GitHub.
+# .github/workflows/flutter-release-branch.yml, flutter-release-test.yml and compat-drift.yml call this script; the Go tests in
+# flutter_release_branch_test.go run it against fixtures. It never pushes and never calls GitHub.
 #
-#   flutter-release-branch.sh decide     MANIFEST LOG BRANCHES
-#   flutter-release-branch.sh stub       MANIFEST VERSION LOG
-#   flutter-release-branch.sh check-entry LOG VERSION
-#   flutter-release-branch.sh pr-body    VERSION OLD_CATALOG NEW_CATALOG
+#   flutter-release-branch.sh version       MANIFEST
+#   flutter-release-branch.sh decide        MANIFEST LOG BRANCHES PULLS REPO
+#   flutter-release-branch.sh own-pulls     PULLS REPO BRANCH
+#   flutter-release-branch.sh drift-state   PULLS REPO BRANCH NOW_EPOCH MAX_DAYS
+#   flutter-release-branch.sh has-entry     LOG VERSION
+#   flutter-release-branch.sh stub          MANIFEST VERSION LOG
+#   flutter-release-branch.sh check-entry   LOG VERSION
+#   flutter-release-branch.sh pr-body       VERSION OLD_CATALOG NEW_CATALOG
+#   flutter-release-branch.sh analysis-summary    FILE VERSION
+#   flutter-release-branch.sh analysis-annotation FILE VERSION
 #
 # MANIFEST is Flutter's release manifest (releases_linux.json). LOG is docs/compat/RELEASES.md. BRANCHES is a file of
-# release branch names or `git ls-remote` lines (one per line; only release/flutter-<version> lines count).
-#
-# decide prints key=value lines on stdout and nothing else:
-#   action=create|none|error   reason=...   version=...   dart=...   hash=...   date=...   older=<versions, space-separated>
-# A malformed version is action=error and exit 1. A manifest with no stable release is action=none, reason=no-stable-release.
+# `git ls-remote` lines of this repository. PULLS is the JSON array of GET repos/<repo>/pulls. Only pull requests whose head
+# is a branch of REPO count: a pull request from a fork that uses the same branch name is ignored everywhere.
 set -euo pipefail
 
 VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
+HASH_RE='^[0-9a-f]{40}$'
+DATE_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 
 die() {
 	echo "flutter-release-branch: $*" >&2
 	exit 1
 }
 
-# stable_line MANIFEST prints "version dart hash date" of the stable release the manifest's current_release.stable names
-# (the first entry of that hash on the stable channel: one entry per architecture), or nothing when there is none.
+# stable_line MANIFEST prints "version dart hash date" of the stable release the manifest's current_release.stable names (the
+# first entry of that hash on the stable channel: one entry per architecture), or nothing when there is none.
 stable_line() {
 	jq -r '
 		(.current_release.stable // "") as $h
@@ -39,14 +44,44 @@ logged() {
 	awk -v v="$2" '/^## Flutter / { if ($3 == v) found = 1 } END { exit !found }' "$1"
 }
 
-# release_versions BRANCHES prints the version of every release/flutter-<version> line, one per line.
+# release_versions BRANCHES prints the version of every release/flutter-<x.y.z> line, one per line. Other names do not count.
 release_versions() {
-	sed -n 's#.*release/flutter-\([0-9][0-9.]*\)$#\1#p' "$1"
+	sed -En 's#.*release/flutter-([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' "$1"
+}
+
+# own_pulls PULLS REPO BRANCH prints "number state created_at" for each pull request whose head is BRANCH of REPO itself.
+own_pulls() {
+	jq -r --arg repo "$2" --arg branch "$3" '
+		.[] | select(.head.repo.full_name == $repo and .head.ref == $branch)
+		| "\(.number) \(.state) \(.created_at)"
+	' "$1"
+}
+
+# valid_fields VERSION DART HASH DATE fails with the first field that is not what a stable release looks like.
+valid_fields() {
+	[[ $1 =~ $VERSION_RE ]] || { echo "version $1 is not x.y.z"; return 1; }
+	[[ $2 =~ $VERSION_RE ]] || { echo "Dart version $2 is not x.y.z"; return 1; }
+	[[ $3 =~ $HASH_RE ]] || { echo "framework hash is not 40 lower-case hex digits"; return 1; }
+	[[ $4 =~ $DATE_RE ]] || { echo "release date $4 is not YYYY-MM-DD"; return 1; }
+}
+
+cmd_version() {
+	local line version dart hash date why
+	line=$(stable_line "$1")
+	if [ -z "$line" ]; then
+		echo "version=none"
+		return 0
+	fi
+	read -r version dart hash date <<<"$line"
+	if ! why=$(valid_fields "$version" "$dart" "$hash" "$date"); then
+		die "the manifest's stable release is not usable: $why"
+	fi
+	echo "version=$version"
 }
 
 cmd_decide() {
-	local manifest=$1 log=$2 branches=$3
-	local line version dart hash date
+	local manifest=$1 log=$2 branches=$3 pulls=$4 repo=$5
+	local line version dart hash date why versions own older="" v
 	line=$(stable_line "$manifest")
 	if [ -z "$line" ]; then
 		echo "action=none"
@@ -54,11 +89,10 @@ cmd_decide() {
 		return 0
 	fi
 	read -r version dart hash date <<<"$line"
-	if ! [[ $version =~ $VERSION_RE ]]; then
+	if ! why=$(valid_fields "$version" "$dart" "$hash" "$date"); then
 		echo "action=error"
-		echo "reason=malformed-version"
-		echo "version=$version"
-		echo "flutter-release-branch: the manifest's stable version '$version' is not x.y.z" >&2
+		echo "reason=malformed-release"
+		echo "flutter-release-branch: the manifest's stable release is not usable: $why" >&2
 		return 1
 	fi
 	echo "version=$version"
@@ -70,15 +104,26 @@ cmd_decide() {
 		echo "reason=logged"
 		return 0
 	fi
-	local versions
-	versions=$(release_versions "$branches")
-	if grep -Fxq "$version" <<<"$versions"; then
+	# Pull requests of this repository for the version, in any state. A fork's pull request does not count.
+	own=$(own_pulls "$pulls" "$repo" "release/flutter-$version")
+	if grep -q ' open ' <<<"$own"; then
 		echo "action=none"
-		echo "reason=branch-exists"
+		echo "reason=pr-open"
 		return 0
 	fi
-	# Release branches of older versions that already exist: a patch release says so on their pull requests.
-	local older="" v
+	if [ -n "$own" ]; then
+		echo "action=none"
+		echo "reason=pr-closed"
+		return 0
+	fi
+	versions=$(release_versions "$branches")
+	if grep -Fxq "$version" <<<"$versions"; then
+		# The branch exists and no pull request of this repository was opened for it: an earlier run stopped half-way.
+		echo "action=resume"
+		echo "reason=branch-without-pr"
+		return 0
+	fi
+	# Release branches of older versions that exist: a patch release says so on their pull requests.
 	while IFS= read -r v; do
 		[ -n "$v" ] || continue
 		if [ "$v" != "$version" ] && [ "$(printf '%s\n%s\n' "$v" "$version" | sort -V | head -n1)" = "$v" ]; then
@@ -88,6 +133,28 @@ cmd_decide() {
 	echo "action=create"
 	echo "reason=new-stable"
 	echo "older=$older"
+}
+
+cmd_drift_state() {
+	local pulls=$1 repo=$2 branch=$3 now=$4 max=$5 open days
+	open=$(own_pulls "$pulls" "$repo" "$branch" | awk '$2 == "open" { print $3 }' | head -n1)
+	if [ -z "$open" ]; then
+		echo "state=none"
+		echo "days=0"
+		return 0
+	fi
+	days=$(jq -rn --argjson now "$now" --arg t "$open" '(($now - ($t | fromdateiso8601)) / 86400) | floor')
+	if [ "$days" -gt "$max" ]; then
+		echo "state=stale"
+	else
+		echo "state=fresh"
+	fi
+	echo "days=$days"
+}
+
+# cmd_has_entry is the existence check: the entry of VERSION is in LOG, TODO items or not.
+cmd_has_entry() {
+	logged "$1" "$2" || die "$1 has no entry for $2"
 }
 
 # stub_entry VERSION DART HASH DATE prints the stub entry of a stable release. Its TODO items are what check-entry refuses.
@@ -112,22 +179,19 @@ stub_entry() {
 EOF
 }
 
-# cmd_stub writes the entry of a stable release at the top of LOG (before its first "## Flutter" heading). The entry has
-# TODO items that check-entry refuses until they are replaced.
 cmd_stub() {
 	local manifest=$1 version=$2 log=$3
-	local line dart hash date
+	local line dart hash date why manifest_version tmp n
 	line=$(stable_line "$manifest")
 	[ -n "$line" ] || die "the manifest names no stable release"
-	read -r _ dart hash date <<<"$line"
-	local manifest_version
-	manifest_version=$(awk '{ print $1 }' <<<"$line")
+	read -r manifest_version dart hash date <<<"$line"
 	[ "$manifest_version" = "$version" ] || die "the manifest's stable release is $manifest_version, not $version"
-	[[ $version =~ $VERSION_RE ]] || die "malformed version: $version"
+	if ! why=$(valid_fields "$version" "$dart" "$hash" "$date"); then
+		die "not written: $why"
+	fi
 	if logged "$log" "$version"; then
 		die "RELEASES.md already has an entry for $version"
 	fi
-	local tmp n
 	tmp=$(mktemp "${TMPDIR:-/tmp}/release-log.XXXXXX")
 	n=$(grep -n '^## Flutter ' "$log" | head -n1 | cut -d: -f1 || true)
 	if [ -n "$n" ]; then
@@ -190,7 +254,8 @@ entry of $version to \`docs/compat/RELEASES.md\` with its TODO items. The releas
 - [ ] The release notes and the breaking-change list were read, and what affects FlutterProbe is in the RELEASES.md entry.
 - [ ] The catalog diff below was reviewed; the matrix rows (\`docs/compat/MATRIX.md\`) of the families it touches are updated, or say "not assessed".
 - [ ] The Dart changes of the release are in the RELEASES.md entry.
-- [ ] The tool requirements (Gradle, AGP, Kotlin, Xcode) the fixtures use are read and recorded.
+- [ ] The tool requirements (Gradle, AGP, Kotlin, Xcode) the fixtures use are read and recorded. No workflow checks them: this item is the check.
+- [ ] The Dart SDK version is recorded in the entry. No workflow checks it beyond the manifest.
 - [ ] The fixture suite was run on this release on a named simulator and a named emulator. Hosted runners cannot do this; it is a manual step.
 - [ ] The analyzer infos of probe_agent on this SDK are recorded in the entry. The test workflow reports them and does not block on them.
 - [ ] Every TODO item in the RELEASES.md entry is replaced.
@@ -208,15 +273,67 @@ Squash merge to \`main\`, then the branch is deleted. Only the owner merges.
 EOF
 }
 
+# The analyzer report reads the output that \`dart analyze lib/\` wrote to FILE. A missing FILE means the analysis did not run.
+analysis_counts() {
+	local file=$1
+	ANALYSIS_ERRORS=$(grep -cE '^[[:space:]]*error[[:space:]]+[•-]' "$file" || true)
+	ANALYSIS_WARNINGS=$(grep -cE '^[[:space:]]*warning[[:space:]]+[•-]' "$file" || true)
+	ANALYSIS_INFOS=$(grep -cE '^[[:space:]]*info[[:space:]]+[•-]' "$file" || true)
+}
+
+cmd_analysis_summary() {
+	local file=$1 version=$2
+	if [ ! -f "$file" ]; then
+		echo "## Analyzer on Flutter $version"
+		echo
+		echo "The analysis did not run: there is no analyzer output. Read the job log before deciding anything about probe_agent."
+		return 0
+	fi
+	analysis_counts "$file"
+	echo "## Analyzer on Flutter $version"
+	echo
+	echo "probe_agent (\`dart analyze lib/\`): $ANALYSIS_ERRORS error(s), $ANALYSIS_WARNINGS warning(s), $ANALYSIS_INFOS info(s). Errors fail the job; warnings and infos do not. The release's RELEASES.md entry records what they mean."
+}
+
+cmd_analysis_annotation() {
+	local file=$1 version=$2
+	if [ ! -f "$file" ]; then
+		echo "::warning title=Analyzer on Flutter $version::the analysis did not run (no analyzer output)"
+		return 0
+	fi
+	analysis_counts "$file"
+	if [ "$ANALYSIS_ERRORS" != "0" ]; then
+		echo "::error title=Analyzer on Flutter $version::$ANALYSIS_ERRORS error(s) in probe_agent"
+	elif [ "$ANALYSIS_WARNINGS" != "0" ] || [ "$ANALYSIS_INFOS" != "0" ]; then
+		echo "::warning title=Analyzer on Flutter $version::$ANALYSIS_WARNINGS warning(s) and $ANALYSIS_INFOS info(s) in probe_agent (not blocking)"
+	fi
+}
+
 main() {
 	local cmd=${1:-}
 	if [ $# -gt 0 ]; then
 		shift
 	fi
 	case "$cmd" in
+	version)
+		[ $# -eq 1 ] || die "usage: version MANIFEST"
+		cmd_version "$1"
+		;;
 	decide)
-		[ $# -eq 3 ] || die "usage: decide MANIFEST LOG BRANCHES"
-		cmd_decide "$1" "$2" "$3"
+		[ $# -eq 5 ] || die "usage: decide MANIFEST LOG BRANCHES PULLS REPO"
+		cmd_decide "$1" "$2" "$3" "$4" "$5"
+		;;
+	own-pulls)
+		[ $# -eq 3 ] || die "usage: own-pulls PULLS REPO BRANCH"
+		own_pulls "$1" "$2" "$3"
+		;;
+	drift-state)
+		[ $# -eq 5 ] || die "usage: drift-state PULLS REPO BRANCH NOW_EPOCH MAX_DAYS"
+		cmd_drift_state "$1" "$2" "$3" "$4" "$5"
+		;;
+	has-entry)
+		[ $# -eq 2 ] || die "usage: has-entry LOG VERSION"
+		cmd_has_entry "$1" "$2"
 		;;
 	stub)
 		[ $# -eq 3 ] || die "usage: stub MANIFEST VERSION LOG"
@@ -230,8 +347,16 @@ main() {
 		[ $# -eq 3 ] || die "usage: pr-body VERSION OLD_CATALOG NEW_CATALOG"
 		cmd_pr_body "$1" "$2" "$3"
 		;;
+	analysis-summary)
+		[ $# -eq 2 ] || die "usage: analysis-summary FILE VERSION"
+		cmd_analysis_summary "$1" "$2"
+		;;
+	analysis-annotation)
+		[ $# -eq 2 ] || die "usage: analysis-annotation FILE VERSION"
+		cmd_analysis_annotation "$1" "$2"
+		;;
 	*)
-		die "usage: flutter-release-branch.sh decide|stub|check-entry|pr-body ..."
+		die "usage: flutter-release-branch.sh version|decide|own-pulls|drift-state|has-entry|stub|check-entry|pr-body|analysis-summary|analysis-annotation ..."
 		;;
 	esac
 }
