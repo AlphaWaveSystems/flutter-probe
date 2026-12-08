@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1212,5 +1213,130 @@ func TestListFilesRefusesTheLinkOverTheLimitBeforeReadingIt(t *testing.T) {
 	}
 	if n := readlinks(*reads); n != limit {
 		t.Errorf("a link to itself: %d reads of the link, want %d", n, limit)
+	}
+}
+
+// A .. after a link goes up from where the link led, also when the link adds no folder to go up from (a link to ".") or goes up its own target (a link to
+// "deep/.."): the cleaned text names another place there, and the path that is answered is the one that was resolved. With the working directory named 001,
+// lnk-dot/../001/tests/y.probe is tests/y.probe of the working directory (the system opens it), and the answer must not be "001/tests/y.probe".
+func TestListFilesADotDotAfterALinkThatAddsNoFolderAnswersThePathItResolved(t *testing.T) {
+	dir := isolate(t)
+	base := filepath.Base(dir)
+	put(t, "tests/y.probe")
+	put(t, "x.probe")
+	if err := os.MkdirAll("deep", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linkIn(t, "lnk-dot", ".")
+	linkIn(t, "lnk-up", "deep/..") // written as is: filepath.Join would clean it to "."
+	linkIn(t, "lnk-dot-abs", dir)
+	for _, c := range []struct{ path, want string }{
+		{"lnk-dot/../" + base + "/tests/y.probe", "tests/y.probe"},
+		{"lnk-dot/./../" + base + "/tests/y.probe", "tests/y.probe"},
+		{"lnk-dot/../" + base + "/tests", "tests/y.probe"},
+		{"lnk-up/../" + base + "/x.probe", "x.probe"},
+		{"lnk-dot-abs/../" + base + "/x.probe", "x.probe"},
+		{"lnk-dot/lnk-up/../" + base + "/x.probe", "x.probe"},
+		// where the cleaned text is the place, it is still answered as written
+		{"tests/../tests/y.probe", "tests/y.probe"},
+		{"lnk-dot/tests/y.probe", "lnk-dot/tests/y.probe"},
+		{"lnk-dot/tests/../tests/y.probe", "lnk-dot/tests/y.probe"}, // a .. that goes up a part written after the link, not the link's target
+	} {
+		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path))
+		if isErr || got != c.want {
+			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+		}
+	}
+}
+
+// An absolute path is known inside by two spellings: the working directory as the system names it (os.Getwd) and its real path. One spelled through a
+// link above the working directory that neither of them uses (the parent of a working directory that is itself a link, written through another name) names
+// a file inside and is answered as outside: matching it would mean resolving the folders above the root, outside it. A relative path and the two spellings
+// work. This test pins the refusal, which is documented as a limit.
+func TestListFilesAnAbsolutePathThroughAnotherLinkAboveTheWorkingDirectoryIsOutside(t *testing.T) {
+	isolate(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(base, "real", "proj")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(real)
+	put(t, "tests/y.probe")
+	alias, wdlink := filepath.Join(base, "alias"), filepath.Join(base, "wdlink")
+	if err := os.Symlink(filepath.Join(base, "real"), alias); err != nil {
+		t.Skip("no symbolic links here:", err)
+	}
+	if err := os.Symlink(real, wdlink); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wdlink)
+	if wd, err := os.Getwd(); err != nil || wd != wdlink {
+		t.Skipf("the working directory is %q (%v), not the link %q", wd, err, wdlink)
+	}
+	for _, p := range []string{wdlink + "/tests/y.probe", real + "/tests/y.probe", "tests/y.probe"} {
+		if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); isErr || got != p {
+			t.Errorf("%s: %q error=%v, want it listed", p, got, isErr)
+		}
+	}
+	p := alias + "/proj/tests/y.probe" // the system opens this file, which is inside
+	if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); !isErr || got != "The path is outside the working directory, so it is not listed: "+p {
+		t.Errorf("%s: %q error=%v, want the refusal that is documented", p, got, isErr)
+	}
+}
+
+// On Windows the working directory may be named on one volume and be on another (a junction: C:\proj is D:\real\proj). A path on the working directory's
+// volume that is not under the working directory as it is named is not on the root's volume, and its components, with the volume off, are not places in the
+// root: C:\real\proj\x.probe is not D:\real\proj\x.probe. The volumes are stood in for (//c and //d), and resolveInside is called with the names written out.
+func TestResolveInsideAPathOnTheWorkingDirectorysVolumeMustBeUnderTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x.probe"), []byte("test \"t\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"lnk-same-names": "//c/real/proj/x.probe", "lnk-wd": "//c/wd/x.probe", "lnk-root": "//d/real/proj/x.probe", "lnk-other": "//e/real/proj/x.probe"} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skip("no symbolic links here:", err)
+		}
+	}
+	rootDir, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rootDir.Close()
+	prev := volumeName
+	t.Cleanup(func() { volumeName = prev })
+	volumeName = func(p string) string {
+		for _, v := range []string{"//c", "//d", "//e"} {
+			if strings.HasPrefix(p, v+"/") || p == v {
+				return v
+			}
+		}
+		return ""
+	}
+	const root, wd = "//d/real/proj", "//c/wd"
+	for _, c := range []struct {
+		p       string
+		want    string // the real path, or "" for outside
+		comment string
+	}{
+		{"//c/real/proj/x.probe", "", "on the working directory's volume, with the root's components: not under the working directory"},
+		{"lnk-same-names", "", "a link to it"},
+		{"//c/wd/x.probe", root + "/x.probe", "under the working directory as it is named"},
+		{"lnk-wd", root + "/x.probe", "a link to it"},
+		{"//c/wd/../real/proj/x.probe", "", "leaves the working directory by its text and comes back through the root's components"},
+		{"//d/real/proj/x.probe", root + "/x.probe", "on the root's volume"},
+		{"lnk-root", root + "/x.probe", "a link to it"},
+		{"//e/real/proj/x.probe", "", "on a third volume"},
+		{"lnk-other", "", "a link to it"},
+	} {
+		got, err := resolveInside(rootDir, root, wd, c.p)
+		switch {
+		case c.want == "" && !errors.Is(err, errOutsideRoot):
+			t.Errorf("%s (%s): %q, %v; want outside", c.p, c.comment, got.real, err)
+		case c.want != "" && (err != nil || got.real != c.want):
+			t.Errorf("%s (%s): %q, %v; want %q", c.p, c.comment, got.real, err, c.want)
+		}
 	}
 }

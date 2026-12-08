@@ -307,11 +307,15 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 	}
 	// start gives the components of an absolute path, which is walked from the top. The volume is compared before it is stripped: a path on another volume
 	// (another drive, a UNC share, a device path) is outside and is not looked at, whatever is left of it when its volume name is taken off, and resolving
-	// a UNC path would make Windows open a connection to the host it names. The volume of the working directory as the system names it is allowed too.
+	// a UNC path would make Windows open a connection to the host it names. The volume of the working directory as the system names it is allowed too when
+	// it is not the root's (a junction: C:\proj is D:\real\proj), but only for a path that starts with the working directory as it is named: the rest of
+	// such a path, with its volume off, would be taken for a place on the root's volume.
 	start := func(abs string, fromLink bool) ([]pathElem, error) {
 		v := volumeName(abs)
-		if volumesDiffer(v, rootVol) && volumesDiffer(v, wdVol) {
-			return nil, errOutsideRoot
+		if volumesDiffer(v, rootVol) {
+			if volumesDiffer(v, wdVol) || !hasPrefixNames(pathNames(abs[len(v):]), wdElems) {
+				return nil, errOutsideRoot
+			}
 		}
 		return pathElems(abs[len(v):], fromLink), nil
 	}
@@ -343,7 +347,8 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 		}
 	}
 	res := resolved{exact: true}
-	notDir := false // the last component reached is not a folder
+	notDir := false    // the last component reached is not a folder
+	afterLink := false // a link was followed, and no component of the path as written has been taken since: a .. now goes up from where the link led
 	hops := 0
 	for len(pending) > 0 {
 		rebase()
@@ -354,10 +359,13 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 			if notDir {
 				return resolved{}, &fs.PathError{Op: "lstat", Err: syscall.ENOTDIR}
 			}
+			if el.name == ".." && !el.fromLink && (afterLink || (len(stack) > 0 && stack[len(stack)-1].linked)) {
+				// The .. is written after a link (or after a part of the path that a link led to), and takes the folder above where the link led, which is not
+				// the folder above the link: the cleaned text names another place. A link that leads nowhere new (to ".") or that goes up its own target
+				// ("deep/..") adds no folder to go up from, and is still such a case.
+				res.exact = false
+			}
 			if el.name == ".." && len(stack) > 0 {
-				if !el.fromLink && stack[len(stack)-1].linked {
-					res.exact = false // the .. is written after a link, and takes the folder above what the link points to
-				}
 				stack = stack[:len(stack)-1]
 			}
 			continue
@@ -366,6 +374,7 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 		// the path, nothing to read.
 		if len(stack) < depth0 || (wd != root && !isRoot(stack) && len(stack) < len(wdElems)) {
 			stack = append(stack, frame{el.name, el.fromLink})
+			afterLink = afterLink && el.fromLink
 			continue
 		}
 		if !isRoot(stack) {
@@ -388,6 +397,7 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 		}
 		if fi.Mode()&fs.ModeSymlink == 0 {
 			stack = append(stack, frame{el.name, el.fromLink})
+			afterLink = afterLink && el.fromLink
 			notDir = !fi.IsDir()
 			continue
 		}
@@ -402,6 +412,7 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 			return resolved{}, err
 		}
 		notDir = false
+		afterLink = true
 		tv := volumeName(target)
 		switch {
 		case filepath.IsAbs(target) || (tv == "" && target != "" && os.IsPathSeparator(target[0])):
@@ -435,6 +446,19 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 		res.real = root + sep + strings.Join(names, sep)
 	}
 	return res, nil
+}
+
+// hasPrefixNames reports whether names starts with prefix.
+func hasPrefixNames(names, prefix []string) bool {
+	if len(names) < len(prefix) {
+		return false
+	}
+	for i, p := range prefix {
+		if names[i] != p {
+			return false
+		}
+	}
+	return true
 }
 
 // pathNames splits a path into its components, without cleaning it: a .. stays where it is written, because the system resolves a link before a .. that
