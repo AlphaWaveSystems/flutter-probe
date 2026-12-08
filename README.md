@@ -697,7 +697,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `test_status` | Progress of a background run started with start_tests: state (running, passed, failed, cancelled), elapsed seconds, the last lines of output, and the exit code once it has finished. |
 | `test_result` | The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). |
 | `cancel_tests` | Stop a background run started with start_tests. |
-| `list_files` | List all .probe test files in a directory. |
+| `list_files` | List the .probe test files under a directory (or one file), one path per line, sorted. |
 | `migrate_maestro` | Convert Maestro YAML flows to ProbeScript .probe files. |
 | `lint` | Validate .probe files without running them. |
 | `take_screenshot` | Capture the current screen of the running Flutter app and return the image. |
