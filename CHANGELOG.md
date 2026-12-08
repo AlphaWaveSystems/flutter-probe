@@ -6,9 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.35.0] - YYYY-MM-DD
+## [0.35.0] - 2026-12-08
 
-0.35.0 makes the AI redaction fail closed and read the right region, adds the agent call that reads a form field's error, hint, label, helper, counter and max length, and brings Studio's Save as step, version check and editor closer to the CLI. `probe_agent` 0.35.0 and `probe` 0.35.0 go together: the new agent answers several redaction matches only to a CLI that asks for them.
+0.35.0 makes the AI redaction fail closed and read the right region (also for the pictures an AI session is handed), adds the agent call that reads a form field's error, hint, label, helper, counter and max length (the ProbeScript steps that use it come later), makes the interactive device view the default pane for simulators and emulators and ends a recording by itself when the app's connection is lost, adds Export HTML to Studio, makes `is enabled` and `is disabled` read eight controls they read as enabled, and brings Studio's Save as step, version check and editor closer to the CLI. `probe_agent` 0.35.0 and `probe` 0.35.0 go together: the new agent answers several redaction matches only to a CLI that asks for them.
 
 ### Added
 
