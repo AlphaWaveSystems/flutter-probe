@@ -54,17 +54,43 @@ func TestRunResultForCopiesTheCrashLineTheTimeoutAndTheHint(t *testing.T) {
 	}
 }
 
-// The hint says how to find out why the app died, only when it would help: a lost-connection failure, on a device the engine collects crash evidence from (Android, or
-// an iOS simulator: the same rule as collectSimCrashOnce), with evidence off and none attached. It goes through runResultFor with a real connection, as a run does.
+// The hint says how to find out why the app died, only when it would help: a lost-connection failure, on a device the engine collects crash evidence from (the rule is
+// runner.CrashEvidenceSupported, which the collectors use too: an Android device with a package name as the app id, or an iOS simulator with an app id), with evidence
+// off and none attached. project.app is optional, and without it turning evidence on collects nothing, so there is no hint. It goes through runResultFor with a real
+// connection, as a run does.
 func TestCrashHintForADeviceThatHasCrashEvidence(t *testing.T) {
 	const simUDID = "0123ABCD-0123-4123-8123-0123456789AB"
 	const physicalUDID = "00008110-001A2B3C4D5E6F78"
+	const pkg, bundle = "com.example.app", "com.example.App"
 	lost := runner.TestResult{TestName: "t", Error: lostConnection()}
+	// The device contexts are the engine's shape (Platform, Serial, AppID, IsPhysical), as runner.NewConfiguredDeviceContext makes them for a connection.
+	androidCtx := func(mod func(*runner.DeviceContext)) *runner.DeviceContext {
+		dc := &runner.DeviceContext{Platform: device.PlatformAndroid, Serial: "emulator-5554", AppID: pkg}
+		if mod != nil {
+			mod(dc)
+		}
+		return dc
+	}
+	iosCtx := func(mod func(*runner.DeviceContext)) *runner.DeviceContext {
+		dc := &runner.DeviceContext{Platform: device.PlatformIOS, Serial: simUDID, AppID: bundle}
+		if mod != nil {
+			mod(dc)
+		}
+		return dc
+	}
 	android := func(dc *runner.DeviceContext) *connection {
 		return &connection{platform: device.PlatformAndroid, deviceCtx: dc}
 	}
 	ios := func(dc *runner.DeviceContext) *connection {
 		return &connection{platform: device.PlatformIOS, deviceCtx: dc}
+	}
+	// A WiFi connection as Studio makes it (studio/app.go): the platform is iOS by default and flagged unknown, the serial is host:port.
+	wifi := func(mod func(*runner.DeviceContext)) *connection {
+		dc := &runner.DeviceContext{Platform: device.PlatformIOS, Serial: "192.168.1.20:48686", AppID: bundle}
+		if mod != nil {
+			mod(dc)
+		}
+		return &connection{platform: device.PlatformIOS, platformUnknown: true, deviceCtx: dc}
 	}
 	for _, tc := range []struct {
 		name     string
@@ -73,23 +99,30 @@ func TestCrashHintForADeviceThatHasCrashEvidence(t *testing.T) {
 		evidence bool
 		want     bool
 	}{
-		{"android, lost connection, evidence off", lost, android(nil), false, true},
-		{"android phone (physical) has evidence too", lost, android(&runner.DeviceContext{IsPhysical: true, Serial: "R58M123"}), false, true},
-		{"ios simulator", lost, ios(&runner.DeviceContext{Serial: simUDID}), false, true},
-		{"ios simulator, lower case id", lost, ios(&runner.DeviceContext{Serial: strings.ToLower(simUDID)}), false, true},
-		{"physical ios: no evidence, no hint", lost, ios(&runner.DeviceContext{IsPhysical: true, Serial: physicalUDID}), false, false},
-		{"physical ios with an id shaped like a simulator's", lost, ios(&runner.DeviceContext{IsPhysical: true, Serial: simUDID}), false, false},
-		{"ios whose id is not a simulator's", lost, ios(&runner.DeviceContext{Serial: physicalUDID}), false, false},
+		{"android, lost connection, evidence off", lost, android(androidCtx(nil)), false, true},
+		{"android phone (physical) has evidence too", lost, android(androidCtx(func(dc *runner.DeviceContext) { dc.IsPhysical = true; dc.Serial = "R58M123" })), false, true},
+		{"android, no project.app: nothing would be collected", lost, android(androidCtx(func(dc *runner.DeviceContext) { dc.AppID = "" })), false, false},
+		{"android, an app id that is not a package name", lost, android(androidCtx(func(dc *runner.DeviceContext) { dc.AppID = "not a package" })), false, false},
+		{"android, no serial", lost, android(androidCtx(func(dc *runner.DeviceContext) { dc.Serial = "" })), false, false},
+		{"android with no device context", lost, android(nil), false, false},
+		{"ios simulator", lost, ios(iosCtx(nil)), false, true},
+		{"ios simulator, lower case id", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.Serial = strings.ToLower(simUDID) })), false, true},
+		{"ios simulator, no project.app: nothing would be collected", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.AppID = "" })), false, false},
+		{"ios simulator, a blank app id", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.AppID = "  " })), false, false},
+		{"physical ios: no evidence, no hint", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.IsPhysical = true; dc.Serial = physicalUDID })), false, false},
+		{"physical ios with an id shaped like a simulator's", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.IsPhysical = true })), false, false},
+		{"ios whose id is not a simulator's", lost, ios(iosCtx(func(dc *runner.DeviceContext) { dc.Serial = physicalUDID })), false, false},
 		{"ios with no device context", lost, ios(nil), false, false},
-		{"a platform Studio does not know (a WiFi connection, anything that is not a phone)", lost, &connection{platform: device.Platform(""), platformUnknown: true, deviceCtx: &runner.DeviceContext{Serial: simUDID}}, false, false},
-		{"a platform that is neither", lost, &connection{platform: device.Platform("web"), deviceCtx: &runner.DeviceContext{Serial: simUDID}}, false, false},
-		{"android, evidence is on", lost, android(nil), true, false},
-		{"ios simulator, evidence is on", lost, ios(&runner.DeviceContext{Serial: simUDID}), true, false},
-		{"an ordinary failure on a simulator", runner.TestResult{TestName: "t", Error: errors.New("Expected to see \"x\"")}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
-		{"no error", runner.TestResult{TestName: "t"}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
-		{"it passed", runner.TestResult{TestName: "t", Passed: true, Error: lostConnection()}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
-		{"it was skipped", runner.TestResult{TestName: "t", Skipped: true, Error: lostConnection()}, android(nil), false, false},
-		{"evidence came with it", runner.TestResult{TestName: "t", Error: lostConnection(), Crash: crashReport("x")}, ios(&runner.DeviceContext{Serial: simUDID}), false, false},
+		{"a WiFi connection (platform iOS by default, flagged unknown, serial host:port)", lost, wifi(nil), false, false},
+		{"a WiFi connection whose serial happens to be a simulator's UDID", lost, wifi(func(dc *runner.DeviceContext) { dc.Serial = simUDID }), false, false},
+		{"a platform that is neither", lost, &connection{platform: device.Platform("web"), deviceCtx: iosCtx(func(dc *runner.DeviceContext) { dc.Platform = device.Platform("web") })}, false, false},
+		{"android, evidence is on", lost, android(androidCtx(nil)), true, false},
+		{"ios simulator, evidence is on", lost, ios(iosCtx(nil)), true, false},
+		{"an ordinary failure on a simulator", runner.TestResult{TestName: "t", Error: errors.New("Expected to see \"x\"")}, ios(iosCtx(nil)), false, false},
+		{"no error", runner.TestResult{TestName: "t"}, ios(iosCtx(nil)), false, false},
+		{"it passed", runner.TestResult{TestName: "t", Passed: true, Error: lostConnection()}, ios(iosCtx(nil)), false, false},
+		{"it was skipped", runner.TestResult{TestName: "t", Skipped: true, Error: lostConnection()}, android(androidCtx(nil)), false, false},
+		{"evidence came with it", runner.TestResult{TestName: "t", Error: lostConnection(), Crash: crashReport("x")}, ios(iosCtx(nil)), false, false},
 	} {
 		tc.conn.cfg = &config.Config{}
 		tc.conn.cfg.Defaults.CrashEvidence = tc.evidence

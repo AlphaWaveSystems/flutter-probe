@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
@@ -29,7 +28,7 @@ func (a *App) runResultFor(res runner.TestResult, conn *connection) RunResult {
 		rr.EarlierFailures = earlierFailures(res, ws)
 	}
 	if conn != nil && conn.cfg != nil {
-		rr.CrashHint = wantsCrashHint(res, crashEvidenceDevice(conn.platform, conn.deviceCtx), conn.cfg.Defaults.CrashEvidence)
+		rr.CrashHint = wantsCrashHint(res, !conn.platformUnknown && runner.CrashEvidenceSupported(conn.deviceCtx), conn.cfg.Defaults.CrashEvidence)
 	}
 	return rr
 }
@@ -57,21 +56,10 @@ func earlierFailures(res runner.TestResult, ws string) []AttemptNote {
 	return out
 }
 
-// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives, on a
-// device the engine can collect crash evidence from (see crashEvidenceDevice), with crash evidence off, and no evidence came with the result.
+// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives, on a device
+// the engine can collect crash evidence from (runner.CrashEvidenceSupported, the rule the collectors use: an Android device or an iOS simulator, with an app id,
+// which is project.app of probe.yaml), with crash evidence off, and no evidence came with the result. Without project.app no hint is shown: turning evidence on
+// would collect nothing. A connection whose platform Studio does not know (WiFi) has none either.
 func wantsCrashHint(res runner.TestResult, evidenceDevice, evidenceOn bool) bool {
 	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && evidenceDevice && runner.IsConnectionLost(res.Error)
-}
-
-// crashEvidenceDevice says whether the engine collects crash evidence from this device when the run asks for it: an Android device, or an iOS simulator. For
-// iOS it is the engine's own rule (collectSimCrashOnce in internal/runner/crash_sim.go): the device is not physical and its id is a simulator's UDID. A physical
-// iOS device, a platform Studio does not know (a WiFi connection tells nothing) and no device context have no crash evidence, so no hint.
-func crashEvidenceDevice(platform device.Platform, dc *runner.DeviceContext) bool {
-	switch platform {
-	case device.PlatformAndroid:
-		return true
-	case device.PlatformIOS:
-		return dc != nil && !dc.IsPhysical && device.ValidSimUDID(dc.Serial)
-	}
-	return false
 }

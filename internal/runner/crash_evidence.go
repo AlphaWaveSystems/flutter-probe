@@ -229,6 +229,26 @@ func collectCrash(ctx context.Context, p crashProbe, since time.Duration, poll t
 	return withLog(gone)
 }
 
+// CrashEvidenceSupported says whether the engine can collect crash evidence from the device in dc, whatever the run asks for: the one rule both collectors and
+// Studio's hint use, so it cannot drift. It is about the device and the app id, not about the run's switch (DeviceContext.CrashEvidence) or what a collection needs
+// at run time (an adb, a log to read):
+//   - an Android device: a valid package name as the app id (project.app, a package name) and a serial;
+//   - an iOS simulator, not a physical iOS device: a simulator's UDID as the serial and a non-blank app id (the bundle id).
+//
+// With no project.app the app id is empty and neither platform collects anything, so there is nothing a hint to turn evidence on could do.
+func CrashEvidenceSupported(dc *DeviceContext) bool {
+	if dc == nil {
+		return false
+	}
+	switch dc.Platform {
+	case device.PlatformAndroid:
+		return device.ValidPackageName(dc.AppID) && strings.TrimSpace(dc.Serial) != ""
+	case device.PlatformIOS:
+		return !dc.IsPhysical && device.ValidSimUDID(dc.Serial) && strings.TrimSpace(dc.AppID) != ""
+	}
+	return false
+}
+
 // collectCrashOnce looks at the device for the evidence of a dead app. Its contract, which other callers rely on and which must stay stable:
 //   - Signature: a method of *Executor taking the step's context, returning nothing. The result is read with CrashReport().
 //   - It is called when a step has failed with a lost connection (before the reconnect attempts) and when any other step has failed (after it failed, before it is
@@ -246,14 +266,14 @@ func (e *Executor) collectCrashOnce(ctx context.Context) {
 		e.collectSimCrashOnce(ctx)
 		return
 	}
-	if dc == nil || !dc.CrashEvidence || dc.Platform != device.PlatformAndroid || !device.ValidPackageName(dc.AppID) || e.crashReport != nil || e.crashTries >= crashMaxCollections || ctx.Err() != nil {
+	if dc == nil || !dc.CrashEvidence || !CrashEvidenceSupported(dc) || dc.Platform != device.PlatformAndroid || e.crashReport != nil || e.crashTries >= crashMaxCollections || ctx.Err() != nil {
 		return // a cancelled context makes no call and does not use up one of the tries
 	}
 	var runner device.AdbRunner = dc.CrashADB
 	if runner == nil && dc.Manager != nil {
 		runner = dc.Manager.ADB()
 	}
-	if runner == nil || strings.TrimSpace(dc.Serial) == "" {
+	if runner == nil {
 		return
 	}
 	e.crashTries++
