@@ -165,10 +165,27 @@ test.describe("Studio with a device", () => {
   });
 });
 
-// The shared device view: Studio started with PROBE_STUDIO_DEVICE_VIEW=1 (the config passes STUDIO_E2E_DEVICE_VIEW=1
-// through). The pane then draws frames from the loopback hub and relays pointer input to the app.
+// The screenshot pane: Studio started with PROBE_STUDIO_DEVICE_VIEW=0 (the config passes STUDIO_E2E_DEVICE_VIEW through). It is what a physical
+// phone or a WiFi connection gets by default; on the suite's simulator it is only reached with =0, so this spec runs in that mode only.
+test.describe("Studio with the screenshot pane", () => {
+  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW !== "0", "needs a device and STUDIO_E2E_DEVICE_VIEW=0");
+
+  test.afterEach(async ({ page }) => {
+    await disconnect(page);
+  });
+
+  test("36b the pane shows the screenshot loop's image and no device view", async ({ page }) => {
+    await openStudio(page);
+    await connect(page);
+    await expect(page.locator("#device-view img")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("#device-view canvas")).toHaveCount(0);
+  });
+});
+
+// The shared device view, the default for a simulator or an emulator: it runs with STUDIO_E2E_DEVICE_VIEW not set (Studio's default) or =1
+// (forced), and not with =0. The pane then draws frames from the loopback hub and relays pointer input to the app.
 test.describe("Studio with the shared device view", () => {
-  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW !== "1", "needs a device and STUDIO_E2E_DEVICE_VIEW=1");
+  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW === "0", "needs a device, and STUDIO_E2E_DEVICE_VIEW must not be 0");
 
   test.afterEach(async ({ page }) => {
     await disconnect(page);

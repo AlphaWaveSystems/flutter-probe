@@ -570,20 +570,23 @@
   {
    "method": "GetDeviceView",
    "category": "device",
-   "does": "Starts the device view hub for the connected device and returns its address.",
+   "does": "Starts the device view hub for the connected device when it gets one (a simulator or an emulator by default) and returns its address, or the reason the old pane is used; when the hub cannot start it starts the screenshot loop.",
    "callers": [
     "window",
     "bridge"
    ],
    "touches": [
     "devices",
+    "files",
     "network"
    ],
    "confirm": "none",
    "tests": [
     "TestDeviceViewNeedsAConnection",
     "TestDeviceViewFollowsAnAdoptedClient",
-    "TestDeviceViewIsOffByDefaultAndStartsNothing"
+    "TestDeviceViewStartsNothingForAConnectionThatIsNotAWebSocketOne",
+    "TestTheDeviceViewIsTheDefaultOnlyForASimulatorOrAnEmulator",
+    "TestADeviceViewThatCannotStartFallsBackToTheScreenshotLoopWithAReason"
    ]
   },
   {
