@@ -11,7 +11,7 @@ import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
 import { connectReason, nextStep, recordDisabled, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
-import { handleRecorderEnded } from "./pane-note";
+import { registerRecorderEnded } from "./pane-note";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
 import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
@@ -1370,10 +1370,10 @@ async function syncExportButtons(): Promise<void> {
 void syncExportButtons();
 
 function setExportEnabled(on: boolean): void {
-  for (const id of ["btn-export-json", "btn-export-junit"]) ($(id) as HTMLButtonElement).disabled = !on;
+  for (const id of ["btn-export-json", "btn-export-junit", "btn-export-html", "btn-export-html-detailed"]) ($(id) as HTMLButtonElement).disabled = !on;
 }
 
-async function exportResults(format: "json" | "junit"): Promise<void> {
+async function exportResults(format: "json" | "junit" | "html" | "html-detailed"): Promise<void> {
   setExportEnabled(false); // one save dialog at a time
   try {
     const out = await ExportRunResults(format);
@@ -1386,6 +1386,8 @@ async function exportResults(format: "json" | "junit"): Promise<void> {
 }
 $("btn-export-json").addEventListener("click", () => void exportResults("json"));
 $("btn-export-junit").addEventListener("click", () => void exportResults("junit"));
+$("btn-export-html").addEventListener("click", () => void exportResults("html"));
+$("btn-export-html-detailed").addEventListener("click", () => void exportResults("html-detailed"));
 
 // ---- Suggest a fix: one ProbeScript line for the failed step of the last run ------------
 
@@ -2881,8 +2883,8 @@ async function finishRecording(): Promise<void> {
   }
 }
 
-// A recording that cannot go on (the app restarted and the connection moved to HTTP): what was recorded is kept and the person is told, in words.
-EventsOn("recorder:ended", (reason: string) => handleRecorderEnded(recording, reason, { finish: finishRecording, say: (message) => toast(message, "info", 8000) }));
+// A recording that cannot go on (the app's connection was lost, or a restart moved it to HTTP): what was recorded is kept and the person is told, in words.
+registerRecorderEnded(EventsOn, () => recording, { finish: finishRecording, say: (message) => toast(message, "info", 8000) });
 
 // ---- Boot ---------------------------------------------------------------
 

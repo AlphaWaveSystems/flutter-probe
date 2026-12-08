@@ -1,0 +1,404 @@
+# Release branch for each new stable Flutter release (docs/compat/README.md, rule 6).
+#
+# Once a week, at 05:30 UTC, and on demand, this reads Flutter's release manifest. It runs before the drift check (06:00), which
+# then sees the release pull request and stays quiet for it. When the newest stable release has no entry in docs/compat/RELEASES.md,
+# and this repository has no pull request for it, one of two things happens: a new branch is made (create), or the branch this
+# workflow made earlier is finished (resume). Four jobs follow:
+#
+#   generate  reads only: installs that Flutter release and regenerates docs/compat/catalog.json from it. On create it writes the
+#             RELEASES.md stub and uploads the two files, with SHA-256 checksums. On resume it checks the branch's head against the
+#             head that decide checked, and checks the branch's two files byte for byte against a fresh generate (the catalog) and
+#             the stub written on the branch's base (the log). A content mismatch fails this job, and a person decides. A head that moved after decide checked it, or a stop before the check, fails it as a rerun case. No write permission.
+#   publish   makes the branch from main (create) or fetches the branch and checks its head against the decided one (resume), pushes,
+#             opens the draft pull request with the checklist, says on the older release pull requests of this repository that a newer
+#             patch has its own branch, and files or updates the issue. It runs only when generate succeeded.
+#   dispatch  compares the branch's head with the head publish pushed, then starts flutter-release-test.yml on the branch and prints
+#             the head it checked in its summary. It has actions: write and reads the repository, nothing else.
+#
+# What the checks prove: a branch of this repository with no pull request is resumed only when its one commit is on top of main's
+# history, authored by github-actions[bot] (name and address), changing exactly the two generated files, and when its files are what
+# the generator writes for that Flutter version. The commit's name and address are not proof of who made it: anyone who can push to
+# this repository can set them. The content check is what decides whether the files are the workflow's output; the author check only
+# keeps the workflow from resuming a branch that is plainly someone's manual work. A pull request of this repository that is open, or
+# closed without a merge, stops the run: the owner decides. Pull requests from forks do not count. The workflow uses only GITHUB_TOKEN:
+# a push or pull request made with it starts no other workflow, so the test workflow is started by dispatch (which the token may do).
+# Manual runs default to a dry run.
+
+name: Flutter release branch
+
+on:
+  schedule:
+    - cron: '30 5 * * 1' # Mondays, 05:30 UTC: before the drift check (compat-drift.yml, 06:00)
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Print the plan only (the default). Untick to make the branch, the pull request and the issue."
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-release-branch
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Decide from the release manifest
+    if: github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      reason: ${{ steps.plan.outputs.reason }}
+      version: ${{ steps.plan.outputs.version }}
+      dart: ${{ steps.plan.outputs.dart }}
+      date: ${{ steps.plan.outputs.date }}
+      older: ${{ steps.plan.outputs.older }}
+      head: ${{ steps.plan.outputs.head }}
+    env:
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: "Check out the repository (full history, so the branch's commits can be read)"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the newest stable release from Flutter's manifest
+        run: |
+          set -euo pipefail
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
+
+      - name: Read the version and this repository's pull requests for it
+        run: |
+          set -euo pipefail
+          bash scripts/flutter-release-branch.sh version "$RUNNER_TEMP/manifest.json" > "$RUNNER_TEMP/version.txt"
+          version=$(sed -n 's/^version=//p' "$RUNNER_TEMP/version.txt")
+          if [ "$version" = "none" ]; then
+            echo '[]' > "$RUNNER_TEMP/pulls.json"
+          else
+            gh api -X GET "repos/$REPO/pulls" -f state=all -f head="${REPO%%/*}:release/flutter-$version" > "$RUNNER_TEMP/pulls.json"
+          fi
+
+      - name: List the release branches of this repository
+        run: |
+          set -euo pipefail
+          git ls-remote --heads origin 'release/flutter-*' > "$RUNNER_TEMP/branches.txt"
+
+      - name: Read the release branch's own commits and files (if it exists)
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version=//p' "$RUNNER_TEMP/version.txt")
+          : > "$RUNNER_TEMP/commits.txt"
+          : > "$RUNNER_TEMP/files.txt"
+          if [ "$version" != "none" ] && git rev-parse --verify -q "refs/remotes/origin/release/flutter-$version" > /dev/null; then
+            git log --format='%H%x09%an%x09%ae%x09%P' "origin/main..origin/release/flutter-$version" | while IFS=$'\t' read -r sha name email parents; do
+              parent=${parents%% *}
+              onmain=no
+              if [ -n "$parent" ] && git merge-base --is-ancestor "$parent" origin/main; then
+                onmain=yes
+              fi
+              printf '%s\t%s\t%s\t%s\n' "$sha" "$name" "$email" "$onmain" >> "$RUNNER_TEMP/commits.txt"
+            done
+            git diff --name-only "origin/main...origin/release/flutter-$version" > "$RUNNER_TEMP/files.txt"
+          fi
+          bash scripts/flutter-release-branch.sh own-branch "$RUNNER_TEMP/commits.txt" "$RUNNER_TEMP/files.txt" > "$RUNNER_TEMP/own.txt"
+          cat "$RUNNER_TEMP/own.txt"
+
+      - name: Decide
+        id: plan
+        run: |
+          set -euo pipefail
+          bash scripts/flutter-release-branch.sh decide "$RUNNER_TEMP/manifest.json" docs/compat/RELEASES.md "$RUNNER_TEMP/branches.txt" "$RUNNER_TEMP/pulls.json" "$REPO" "$RUNNER_TEMP/own.txt" | tee "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Plan
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Flutter release branch plan"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/plan.txt"
+            echo '```'
+            echo
+            if grep -q '^reason=branch-not-ours' "$RUNNER_TEMP/plan.txt"; then
+              echo "A person decides: the release branch exists and was not made by this workflow (its commits, files or author differ from the workflow's own). Nothing is written. Read the branch, then either make it the workflow's own work or delete it and let a run make it again."
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: nothing is made. Untick dry-run to make the branch, the pull request and the issue."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  generate:
+    name: Catalog, stub and resume check (reads only)
+    needs: decide
+    if: >-
+      (needs.decide.outputs.action == 'create' || needs.decide.outputs.action == 'resume') && !inputs.dry-run &&
+      github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      ACTION: ${{ needs.decide.outputs.action }}
+      VERSION: ${{ needs.decide.outputs.version }}
+      DECIDED_HEAD: ${{ needs.decide.outputs.head }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install that Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ needs.decide.outputs.version }}
+          cache: false
+
+      - name: Regenerate the catalog from that SDK
+        run: |
+          set -euo pipefail
+          installed=$(flutter --version --machine | jq -r '.frameworkVersion')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "The installed Flutter is $installed, not the release $VERSION"
+            exit 1
+          fi
+          sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+          go run ./tools/flutter-catalog -sdk "$sdk"
+          go run ./tools/flutter-catalog -sdk "$sdk" -check
+
+      - name: Write the RELEASES.md stub (create)
+        if: needs.decide.outputs.action == 'create'
+        run: |
+          set -euo pipefail
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
+          bash scripts/flutter-release-branch.sh stub "$RUNNER_TEMP/manifest.json" "$VERSION" docs/compat/RELEASES.md
+
+      - name: Stage the two files and their checksums (create)
+        if: needs.decide.outputs.action == 'create'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-files"
+          cp docs/compat/catalog.json docs/compat/RELEASES.md "$RUNNER_TEMP/release-files/"
+          (cd "$RUNNER_TEMP/release-files" && sha256sum catalog.json RELEASES.md > SHA256SUMS)
+
+      - name: Upload the two files (create)
+        if: needs.decide.outputs.action == 'create'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files-${{ needs.decide.outputs.version }}
+          path: ${{ runner.temp }}/release-files
+          retention-days: 7
+
+      - name: Check the branch's head and content against a fresh generate (resume)
+        if: needs.decide.outputs.action == 'resume'
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          # A refusal leaves its one-line reason where the summary of this run reads it.
+          refuse() { echo "$1" > "$RUNNER_TEMP/reason.txt"; echo "$1" >&2; exit 1; }
+          git fetch --no-tags --depth=2 origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+          bash scripts/flutter-release-branch.sh same-head "$DECIDED_HEAD" "$(git rev-parse "origin/$branch")" ||
+            refuse "the branch moved after decide checked it: its head is not the head that was checked"
+          base=$(git rev-parse "origin/$branch^")
+          git show "origin/$branch:docs/compat/catalog.json" > "$RUNNER_TEMP/branch-catalog.json"
+          git show "origin/$branch:docs/compat/RELEASES.md" > "$RUNNER_TEMP/branch-log.md"
+          git show "$base:docs/compat/RELEASES.md" > "$RUNNER_TEMP/base-log.md"
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
+          verdict=$(bash scripts/flutter-release-branch.sh verify-resume "$RUNNER_TEMP/manifest.json" "$VERSION" docs/compat/catalog.json "$RUNNER_TEMP/branch-catalog.json" "$RUNNER_TEMP/base-log.md" "$RUNNER_TEMP/branch-log.md" 2>&1) ||
+            refuse "$verdict"
+          echo "$verdict"
+
+      - name: Say why the branch is not resumed (a stop)
+        if: failure() && needs.decide.outputs.action == 'resume'
+        run: |
+          set -euo pipefail
+          reason=$(cat "$RUNNER_TEMP/reason.txt" 2>/dev/null || echo "the check stopped before it could give a reason, for example a failed download or install; nothing was decided")
+          {
+            echo "## Flutter $VERSION release branch: not resumed"
+            echo
+            echo "- Reason: $reason."
+            echo "- Nothing was pushed, and no pull request, issue or test run was started."
+            echo "- A content refusal (main's stub text or generator changed after the branch was made, or the branch's files were edited) stays until a person acts. Owner action, one of: delete release/flutter-$VERSION, so that the next run makes the branch again from the current main; or finish the branch by hand and open its pull request, which makes the next run stop with pr-open."
+            echo "- A branch whose head moved after decide checked it is decided again by the next run. A stop before the check gave no content reason: read this step's log, then rerun the workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Branch, draft pull request and issue
+    needs: [decide, generate]
+    if: >-
+      !inputs.dry-run && github.repository == 'AlphaWaveSystems/flutter-probe' && needs.generate.result == 'success' &&
+      (needs.decide.outputs.action == 'create' || needs.decide.outputs.action == 'resume')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      head: ${{ steps.branch.outputs.head }}
+    env:
+      ACTION: ${{ needs.decide.outputs.action }}
+      VERSION: ${{ needs.decide.outputs.version }}
+      DART: ${{ needs.decide.outputs.dart }}
+      OLDER: ${{ needs.decide.outputs.older }}
+      DECIDED_HEAD: ${{ needs.decide.outputs.head }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Keep main's catalog for the diff
+        run: |
+          set -euo pipefail
+          cp docs/compat/catalog.json "$RUNNER_TEMP/catalog-old.json"
+
+      - name: Download the two files
+        if: needs.decide.outputs.action == 'create'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files-${{ needs.decide.outputs.version }}
+          path: ${{ runner.temp }}/release-files
+
+      - name: Check the two files against the checksums generate wrote (transfer only)
+        if: needs.decide.outputs.action == 'create'
+        run: |
+          set -euo pipefail
+          bash scripts/flutter-release-branch.sh verify-sums "$RUNNER_TEMP/release-files"
+
+      - name: Make the branch (create) or resume it
+        id: branch
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          if [ "$ACTION" = "create" ]; then
+            git switch -c "$branch"
+            cp "$RUNNER_TEMP/release-files/catalog.json" "$RUNNER_TEMP/release-files/RELEASES.md" docs/compat/
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/compat/catalog.json docs/compat/RELEASES.md
+            git commit -m "docs(compat): Flutter $VERSION release branch, catalog and release-log stub"
+          else
+            git fetch --no-tags --depth=2 origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            # The head that decide checked and generate verified must be the head fetched now: a branch that moved since is not resumed.
+            bash scripts/flutter-release-branch.sh same-head "$DECIDED_HEAD" "$(git rev-parse "origin/$branch")"
+            git switch -c "$branch" "origin/$branch"
+            bash scripts/flutter-release-branch.sh has-entry docs/compat/RELEASES.md "$VERSION"
+          fi
+          git push -u origin "$branch"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Open the draft pull request
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          gh api -X GET "repos/$REPO/pulls" -f state=all -f head="${REPO%%/*}:$branch" > "$RUNNER_TEMP/pulls-now.json"
+          if [ -n "$(bash scripts/flutter-release-branch.sh own-pulls "$RUNNER_TEMP/pulls-now.json" "$REPO" "$branch")" ]; then
+            echo "A pull request of this repository for $branch exists already: none opened"
+            exit 0
+          fi
+          bash scripts/flutter-release-branch.sh pr-body "$VERSION" "$RUNNER_TEMP/catalog-old.json" docs/compat/catalog.json > "$RUNNER_TEMP/pr-body.md"
+          gh pr create --repo "$REPO" --draft --base main --head "$branch" --title "docs(compat): Flutter $VERSION release branch" --body-file "$RUNNER_TEMP/pr-body.md"
+
+      - name: Say on the older release pull requests that a newer patch exists
+        if: needs.decide.outputs.action == 'create'
+        run: |
+          set -euo pipefail
+          read -r -a older <<<"$OLDER"
+          for v in "${older[@]}"; do
+            branch="release/flutter-$v"
+            gh api -X GET "repos/$REPO/pulls" -f state=open -f head="${REPO%%/*}:$branch" > "$RUNNER_TEMP/older-$v.json"
+            while read -r number _; do
+              gh pr comment "$number" --repo "$REPO" --body "Flutter $VERSION, a newer patch release, has its own release branch (release/flutter-$VERSION). This pull request is not superseded by merging: decide both separately."
+            done < <(bash scripts/flutter-release-branch.sh own-pulls "$RUNNER_TEMP/older-$v.json" "$REPO" "$branch")
+          done
+
+      - name: File or update the issue
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          gh api -X GET "repos/$REPO/pulls" -f state=all -f head="${REPO%%/*}:$branch" > "$RUNNER_TEMP/pulls-issue.json"
+          number=$(bash scripts/flutter-release-branch.sh own-pulls "$RUNNER_TEMP/pulls-issue.json" "$REPO" "$branch" | awk 'NR == 1 { print $1 }')
+          url="https://github.com/$REPO/pull/$number"
+          gh label create flutter-release --repo "$REPO" --color 1D76DB --description "Flutter release branch and its checklist" || true
+          issue=$(gh issue list --repo "$REPO" --label flutter-release --state open --search "Flutter $VERSION in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$REPO" --body "The release branch for Flutter $VERSION: $url"
+          else
+            gh issue create --repo "$REPO" --label flutter-release --title "Flutter $VERSION: release branch, catalog and release log to review" --body "The workflow made release/flutter-$VERSION for Flutter $VERSION (Dart $DART). Pull request: $url. The checklist is in the pull request body; the release-branch test workflow fails until the TODO items of the RELEASES.md entry are replaced."
+          fi
+
+      - name: Summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Flutter $VERSION release branch ($ACTION)"
+            echo
+            echo "- Branch: release/flutter-$VERSION, pushed by this run."
+            echo "- Pull request: see the issue 'Flutter $VERSION: release branch' (label flutter-release)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dispatch:
+    name: Start the release-branch test workflow
+    needs: [decide, publish]
+    if: needs.publish.result == 'success' && !inputs.dry-run && github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+      PUBLISHED: ${{ needs.publish.outputs.head }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check the branch's head against the head publish pushed
+        id: head
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          fetched=$(gh api "repos/$REPO/git/ref/heads/$branch" --jq '.object.sha')
+          bash scripts/flutter-release-branch.sh same-head "$PUBLISHED" "$fetched"
+          echo "head=$fetched" >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch flutter-release-test.yml on the branch
+        env:
+          CHECKED: ${{ steps.head.outputs.head }}
+        run: |
+          set -euo pipefail
+          gh workflow run flutter-release-test.yml --repo "$REPO" --ref "release/flutter-$VERSION" -f version="$VERSION"
+          {
+            echo "## Flutter $VERSION release branch: test run started"
+            echo
+            echo "- Head checked just before the dispatch: $CHECKED (release/flutter-$VERSION)."
+            echo "- The test run checks out the branch when it starts. A push between this check and that start would be the commit it tests; the run's own page shows the commit it checked out."
+          } >> "$GITHUB_STEP_SUMMARY"

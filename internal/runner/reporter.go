@@ -102,6 +102,10 @@ func NewFileReporter(format Format, path string, verbose bool) (*Reporter, error
 	return &Reporter{format: format, out: f, verbose: verbose, outputDir: absDir}, nil
 }
 
+// SetOutputDir sets the folder that relative image paths of an HTML report are read from, for a reporter that writes to a stream it did not create
+// with NewFileReporter (which sets it to the folder of its file). dir must be absolute; an empty value keeps the working directory.
+func (r *Reporter) SetOutputDir(dir string) { r.outputDir = dir }
+
 // SetProperties attaches the run properties (see ParseProperties). The reports mask and clean them when they write.
 func (r *Reporter) SetProperties(p map[string]string) { r.properties = p }
 

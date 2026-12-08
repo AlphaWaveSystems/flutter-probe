@@ -37,19 +37,30 @@ test.describe("Export of run results", () => {
   });
   const json = (page: Page) => page.locator("#btn-export-json");
   const junit = (page: Page) => page.locator("#btn-export-junit");
+  const html = (page: Page) => page.locator("#btn-export-html");
+  const htmlDetailed = (page: Page) => page.locator("#btn-export-html-detailed");
 
-  test("xr-01 both buttons are off before a run, on after a run with a result, and off again while the next run goes", async ({ page }) => {
+  test("xr-01 the four buttons (JSON, JUnit, HTML, detailed HTML) are off before a run, on after a run with a result, and off again while the next run goes", async ({ page }) => {
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
     await fire(page, "run:started", "probe-tests/a.probe");
     await fire(page, "run:finished", [result]);
     await expect(json(page)).toBeEnabled();
     await expect(junit(page)).toBeEnabled();
+    await expect(html(page)).toBeEnabled();
+    await expect(htmlDetailed(page)).toBeEnabled();
     await fire(page, "run:started", "probe-tests/a.probe");
     await expect(json(page)).toBeDisabled();
     await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
     await fire(page, "run:finished", []); // a run that ended with no result leaves nothing to export
     await expect(json(page)).toBeDisabled();
+    await expect(junit(page)).toBeDisabled();
+    await expect(html(page)).toBeDisabled();
+    await expect(htmlDetailed(page)).toBeDisabled();
   });
 
   test("xr-02 without the native window a click says so, writes nothing, and the buttons follow what Studio holds (nothing), not what the run event said", async ({ page }) => {
@@ -62,8 +73,39 @@ test.describe("Export of run results", () => {
     await expect(junit(page)).toBeDisabled();
   });
 
+  test("xr-04 each HTML button asks Studio for its own format", async ({ page }) => {
+    const asked: string[] = [];
+    await page.route("**/__headless/call", async (route) => {
+      const body = route.request().postData() ?? "";
+      if (body.includes('"method":"ExportRunResults"')) asked.push(body.includes('"html-detailed"') ? "html-detailed" : body.includes('"html"') ? "html" : body);
+      await route.continue();
+    });
+    for (const [button, format] of [
+      [html(page), "html"],
+      [htmlDetailed(page), "html-detailed"],
+    ] as const) {
+      await fire(page, "run:started", "probe-tests/a.probe");
+      await fire(page, "run:finished", [result]); // the page believes there is a report; Studio holds none, so the call fails after it was asked
+      await expect(button).toBeEnabled();
+      // The click is followed by a question to Studio whether there is still something to export (syncExportButtons); its answer is what settles the buttons, and
+      // nothing here counts toasts or waits for one to go: the round ends when that answer has come and the buttons follow it.
+      const synced = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"method":"CanExportRunResults"'));
+      await button.click();
+      await synced;
+      await expect(html(page)).toBeDisabled();
+      await expect(htmlDetailed(page)).toBeDisabled();
+      expect(asked).toHaveLength(format === "html" ? 1 : 2);
+    }
+    expect(asked).toEqual(["html", "html-detailed"]);
+  });
+
   test("xr-03 the buttons say where the report goes and that the person chooses", async ({ page }) => {
     await expect(json(page)).toHaveAttribute("title", /You choose where/);
     await expect(junit(page)).toHaveAttribute("title", /probe test --format junit/);
+    await expect(html(page)).toHaveAttribute("title", /You choose where/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /You choose where/);
+    await expect(html(page)).toHaveAttribute("title", /in the workspace or in the folder this run saved them to/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /screenshots of every test/);
+    await expect(htmlDetailed(page)).toHaveAttribute("title", /over 2 MB, or past 24 MB for the page, is linked by its path, not embedded/);
   });
 });

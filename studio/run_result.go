@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/alphawavesystems/flutter-probe/internal/device"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
@@ -29,7 +28,7 @@ func (a *App) runResultFor(res runner.TestResult, conn *connection) RunResult {
 		rr.EarlierFailures = earlierFailures(res, ws)
 	}
 	if conn != nil && conn.cfg != nil {
-		rr.CrashHint = wantsCrashHint(res, conn.platform, conn.cfg.Defaults.CrashEvidence)
+		rr.CrashHint = wantsCrashHint(res, !conn.platformUnknown && runner.CrashEvidenceSupported(conn.deviceCtx), conn.cfg.Defaults.CrashEvidence)
 	}
 	return rr
 }
@@ -57,9 +56,10 @@ func earlierFailures(res runner.TestResult, ws string) []AttemptNote {
 	return out
 }
 
-// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives,
-// on Android, with crash evidence off, and no evidence came with the result. An iOS simulator has crash evidence too (internal/runner/crash_sim.go), but this
-// hint is not shown for one yet.
-func wantsCrashHint(res runner.TestResult, platform device.Platform, evidenceOn bool) bool {
-	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && platform == device.PlatformAndroid && runner.IsConnectionLost(res.Error)
+// wantsCrashHint says whether to tell the person how to find out why the app died: the test failed with the kind of error a lost connection gives, on a device
+// the engine can collect crash evidence from (runner.CrashEvidenceSupported, the rule the collectors use: an Android device or an iOS simulator, with an app id,
+// which is project.app of probe.yaml), with crash evidence off, and no evidence came with the result. Without project.app no hint is shown: turning evidence on
+// would collect nothing. A connection whose platform Studio does not know (WiFi) has none either.
+func wantsCrashHint(res runner.TestResult, evidenceDevice, evidenceOn bool) bool {
+	return !res.Passed && !res.Skipped && res.Crash == nil && !evidenceOn && evidenceDevice && runner.IsConnectionLost(res.Error)
 }
