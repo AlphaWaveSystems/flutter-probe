@@ -25,7 +25,7 @@ type RunResult = {
   crash?: string; // why the app died (crash evidence), one cleaned line
   timedOut?: boolean;
   timeLimitSeconds?: number;
-  crashHint?: boolean; // a lost connection on Android with crash evidence off
+  crashHint?: boolean; // a lost connection on Android or an iOS simulator with crash evidence off
   source?: string; // the Dart file:line a generated test comes from
   attempts?: number; // how many times a retry ran the test, when more than once
   earlierFailures?: { attempt: number; error: string }[];

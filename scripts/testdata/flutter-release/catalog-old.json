@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "flutter": {
+    "version": "3.50.1",
+    "revision": "ae9b586f34a8443573f82ef57c3bf914a908cbf7",
+    "dart": "3.14.0"
+  },
+  "counts": {
+    "total": 3
+  },
+  "widgets": [
+    {
+      "name": "AbsorbPointer",
+      "library": "widgets",
+      "base": "SingleChildRenderObjectWidget"
+    },
+    {
+      "name": "ButtonBar",
+      "library": "material",
+      "base": "StatelessWidget",
+      "deprecated": true
+    },
+    {
+      "name": "WillPopScope",
+      "library": "widgets",
+      "base": "StatefulWidget"
+    }
+  ]
+}

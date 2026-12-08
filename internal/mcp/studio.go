@@ -76,7 +76,7 @@ Studio automation is off by default: if no Studio answers, start it with PROBE_S
 	},
 	{
 		Name:        "studio_screenshot",
-		Description: "A screenshot of the device Studio is connected to (what Studio shows in its device view).",
+		Description: "A screenshot of the device Studio is connected to (what Studio shows in its device view). With ai.redact rules in the open workspace's probe.yaml the picture has those widgets blacked out and is the Flutter surface only; when a rule cannot be applied, or probe.yaml cannot be read, there is no picture and the answer says so. Without rules nothing changes.",
 		InputSchema: mcpSchema{Type: "object"},
 	},
 	{

@@ -27,6 +27,10 @@ import (
 // uses shell built-ins, because the PATH of the test holds nothing else.
 const sweepProbe = `#!/bin/sh
 echo "args: $*"
+if [ -n "$PROBE_SWEEP_ARGV" ]; then
+  for a in "$@"; do printf '%s\037' "$a"; done >> "$PROBE_SWEEP_ARGV"
+  printf '\n' >> "$PROBE_SWEEP_ARGV"
+fi
 echo "[widget_tree]"
 echo "Scaffold"
 echo "[/widget_tree]"
@@ -308,7 +312,7 @@ func sweepCases() []sweepCase {
 		{tool: "test_status", args: map[string]any{"job_id": "$job_id"}, contains: "job_id"},
 		{tool: "test_result", args: map[string]any{"job_id": "$job_id"}, contains: "args: test tests", before: waitForJob},
 		{tool: "cancel_tests", args: map[string]any{"job_id": "$job_id"}, contains: "finished"},
-		{tool: "list_files", args: map[string]any{"path": "tests"}, contains: "args: lint tests --list"},
+		{tool: "list_files", args: map[string]any{"path": "tests"}, contains: "tests/login.probe"},
 		{tool: "migrate_maestro", args: map[string]any{"yaml": sweepMaestro}, contains: "Report"},
 		{tool: "lint", args: map[string]any{"paths": "tests"}, contains: "args: lint tests"},
 		{tool: "take_screenshot", args: map[string]any{"name": "home"}, contains: "home_1.png", image: true},

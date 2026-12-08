@@ -1,0 +1,4 @@
+Analyzing lib...
+Unhandled exception:
+Bad state: the analyzer server stopped
+#0 main (package:analyzer/main.dart:12)

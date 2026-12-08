@@ -15,7 +15,7 @@ Open an issue on [GitHub Issues](https://github.com/AlphaWaveSystems/flutter-pro
 ## Pull Request Flow
 
 1. **Fork** the repository on GitHub
-2. **Branch** from `main` — use a descriptive name (e.g., `fix/token-timeout`, `feat/swipe-direction`)
+2. **Branch** from `main` — use a descriptive name (e.g., `fix/token-timeout`, `feat/swipe-direction`). Branches named `release/flutter-<version>` are made by the release-branch workflow for each new stable Flutter release, not by hand (see `docs/compat/README.md`)
 3. **Develop** your changes following the code style guidelines below
 4. **Test** your changes (see Testing section)
 5. **Submit a PR** against `main` with a clear description of what and why
