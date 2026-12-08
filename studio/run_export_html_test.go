@@ -1014,3 +1014,41 @@ func TestEachHTMLExportFormatMapsToItsOwnReporter(t *testing.T) {
 		}
 	}
 }
+
+// A generated test points to its Dart source as SourceFile:SourceLine, and the page shows it. The line is written by the generator relative to the package, but a
+// hand-edited `# Source:` comment can name an absolute path: the page shows it the way it shows the test's file, relative or by its name, never whole.
+func TestExportHTMLShowsNoAbsolutePathOfASourceFile(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	t.Chdir(t.TempDir())
+	results := []runner.TestResult{
+		{TestName: "outside", File: "tests/g.probe", Error: errors.New("boom"), Duration: time.Second, Attempts: 1, SourceFile: filepath.Join(home, "private-package", "lib", "a_test.dart"), SourceLine: 12},
+		{TestName: "inside", File: "tests/h.probe", Error: errors.New("boom"), Duration: time.Second, Attempts: 1, SourceFile: filepath.Join(ws, "lib", "b_test.dart"), SourceLine: 7},
+		{TestName: "relative", File: "tests/i.probe", Error: errors.New("boom"), Duration: time.Second, Attempts: 1, SourceFile: "lib/c_test.dart", SourceLine: 3},
+	}
+	out := filepath.Join(t.TempDir(), "r.html")
+	a := &App{ctx: context.Background()}
+	a.SetWorkspace(ws)
+	a.export.keep(results, exportMeta, ws)
+	a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+	if _, err := a.ExportRunResults("html"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(out)
+	s := string(got)
+	realHome, _ := filepath.EvalSymlinks(home)
+	realWS, _ := filepath.EvalSymlinks(ws)
+	for _, leak := range []string{home, realHome, ws, realWS, "private-package"} {
+		if strings.Contains(s, leak) {
+			t.Errorf("the page holds %q: the absolute path of a source file reached it", leak)
+		}
+	}
+	for _, want := range []string{"a_test.dart:12", "lib/b_test.dart:7", "lib/c_test.dart:3"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the page lacks the source %q", want)
+		}
+	}
+	if results[0].SourceFile == "" || !filepath.IsAbs(results[0].SourceFile) {
+		t.Errorf("exporting changed the stored results: %q", results[0].SourceFile)
+	}
+}

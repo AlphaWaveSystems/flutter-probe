@@ -87,10 +87,14 @@ test.describe("Export of run results", () => {
       await fire(page, "run:started", "probe-tests/a.probe");
       await fire(page, "run:finished", [result]); // the page believes there is a report; Studio holds none, so the call fails after it was asked
       await expect(button).toBeEnabled();
+      // The click is followed by a question to Studio whether there is still something to export (syncExportButtons); its answer is what settles the buttons, and
+      // nothing here counts toasts or waits for one to go: the round ends when that answer has come and the buttons follow it.
+      const synced = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"method":"CanExportRunResults"'));
       await button.click();
-      await expect(page.locator("#toast-container .toast", { hasText: "Export failed" })).toHaveCount(format === "html" ? 1 : 2);
-      await expect(html(page)).toBeDisabled(); // the follow-up question to Studio has answered: nothing to export, so the next round starts from a settled page
+      await synced;
+      await expect(html(page)).toBeDisabled();
       await expect(htmlDetailed(page)).toBeDisabled();
+      expect(asked).toHaveLength(format === "html" ? 1 : 2);
     }
     expect(asked).toEqual(["html", "html-detailed"]);
   });

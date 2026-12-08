@@ -153,7 +153,8 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 		}
 		out[i] = r
 		out[i].File = exportFileName(r.File, workspace, ws)
-		kept := map[string]string{} // the path the result had, and the one the page gets
+		out[i].SourceFile = exportFileName(r.SourceFile, workspace, ws) // the page shows SourceFile:SourceLine, and a hand-edited `# Source:` comment can name an absolute path
+		kept := map[string]string{}                                     // the path the result had, and the one the page gets
 		var arts []string
 		for _, p := range r.Artifacts {
 			if shown, ok := keep(p); ok {
