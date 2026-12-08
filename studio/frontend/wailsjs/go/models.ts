@@ -289,6 +289,8 @@ export namespace main {
 	    enabled: boolean;
 	    url?: string;
 	    token?: string;
+	    reason?: string;
+	    recordBlock?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DeviceViewInfo(source);
@@ -299,6 +301,8 @@ export namespace main {
 	        this.enabled = source["enabled"];
 	        this.url = source["url"];
 	        this.token = source["token"];
+	        this.reason = source["reason"];
+	        this.recordBlock = source["recordBlock"];
 	    }
 	}
 	export class Diagnostic {

@@ -60,7 +60,8 @@ func connectedApp(f *viewFakeClient) *App {
 	return a
 }
 
-func TestDeviceViewIsOffByDefaultAndStartsNothing(t *testing.T) {
+// A connection whose client is not a WebSocket one (the fake here, a phone over HTTP in the product) does not get the device view by default.
+func TestDeviceViewStartsNothingForAConnectionThatIsNotAWebSocketOne(t *testing.T) {
 	t.Setenv(deviceViewEnv, "")
 	f := &viewFakeClient{}
 	a := connectedApp(f)
@@ -69,15 +70,15 @@ func TestDeviceViewIsOffByDefaultAndStartsNothing(t *testing.T) {
 		t.Fatalf("info %+v, err %v; want disabled and empty", info, err)
 	}
 	if a.conn.view != nil {
-		t.Fatal("no hub may be started while the feature is off")
+		t.Fatal("no hub may be started for a connection that does not get the view")
 	}
-	// With the feature off the old frame loop is the frame source.
+	// The old frame loop is then the frame source.
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	old := streamErrorBackoff
 	streamErrorBackoff = time.Millisecond
 	defer func() { streamErrorBackoff = old }()
-	a.startFrameSource(ctx, done, f)
+	a.startFrameSource(ctx, done, a.conn)
 	for f.screenshots.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
@@ -104,7 +105,7 @@ func TestDeviceViewServesFramesAndStopsWithTheConnection(t *testing.T) {
 
 	// With the view on, Studio's own capture loop does not run.
 	done := make(chan struct{})
-	a.startFrameSource(context.Background(), done, f)
+	a.startFrameSource(context.Background(), done, a.conn)
 	select {
 	case <-done:
 	default:
