@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"os/exec"
-	"strings"
 	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/device"
@@ -79,7 +78,7 @@ func collectSimCrash(ctx context.Context, run device.HostRunner, dir, udid, bund
 // collectSimCrashOnce is collectCrashOnce for an iOS simulator.
 func (e *Executor) collectSimCrashOnce(ctx context.Context) {
 	dc := e.deviceCtx
-	if dc == nil || !dc.CrashEvidence || dc.IsPhysical || !device.ValidSimUDID(dc.Serial) || strings.TrimSpace(dc.AppID) == "" || e.crashReport != nil ||
+	if dc == nil || !dc.CrashEvidence || !CrashEvidenceSupported(dc) || dc.Platform != device.PlatformIOS || e.crashReport != nil ||
 		e.crashTries >= crashMaxCollections || ctx.Err() != nil {
 		return
 	}
