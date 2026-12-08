@@ -1,0 +1,210 @@
+# Release branch for each new stable Flutter release (docs/compat/README.md, rule 6).
+#
+# Once a week, and on demand, this reads Flutter's release manifest. When the newest stable release has no entry in
+# docs/compat/RELEASES.md and no release/flutter-<version> branch exists, the create job makes that branch from main with
+# the catalog of that SDK and a RELEASES.md stub, pushes it, opens a draft pull request with the checklist, says on any
+# older open release pull request that a newer patch exists, files or updates one issue labelled flutter-release, and
+# starts flutter-release-test.yml on the branch. A run that finds the release logged, or its branch made, changes nothing.
+#
+# It uses only the workflow's GITHUB_TOKEN. A push or a pull request made with that token starts no other workflow, so
+# the test workflow is started explicitly (workflow_dispatch, which the token may do). The draft pull request's own checks
+# start when someone pushes to the branch: that is an owner step (docs/compat/README.md). Manual runs default to a dry run.
+
+name: Flutter release branch
+
+on:
+  schedule:
+    - cron: '30 6 * * 1' # Mondays, 06:30 UTC, after the drift check (06:00)
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Print the plan only (the default). Untick to make the branch, the pull request and the issue."
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-release-branch
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Decide from the release manifest
+    if: github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      reason: ${{ steps.plan.outputs.reason }}
+      version: ${{ steps.plan.outputs.version }}
+      dart: ${{ steps.plan.outputs.dart }}
+      date: ${{ steps.plan.outputs.date }}
+      older: ${{ steps.plan.outputs.older }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the newest stable release from Flutter's manifest
+        run: |
+          set -euo pipefail
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
+
+      - name: List the release branches
+        run: |
+          set -euo pipefail
+          git ls-remote --heads origin 'release/flutter-*' > "$RUNNER_TEMP/branches.txt"
+
+      - name: Decide
+        id: plan
+        run: |
+          set -euo pipefail
+          bash scripts/flutter-release-branch.sh decide "$RUNNER_TEMP/manifest.json" docs/compat/RELEASES.md "$RUNNER_TEMP/branches.txt" | tee "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Plan
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Flutter release branch plan"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/plan.txt"
+            echo '```'
+            echo
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: nothing is made. Untick dry-run to make the branch, the pull request and the issue."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  create:
+    name: Make the branch, the draft pull request and the issue
+    needs: decide
+    if: needs.decide.outputs.action == 'create' && !inputs.dry-run && github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    env:
+      VERSION: ${{ needs.decide.outputs.version }}
+      DART: ${{ needs.decide.outputs.dart }}
+      OLDER: ${{ needs.decide.outputs.older }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Make the release branch from main
+        run: |
+          set -euo pipefail
+          git switch -c "release/flutter-$VERSION"
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0 (the exact release; the v7 tag is the same commit)
+        with:
+          go-version-file: go.mod
+
+      - name: Install that Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ needs.decide.outputs.version }}
+          cache: false
+
+      - name: Regenerate the catalog from that SDK
+        run: |
+          set -euo pipefail
+          installed=$(flutter --version --machine | jq -r '.frameworkVersion')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "The installed Flutter is $installed, not the release $VERSION"
+            exit 1
+          fi
+          sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+          cp docs/compat/catalog.json "$RUNNER_TEMP/catalog-old.json"
+          go run ./tools/flutter-catalog -sdk "$sdk"
+          go run ./tools/flutter-catalog -sdk "$sdk" -check
+
+      - name: Write the RELEASES.md stub
+        run: |
+          set -euo pipefail
+          curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json -o "$RUNNER_TEMP/manifest.json"
+          bash scripts/flutter-release-branch.sh stub "$RUNNER_TEMP/manifest.json" "$VERSION" docs/compat/RELEASES.md
+
+      - name: Commit the catalog and the stub
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/compat/catalog.json docs/compat/RELEASES.md
+          git commit -m "docs(compat): Flutter $VERSION release branch, catalog and release-log stub"
+
+      - name: Push the branch
+        run: |
+          set -euo pipefail
+          git push -u origin "release/flutter-$VERSION"
+
+      - name: Open the draft pull request
+        run: |
+          set -euo pipefail
+          branch="release/flutter-$VERSION"
+          existing=$(gh pr list --repo "$REPO" --head "$branch" --state all --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "A pull request for $branch exists already: none opened"
+            exit 0
+          fi
+          bash scripts/flutter-release-branch.sh pr-body "$VERSION" "$RUNNER_TEMP/catalog-old.json" docs/compat/catalog.json > "$RUNNER_TEMP/pr-body.md"
+          gh pr create --repo "$REPO" --draft --base main --head "$branch" --title "docs(compat): Flutter $VERSION release branch" --body-file "$RUNNER_TEMP/pr-body.md"
+
+      - name: Say on the older release pull requests that a newer patch exists
+        run: |
+          set -euo pipefail
+          read -r -a older <<<"$OLDER"
+          for v in "${older[@]}"; do
+            number=$(gh pr list --repo "$REPO" --head "release/flutter-$v" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              gh pr comment "$number" --repo "$REPO" --body "Flutter $VERSION, a newer patch release, has its own release branch (release/flutter-$VERSION). This pull request is not superseded by merging: decide both separately."
+            fi
+          done
+
+      - name: File or update the issue
+        run: |
+          set -euo pipefail
+          gh label create flutter-release --repo "$REPO" --color 1D76DB --description "Flutter release branch and its checklist" || true
+          url=$(gh pr view "release/flutter-$VERSION" --repo "$REPO" --json url --jq .url)
+          number=$(gh issue list --repo "$REPO" --label flutter-release --state open --search "Flutter $VERSION in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body "The release branch for Flutter $VERSION: $url"
+          else
+            gh issue create --repo "$REPO" --label flutter-release --title "Flutter $VERSION: release branch, catalog and release log to review" --body "The workflow made release/flutter-$VERSION for Flutter $VERSION (Dart $DART). Pull request: $url. The checklist is in the pull request body; the release-branch test workflow fails until the TODO items of the RELEASES.md entry are replaced."
+          fi
+
+      - name: Start the release-branch test workflow on the branch
+        run: |
+          set -euo pipefail
+          gh workflow run flutter-release-test.yml --repo "$REPO" --ref "release/flutter-$VERSION" -f version="$VERSION"
+
+      - name: Summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Flutter $VERSION release branch"
+            echo
+            echo "- Branch: release/flutter-$VERSION (made from main; the catalog and a RELEASES.md stub are committed)"
+            echo "- Pull request: $(gh pr view "release/flutter-$VERSION" --repo "$REPO" --json url --jq .url)"
+            echo "- The test workflow was started on the branch; its runs are under Actions, workflow 'Flutter release branch tests'."
+          } >> "$GITHUB_STEP_SUMMARY"

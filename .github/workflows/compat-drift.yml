@@ -28,6 +28,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +57,22 @@ jobs:
           echo "dart=$dart" >> "$GITHUB_OUTPUT"
           echo "Newest stable: Flutter $version (Dart $dart)"
 
+      - name: Is a release branch open for that release
+        id: progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ steps.manifest.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The catalog and the log of a new release are on its release branch until its pull request merges (docs/compat/README.md, rule 6).
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "release/flutter-$STABLE" --state open --json number --jq 'length')
+          if [ "$open" != "0" ]; then
+            echo "open=true" >> "$GITHUB_OUTPUT"
+            echo "release/flutter-$STABLE has an open pull request: the catalog and the log are checked when it merges"
+          else
+            echo "open=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install that Flutter release
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -65,6 +82,7 @@ jobs:
 
       - name: The catalog matches the installed SDK
         id: catalog
+        if: steps.progress.outputs.open != 'true'
         continue-on-error: true
         env:
           WANT: ${{ steps.manifest.outputs.version }}
@@ -80,6 +98,7 @@ jobs:
 
       - name: The newest stable release is in RELEASES.md
         id: log
+        if: steps.progress.outputs.open != 'true'
         continue-on-error: true
         env:
           STABLE: ${{ steps.manifest.outputs.version }}

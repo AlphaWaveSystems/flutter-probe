@@ -1,0 +1,251 @@
+# Tests for a release/flutter-<version> branch (docs/compat/README.md, rule 6).
+#
+# The version comes from the branch name and must be x.y.z. The jobs install that Flutter release and run what a new
+# release must pass: the probe_agent analysis and tests, the catalog check against that SDK, a RELEASES.md entry with no
+# TODO items left, and the Flutter fixture app built for Android (Ubuntu) and iOS (macOS, no code signing). When the
+# release-branch workflow starts this run, it also starts the E2E workflow on the branch with that version.
+#
+# Analyzer results are shown, not hidden: errors fail the job; infos and warnings are counted in the job summary and as a
+# warning annotation, and do not fail it (the release's own RELEASES.md entry records them). What hosted runners cannot do
+# is listed in the summary: the real-device fixture run stays a manual checklist item.
+
+name: Flutter release branch tests
+
+on:
+  push:
+    branches: ['release/flutter-*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version of the release/flutter-<version> branch (x.y.z)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-release-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Read the version from the branch
+    if: github.repository == 'AlphaWaveSystems/flutter-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - name: Read and check the version
+        id: read
+        env:
+          BRANCH: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ $BRANCH != release/flutter-* ]]; then
+            echo "The branch $BRANCH is not release/flutter-<version>"
+            exit 1
+          fi
+          version=${BRANCH#release/flutter-}
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "The version in the branch name is not x.y.z"
+            exit 1
+          fi
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$version" ]; then
+            echo "The version input $INPUT_VERSION is not the branch's version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  agent:
+    name: Probe agent and catalog (Flutter ${{ needs.version.outputs.version }})
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0 (the exact release; the v7 tag is the same commit)
+        with:
+          go-version-file: go.mod
+
+      - name: Install that Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ needs.version.outputs.version }}
+          cache: false
+
+      - name: The installed Flutter is the branch's version
+        run: |
+          set -euo pipefail
+          installed=$(flutter --version --machine | jq -r '.frameworkVersion')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "The installed Flutter is $installed, not the branch's $VERSION"
+            exit 1
+          fi
+          flutter --version | head -n1
+
+      - name: Dependencies
+        run: cd probe_agent && flutter pub get
+
+      - name: Analyze (errors fail the job)
+        run: cd probe_agent && dart analyze lib/
+
+      - name: "Analyze (infos and warnings: reported, not blocking)"
+        id: infos
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cd probe_agent
+          dart analyze lib/ --fatal-infos 2>&1 | tee "$RUNNER_TEMP/analysis.txt"
+
+      - name: Report the analysis
+        if: always()
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/analysis.txt"
+          infos=0
+          warnings=0
+          if [ -f "$file" ]; then
+            infos=$(grep -cE '^\s*info ' "$file" || true)
+            warnings=$(grep -cE '^\s*warning ' "$file" || true)
+          fi
+          {
+            echo "## Analyzer on Flutter $VERSION"
+            echo
+            echo "probe_agent: $infos info(s) and $warnings warning(s). Errors fail the job; these do not. The release's RELEASES.md entry records what they mean."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$infos" != "0" ] || [ "$warnings" != "0" ]; then
+            echo "::warning title=Analyzer on Flutter $VERSION::$infos info(s) and $warnings warning(s) in probe_agent (not blocking)"
+          fi
+
+      - name: Tests
+        run: cd probe_agent && flutter test
+
+      - name: The catalog matches the SDK
+        run: |
+          set -euo pipefail
+          sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+          go run ./tools/flutter-catalog -sdk "$sdk" -check
+
+      - name: The RELEASES.md entry has no TODO items
+        run: bash scripts/flutter-release-branch.sh check-entry docs/compat/RELEASES.md "$VERSION"
+
+      - name: What hosted runners did not do
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "## Not done by hosted runners"
+            echo
+            echo "- The real-device fixture run (the manual checklist item of the release's pull request)."
+            echo "- Simulator and emulator suites: see the E2E run this workflow started, when it was started by the release-branch workflow."
+            echo "- Windows."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  fixture-android:
+    name: Fixture app build, Android (Flutter ${{ needs.version.outputs.version }})
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install that Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ needs.version.outputs.version }}
+          cache: false
+
+      - name: The installed Flutter is the branch's version
+        run: |
+          set -euo pipefail
+          installed=$(flutter --version --machine | jq -r '.frameworkVersion')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "The installed Flutter is $installed, not the branch's $VERSION"
+            exit 1
+          fi
+
+      - name: Build the Flutter fixture for Android
+        run: cd native-test-apps/flutter && flutter pub get && flutter build apk --debug
+
+  fixture-ios:
+    name: Fixture app build, iOS (Flutter ${{ needs.version.outputs.version }})
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install that Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ needs.version.outputs.version }}
+          cache: false
+
+      - name: The installed Flutter is the branch's version
+        run: |
+          set -euo pipefail
+          installed=$(flutter --version --machine | jq -r '.frameworkVersion')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "The installed Flutter is $installed, not the branch's $VERSION"
+            exit 1
+          fi
+
+      - name: Build the Flutter fixture for iOS (no code signing)
+        run: cd native-test-apps/flutter && flutter pub get && flutter build ios --debug --no-codesign
+
+  e2e:
+    name: Start the E2E workflow on the branch
+    # Only when the release-branch workflow starts this run: a push does not start the emulator suite.
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'AlphaWaveSystems/flutter-probe'
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      BRANCH: ${{ github.ref_name }}
+      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Dispatch the E2E workflow with that Flutter version
+        run: |
+          set -euo pipefail
+          gh workflow run e2e.yml --repo "$REPO" --ref "$BRANCH" -f platform=android -f flutter-version="$VERSION"
+          {
+            echo "## E2E"
+            echo
+            echo "E2E (Android, Flutter $VERSION) was started on $BRANCH. Its result is on the Actions page, workflow 'E2E Tests'."
+          } >> "$GITHUB_STEP_SUMMARY"

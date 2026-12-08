@@ -51,6 +51,37 @@ A tool added to `internal/mcp` needs a line in `mcp-tools.txt` and a valid case 
    `tools/flutter-catalog -check` against it. A failure opens or updates one open issue labelled `compat-drift`, and the run fails. The check does not run
    the fixture suite. Whoever touches the repo and sees a newer stable release still records it in `RELEASES.md` before finishing.
 
+## Flutter release branches (the weekly automation)
+
+A new stable Flutter release gets a branch, `release/flutter-<version>`, from `.github/workflows/flutter-release-branch.yml`. It runs on Mondays after the drift check, and on demand. A manual run is a dry run unless its `dry-run` input is unticked. It reads Flutter's release manifest. When the newest stable release has no entry in `RELEASES.md` and no branch for it exists, it:
+
+1. makes the branch from `main`, regenerates `catalog.json` from that SDK, and writes the `RELEASES.md` stub of the release (its items are `TODO`);
+2. opens a draft pull request whose body is the checklist of rule 4 and the catalog diff: the added, removed and changed widgets (a rename shows as one removal and one addition, which the reviewer checks);
+3. says on any older open release pull request that a newer patch release has its own branch;
+4. files or updates one issue labelled `flutter-release` that links the pull request;
+5. starts `.github/workflows/flutter-release-test.yml` on the branch.
+
+A run that finds the release in `RELEASES.md`, or its branch made, changes nothing. A patch release (3.50.3 after 3.50.2) gets its own branch. The workflow only uses `GITHUB_TOKEN`: a push or a pull request made with it starts no other workflow, so the test workflow is started by `workflow_dispatch`.
+
+**Who does what.** The workflow makes the branch, the catalog and the stub. The person who takes the release does the rest on the branch: the `TODO` items of the `RELEASES.md` entry, the `MATRIX.md` rows of the families the catalog diff touches, the fixture suite on a named simulator and a named emulator (a manual step: hosted runners cannot run the device suite), and the test changes the release needs.
+
+**What the test workflow checks.** `flutter-release-test.yml` runs on every push to a `release/flutter-*` branch. The version comes from the branch name and must be `x.y.z`. It installs that Flutter release and runs:
+
+- the probe_agent analysis and tests. Errors fail the job. Infos and warnings are counted in the job summary and as a warning annotation, and do not fail it: the release's entry records what they mean;
+- the catalog check against that SDK (`tools/flutter-catalog -check`);
+- the `RELEASES.md` entry check: it fails while a `TODO` item remains in the entry;
+- the fixture app built for Android (Ubuntu) and for iOS (macOS, `--no-codesign`).
+
+The run that the release-branch workflow starts also dispatches the E2E workflow on the branch for Android with that version. Its result is on its own run.
+
+**How the branch ends.** The owner squash-merges the pull request to `main`, and the branch is deleted. Nothing merges by automation. A release branch that is closed without a merge is not made again: the workflow sees the branch and does nothing, and the owner decides.
+
+**Limits.**
+
+- A pull request made with `GITHUB_TOKEN` does not start its checks. They start when someone pushes to the branch. That is an owner step.
+- The Dart SDK alone, and the other tools (Gradle, AGP, Kotlin, Xcode), stay in the drift issue path of rule 5: `compat-drift.yml` checks the catalog and the log only. While a release pull request is open, that check does not run for its release, and it runs again when the pull request merges.
+- Hosted runners cannot run the real-device fixture suite, so that stays a manual checklist item.
+
 ## The test app follows the catalog
 
 The Flutter fixture app (`native-test-apps/flutter`) is where the matrix gets its results. A widget family gets (1) a screen, selected by `--dart-define=PROBE_FIXTURE_WIDGETS=<family>` (`lib/widget_families.dart`), whose elements
