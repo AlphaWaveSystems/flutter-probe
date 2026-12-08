@@ -575,6 +575,9 @@ bool? _enabledOf(Element input) {
   return null;
 }
 
+/// [_enabledOf] for a reader outside this file (`is enabled` and `is disabled` read a radio, a radio tile and a dropdown form field with it).
+bool? probeEnabledOf(Element input) => _enabledOf(input);
+
 Element? _firstBelow(Element e, bool Function(Widget) test) {
   Element? found;
   void visit(Element c) {
