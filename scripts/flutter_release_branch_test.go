@@ -82,7 +82,7 @@ func copyFixture(t *testing.T, name string) string {
 // expectDecision runs decide on the fixtures and checks each wanted key.
 func expectDecision(t *testing.T, manifest, log, branches, pulls string, want map[string]string) {
 	t.Helper()
-	r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+log, releaseFixtures+branches, releaseFixtures+pulls, releaseRepo)
+	r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+log, releaseFixtures+branches, releaseFixtures+pulls, releaseRepo, releaseFixtures+"own-yes.txt")
 	got := decision(t, r.stdout)
 	for k, v := range want {
 		if got[k] != v {
@@ -178,7 +178,7 @@ func TestReleaseBranchOlderBranchesAreNamedBySemanticVersionOnly(t *testing.T) {
 // release looks like. Nothing is created.
 func TestReleaseBranchMalformedFieldsAreErrors(t *testing.T) {
 	for _, manifest := range []string{"manifest-malformed.json", "manifest-bad-hash.json", "manifest-bad-dart.json", "manifest-bad-date.json"} {
-		r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo)
+		r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo, releaseFixtures+"own-no.txt")
 		if r.code == 0 {
 			t.Errorf("%s: exit 0, want an error (stdout %q)", manifest, r.stdout)
 		}
@@ -191,7 +191,7 @@ func TestReleaseBranchMalformedFieldsAreErrors(t *testing.T) {
 // A manifest that names no stable release, pre-releases only or a stable hash with no entry, creates nothing and is not an error.
 func TestReleaseBranchPreReleaseOnlyCreatesNothing(t *testing.T) {
 	for _, manifest := range []string{"manifest-prerelease-only.json", "manifest-no-stable-entry.json"} {
-		r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo)
+		r := runReleaseScript(t, "decide", releaseFixtures+manifest, releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo, releaseFixtures+"own-no.txt")
 		if r.code != 0 {
 			t.Errorf("%s: exit %d, want 0 (stderr %q)", manifest, r.code, r.stderr)
 		}
@@ -222,7 +222,7 @@ func TestReleaseBranchSecondRunChangesNothing(t *testing.T) {
 	if r := runReleaseScript(t, "stub", releaseFixtures+"manifest-stable.json", "3.50.2", log); r.code != 0 {
 		t.Fatalf("stub: exit %d (stderr %q)", r.code, r.stderr)
 	}
-	r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json", log, releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo)
+	r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json", log, releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo, releaseFixtures+"own-no.txt")
 	if got := decision(t, r.stdout); got["action"] != "none" || got["reason"] != "logged" {
 		t.Errorf("after the stub, decision %v, want logged", got)
 	}
@@ -361,5 +361,138 @@ func TestReleaseBranchUnknownSubcommandIsAnError(t *testing.T) {
 	}
 	if r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json"); r.code == 0 {
 		t.Error("decide with missing arguments exited 0")
+	}
+}
+
+// The branch the workflow made, and nothing else, is resumed. own-branch reads the commits on top of main (one line each: sha, author name,
+// author address, and whether the parent is in main's history) and the names the branch changes; decide resumes only when own-branch says
+// the branch is this workflow's own work. A branch a person made, with any other commit or file, is left alone: nothing is written.
+const (
+	botCommit    = "aaa\tgithub-actions[bot]\t41898282+github-actions[bot]@users.noreply.github.com\tyes\n"
+	personCommit = "aaa\tPatrick Bertsch\tpatrick@example.com\tyes\n"
+	twoFiles     = "docs/compat/RELEASES.md\ndocs/compat/catalog.json\n"
+)
+
+// ownBranch runs own-branch on the commit lines and the changed names, and returns the file that holds its answer.
+func ownBranch(t *testing.T, commits, files string) string {
+	t.Helper()
+	dir := t.TempDir()
+	c := filepath.Join(dir, "commits.txt")
+	f := filepath.Join(dir, "files.txt")
+	if err := os.WriteFile(c, []byte(commits), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, []byte(files), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := runReleaseScript(t, "own-branch", c, f)
+	if r.code != 0 {
+		t.Fatalf("own-branch: exit %d (stderr %q)", r.code, r.stderr)
+	}
+	o := filepath.Join(dir, "own.txt")
+	if err := os.WriteFile(o, []byte(r.stdout), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+// decideWithOwn runs decide for a stable release whose branch exists with no pull request, and returns the decision.
+func decideWithOwn(t *testing.T, own string) map[string]string {
+	t.Helper()
+	r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json", releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-has-3.50.2.txt", releaseFixtures+"pulls-none.json", releaseRepo, own)
+	return decision(t, r.stdout)
+}
+
+func expectOwn(t *testing.T, commits, files, want string) {
+	t.Helper()
+	if got := strings.TrimSpace(runReleaseScriptOwn(t, commits, files)); got != want {
+		t.Errorf("own-branch = %q, want %q", got, want)
+	}
+}
+
+// runReleaseScriptOwn is the output of own-branch for the inputs (the test's own wrapper around ownBranch's file).
+func runReleaseScriptOwn(t *testing.T, commits, files string) string {
+	t.Helper()
+	data, err := os.ReadFile(ownBranch(t, commits, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// The workflow's own half-made branch: one bot commit on top of main, changing the two generated files. It is resumed.
+func TestReleaseBranchOwnHalfMadeBranchIsResumed(t *testing.T) {
+	own := ownBranch(t, botCommit, twoFiles)
+	if got := decideWithOwn(t, own); got["action"] != "resume" || got["reason"] != "branch-without-pr" {
+		t.Errorf("own half-made branch: decision %v, want resume", got)
+	}
+}
+
+// A commit a person made (any name other than the bot's) is not the workflow's: the branch is left alone.
+func TestReleaseBranchAPersonsCommitIsNotResumed(t *testing.T) {
+	expectOwn(t, personCommit, twoFiles, "own=no reason=not-bot-author")
+	if got := decideWithOwn(t, ownBranch(t, personCommit, twoFiles)); got["action"] != "none" || got["reason"] != "branch-not-ours" || got["ownreason"] != "not-bot-author" {
+		t.Errorf("a person's commit: decision %v, want none branch-not-ours", got)
+	}
+}
+
+// The bot's name with another address is not the bot's commit either: both the name and the address are checked.
+func TestReleaseBranchTheBotsNameWithAnotherAddressIsNotResumed(t *testing.T) {
+	fake := "aaa\tgithub-actions[bot]\tpatrick@example.com\tyes\n"
+	expectOwn(t, fake, twoFiles, "own=no reason=not-bot-author")
+}
+
+// An extra commit on top of the workflow's commit (a person pushed to the branch) makes the branch not the workflow's own work.
+func TestReleaseBranchAnExtraCommitOnTopIsNotResumed(t *testing.T) {
+	expectOwn(t, botCommit+personCommit, twoFiles, "own=no reason=extra-commit")
+	if got := decideWithOwn(t, ownBranch(t, botCommit+personCommit, twoFiles)); got["action"] != "none" || got["reason"] != "branch-not-ours" {
+		t.Errorf("an extra commit: decision %v, want none branch-not-ours", got)
+	}
+}
+
+// A third changed file makes it not the workflow's own work; so does a changed file set that lacks one of the two.
+func TestReleaseBranchAThirdChangedFileIsNotResumed(t *testing.T) {
+	expectOwn(t, botCommit, "docs/compat/MATRIX.md\n"+twoFiles, "own=no reason=changed-other-files")
+	expectOwn(t, botCommit, "docs/compat/catalog.json\n", "own=no reason=changed-other-files")
+	expectOwn(t, botCommit, "", "own=no reason=changed-other-files")
+}
+
+// A commit whose parent is not in main's history (the branch was not made on top of main) is not the workflow's own work.
+func TestReleaseBranchNotOnMainIsNotResumed(t *testing.T) {
+	offMain := "aaa\tgithub-actions[bot]\t41898282+github-actions[bot]@users.noreply.github.com\tno\n"
+	expectOwn(t, offMain, twoFiles, "own=no reason=not-on-main")
+}
+
+// A branch with no commit of its own on top of main is not resumed.
+func TestReleaseBranchWithoutCommitsIsNotResumed(t *testing.T) {
+	expectOwn(t, "", "", "own=no reason=no-commits")
+}
+
+// decide without the branch needs no own-work answer: a new release is created whatever the branch-check says.
+func TestReleaseBranchCreateDoesNotNeedTheOwnWorkAnswer(t *testing.T) {
+	r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json", releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-none.txt", releaseFixtures+"pulls-none.json", releaseRepo, releaseFixtures+"own-no.txt")
+	if got := decision(t, r.stdout); got["action"] != "create" {
+		t.Errorf("no branch: decision %v, want create", got)
+	}
+}
+
+// A missing input is an error: the workflow always writes the commits, the files and the own-work answer.
+func TestReleaseBranchMissingOwnWorkInputIsAnError(t *testing.T) {
+	if r := runReleaseScript(t, "own-branch", releaseFixtures+"no-such-commits.txt", releaseFixtures+"no-such-files.txt"); r.code == 0 {
+		t.Error("own-branch with missing inputs exited 0")
+	}
+	if r := runReleaseScript(t, "decide", releaseFixtures+"manifest-stable.json", releaseFixtures+"log-unlogged.md", releaseFixtures+"branches-has-3.50.2.txt", releaseFixtures+"pulls-none.json", releaseRepo, releaseFixtures+"no-such-own.txt"); r.code == 0 {
+		t.Error("decide with a missing own-work answer exited 0")
+	}
+}
+
+// An analyzer output with no result line (a crash) is said so, and is not reported as zero issues.
+func TestReleaseBranchCrashedAnalysisIsNotZeroIssues(t *testing.T) {
+	sum := runReleaseScript(t, "analysis-summary", releaseFixtures+"analysis-crash.txt", "3.50.2").stdout
+	if !strings.Contains(sum, "no result line") || strings.Contains(sum, "0 error(s)") {
+		t.Errorf("a crashed analysis reports %q", sum)
+	}
+	if got := runReleaseScript(t, "analysis-annotation", releaseFixtures+"analysis-crash.txt", "3.50.2").stdout; !strings.HasPrefix(got, "::error ") {
+		t.Errorf("annotation for a crashed analysis = %q, want an error", got)
 	}
 }

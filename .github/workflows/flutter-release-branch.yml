@@ -55,9 +55,10 @@ jobs:
       REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Check out the repository
+      - name: "Check out the repository (full history, so the branch's commits can be read)"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Read the newest stable release from Flutter's manifest
@@ -81,11 +82,31 @@ jobs:
           set -euo pipefail
           git ls-remote --heads origin 'release/flutter-*' > "$RUNNER_TEMP/branches.txt"
 
+      - name: Read the release branch's own commits and files (if it exists)
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version=//p' "$RUNNER_TEMP/version.txt")
+          : > "$RUNNER_TEMP/commits.txt"
+          : > "$RUNNER_TEMP/files.txt"
+          if [ "$version" != "none" ] && git rev-parse --verify -q "refs/remotes/origin/release/flutter-$version" > /dev/null; then
+            git log --format='%H%x09%an%x09%ae%x09%P' "origin/main..origin/release/flutter-$version" | while IFS=$'\t' read -r sha name email parents; do
+              parent=${parents%% *}
+              onmain=no
+              if [ -n "$parent" ] && git merge-base --is-ancestor "$parent" origin/main; then
+                onmain=yes
+              fi
+              printf '%s\t%s\t%s\t%s\n' "$sha" "$name" "$email" "$onmain" >> "$RUNNER_TEMP/commits.txt"
+            done
+            git diff --name-only "origin/main...origin/release/flutter-$version" > "$RUNNER_TEMP/files.txt"
+          fi
+          bash scripts/flutter-release-branch.sh own-branch "$RUNNER_TEMP/commits.txt" "$RUNNER_TEMP/files.txt" > "$RUNNER_TEMP/own.txt"
+          cat "$RUNNER_TEMP/own.txt"
+
       - name: Decide
         id: plan
         run: |
           set -euo pipefail
-          bash scripts/flutter-release-branch.sh decide "$RUNNER_TEMP/manifest.json" docs/compat/RELEASES.md "$RUNNER_TEMP/branches.txt" "$RUNNER_TEMP/pulls.json" "$REPO" | tee "$RUNNER_TEMP/plan.txt"
+          bash scripts/flutter-release-branch.sh decide "$RUNNER_TEMP/manifest.json" docs/compat/RELEASES.md "$RUNNER_TEMP/branches.txt" "$RUNNER_TEMP/pulls.json" "$REPO" "$RUNNER_TEMP/own.txt" | tee "$RUNNER_TEMP/plan.txt"
           cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
 
       - name: Plan
@@ -100,6 +121,9 @@ jobs:
             cat "$RUNNER_TEMP/plan.txt"
             echo '```'
             echo
+            if grep -q '^reason=branch-not-ours' "$RUNNER_TEMP/plan.txt"; then
+              echo "A person decides: the release branch exists and was not made by this workflow (its commits, files or author differ from the workflow's own). Nothing is written. Read the branch, then either make it the workflow's own work or delete it and let a run make it again."
+            fi
             if [ "$DRY_RUN" = "true" ]; then
               echo "Dry run: nothing is made. Untick dry-run to make the branch, the pull request and the issue."
             fi
@@ -157,6 +181,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/release-files"
           cp docs/compat/catalog.json docs/compat/RELEASES.md "$RUNNER_TEMP/release-files/"
+          (cd "$RUNNER_TEMP/release-files" && sha256sum catalog.json RELEASES.md > SHA256SUMS)
 
       - name: Upload the two files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -204,6 +229,12 @@ jobs:
           name: release-files-${{ needs.decide.outputs.version }}
           path: ${{ runner.temp }}/release-files
 
+      - name: Check the two files against the checksums generate wrote
+        if: needs.decide.outputs.action == 'create'
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/release-files" && sha256sum --check SHA256SUMS)
+
       - name: Make the branch (create) or resume it
         run: |
           set -euo pipefail
@@ -218,7 +249,7 @@ jobs:
           else
             git fetch --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
             git switch -c "$branch" "origin/$branch"
-            # A resumed branch must have the stub. If it does not, a person decides what the branch is.
+            # The branch is this workflow's own work (decide checked it): it must have the stub. If it does not, a person decides.
             bash scripts/flutter-release-branch.sh has-entry docs/compat/RELEASES.md "$VERSION"
           fi
           git push -u origin "$branch"

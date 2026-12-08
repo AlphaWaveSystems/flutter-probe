@@ -4,7 +4,8 @@
 # flutter_release_branch_test.go run it against fixtures. It never pushes and never calls GitHub.
 #
 #   flutter-release-branch.sh version       MANIFEST
-#   flutter-release-branch.sh decide        MANIFEST LOG BRANCHES PULLS REPO
+#   flutter-release-branch.sh decide        MANIFEST LOG BRANCHES PULLS REPO OWN
+#   flutter-release-branch.sh own-branch    COMMITS FILES
 #   flutter-release-branch.sh own-pulls     PULLS REPO BRANCH
 #   flutter-release-branch.sh drift-state   PULLS REPO BRANCH NOW_EPOCH MAX_DAYS
 #   flutter-release-branch.sh has-entry     LOG VERSION
@@ -16,7 +17,10 @@
 #
 # MANIFEST is Flutter's release manifest (releases_linux.json). LOG is docs/compat/RELEASES.md. BRANCHES is a file of
 # `git ls-remote` lines of this repository. PULLS is the JSON array of GET repos/<repo>/pulls. Only pull requests whose head
-# is a branch of REPO count: a pull request from a fork that uses the same branch name is ignored everywhere.
+# is a branch of REPO count: a pull request from a fork that uses the same branch name is ignored everywhere. OWN is the
+# output of own-branch for release/flutter-<version>: a branch is resumed only when it is this workflow's own work.
+# COMMITS is one line per commit of origin/main..branch: sha, author name, author address, and yes or no (its parent is in
+# main's history). FILES is the names the branch changes against main (origin/main...branch).
 set -euo pipefail
 
 VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
@@ -79,8 +83,44 @@ cmd_version() {
 	echo "version=$version"
 }
 
+# The bot the release-branch workflow commits as (publish, docs/compat/README.md). A branch is resumed only when its one commit is
+# this bot's, on top of main's history, and changes exactly the two generated files.
+BOT_NAME="github-actions[bot]"
+BOT_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+
+# cmd_own_branch COMMITS FILES prints "own=yes reason=run-work" when the branch is this workflow's own work, and "own=no reason=..."
+# with the first condition it fails otherwise. The conditions, in order: no commit on top of main; more than one commit; the commit
+# is not the bot's (name and address); its parent is not in main's history; the files changed are not exactly the two generated files.
+cmd_own_branch() {
+	local commits=$1 files=$2 n name email onmain
+	[ -r "$commits" ] && [ -r "$files" ] || die "own-branch needs the commits and the files of the branch"
+	n=$(grep -c . "$commits" || true)
+	if [ "$n" -eq 0 ]; then
+		echo "own=no reason=no-commits"
+		return 0
+	fi
+	if [ "$n" -gt 1 ]; then
+		echo "own=no reason=extra-commit"
+		return 0
+	fi
+	IFS=$'\t' read -r _ name email onmain <"$commits"
+	if [ "$name" != "$BOT_NAME" ] || [ "$email" != "$BOT_EMAIL" ]; then
+		echo "own=no reason=not-bot-author"
+		return 0
+	fi
+	if [ "$onmain" != "yes" ]; then
+		echo "own=no reason=not-on-main"
+		return 0
+	fi
+	if [ "$(grep -c . "$files" || true)" -ne 2 ] || ! grep -Fxq "docs/compat/catalog.json" "$files" || ! grep -Fxq "docs/compat/RELEASES.md" "$files"; then
+		echo "own=no reason=changed-other-files"
+		return 0
+	fi
+	echo "own=yes reason=run-work"
+}
+
 cmd_decide() {
-	local manifest=$1 log=$2 branches=$3 pulls=$4 repo=$5
+	local manifest=$1 log=$2 branches=$3 pulls=$4 repo=$5 ownfile=$6
 	local line version dart hash date why versions own older="" v
 	line=$(stable_line "$manifest")
 	if [ -z "$line" ]; then
@@ -118,9 +158,17 @@ cmd_decide() {
 	fi
 	versions=$(release_versions "$branches")
 	if grep -Fxq "$version" <<<"$versions"; then
-		# The branch exists and no pull request of this repository was opened for it: an earlier run stopped half-way.
-		echo "action=resume"
-		echo "reason=branch-without-pr"
+		# The branch exists and no pull request of this repository was opened for it. It is resumed only when it is this workflow's own
+		# work (an earlier run stopped half-way). Anything else is a branch a person made: nothing is written, and a person decides.
+			[ -r "$ownfile" ] || die "decide needs the output of own-branch"
+	if [ "$(awk '{ print $1 }' "$ownfile")" = "own=yes" ]; then
+			echo "action=resume"
+			echo "reason=branch-without-pr"
+			return 0
+		fi
+		echo "action=none"
+		echo "reason=branch-not-ours"
+		echo "ownreason=$(awk '{ print $2 }' "$ownfile" | sed 's/^reason=//')"
 		return 0
 	fi
 	# Release branches of older versions that exist: a patch release says so on their pull requests.
@@ -281,6 +329,11 @@ analysis_counts() {
 	ANALYSIS_INFOS=$(grep -cE '^[[:space:]]*info[[:space:]]+[•-]' "$file" || true)
 }
 
+# analysis_has_result FILE succeeds when the output has a result line: "No issues found!" or "N issue(s) found".
+analysis_has_result() {
+	grep -qE '^No issues found!|^[0-9]+ issues? found' "$1"
+}
+
 cmd_analysis_summary() {
 	local file=$1 version=$2
 	if [ ! -f "$file" ]; then
@@ -290,6 +343,12 @@ cmd_analysis_summary() {
 		return 0
 	fi
 	analysis_counts "$file"
+	if ! analysis_has_result "$file" && [ "$ANALYSIS_ERRORS" = "0" ] && [ "$ANALYSIS_WARNINGS" = "0" ] && [ "$ANALYSIS_INFOS" = "0" ]; then
+		echo "## Analyzer on Flutter $version"
+		echo
+		echo "The analyzer output has no result line and no analyzer line: the analysis probably crashed. Read the job log; this is not zero issues."
+		return 0
+	fi
 	echo "## Analyzer on Flutter $version"
 	echo
 	echo "probe_agent (\`dart analyze lib/\`): $ANALYSIS_ERRORS error(s), $ANALYSIS_WARNINGS warning(s), $ANALYSIS_INFOS info(s). Errors fail the job; warnings and infos do not. The release's RELEASES.md entry records what they mean."
@@ -302,6 +361,10 @@ cmd_analysis_annotation() {
 		return 0
 	fi
 	analysis_counts "$file"
+	if ! analysis_has_result "$file" && [ "$ANALYSIS_ERRORS" = "0" ] && [ "$ANALYSIS_WARNINGS" = "0" ] && [ "$ANALYSIS_INFOS" = "0" ]; then
+		echo "::error title=Analyzer on Flutter $version::the analyzer output has no result line (the analysis probably crashed)"
+		return 0
+	fi
 	if [ "$ANALYSIS_ERRORS" != "0" ]; then
 		echo "::error title=Analyzer on Flutter $version::$ANALYSIS_ERRORS error(s) in probe_agent"
 	elif [ "$ANALYSIS_WARNINGS" != "0" ] || [ "$ANALYSIS_INFOS" != "0" ]; then
@@ -320,8 +383,12 @@ main() {
 		cmd_version "$1"
 		;;
 	decide)
-		[ $# -eq 5 ] || die "usage: decide MANIFEST LOG BRANCHES PULLS REPO"
-		cmd_decide "$1" "$2" "$3" "$4" "$5"
+		[ $# -eq 6 ] || die "usage: decide MANIFEST LOG BRANCHES PULLS REPO OWN"
+		cmd_decide "$1" "$2" "$3" "$4" "$5" "$6"
+		;;
+	own-branch)
+		[ $# -eq 2 ] || die "usage: own-branch COMMITS FILES"
+		cmd_own_branch "$1" "$2"
 		;;
 	own-pulls)
 		[ $# -eq 3 ] || die "usage: own-pulls PULLS REPO BRANCH"
@@ -356,7 +423,7 @@ main() {
 		cmd_analysis_annotation "$1" "$2"
 		;;
 	*)
-		die "usage: flutter-release-branch.sh version|decide|own-pulls|drift-state|has-entry|stub|check-entry|pr-body|analysis-summary|analysis-annotation ..."
+		die "usage: flutter-release-branch.sh version|decide|own-branch|own-pulls|drift-state|has-entry|stub|check-entry|pr-body|analysis-summary|analysis-annotation ..."
 		;;
 	esac
 }
