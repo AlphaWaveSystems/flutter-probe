@@ -67,6 +67,9 @@ type App struct {
 
 	runMu     sync.Mutex
 	runCancel context.CancelFunc // non-nil while RunFile is executing
+	// runEnded is closed when the run that holds the slot releases it (releaseRun): a recording whose connection dropped in a run waits for the run's
+	// reconnect, and for this.
+	runEnded chan struct{}
 	// runWorkspace is the workspace that was open when the run took the slot (canonical spelling); set by claimRun, read by executeRun, cleared by releaseRun.
 	runWorkspace string
 	// afterExportCheck is a test seam: called in keepForExport between the workspace check and the keep, with the workspace lock held.
@@ -101,6 +104,11 @@ type App struct {
 	recClient  *probelink.Client
 	recHandler func(method string, params json.RawMessage)
 	recLastAt  time.Time
+	// recStop is closed when the recording it belongs to is over, so the goroutine that waits for the recorded client's connection to end (watchRecordedClient)
+	// goes away with it and does not wait for a connection that outlives many recordings.
+	recStop chan struct{}
+	// recGrace is how long a recording waits for a run's reconnect; 0 is recordReconnectGrace.
+	recGrace time.Duration
 }
 
 // connection holds the active agent client and cleanup callback.
@@ -984,6 +992,8 @@ func (a *App) Disconnect() {
 	conn := a.conn
 	a.conn = nil
 	a.mu.Unlock()
+	// A recording that is on ends here, with the reason that it was the person's own Disconnect: the lost-connection watch would say the app lost it.
+	a.endRecording(recordEndedDisconnected, nil)
 	if conn != nil {
 		a.denyPendingConfirm("Clear app data was not run: the device was disconnected")
 		stopConnection(conn)
@@ -1076,14 +1086,16 @@ func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 		return
 	}
 	if a.recClient != nil {
-		a.recClient.OnNotify = nil
+		a.recClient.SetOnNotify(nil)
 	}
-	to.OnNotify = a.recHandler
+	to.SetOnNotify(a.recHandler)
 	a.recClient = to
+	stop := a.newRecStopLocked() // the old client's watcher is done: it watched the client the recording has left
 	// The restart took time that was not a pause of the person's: the next event is measured from now, so no "wait N seconds" line is
 	// written for the gap.
 	a.recLastAt = time.Now()
 	a.recMu.Unlock()
+	go a.watchRecordedClient(to, stop)
 	if carryHook != nil {
 		carryHook(carryMoved)
 	}
@@ -1110,28 +1122,111 @@ func (a *App) carryRecording(old, nc probelink.ProbeClient) {
 	}
 }
 
-// recorderEnded is the event that tells the window a recording ended without a Stop from the person; its argument is the reason, recordEndedHTTP
-// for a restart that reconnected over HTTP. The window asks for the recorded steps with StopRecording, as it does for its own Stop.
+// recorderEnded is the event that tells the window a recording ended without a Stop from the person; its argument is the reason: recordEndedHTTP
+// for a restart that reconnected over HTTP, recordEndedConnection for an app whose connection was lost. The window asks for the recorded steps
+// with StopRecording, as it does for its own Stop.
 const (
-	recorderEnded   = "recorder:ended"
-	recordEndedHTTP = "http"
+	recorderEnded         = "recorder:ended"
+	recordEndedHTTP       = "http"
+	recordEndedConnection = "connection"
+	// recordEndedDisconnected is the person's own Disconnect during a recording.
+	recordEndedDisconnected = "disconnected"
 )
+
+// recordReconnectGrace is how long a recording whose connection dropped inside a run waits for the run's reconnect (a `restart the app` step kills
+// the app, so the old connection drops first, and the run then dials the new one: adoptClient carries the recording over). It ends sooner when the run
+// ends without a reconnect. App.recGrace overrides it (a test shortens it for its own app only: a package variable would be read by the watchers of
+// the tests before it).
+const recordReconnectGrace = 60 * time.Second
 
 // endRecordingNoNotifications ends a recording that is on because the connection moved to a client that cannot send notifications (a restart
 // of a physical phone reconnects over HTTP): the handler comes off the old client, the recorder is no longer active, the recorded lines stay.
-func (a *App) endRecordingNoNotifications() {
+func (a *App) endRecordingNoNotifications() { a.endRecording(recordEndedHTTP, nil) }
+
+// endRecording ends the recording that is on and tells the window why, once: the handler comes off its client, the recorder is no longer active,
+// the recorded lines stay for the StopRecording the window then asks for. With [only] set it ends the recording only when it is on that client:
+// a recording that has moved to another client (a run's reconnect) is not the one whose connection was lost.
+func (a *App) endRecording(reason string, only *probelink.Client) bool {
 	a.recMu.Lock()
-	if !a.recActive {
+	if !a.recActive || (only != nil && a.recClient != only) {
 		a.recMu.Unlock()
-		return
+		return false
 	}
 	if a.recClient != nil {
-		a.recClient.OnNotify = nil
+		a.recClient.SetOnNotify(nil)
 	}
 	a.recActive = false
 	a.recClient, a.recHandler = nil, nil
+	a.closeRecStopLocked()
 	a.recMu.Unlock()
-	a.emit(recorderEnded, recordEndedHTTP)
+	a.emit(recorderEnded, reason)
+	return true
+}
+
+// newRecStopLocked starts the life of a recording's watcher: the one of the recording before it, if any, is told it is done. recMu is held.
+func (a *App) newRecStopLocked() chan struct{} {
+	a.closeRecStopLocked()
+	a.recStop = make(chan struct{})
+	return a.recStop
+}
+
+// closeRecStopLocked tells the watcher of the recording that its recording is over. recMu is held.
+func (a *App) closeRecStopLocked() {
+	if a.recStop != nil {
+		close(a.recStop)
+		a.recStop = nil
+	}
+}
+
+// watchRecordedClient ends the recording when the connection of the client it is recorded on ends by itself (the app was killed or crashed, the
+// device was unplugged, the network dropped): the agent's notifications stop with it, and a recording left on would sit "active" with nothing
+// to record. Studio knows it here, from the client, and not by asking again and again. A restart that reconnects does not resume the recording:
+// the person starts a new one on the new connection. [stop] ends the watch when the recording ends another way (a Stop, a move to another client).
+//
+// Inside a run the drop is not the end: `restart the app` kills the app and the run reconnects (0.28.0: the recording moves to the new connection). The
+// recording is held until the run reconnects (adoptClient moves it, and this watch ends), the run ends, or recordReconnectGrace passes; only then it ends.
+func (a *App) watchRecordedClient(c *probelink.Client, stop <-chan struct{}) {
+	select {
+	case <-c.Done():
+	case <-stop:
+		return
+	}
+	if ended := a.runEndedChan(); ended != nil {
+		grace := recordReconnectGrace
+		a.recMu.Lock()
+		if a.recGrace > 0 {
+			grace = a.recGrace
+		}
+		a.recMu.Unlock()
+		timer := time.NewTimer(grace)
+		defer timer.Stop()
+		select {
+		case <-stop:
+			return
+		case <-ended:
+		case <-timer.C:
+		}
+	}
+	a.recordedClientLost(c)
+}
+
+// recordedClientLost ends the recording that is on [c], whose connection is gone, and moves the window's status with it. With no recording on [c]
+// (it was stopped, or moved to another client) it does nothing at all: the window is not told of a connection that no recording was on.
+func (a *App) recordedClientLost(c *probelink.Client) {
+	if a.endRecording(recordEndedConnection, c) {
+		a.announceLoss(c)
+	}
+}
+
+// announceLoss tells the window that the connection it shows is gone, when [c] is the client the connection still has: its status follows the loss
+// (disconnected), where it would say connected until the person pressed something. A connection that has moved to another client is not lost.
+func (a *App) announceLoss(c *probelink.Client) {
+	a.mu.Lock()
+	current := a.conn != nil && a.conn.client == probelink.ProbeClient(c)
+	a.mu.Unlock()
+	if current {
+		a.emit("connection:changed", a.Status())
+	}
 }
 
 // carryHook is called at two points of carryRecording so a test can put a StopRecording between its steps; nil in the product.
@@ -1613,19 +1708,23 @@ func (a *App) StartRecording() error {
 	a.recActive = true
 	a.recLines = nil
 	a.recLastAt = time.Now()
+	stop := a.newRecStopLocked()
 	a.recMu.Unlock()
-	wsClient.OnNotify = handler
+	wsClient.SetOnNotify(handler)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := client.Call(ctx, probelink.MethodStartRecording, nil); err != nil {
-		wsClient.OnNotify = nil
+		wsClient.SetOnNotify(nil)
 		a.recMu.Lock()
 		a.recActive = false
 		a.recClient, a.recHandler = nil, nil
+		a.closeRecStopLocked()
 		a.recMu.Unlock()
 		return fmt.Errorf("start recording: %w", err)
 	}
+	// From here a lost connection ends the recording. The watch starts after the start call: one that failed has already cleared the recording.
+	go a.watchRecordedClient(wsClient, stop)
 	return nil
 }
 
@@ -1636,10 +1735,14 @@ func (a *App) StopRecording() (string, error) {
 	conn := a.conn
 	a.mu.Unlock()
 
+	// The agent is told to stop only when the connection is up: one that was lost cannot answer, and waiting for it would hold the person's Stop for the
+	// whole timeout (the recording that ended with the connection is the usual case).
 	if conn != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_, _ = a.clientOf(conn).Call(ctx, probelink.MethodStopRecording, nil)
+		if client := a.clientOf(conn); client.Connected() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = client.Call(ctx, probelink.MethodStopRecording, nil)
+		}
 	}
 
 	a.recMu.Lock()
@@ -1648,9 +1751,10 @@ func (a *App) StopRecording() (string, error) {
 	a.recLines = nil
 	// the handler comes off the client it was set on, which is not always the connection's current one
 	if a.recClient != nil {
-		a.recClient.OnNotify = nil
+		a.recClient.SetOnNotify(nil)
 	}
 	a.recClient, a.recHandler = nil, nil
+	a.closeRecStopLocked()
 	a.recMu.Unlock()
 
 	return strings.Join(lines, "\n") + "\n", nil

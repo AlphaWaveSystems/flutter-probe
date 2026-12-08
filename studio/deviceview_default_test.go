@@ -437,7 +437,7 @@ func TestARecordingEndsWhenTheRestartReconnectsOverHTTP(t *testing.T) {
 	handler := func(string, json.RawMessage) {}
 	a.recActive, a.recHandler, a.recClient = true, handler, c1
 	a.recLines = []string{`tap "Login"`}
-	c1.OnNotify = handler
+	c1.SetOnNotify(handler)
 	events, unsub := a.hub.subscribe()
 	defer unsub()
 
@@ -446,7 +446,7 @@ func TestARecordingEndsWhenTheRestartReconnectsOverHTTP(t *testing.T) {
 	if a.recActive || a.recHandler != nil || a.recClient != nil {
 		t.Error("the recording is still active after the connection moved to a client that cannot record")
 	}
-	if c1.OnNotify != nil {
+	if c1.NotifyHandler() != nil {
 		t.Error("the recorder's handler is still on the old client")
 	}
 	var reason any

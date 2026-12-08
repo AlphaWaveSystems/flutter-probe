@@ -112,7 +112,12 @@ describe("the device pane's note", () => {
   });
   it("says it when another window took the view over, and when the view lost its connection", () => {
     assert.match(paneNote({ ...view, status: "taken" }), /Another window took the device view over.*Reconnect/);
-    for (const status of ["connecting", "closed", "error"]) assert.match(paneNote({ ...view, status }), /lost its connection/, status);
+    for (const status of ["reconnecting", "closed", "error"]) assert.match(paneNote({ ...view, status }), /lost its connection/, status);
+  });
+  it("says the view is connecting, and not that it lost anything, while it connects (also on a mount during a reconnect)", () => {
+    const text = paneNote({ ...view, status: "connecting" });
+    assert.match(text, /^The device view is connecting: clicks here are not sent to the app until it is up\.$/);
+    assert.doesNotMatch(text, /lost its connection/);
   });
   it("says it when the agent is too old to take clicks", () => {
     assert.match(paneNote({ ...view, input: false }), /older than 0\.26\.0.*Update the agent/);
