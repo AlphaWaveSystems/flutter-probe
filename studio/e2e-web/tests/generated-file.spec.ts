@@ -125,7 +125,7 @@ test.describe("Annotated tests in Studio", () => {
     await openStudio(page);
     await open(page, "annotated-demo", "tests", "generated", "login.probe");
     await page.click("#btn-regenerate");
-    await expect(page.locator("#toast-container .toast.error")).toContainText("pubspec.yaml");
+    await expect(page.locator("#toast-container .toast.error", { hasText: "pubspec.yaml" })).toBeVisible();
     await expect(page.locator("#btn-regenerate")).toBeEnabled();
   });
 
@@ -149,6 +149,7 @@ test.describe("Annotated tests in Studio", () => {
     const note = page.locator("#results-list li.note-source");
     await expect(note).toContainText("Generated from lib/screens/login.dart:12");
     await note.locator("button").click();
-    await expect(page.locator("#toast-container .toast")).toContainText("not found inside the workspace");
+    // Another toast can still be up (the one about no devices at startup), so the toast is picked by its text.
+    await expect(page.locator("#toast-container .toast", { hasText: "not found inside the workspace" })).toBeVisible();
   });
 });
