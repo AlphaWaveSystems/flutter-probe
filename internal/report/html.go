@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,8 +139,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		Skipped      bool           `json:"skipped"`
 		DurMs        int64          `json:"dur_ms"`
 		Error        string         `json:"error,omitempty"`
-		Crash        string         `json:"crash,omitempty"` // why the app died, one line (--crash-evidence)
-		Files        []string       `json:"files,omitempty"` // text artifacts (crash text, device log), shown as links
+		Crash        string         `json:"crash,omitempty"`      // why the app died, one line (--crash-evidence)
+		Files        []string       `json:"files,omitempty"`      // text artifacts (crash text, device log), shown as links
+		FileHrefs    []string       `json:"file_hrefs,omitempty"` // the link of each of Files (fileHref), in the same order
 		Shots        []string       `json:"shots,omitempty"`
 		FrameNotes   []string       `json:"frame_notes,omitempty"` // where each frame came from: the device screen, or the app surface only and what that leaves out (FP-278)
 		Tags         []string       `json:"tags,omitempty"`
@@ -196,6 +198,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 			}
 			if ext := strings.ToLower(filepath.Ext(art)); ext == ".txt" || ext == ".log" {
 				rj.Files = append(rj.Files, shown) // text is a link, not an image
+				rj.FileHrefs = append(rj.FileHrefs, fileHref(shown))
 			} else {
 				rj.Shots = append(rj.Shots, shot(shown, embed))
 			}
@@ -291,6 +294,9 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		MetaApp:      metaApp,
 	}
 
+	// The page is a text/template: nothing is escaped unless the template says so. Every string the page shows from the run (the project name of
+	// probe.yaml, the device's name and id, the OS, the platform, the app id and version, the language) goes through `escape`; the two data values go in as
+	// JSON, in which json.Marshal writes <, > and & as \u003c, \u003e and \u0026, so neither can end the script element; the rest are numbers and a bool.
 	tmpl, err := template.New("report").Funcs(template.FuncMap{
 		"escape":  html.EscapeString,
 		"join":    strings.Join,
@@ -340,7 +346,7 @@ const reportTemplate = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.ProjectName}} — FlutterProbe Report</title>
+<title>{{escape .ProjectName}} — FlutterProbe Report</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f0f;color:#e0e0e0;min-height:100vh}
@@ -400,17 +406,17 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
 <header>
   <div class="header-top">
     <span class="logo">⬡ FlutterProbe</span>
-    <span class="project">/ {{.ProjectName}}</span>
+    <span class="project">/ {{escape .ProjectName}}</span>
   </div>
-  <div class="meta">Generated {{.GeneratedAt}} · Total duration {{.TotalDur}}</div>
-{{if or .MetaDevice .MetaOS .MetaApp}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{.MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{.MetaOS}}{{end}}{{if .MetaPlatform}} · Platform: {{.MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{.MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{.MetaLocale}}{{end}}</div>
+  <div class="meta">Generated {{escape .GeneratedAt}} · Total duration {{escape .TotalDur}}</div>
+{{if or .MetaDevice .MetaOS .MetaApp}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{escape .MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{escape .MetaOS}}{{end}}{{if .MetaPlatform}} · Platform: {{escape .MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{escape .MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{escape .MetaLocale}}{{end}}</div>
 {{end}}</header>
 
 <div class="summary">
   <div class="stat pass"><div class="num">{{.Passed}}</div><div class="lbl">Passed</div></div>
   <div class="stat fail"><div class="num">{{.Failed}}</div><div class="lbl">Failed</div></div>
   <div class="stat skip"><div class="num">{{.Skipped}}</div><div class="lbl">Skipped</div></div>
-  <div class="stat dur"><div class="num">{{.TotalDur}}</div><div class="lbl">Total Time</div></div>
+  <div class="stat dur"><div class="num">{{escape .TotalDur}}</div><div class="lbl">Total Time</div></div>
 </div>
 
 <div class="container">
@@ -456,7 +462,7 @@ function render(results) {
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
-    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
+    const filesHtml = (r.files||[]).map((f, i) => '<div class="error-msg"><a href="'+escHtml((r.file_hrefs||[])[i]||'')+'">'+escHtml(f)+'</a></div>').join('');
     const frameNotesHtml = (r.frame_notes||[]).map(n => '<div class="frame-note">'+escHtml(n)+'</div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>'+frameNotesHtml : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
@@ -579,4 +585,16 @@ func FrameLine(f runner.Frame) string {
 		return name + ": the app surface only: " + f.Note
 	}
 	return name + ": the app surface only (the keyboard, the status bar and system dialogs are not in it)"
+}
+
+// fileHref is the address a report's link to a text file of a run gets: the path, percent-encoded, as a relative or an absolute path and never as an address with a
+// scheme or a host. A name that starts like one (`javascript:alert(1)`, `C:\\logs\\a.txt`, `//host/share`) gets "./" in front of it, so a click goes to a file, not
+// to a script or another server. (The page used encodeURI, which leaves the scheme of such a name in place.)
+func fileHref(name string) string {
+	p := (&url.URL{Path: name}).EscapedPath()
+	first, _, _ := strings.Cut(p, "/")
+	if strings.HasPrefix(p, "//") || strings.Contains(first, ":") {
+		return "./" + p
+	}
+	return p
 }
