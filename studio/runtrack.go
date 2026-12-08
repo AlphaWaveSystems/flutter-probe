@@ -149,6 +149,7 @@ func (a *App) claimRun() (context.Context, context.CancelFunc, error) {
 	a.mu.Unlock()
 	a.runCancel = cancel
 	a.runWorkspace = ws
+	a.runEnded = make(chan struct{})
 	return runCtx, cancel, nil
 }
 
@@ -168,6 +169,20 @@ func (a *App) releaseRun(cancel context.CancelFunc) {
 	a.runMu.Lock()
 	a.runCancel = nil
 	a.runWorkspace = ""
+	if a.runEnded != nil {
+		close(a.runEnded)
+		a.runEnded = nil
+	}
 	a.runMu.Unlock()
 	cancel()
+}
+
+// runEndedChan returns a channel that is closed when the run that is going now ends, or nil when no run is going.
+func (a *App) runEndedChan() <-chan struct{} {
+	a.runMu.Lock()
+	defer a.runMu.Unlock()
+	if a.runCancel == nil {
+		return nil
+	}
+	return a.runEnded
 }

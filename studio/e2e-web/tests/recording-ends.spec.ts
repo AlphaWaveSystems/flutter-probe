@@ -88,6 +88,25 @@ test.describe("A recording that Studio ends", () => {
     await expect(page.locator("#btn-record .btn-label")).toHaveText("Record");
   });
 
+  test("re-04 the person's own Disconnect says that, and not that the app lost its connection", async ({ page }) => {
+    await recording(page);
+    await sendEvent(page, "recorder:ended", "disconnected");
+    await expect(page.locator("#toast-container .toast", { hasText: "you disconnected the device" })).toBeVisible();
+    await expect(page.locator("#toast-container .toast", { hasText: "connection was lost" })).toHaveCount(0);
+    await expect(page.locator("#btn-record .btn-label")).toHaveText("Record");
+    await expect(page.locator("#editor .view-lines")).toContainText('tap "Login"');
+  });
+
+  test("re-05 the connection lost: the status follows the loss, so the toast's \"Connect again\" is true", async ({ page }) => {
+    await recording(page);
+    await sendEvent(page, "recorder:ended", "connection");
+    // Go sends this right after recorder:ended, with the status it computes from the lost client
+    await sendEvent(page, "connection:changed", { connected: false });
+    await expect(page.locator("#status-text")).toContainText("disconnected");
+    await expect(page.locator("#toast-container .toast", { hasText: "Connect again and press Record" })).toBeVisible();
+    await expect(page.locator("#btn-connect")).toBeEnabled();
+  });
+
   test("re-03 an event when no recording is on in this window does nothing", async ({ page }) => {
     const calls = recordCalls(page);
     await answerCalls(page);

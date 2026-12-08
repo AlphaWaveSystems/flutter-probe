@@ -35,11 +35,11 @@ func recordingAppIn(t *testing.T, yaml string) (*App, *probelink.Client) {
 // recordWithPause records a tap, then (after a pause of the given length) the next event, and returns the lines.
 func recordWithPause(t *testing.T, a *App, c *probelink.Client, pause time.Duration, next string) []string {
 	t.Helper()
-	c.OnNotify(probelink.NotifyRecordedEvent, json.RawMessage(`{"action":"tap","text":"Login"}`))
+	c.NotifyHandler()(probelink.NotifyRecordedEvent, json.RawMessage(`{"action":"tap","text":"Login"}`))
 	a.recMu.Lock()
 	a.recLastAt = time.Now().Add(-pause)
 	a.recMu.Unlock()
-	c.OnNotify(probelink.NotifyRecordedEvent, json.RawMessage(next))
+	c.NotifyHandler()(probelink.NotifyRecordedEvent, json.RawMessage(next))
 	a.recMu.Lock()
 	defer a.recMu.Unlock()
 	return append([]string(nil), a.recLines...)

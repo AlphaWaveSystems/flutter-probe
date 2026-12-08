@@ -248,6 +248,13 @@ describe("the recording that ends with the app's connection", () => {
     assert.doesNotMatch(text, /HTTP/);
   });
 
+  it("says that it was the person's own Disconnect, and not that the app lost its connection", () => {
+    const text = recordingEndedNote("disconnected");
+    assert.match(text, /^Recording stopped: you disconnected the device\. What was recorded so far is kept in the editor\.$/);
+    assert.doesNotMatch(text, /connection was lost/);
+    assert.notEqual(text, recordingEndedNote("connection"));
+  });
+
   it("takes the recorded steps first and then says why", async () => {
     const calls: string[] = [];
     await handleRecorderEnded(true, "connection", { finish: async () => { calls.push("finish"); }, say: (m) => calls.push("say:" + m) });

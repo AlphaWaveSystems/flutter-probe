@@ -70,11 +70,14 @@ export async function handleRecorderEnded(recording: boolean, reason: string, de
 
 /**
  * The line shown when a recording ended without a Stop from the person (Studio says why with a short reason: "http" is a restart that reconnected
- * over HTTP, "connection" is an app whose connection was lost: it was closed, crashed or unplugged).
+ * over HTTP, "connection" is an app whose connection was lost: it was closed, crashed or unplugged, "disconnected" is the person's own Disconnect).
  */
 export function recordingEndedNote(reason: string): string {
   if (reason === "http") {
     return "Recording stopped: the app was restarted and the connection is now over HTTP, which Studio cannot record from. What was recorded so far is kept in the editor.";
+  }
+  if (reason === "disconnected") {
+    return "Recording stopped: you disconnected the device. What was recorded so far is kept in the editor.";
   }
   if (reason === "connection") {
     return "Recording stopped: the app's connection was lost. What was recorded so far is kept in the editor. Connect again and press Record to start a new recording.";
