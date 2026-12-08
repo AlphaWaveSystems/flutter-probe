@@ -8,7 +8,7 @@
 #   generate  reads only: installs that Flutter release and regenerates docs/compat/catalog.json from it. On create it writes the
 #             RELEASES.md stub and uploads the two files, with SHA-256 checksums. On resume it checks the branch's head against the
 #             head that decide checked, and checks the branch's two files byte for byte against a fresh generate (the catalog) and
-#             the stub written on the branch's base (the log). Anything else fails this job: a person decides. No write permission.
+#             the stub written on the branch's base (the log). A content mismatch fails this job, and a person decides. A head that moved after decide checked it, or a stop before the check, fails it as a rerun case. No write permission.
 #   publish   makes the branch from main (create) or fetches the branch and checks its head against the decided one (resume), pushes,
 #             opens the draft pull request with the checklist, says on the older release pull requests of this repository that a newer
 #             patch has its own branch, and files or updates the issue. It runs only when generate succeeded.
@@ -227,17 +227,18 @@ jobs:
             refuse "$verdict"
           echo "$verdict"
 
-      - name: Say that a person decides (a stop)
+      - name: Say why the branch is not resumed (a stop)
         if: failure() && needs.decide.outputs.action == 'resume'
         run: |
           set -euo pipefail
-          reason=$(cat "$RUNNER_TEMP/reason.txt" 2>/dev/null || echo "the check stopped before it could give a reason: read the log of this step")
+          reason=$(cat "$RUNNER_TEMP/reason.txt" 2>/dev/null || echo "the check stopped before it could give a reason, for example a failed download or install; nothing was decided")
           {
-            echo "## Flutter $VERSION release branch: a person decides"
+            echo "## Flutter $VERSION release branch: not resumed"
             echo
-            echo "- Not resumed: $reason"
+            echo "- Reason: $reason."
             echo "- Nothing was pushed, and no pull request, issue or test run was started."
-            echo "- Every run refuses the branch the same way until a person acts. Owner action, one of: delete release/flutter-$VERSION, so that the next run makes the branch again from the current main; or finish the branch by hand and open its pull request, which makes the next run stop with pr-open."
+            echo "- A content refusal (main's stub text or generator changed after the branch was made, or the branch's files were edited) stays until a person acts. Owner action, one of: delete release/flutter-$VERSION, so that the next run makes the branch again from the current main; or finish the branch by hand and open its pull request, which makes the next run stop with pr-open."
+            echo "- A branch whose head moved after decide checked it is decided again by the next run. A stop before the check gave no content reason: read this step's log, then rerun the workflow."
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
