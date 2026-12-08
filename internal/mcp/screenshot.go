@@ -275,9 +275,3 @@ func screenshotFrameFile(out string) string {
 	}
 	return ""
 }
-
-// embeddedPictureRE matches a picture embedded in a text as a data: URI (the HTML report does this for its screenshots).
-var embeddedPictureRE = regexp.MustCompile(`data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+`)
-
-// embeddedPictureOmitted stands in the text for a picture that is not returned.
-const embeddedPictureOmitted = "[picture omitted: ai.redact rules are set in probe.yaml, and a report's pictures are not redacted]"

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,6 +108,9 @@ func TestSessionScreenshotFailsClosed(t *testing.T) {
 		{"fewer boxes than matches", func(c *fakeAIClient) {
 			c.bounds = probelink.BoundsResult{Count: 3, Matches: []probelink.BoundsBox{{X: 10, Y: 20, Width: 30, Height: 10}}}
 		}, "3 widgets"},
+		// the default arm of the result of PixelRect: a box that cannot be placed on the picture is refused, not skipped (a skipped box is a widget left uncovered)
+		{"the picture and the screen are not the same shape", func(c *fakeAIClient) { c.viewH = 400 }, "not the same shape"},
+		{"the box is not a number", func(c *fakeAIClient) { c.bounds.X = math.NaN() }, "not a number"},
 		{"the picture is not a PNG", func(c *fakeAIClient) { _ = os.WriteFile(c.screenshotPath, []byte("not a picture"), 0o600) }, "redact screenshot"},
 	}
 	for _, c := range cases {
