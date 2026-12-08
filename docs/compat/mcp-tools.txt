@@ -27,7 +27,7 @@ start_tests | stand-in | yes | stand-in probe CLI as a background job
 test_status | stand-in | no | the job registry runs for real on a job of the stand-in CLI
 test_result | stand-in | no | as test_status
 cancel_tests | stand-in | no | as test_status
-list_files | stand-in | no | stand-in probe CLI
+list_files | offline | no | walks the folder in the server; no CLI call
 migrate_maestro | offline | no | inline Maestro YAML converted by the real converter
 lint | stand-in | no | stand-in probe CLI
 take_screenshot | stand-in | yes | the capture is a stand-in that writes a picture; the real capture needs a device

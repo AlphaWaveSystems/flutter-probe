@@ -6,7 +6,7 @@
 What is done is the offline half: every tool is called through the JSON-RPC entry point (`tools/call`) with valid and invalid arguments, on a machine with no device,
 and answers a well-formed result or error without a panic. The honest list of what that proves, and what it does not, is the table.
 
-56 tools. Verified offline: 10 run their own logic, 43 against a stand-in for the peer they wrap, 3 only as far as their arguments and error path. 29 need a device and 3 partly; for those the device run is **NOT done**.
+56 tools. Verified offline: 11 run their own logic, 42 against a stand-in for the peer they wrap, 3 only as far as their arguments and error path. 29 need a device and 3 partly; for those the device run is **NOT done**.
 
 | Column | Meaning |
 |---|---|
@@ -33,7 +33,7 @@ Every tool is also called, with no peer at all (no CLI, no agent, no Studio, no 
 | `test_status` | against a stand-in | no | not needed | the job registry runs for real on a job of the stand-in CLI |
 | `test_result` | against a stand-in | no | not needed | as test_status |
 | `cancel_tests` | against a stand-in | no | not needed | as test_status |
-| `list_files` | against a stand-in | no | not needed | stand-in probe CLI |
+| `list_files` | yes: the tool's own logic runs | no | not needed | walks the folder in the server; no CLI call |
 | `migrate_maestro` | yes: the tool's own logic runs | no | not needed | inline Maestro YAML converted by the real converter |
 | `lint` | against a stand-in | no | not needed | stand-in probe CLI |
 | `take_screenshot` | against a stand-in | yes | **NOT done** | the capture is a stand-in that writes a picture; the real capture needs a device |

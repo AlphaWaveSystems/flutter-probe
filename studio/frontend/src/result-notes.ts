@@ -54,7 +54,7 @@ export function resultNotes(r: NoteInput): ResultNote[] {
     out.push({ kind: "timeout", text: limit ? `Timed out: the test ran past its ${limit} limit (defaults.test_timeout in probe.yaml).` : "Timed out: the test ran past its time limit (defaults.test_timeout in probe.yaml)." });
   }
   if (r.crash) out.push({ kind: "crash", text: r.crash });
-  else if (r.crashHint) out.push({ kind: "hint", text: "The connection to the app was lost. To find out why the app died, run with defaults.crash_evidence: true in probe.yaml (Android)." });
+  else if (r.crashHint) out.push({ kind: "hint", text: "The connection to the app was lost. To find out why the app died, run with defaults.crash_evidence: true in probe.yaml (Android and iOS simulator)." });
   out.push(...retryNotes(r));
   return out;
 }
