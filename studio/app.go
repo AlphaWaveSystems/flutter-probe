@@ -1350,7 +1350,7 @@ type RunResult struct {
 	// TimedOut and TimeLimitSeconds say the test ran past defaults.test_timeout, and what that limit was.
 	TimedOut         bool    `json:"timedOut,omitempty"`
 	TimeLimitSeconds float64 `json:"timeLimitSeconds,omitempty"`
-	// CrashHint says an Android test failed with a lost connection while crash evidence was off: the window can say how to turn it on.
+	// CrashHint says a test on Android or an iOS simulator failed with a lost connection while crash evidence was off: the window can say how to turn it on.
 	CrashHint bool `json:"crashHint,omitempty"`
 	// Source is the Dart file and line ("lib/screen.dart:12") a generated test comes from, read from the source map flutter_probe_gen writes into the
 	// .probe file; empty for a hand-written test. The window shows it as a note under a failed test.
