@@ -223,7 +223,7 @@ var tools = []mcpTool{
 	},
 	{
 		Name:        "read_test",
-		Description: "Read the contents of a file (a .probe test file). With ai.redact rules in probe.yaml or any probe.<name>.yaml of the working directory, or a config that cannot be read, a picture inside the text (a data: URI) is left out and a picture file is refused, because a picture read as a file is not redacted.",
+		Description: "Read the contents of a file (a .probe test file). With ai.redact rules in probe.yaml or any probe.<name>.yaml of the working directory, or a config that cannot be read, a picture inside the text (a data:image/... URI) is left out and a picture file is refused, because a picture read as a file is not redacted.",
 		InputSchema: mcpSchema{
 			Type:     "object",
 			Required: []string{"path"},
@@ -612,7 +612,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "get_report",
-		Description: "Read the most recently modified JSON test run report. Use generate_report to convert it to HTML. An HTML report has its screenshots inside it as data: URIs; with ai.redact rules in probe.yaml, in a probe.<name>.yaml of the working directory or in the config file a JSON report names (or a config that cannot be read) they are left out of the text that is returned.",
+		Description: "Read the most recently modified JSON test run report. Use generate_report to convert it to HTML. An HTML report has its screenshots inside it as data:image/... URIs; with ai.redact rules in probe.yaml, in a probe.<name>.yaml of the working directory or in the config file a JSON report names (or a config that cannot be read) they are left out of the text that is returned.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{

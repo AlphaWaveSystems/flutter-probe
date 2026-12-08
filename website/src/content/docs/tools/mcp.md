@@ -59,7 +59,7 @@ The same tools (and `start_tests`) accept an optional `port` argument, the agent
 
 | Tool | Description |
 |---|---|
-| `get_report` | Read the most recently modified JSON test run report. An HTML report has its screenshots inside it as data: URIs; with `ai.redact` rules in `probe.yaml`, in a `probe.<name>.yaml` of the working directory or in the config file a JSON report names (or a config that cannot be read) they are left out of the text that is returned. |
+| `get_report` | Read the most recently modified JSON test run report. An HTML report has its screenshots inside it as `data:image/...` URIs; with `ai.redact` rules in `probe.yaml`, in a `probe.<name>.yaml` of the working directory or in the config file a JSON report names (or a config that cannot be read) they are left out of the text that is returned. An HTML report names no config file, so only `probe.yaml` and `probe.<name>.yaml` in the working directory are seen for it: rules only in another location (`config/ci.yaml` with `probe test --config config/ci.yaml --format html`, a file outside the working directory) are not, and its pictures come back un-redacted. Only `data:image/...` URIs are left out (a type-less or `application/octet-stream` `data:` URI and bare base64 are not recognised). See [AI redaction](/tools/ai/). |
 | `perf_trend` | Show how a measured performance number (memory, CPU, frames, data) changed over past runs |
 | `perf_compare` | Compare two performance baseline files and list what got worse |
 | `generate_report` | Generate a standalone HTML report from a JSON results file (`format: "html-detailed"` adds the step list of every test) |
