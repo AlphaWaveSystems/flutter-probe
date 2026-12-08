@@ -362,8 +362,10 @@ func resolveInside(rootDir *os.Root, root, wd, p string) (resolved, error) {
 			}
 			continue
 		}
-		if len(stack) < depth0 {
-			stack = append(stack, frame{el.name, el.fromLink}) // above the root: a part of the text of the path, nothing to read
+		// Above the root, and on the way to the working directory as the system names it (which may be longer than the root, or shorter): a part of the text of
+		// the path, nothing to read.
+		if len(stack) < depth0 || (wd != root && !isRoot(stack) && len(stack) < len(wdElems)) {
+			stack = append(stack, frame{el.name, el.fromLink})
 			continue
 		}
 		if !isRoot(stack) {

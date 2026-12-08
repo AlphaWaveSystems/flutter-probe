@@ -1005,40 +1005,67 @@ func TestListFilesAPathThatEndsInASeparatorOrADotNamesAFolder(t *testing.T) {
 
 // The working directory as the system names it may be a link (a temporary folder on macOS, a project reached through a link): an absolute path written with
 // it, with dots in it or a link after it, is the same place as one written with the root. The prefix is matched on the text as it is walked, so a path
-// that was written with a . or a .. before the working directory is reached is not taken for outside.
+// that was written with a . or a .. before the working directory is reached is not taken for outside. The name may be shorter than the root (macOS: /var
+// for /private/var) or longer (a project reached through a link in a deep folder), and both are tried.
 func TestListFilesAnAbsolutePathThroughALinkedWorkingDirectoryWithDots(t *testing.T) {
-	dir := isolate(t)
-	put(t, "tests/in.probe")
-	put(t, "deep/tests/x.probe")
-	if err := os.MkdirAll("deep/inner", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	linkIn(t, "lnk", filepath.Join("deep", "inner"))
-	alias := filepath.Join(t.TempDir(), "alias")
-	if err := os.Symlink(dir, alias); err != nil {
-		t.Skip("no symbolic links here:", err)
-	}
-	t.Chdir(alias)
-	if wd, err := os.Getwd(); err != nil || wd != alias {
-		t.Skipf("the working directory is %q (%v), not the link %q", wd, err, alias)
-	}
-	for _, c := range []struct{ path, want string }{
-		{alias + "/tests", alias + "/tests/in.probe"},
-		{alias + "/./tests/../tests", alias + "/tests/in.probe"},
-		{alias + "//tests/in.probe", alias + "/tests/in.probe"},
-		{alias + "/tests/in.probe", alias + "/tests/in.probe"},
-		{alias + "/lnk/../tests/x.probe", "deep/tests/x.probe"},
-		{alias + "/lnk/../tests", "deep/tests/x.probe"},
-		{filepath.Dir(alias) + "/./alias/tests", filepath.Dir(alias) + "/alias/tests/in.probe"},
-		{filepath.Dir(alias) + "/x/../alias/tests", filepath.Dir(alias) + "/alias/tests/in.probe"},
+	for _, layout := range []struct{ name, real, alias string }{
+		{"the name is longer than the root", "root", "a/b/c/d/alias"},
+		{"the name is shorter than the root", "r1/r2/r3/r4/root", "alias"},
 	} {
-		got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path))
-		if isErr || got != c.want {
-			t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
-		}
-	}
-	if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, alias+"/lnk/../deep/tests/x.probe")); !isErr || got != "The path does not exist: "+alias+"/lnk/../deep/tests/x.probe" {
-		t.Errorf("a path that the system does not have: %q error=%v", got, isErr)
+		t.Run(layout.name, func(t *testing.T) {
+			isolate(t)
+			base, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			real, alias := filepath.Join(base, layout.real), filepath.Join(base, layout.alias)
+			for _, d := range []string{real, filepath.Dir(alias)} {
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(real)
+			put(t, "tests/in.probe")
+			put(t, "deep/tests/x.probe")
+			if err := os.MkdirAll("deep/inner", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			linkIn(t, "lnk", filepath.Join("deep", "inner"))
+			if err := os.Symlink(real, alias); err != nil {
+				t.Skip("no symbolic links here:", err)
+			}
+			t.Chdir(alias)
+			if wd, err := os.Getwd(); err != nil || wd != alias {
+				t.Skipf("the working directory is %q (%v), not the link %q", wd, err, alias)
+			}
+			for _, c := range []struct{ path, want string }{
+				{alias + "/tests", alias + "/tests/in.probe"},
+				{alias + "/./tests/../tests", alias + "/tests/in.probe"},
+				{alias + "//tests/in.probe", alias + "/tests/in.probe"},
+				{alias + "/tests/in.probe", alias + "/tests/in.probe"},
+				{real + "/tests", real + "/tests/in.probe"},
+				{alias + "/lnk/../tests/x.probe", "deep/tests/x.probe"},
+				{alias + "/lnk/../tests", "deep/tests/x.probe"},
+				{filepath.Dir(alias) + "/./" + filepath.Base(alias) + "/tests", filepath.Dir(alias) + "/" + filepath.Base(alias) + "/tests/in.probe"},
+				{filepath.Dir(alias) + "/x/../" + filepath.Base(alias) + "/tests", filepath.Dir(alias) + "/" + filepath.Base(alias) + "/tests/in.probe"},
+			} {
+				got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, c.path))
+				if isErr || got != c.want {
+					t.Errorf("%s: %q error=%v, want %q", c.path, got, isErr, c.want)
+				}
+			}
+			if p := alias + "/lnk/../deep/tests/x.probe"; true {
+				if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); !isErr || got != "The path does not exist: "+p {
+					t.Errorf("a path that the system does not have: %q error=%v", got, isErr)
+				}
+			}
+			// a path beside the working directory, written with its name, is outside
+			if p := filepath.Dir(alias) + "/other/tests"; true {
+				if got, isErr := listFilesCall(t, fmt.Sprintf(`{"path":%q}`, p)); !isErr || !strings.Contains(got, "outside the working directory") {
+					t.Errorf("%s: %q error=%v", p, got, isErr)
+				}
+			}
+		})
 	}
 }
 
