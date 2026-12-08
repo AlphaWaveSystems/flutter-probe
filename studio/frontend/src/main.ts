@@ -10,7 +10,8 @@ import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
-import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { connectReason, nextStep, recordDisabled, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { handleRecorderEnded } from "./pane-note";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
 import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
@@ -23,7 +24,7 @@ import { askDiscard, initDiscardDialog } from "./discard-dialog";
 import { askSaveAsName, initSaveAsDialog } from "./save-as-dialog";
 import { connectFailureLine } from "./connect-failure";
 import { progressText, signalNote, waitingLine } from "./still-waiting";
-import { deviceHasNoSignal } from "./device-stream";
+import { deviceHasNoSignal, devicePaneNote, deviceRecordBlock } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
@@ -368,6 +369,9 @@ function firstRunInput(): FirstRunInput {
     running: runInProgress,
     listing,
     adbNote,
+    paneNote: connected ? devicePaneNote() : "",
+    recording,
+    recordBlocked: connected ? deviceRecordBlock() : "",
   };
 }
 
@@ -2102,7 +2106,9 @@ function updateRunButton() {
 
 function updateRecordButton() {
   const btn = $("btn-record") as HTMLButtonElement;
-  btn.disabled = !connected;
+  // A connection that cannot be recorded from Studio (a phone over HTTP) cannot start a recording, and the button says why; a recording that is going
+  // can always be stopped.
+  btn.disabled = recordDisabled(connected, recording, deviceRecordBlock());
   refreshFirstRun();
 }
 
@@ -2698,9 +2704,11 @@ async function gotoFailingLine(target: JumpTarget): Promise<void> {
 // ---- Recorder -----------------------------------------------------------
 
 let recording = false;
+document.addEventListener("studio:pane", () => updateRecordButton()); // the device pane says when a click no longer reaches the app
 
 function setRecording(active: boolean) {
   recording = active;
+  refreshFirstRun(); // the line under the toolbar says what a pane that does not send clicks means for a recording
   const btn = $("btn-record") as HTMLButtonElement;
   const icon = btn.querySelector(".btn-record-icon") as HTMLElement;
   const label = btn.querySelector(".btn-label") as HTMLElement;
@@ -2854,19 +2862,27 @@ $("btn-record").addEventListener("click", async () => {
       toast(`Recording failed: ${enrichError(err)}`, "error");
     }
   } else {
-    try {
-      const script = await StopRecording();
-      if (script && script.trim()) {
-        // the header the recording started with stays: the steps go under its test block
-        model.setValue(recordedScript(recordingHead, script));
-      }
-    } catch (err) {
-      toast(`Stop failed: ${enrichError(err)}`, "error");
-    } finally {
-      setRecording(false);
-    }
+    await finishRecording();
   }
 });
+
+// finishRecording asks Studio for the recorded steps and puts them in the editor: the person's Stop, and a recording Studio ended (the event below).
+async function finishRecording(): Promise<void> {
+  try {
+    const script = await StopRecording();
+    if (script && script.trim()) {
+      // the header the recording started with stays: the steps go under its test block
+      model.setValue(recordedScript(recordingHead, script));
+    }
+  } catch (err) {
+    toast(`Stop failed: ${enrichError(err)}`, "error");
+  } finally {
+    setRecording(false);
+  }
+}
+
+// A recording that cannot go on (the app restarted and the connection moved to HTTP): what was recorded is kept and the person is told, in words.
+EventsOn("recorder:ended", (reason: string) => handleRecorderEnded(recording, reason, { finish: finishRecording, say: (message) => toast(message, "info", 8000) }));
 
 // ---- Boot ---------------------------------------------------------------
 
