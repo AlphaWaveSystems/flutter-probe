@@ -33,3 +33,27 @@ export function selectorFor(node: Pick<DeviceNode, "key" | "text" | "label" | "t
   if (usable(node.label)) return quoteString(node.label.trim());
   return quoteString(node.type);
 }
+
+type TreeNode = Pick<DeviceNode, "i" | "p" | "key" | "type" | "x" | "y" | "w" | "h">;
+
+/**
+ * The `#id` of the nearest widget above `node` that has a key the chip writes as an id, or undefined. `tap "Buy" in #card_a` names a button by the
+ * card that holds it (the grammar's `in`), so two identical buttons in two cards can be told apart. A hit-test reply numbers its nodes on its own, so
+ * the node is found in the last tree by what it is (type, key and box), never by its index; no match means no scope. The walk is bounded, because
+ * the tree comes from a device.
+ */
+export function scopeFor(tree: ReadonlyArray<TreeNode>, node: Omit<TreeNode, "i" | "p">): string | undefined {
+  const same = (n: TreeNode) => n.type === node.type && n.key === node.key && n.x === node.x && n.y === node.y && n.w === node.w && n.h === node.h;
+  const self = tree.find(same);
+  if (!self) return undefined;
+  const byIndex = new Map<number, TreeNode>();
+  for (const n of tree) byIndex.set(n.i, n);
+  let at = self.p;
+  for (let steps = 0; steps < 200; steps++) {
+    const up = byIndex.get(at);
+    if (!up) return undefined;
+    if (usable(up.key) && KEY_RE.test(up.key)) return `#${up.key}`;
+    at = up.p;
+  }
+  return undefined;
+}

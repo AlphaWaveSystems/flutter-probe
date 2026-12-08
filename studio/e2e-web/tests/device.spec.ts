@@ -165,10 +165,27 @@ test.describe("Studio with a device", () => {
   });
 });
 
-// The shared device view: Studio started with PROBE_STUDIO_DEVICE_VIEW=1 (the config passes STUDIO_E2E_DEVICE_VIEW=1
-// through). The pane then draws frames from the loopback hub and relays pointer input to the app.
+// The screenshot pane: Studio started with PROBE_STUDIO_DEVICE_VIEW=0 (the config passes STUDIO_E2E_DEVICE_VIEW through). It is what a physical
+// phone or a WiFi connection gets by default; on the suite's simulator it is only reached with =0, so this spec runs in that mode only.
+test.describe("Studio with the screenshot pane", () => {
+  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW !== "0", "needs a device and STUDIO_E2E_DEVICE_VIEW=0");
+
+  test.afterEach(async ({ page }) => {
+    await disconnect(page);
+  });
+
+  test("36b the pane shows the screenshot loop's image and no device view", async ({ page }) => {
+    await openStudio(page);
+    await connect(page);
+    await expect(page.locator("#device-view img")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("#device-view canvas")).toHaveCount(0);
+  });
+});
+
+// The shared device view, the default for a simulator or an emulator: it runs with STUDIO_E2E_DEVICE_VIEW not set (Studio's default) or =1
+// (forced), and not with =0. The pane then draws frames from the loopback hub and relays pointer input to the app.
 test.describe("Studio with the shared device view", () => {
-  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW !== "1", "needs a device and STUDIO_E2E_DEVICE_VIEW=1");
+  test.skip(!udid || !workspace || process.env.STUDIO_E2E_DEVICE_VIEW === "0", "needs a device, and STUDIO_E2E_DEVICE_VIEW must not be 0");
 
   test.afterEach(async ({ page }) => {
     await disconnect(page);
@@ -215,6 +232,21 @@ test.describe("Studio with the shared device view", () => {
     await expect(page.locator("#btn-insert-see")).toBeEnabled();
     await page.locator("#btn-insert-see").click();
     await expect(page.locator("#editor .view-lines")).toContainText("see #counter_button");
+    // "+ more" (FP-293): the other step forms for the same selection, each listed as the exact line it inserts. A state check is offered whatever
+    // the widget's state is now, and a point tap is offered for the click's place on the screen.
+    const more = page.locator("#insert-more");
+    await expect(more).toBeEnabled();
+    const offered = await more.locator("option").allTextContents();
+    expect(offered).toContain("see #counter_button is disabled");
+    expect(offered).toContain("see #counter_button is enabled");
+    expect(offered).toContain("wait until #counter_button appears");
+    expect(offered).toContain("store text of #counter_button as counter_button");
+    expect(offered.some((l) => /^tap at (\d|[1-9]\d|100)%,(\d|[1-9]\d|100)%$/.test(l))).toBe(true);
+    await more.selectOption({ label: "see #counter_button is disabled" });
+    await expect(page.locator("#editor .view-lines")).toContainText("see #counter_button is disabled");
+    await expect(more).toHaveValue(""); // the menu is back on its title, ready for the next step
+    await more.selectOption({ label: "store text of #counter_button as counter_button" });
+    await expect(page.locator("#editor .view-lines")).toContainText("store text of #counter_button as counter_button");
     await page.screenshot({ path: path.join(path.dirname(workspace), "ss-36-insert.png") });
     // The selector chip covers the bottom of the screen: dismiss it before using the navigation bar.
     await page.locator("#device-view button", { hasText: "Clear" }).click();

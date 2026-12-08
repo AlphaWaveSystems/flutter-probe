@@ -461,7 +461,7 @@
   {
    "method": "ExportRunResults",
    "category": "writesOutside",
-   "does": "Saves the last run's results as JSON or JUnit to a path chosen in a native dialog.",
+   "does": "Saves the last run's results as JSON, JUnit or HTML (plain or detailed) to a path chosen in a native dialog.",
    "callers": [
     "window"
    ],
@@ -472,7 +472,15 @@
    "tests": [
     "TestExportRefusals",
     "TestExportCancelledWritesNothing",
-    "TestExportRefusesAPathItCannotUse"
+    "TestExportRefusesAPathItCannotUse",
+    "TestExportHTMLRefusesAWrongExtensionAndWritesNothing",
+    "TestExportHTMLEmbedsOnlyImagesFromTheWorkspaceOrTheEnginesScreenshots",
+    "TestExportHTMLEmbedsAWorkspaceImageWhateverTheWorkingFolderIs",
+    "TestExportHTMLShowsAFileOutsideTheWorkspaceByItsNameOnly",
+    "TestExportHTMLEscapesTheProjectNameTheDeviceAndTheApp",
+    "TestExportHTMLShowsNoAbsolutePathOfATestFile",
+    "TestExportHTMLShowsNoAbsolutePathOfASourceFile",
+    "TestExportDetailedHTMLEmbedsThePicturesOfAPassedTestAndPlainHTMLDoesNot"
    ]
   },
   {
@@ -565,20 +573,23 @@
   {
    "method": "GetDeviceView",
    "category": "device",
-   "does": "Starts the device view hub for the connected device and returns its address.",
+   "does": "Starts the device view hub for the connected device when it gets one (a simulator or an emulator by default) and returns its address, or the reason the old pane is used; when the hub cannot start it starts the screenshot loop.",
    "callers": [
     "window",
     "bridge"
    ],
    "touches": [
     "devices",
+    "files",
     "network"
    ],
    "confirm": "none",
    "tests": [
     "TestDeviceViewNeedsAConnection",
     "TestDeviceViewFollowsAnAdoptedClient",
-    "TestDeviceViewIsOffByDefaultAndStartsNothing"
+    "TestDeviceViewStartsNothingForAConnectionThatIsNotAWebSocketOne",
+    "TestTheDeviceViewIsTheDefaultOnlyForASimulatorOrAnEmulator",
+    "TestADeviceViewThatCannotStartFallsBackToTheScreenshotLoopWithAReason"
    ]
   },
   {
@@ -699,6 +710,22 @@
     "TestApp_Lint_ParseError",
     "TestApp_Lint_ValidScript",
     "TestApp_Lint_EmptyTestWarning"
+   ]
+  },
+  {
+   "method": "CheckStepInsert",
+   "category": "ui",
+   "does": "Says whether a ProbeScript text is another text plus exactly one given step, as the parser reads both (every other step the same, in the same body); reads nothing.",
+   "callers": [
+    "window",
+    "bridge"
+   ],
+   "touches": [],
+   "confirm": "none",
+   "tests": [
+    "TestCheckStepInsertAcceptsOnlyTheFileBeforePlusTheOneStep",
+    "TestInsertPlacesFixtureThroughTheCheck",
+    "TestEveryStepFormIsAStepForTheCheck"
    ]
   },
   {

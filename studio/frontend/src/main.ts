@@ -2,15 +2,16 @@ import "./style.css";
 import * as monaco from "monaco-editor";
 import { chatLabelRefresher, labelText, type ChatLabelParts } from "./chat-label";
 import { PROBESCRIPT_LANGUAGE_ID, registerProbeScript } from "./probescript";
-import { initDeviceStream, onElementSelected, startStream, stopStream } from "./device-stream";
+import { initDeviceStream, onElementSelected, onStepTarget, startStream, stopStream } from "./device-stream";
 import { initDeviceSettings } from "./device-settings";
-import { planStepInsert, type InsertVerb } from "./device-view/insertStep";
+import { buildStep, checkedInsert, offersFor, type InsertVerb } from "./device-view/insertStep";
 import { screenSuggestions, selectorSlot } from "./probescript/screen-completions";
 import { screenItemsSource } from "./probescript/screen-source";
 import { envToText, parseEnvText } from "./env-editor";
 import { latestWins } from "./latest-wins";
 import { clampLine, placeLabel, planJump, type JumpTarget } from "./goto-line";
-import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { connectReason, nextStep, recordDisabled, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "./first-run";
+import { registerRecorderEnded } from "./pane-note";
 import { ExplainSession, explainCardModel, previewNote, type ExplainPreview, type ExplainResult } from "./explain";
 import { ExplainStepSession, explainStepCardModel, explainStepPreviewNote, type ExplainStepPreview, type ExplainStepResult } from "./explain-step";
 import { FixSession, REPLACE_NOTE, STALE_VERDICT_NOTE, canOfferReplace, fixCardModel, fixPreviewNote, enclosingTest, planReplace, rerunGate, rerunVerdict, againOffer, type FixAnswer, type FixPreview, type RerunTarget } from "./selector-fix";
@@ -23,7 +24,7 @@ import { askDiscard, initDiscardDialog } from "./discard-dialog";
 import { askSaveAsName, initSaveAsDialog } from "./save-as-dialog";
 import { connectFailureLine } from "./connect-failure";
 import { progressText, signalNote, waitingLine } from "./still-waiting";
-import { deviceHasNoSignal } from "./device-stream";
+import { deviceHasNoSignal, devicePaneNote, deviceRecordBlock } from "./device-stream";
 import { LintSession, toMarkers, type Problem } from "./lint-problems";
 import { initSendPanel } from "./send-panel";
 import { buildWiFiItem, type DocLike } from "./wifi-label";
@@ -65,6 +66,7 @@ import {
   InitialWorkspace,
   SetWorkspace,
   Lint,
+  CheckStepInsert,
   LintProblems,
   ListAIModels,
   ListDevices,
@@ -367,6 +369,9 @@ function firstRunInput(): FirstRunInput {
     running: runInProgress,
     listing,
     adbNote,
+    paneNote: connected ? devicePaneNote() : "",
+    recording,
+    recordBlocked: connected ? deviceRecordBlock() : "",
   };
 }
 
@@ -1365,10 +1370,10 @@ async function syncExportButtons(): Promise<void> {
 void syncExportButtons();
 
 function setExportEnabled(on: boolean): void {
-  for (const id of ["btn-export-json", "btn-export-junit"]) ($(id) as HTMLButtonElement).disabled = !on;
+  for (const id of ["btn-export-json", "btn-export-junit", "btn-export-html", "btn-export-html-detailed"]) ($(id) as HTMLButtonElement).disabled = !on;
 }
 
-async function exportResults(format: "json" | "junit"): Promise<void> {
+async function exportResults(format: "json" | "junit" | "html" | "html-detailed"): Promise<void> {
   setExportEnabled(false); // one save dialog at a time
   try {
     const out = await ExportRunResults(format);
@@ -1381,6 +1386,8 @@ async function exportResults(format: "json" | "junit"): Promise<void> {
 }
 $("btn-export-json").addEventListener("click", () => void exportResults("json"));
 $("btn-export-junit").addEventListener("click", () => void exportResults("junit"));
+$("btn-export-html").addEventListener("click", () => void exportResults("html"));
+$("btn-export-html-detailed").addEventListener("click", () => void exportResults("html-detailed"));
 
 // ---- Suggest a fix: one ProbeScript line for the failed step of the last run ------------
 
@@ -2101,7 +2108,9 @@ function updateRunButton() {
 
 function updateRecordButton() {
   const btn = $("btn-record") as HTMLButtonElement;
-  btn.disabled = !connected;
+  // A connection that cannot be recorded from Studio (a phone over HTTP) cannot start a recording, and the button says why; a recording that is going
+  // can always be stopped.
+  btn.disabled = recordDisabled(connected, recording, deviceRecordBlock());
   refreshFirstRun();
 }
 
@@ -2697,9 +2706,11 @@ async function gotoFailingLine(target: JumpTarget): Promise<void> {
 // ---- Recorder -----------------------------------------------------------
 
 let recording = false;
+document.addEventListener("studio:pane", () => updateRecordButton()); // the device pane says when a click no longer reaches the app
 
 function setRecording(active: boolean) {
   recording = active;
+  refreshFirstRun(); // the line under the toolbar says what a pane that does not send clicks means for a recording
   const btn = $("btn-record") as HTMLButtonElement;
   const icon = btn.querySelector(".btn-record-icon") as HTMLElement;
   const label = btn.querySelector(".btn-label") as HTMLElement;
@@ -2740,20 +2751,70 @@ onElementSelected((selector) => {
   selectedSelector = selector;
   for (const [btn] of insertButtons) btn.disabled = selector === null;
 });
+/**
+ * Writes one step at the editor cursor (see planInsert for where it goes). Nothing is written, and the sentence says why, when the
+ * editor is read-only, the cursor is not inside a test, a recipe or a hook (a step there would be dropped by ProbeScript without an error), or the file
+ * with the step is not the file before plus exactly that step: the parser says so (CheckStepInsert compares every other step and the body it is in, not a
+ * count; which body the new step goes into is planInsert's decision, the check does not judge it), like Save as step checks Lint. See checkedInsert.
+ */
+async function insertStepAtCursor(step: string | undefined): Promise<boolean> {
+  if (step === undefined) return false;
+  if (editor.getOption(monaco.editor.EditorOption.readOnly)) {
+    toast("Nothing was inserted: the file is read-only.", "error", 3500);
+    return false;
+  }
+  const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
+  // The lines without their line ends, and the file's line end: a "\r\n" file is checked, and written, with "\r\n".
+  const res = await checkedInsert(step, model.getLinesContent(), pos.lineNumber - 1, model.getEOL(), CheckStepInsert);
+  if ("reason" in res) {
+    toast(res.reason, "error", 4500);
+    return false;
+  }
+  if (model.getValue() !== res.before) {
+    toast("Nothing was inserted: the file changed while it was checked. Try again.", "error", 3500);
+    return false;
+  }
+  editor.executeEdits("device-view", [{ range: new monaco.Range(res.line + 1, res.column + 1, res.line + 1, res.column + 1 + res.replace), text: res.text }]);
+  editor.focus();
+  return true;
+}
+
 for (const [btn, verb] of insertButtons) {
   btn.addEventListener("click", () => {
     if (selectedSelector === null) return;
-    const pos = editor.getPosition() ?? { lineNumber: model.getLineCount(), column: 1 };
-    const plan = planStepInsert(verb, model.getLineContent(pos.lineNumber), selectedSelector);
-    if (!plan) {
+    const step = buildStep({ form: verb, selector: selectedSelector });
+    if (step === undefined) {
       toast(`That element cannot be written as a ${verb} step.`, "error", 3000);
       return;
     }
-    const col = plan.column + 1;
-    editor.executeEdits("device-view", [{ range: new monaco.Range(pos.lineNumber, col, pos.lineNumber, col), text: plan.text }]);
-    editor.focus();
+    void insertStepAtCursor(step);
   });
 }
+
+// "+ more": the other step forms for the last Alt+click, each listed as the exact line it inserts.
+const insertMore = $("insert-more") as HTMLSelectElement;
+function fillInsertMore(offers: string[]): void {
+  insertMore.replaceChildren();
+  const head = document.createElement("option");
+  head.value = "";
+  head.textContent = "+ more";
+  insertMore.append(head);
+  for (const step of offers) {
+    const o = document.createElement("option");
+    o.value = step;
+    o.textContent = step;
+    insertMore.append(o);
+  }
+  insertMore.disabled = offers.length === 0;
+}
+fillInsertMore([]);
+onStepTarget((t) => fillInsertMore(t ? offersFor(t) : []));
+insertMore.addEventListener("change", () => {
+  const step = insertMore.value;
+  insertMore.value = "";
+  if (step === "") return;
+  void insertStepAtCursor(step);
+});
 
 // Screen-aware suggestions (FP-270): after `tap`, `see` and the other steps that take a selector, the editor offers the texts and keys that are on
 // the connected app's screen. The screen is read when a list opens (not by a timer) and kept for a moment; nothing is offered without a device.
@@ -2803,19 +2864,27 @@ $("btn-record").addEventListener("click", async () => {
       toast(`Recording failed: ${enrichError(err)}`, "error");
     }
   } else {
-    try {
-      const script = await StopRecording();
-      if (script && script.trim()) {
-        // the header the recording started with stays: the steps go under its test block
-        model.setValue(recordedScript(recordingHead, script));
-      }
-    } catch (err) {
-      toast(`Stop failed: ${enrichError(err)}`, "error");
-    } finally {
-      setRecording(false);
-    }
+    await finishRecording();
   }
 });
+
+// finishRecording asks Studio for the recorded steps and puts them in the editor: the person's Stop, and a recording Studio ended (the event below).
+async function finishRecording(): Promise<void> {
+  try {
+    const script = await StopRecording();
+    if (script && script.trim()) {
+      // the header the recording started with stays: the steps go under its test block
+      model.setValue(recordedScript(recordingHead, script));
+    }
+  } catch (err) {
+    toast(`Stop failed: ${enrichError(err)}`, "error");
+  } finally {
+    setRecording(false);
+  }
+}
+
+// A recording that cannot go on (the app's connection was lost, or a restart moved it to HTTP): what was recorded is kept and the person is told, in words.
+registerRecorderEnded(EventsOn, () => recording, { finish: finishRecording, say: (message) => toast(message, "info", 8000) });
 
 // ---- Boot ---------------------------------------------------------------
 

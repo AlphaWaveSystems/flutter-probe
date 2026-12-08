@@ -1,0 +1,5 @@
+Analyzing lib...
+   error • Undefined name 'widgetFamily' • lib/src/executor.dart:40:12 • undefined_identifier
+   info • Use of deprecated member 'ButtonBar' • lib/src/finder.dart:22:9 • deprecated_member_use
+
+2 issues found.

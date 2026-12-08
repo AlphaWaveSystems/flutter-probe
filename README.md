@@ -689,7 +689,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `shutdown_device` | Shut down an iOS simulator (provide udid) or an Android emulator (provide serial). |
 | `set_device_setting` | Change an OS setting of one named emulator or simulator: appearance (dark mode), font_scale, locale (app language, needs app), orientation (Android; on an iOS simulator it turns the Simulator window, which needs the Simulator app open and the macOS Accessibility permission) or open_url (a deep link). |
 | `get_widget_tree` | Dump the live widget tree from the running Flutter app. |
-| `read_test` | Read the contents of a .probe test file. |
+| `read_test` | Read the contents of a file (a .probe test file). |
 | `write_test` | Create or overwrite a .probe test file. |
 | `run_script` | Execute an ad-hoc inline ProbeScript without creating a file. |
 | `run_tests` | Run FlutterProbe .probe test files against the connected Flutter app. |
@@ -697,7 +697,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `test_status` | Progress of a background run started with start_tests: state (running, passed, failed, cancelled), elapsed seconds, the last lines of output, and the exit code once it has finished. |
 | `test_result` | The full retained output and exit code of a finished background run (the last 1 MB of output; output_dropped_bytes says how much earlier output was cut). |
 | `cancel_tests` | Stop a background run started with start_tests. |
-| `list_files` | List all .probe test files in a directory. |
+| `list_files` | List the .probe test files under a directory (or one file), one path per line, sorted. |
 | `migrate_maestro` | Convert Maestro YAML flows to ProbeScript .probe files. |
 | `lint` | Validate .probe files without running them. |
 | `take_screenshot` | Capture the current screen of the running Flutter app and return the image. |

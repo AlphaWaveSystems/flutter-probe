@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { paneNote, recordingNote } from "../src/pane-note.ts";
 import { connectReason, nextStep, recordReason, runReason, saveReason, workspacePaneText, type FirstRunInput } from "../src/first-run.ts";
 
-const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "" };
+const ready: FirstRunInput = { loading: false, workspaceOpen: true, fileOpen: true, dirty: false, devicesLoaded: true, deviceCount: 1, bootedCount: 1, deviceSelected: true, deviceBooted: true, connected: false, running: false, listing: "files", adbNote: "", paneNote: "", recording: false, recordBlocked: "" };
 const at = (extra: Partial<FirstRunInput>): FirstRunInput => ({ ...ready, ...extra });
 
 describe("nextStep", () => {
@@ -95,5 +96,47 @@ describe("nextStep with the adb note", () => {
   it("leaves the other steps alone, and adds nothing when adb is found", () => {
     assert.doesNotMatch(nextStep(at({ deviceSelected: false, deviceBooted: false, adbNote: note })), /adb/);
     assert.doesNotMatch(nextStep(at({ deviceCount: 0, bootedCount: 0, deviceSelected: false, deviceBooted: false })), /adb/);
+  });
+});
+
+// FP-317: a pane that does not send clicks to the app says so at once, and says what that means for a recording.
+describe("the device pane's note", () => {
+  const view = { fallbackReason: "", viewMounted: true, status: "connected", input: true as boolean | null };
+  it("says nothing when clicks reach the app", () => {
+    assert.equal(paneNote(view), "");
+    assert.equal(paneNote({ ...view, input: null }), "", "before the hub has said what the agent can do");
+    assert.equal(paneNote({ fallbackReason: "", viewMounted: false, status: "", input: null }), "", "the old pane turned off with PROBE_STUDIO_DEVICE_VIEW=0: no message, the person chose it");
+  });
+  it("gives the reason Studio gave for a connection that cannot be clicked", () => {
+    assert.equal(paneNote({ ...view, fallbackReason: "A phone over HTTP.", viewMounted: false }), "A phone over HTTP.");
+  });
+  it("says it when another window took the view over, and when the view lost its connection", () => {
+    assert.match(paneNote({ ...view, status: "taken" }), /Another window took the device view over.*Reconnect/);
+    for (const status of ["reconnecting", "closed", "error"]) assert.match(paneNote({ ...view, status }), /lost its connection/, status);
+  });
+  it("says the view is connecting, and not that it lost anything, while it connects (also on a mount during a reconnect)", () => {
+    const text = paneNote({ ...view, status: "connecting" });
+    assert.match(text, /^The device view is connecting: clicks here are not sent to the app until it is up\.$/);
+    assert.doesNotMatch(text, /lost its connection/);
+  });
+  it("says it when the agent is too old to take clicks", () => {
+    assert.match(paneNote({ ...view, input: false }), /older than 0\.26\.0.*Update the agent/);
+  });
+  it("a taken-over view says so before the agent's age", () => {
+    assert.match(paneNote({ ...view, status: "taken", input: false }), /took the device view over/);
+  });
+  it("the strip shows it once connected, ahead of the first-run steps, and says what it means for a recording", () => {
+    const note = "This pane only shows the device.";
+    assert.equal(nextStep(at({ connected: true, paneNote: note })), note);
+    assert.equal(nextStep(at({ connected: true, fileOpen: false, paneNote: note })), note, "even with no file open");
+    assert.equal(nextStep(at({ connected: true, paneNote: note, recording: true })), recordingNote(note));
+    assert.match(recordingNote(note), /Recording:.*Clicks in this pane are not recorded; taps made on the device itself are recorded while the app's connection is up\./);
+    assert.equal(nextStep(at({ connected: false, paneNote: note })), nextStep(at({ connected: false })), "not connected: no pane, no note");
+    assert.equal(nextStep(at({ connected: true, paneNote: "" })), "");
+  });
+  it("Record is disabled with the reason when the connection cannot be recorded", () => {
+    assert.equal(recordReason(at({ connected: true, recordBlocked: "A phone over HTTP cannot be recorded here." })), "A phone over HTTP cannot be recorded here.");
+    assert.equal(recordReason(at({ connected: true, recordBlocked: "" })), "");
+    assert.equal(recordReason(at({ connected: false, recordBlocked: "x" })), "Connect a device first.");
   });
 });

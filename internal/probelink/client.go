@@ -113,14 +113,16 @@ func (opts DialOptions) trace(format string, args ...any) {
 
 // Client is a ProbeLink WebSocket client connecting to the ProbeAgent.
 type Client struct {
-	conn     *websocket.Conn
-	mu       sync.Mutex
-	pending  map[uint64]chan Response
-	token    string
-	addr     string
-	done     chan struct{} // signals ping loop to stop
-	closed   bool
-	OnNotify func(method string, params json.RawMessage)
+	conn    *websocket.Conn
+	mu      sync.Mutex
+	pending map[uint64]chan Response
+	token   string
+	addr    string
+	done    chan struct{} // signals ping loop to stop
+	closed  bool
+	// onNotify is the handler of the agent's notifications; set it with SetOnNotify. It is guarded by mu: the read loop takes it once for each
+	// notification, so a handler that is taken off while a notification arrives is called or not, never half-written.
+	onNotify func(method string, params json.RawMessage)
 	// handshake is what the agent reported at connect; DeviceAction checks it before a press_key. Guarded by mu.
 	handshake *HandshakeResult
 }
@@ -374,6 +376,24 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
+// Done is closed when the connection ends, whoever ended it: Close, or a read that failed (the app was killed, the cable was pulled, the
+// network dropped). A caller that has to react to the loss of the connection waits on it instead of asking Connected again and again.
+func (c *Client) Done() <-chan struct{} { return c.done }
+
+// SetOnNotify sets the handler of the agent's notifications (nil takes it off). It is safe to call while the connection is reading.
+func (c *Client) SetOnNotify(h func(method string, params json.RawMessage)) {
+	c.mu.Lock()
+	c.onNotify = h
+	c.mu.Unlock()
+}
+
+// NotifyHandler is the handler set with SetOnNotify, or nil.
+func (c *Client) NotifyHandler() func(method string, params json.RawMessage) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.onNotify
+}
+
 // Connected returns true if the client has not been closed.
 func (c *Client) Connected() bool {
 	c.mu.Lock()
@@ -536,8 +556,11 @@ func (c *Client) readLoop() {
 		// Try notification
 		var notif Notification
 		if err := json.Unmarshal(msg, &notif); err == nil && notif.Method != "" {
-			if c.OnNotify != nil {
-				c.OnNotify(notif.Method, notif.Params)
+			c.mu.Lock()
+			h := c.onNotify
+			c.mu.Unlock()
+			if h != nil {
+				h(notif.Method, notif.Params)
 			}
 		}
 	}

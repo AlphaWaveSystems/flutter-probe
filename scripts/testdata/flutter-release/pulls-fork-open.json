@@ -1,0 +1,16 @@
+[
+  {
+    "number": 1111,
+    "state": "open",
+    "created_at": "2026-12-07T09:00:00Z",
+    "head": {
+      "ref": "release/flutter-3.50.2",
+      "repo": {
+        "full_name": "someone-else/flutter-probe"
+      }
+    },
+    "base": {
+      "ref": "main"
+    }
+  }
+]

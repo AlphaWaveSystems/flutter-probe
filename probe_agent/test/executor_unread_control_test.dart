@@ -46,6 +46,44 @@ class Radio<T> extends StatelessWidget {
   Widget build(BuildContext context) => Text('$value');
 }
 
+// Lookalikes of the other controls `is enabled` reads (issue #852, the controls read since FP-326's follow-up). Each is a stand-in with the framework's
+// name and none of its type: a disabled one must not pass `is enabled`.
+class RadioListTile<T> extends StatelessWidget {
+  const RadioListTile({super.key, required this.value});
+  final T value;
+  @override
+  Widget build(BuildContext context) => Text('tile $value');
+}
+
+class CupertinoRadio<T> extends StatelessWidget {
+  const CupertinoRadio({super.key, required this.value});
+  final T value;
+  @override
+  Widget build(BuildContext context) => Text('cr $value');
+}
+
+class CupertinoCheckbox extends StatelessWidget {
+  const CupertinoCheckbox({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool?>? onChanged;
+  @override
+  Widget build(BuildContext context) => GestureDetector(onTap: () => onChanged?.call(!value), child: Text(value ? '[x]' : '[ ]'));
+}
+
+class CupertinoTextField extends StatelessWidget {
+  const CupertinoTextField({super.key, this.enabled = true});
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => Text(enabled ? 'field' : 'field (off)');
+}
+
+class DropdownButtonFormField<T> extends StatelessWidget {
+  const DropdownButtonFormField({super.key, required this.onChanged});
+  final ValueChanged<T?>? onChanged;
+  @override
+  Widget build(BuildContext context) => const Text('dropdown');
+}
+
 // A lookalike that builds its child directly, so the number of elements between it and the target is exact (the 40-ancestor bound).
 class FilledButton extends StatelessWidget {
   const FilledButton({super.key, required this.onPressed, required this.child});
@@ -254,5 +292,31 @@ void main() {
     expect(await _see('w_fm', 'enabled'), isNull,
         reason:
             'the framework button is the control below; a lookalike inside it is not');
+  });
+
+  // The seven controls that `is enabled` reads since the follow-up of FP-326 (and CupertinoRadio): each name is in the table the refusal uses, so a
+  // control of another library with that name refuses, by its id, below a wrapper, and negated, and a framework one is read.
+  testWidgets('a disabled lookalike of each control read since the follow-up refuses is enabled and is disabled, also negated and below a wrapper',
+      (tester) async {
+    await _pump(tester, [
+      const Radio<int>(key: ValueKey('l_Radio'), value: 1),
+      const RadioListTile<int>(key: ValueKey('l_RadioListTile'), value: 1),
+      const CupertinoRadio<int>(key: ValueKey('l_CupertinoRadio'), value: 1),
+      const CupertinoSwitch(key: ValueKey('l_CupertinoSwitch'), value: false, onChanged: null),
+      const CupertinoCheckbox(key: ValueKey('l_CupertinoCheckbox'), value: false, onChanged: null),
+      const CupertinoTextField(key: ValueKey('l_CupertinoTextField'), enabled: false),
+      const DropdownButtonFormField<int>(key: ValueKey('l_DropdownButtonFormField'), onChanged: null),
+      const SizedBox(key: ValueKey('w_Radio'), child: Radio<int>(value: 1)),
+    ]);
+    for (final name in ['Radio', 'RadioListTile', 'CupertinoRadio', 'CupertinoSwitch', 'CupertinoCheckbox', 'CupertinoTextField', 'DropdownButtonFormField']) {
+      for (final check in ['enabled', 'disabled']) {
+        final message = await _see('l_$name', check);
+        expect(message, contains('cannot be evaluated'), reason: '$name is $check');
+        expect(message, contains('the target is a'), reason: name);
+        expect(message, contains(name), reason: name);
+        expect(await _see('l_$name', check, negated: true), contains('cannot be evaluated'), reason: "don't see $name is $check must not pass");
+      }
+    }
+    expect(await _see('w_Radio', 'disabled'), contains('the target holds a Radio'));
   });
 }

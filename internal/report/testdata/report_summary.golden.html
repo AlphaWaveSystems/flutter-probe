@@ -118,7 +118,7 @@ function render(results) {
     const src = r.source && !r.passed ? '<div class="error-msg">at '+escHtml(r.source)+'</div>' : '';
     const err = r.error ? '<div class="error-msg">'+escHtml(r.error)+'</div>'+src : '';
     const crashHtml = r.crash && !r.passed ? '<div class="error-msg">'+escHtml(r.crash)+'</div>' : '';
-    const filesHtml = (r.files||[]).map(f => '<div class="error-msg"><a href="'+encodeURI(f)+'">'+escHtml(f)+'</a></div>').join('');
+    const filesHtml = (r.files||[]).map((f, i) => '<div class="error-msg"><a href="'+escHtml((r.file_hrefs||[])[i]||'')+'">'+escHtml(f)+'</a></div>').join('');
     const frameNotesHtml = (r.frame_notes||[]).map(n => '<div class="frame-note">'+escHtml(n)+'</div>').join('');
     const shotsHtml = shots ? '<div class="shots">'+shots+'</div>'+frameNotesHtml : '';
     const stepsHtml = (DETAILED && (r.steps||[]).length) ? renderSteps(r) : '';
