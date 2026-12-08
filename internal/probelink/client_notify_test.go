@@ -105,3 +105,42 @@ func TestNotifyHandlerIsWhatSetOnNotifySet(t *testing.T) {
 		t.Error("SetOnNotify(nil) did not take it off")
 	}
 }
+
+// A handler may call the client (a recording that ends takes its own handler off, and asks Connected): the read loop must not hold the client's lock
+// while it calls the handler, or that call waits for a lock its own goroutine holds.
+func TestAHandlerCanCallTheClientWhileItRuns(t *testing.T) {
+	port := notifyServer(t, 300)
+	c, err := DialWithOptions(context.Background(), DialOptions{Host: "127.0.0.1", Port: port, DialTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// With a read loop stuck inside the client's lock, Close would wait for it too: do not let the test hang on its own cleanup.
+		closed := make(chan struct{})
+		go func() { _ = c.Close(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(time.Second):
+		}
+	})
+	answered := make(chan bool, 1)
+	c.SetOnNotify(func(string, json.RawMessage) {
+		connected := c.Connected() // takes the client's lock
+		c.SetOnNotify(nil)         // and again, as a recording that ends does
+		select {
+		case answered <- connected:
+		default:
+		}
+	})
+	select {
+	case connected := <-answered:
+		if !connected {
+			t.Error("Connected said the client was closed from inside the handler")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a handler that calls the client did not return: the read loop holds the client's lock while it calls the handler")
+	}
+	if c.NotifyHandler() != nil {
+		t.Error("the handler took itself off and is still set")
+	}
+}
