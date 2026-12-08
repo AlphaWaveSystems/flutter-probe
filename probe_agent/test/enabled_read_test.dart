@@ -7,7 +7,7 @@ import 'package:flutter_probe_agent/src/executor.dart';
 import 'package:flutter_probe_agent/src/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// `see #x is enabled` / `is disabled` on the seven widgets they used to read as enabled when they were not (listed in docs/compat/MATRIX.md, "Field
+// `see #x is enabled` / `is disabled` on the seven widgets (and CupertinoRadio, found in review) they used to read as enabled when they were not (listed in docs/compat/MATRIX.md, "Field
 // checks"): a DropdownButtonFormField with no onChanged, a Radio and a RadioListTile with no onChanged, a CupertinoTextField with enabled: false, a
 // CupertinoSwitch and a CupertinoCheckbox with no onChanged, and a TextField disabled through InputDecoration(enabled: false). Each is checked disabled
 // and enabled, so a reader that says "enabled" for everything, or "disabled" for everything, fails.
@@ -84,6 +84,27 @@ void main() {
         ]));
     await _expectState(tester, _id('rOff'), disabled: true);
     await _expectState(tester, _id('rOn'), disabled: false);
+  });
+
+  testWidgets(
+      'a CupertinoRadio with no onChanged is disabled, one with an onChanged is enabled',
+      (tester) async {
+    await _show(
+        tester,
+        Column(children: [
+          const CupertinoRadio<int>(
+              key: ValueKey('crOff'),
+              value: 1,
+              groupValue: 0,
+              onChanged: null),
+          CupertinoRadio<int>(
+              key: const ValueKey('crOn'),
+              value: 1,
+              groupValue: 0,
+              onChanged: (_) {}),
+        ]));
+    await _expectState(tester, _id('crOff'), disabled: true);
+    await _expectState(tester, _id('crOn'), disabled: false);
   });
 
   testWidgets(
@@ -211,5 +232,7 @@ void main() {
     await _expectState(tester, _id('wDec'), disabled: true);
     final mixed = await _see(tester, _id('wMixed'), 'disabled');
     expect(mixed['error'].toString(), contains('disagree'));
+    // the message names each control with the state it really has (the read the answer uses), not the widget's own look: a radio without onChanged is disabled
+    expect(mixed['error'].toString(), contains('holds 2 controls that disagree (Radio (disabled), Radio (enabled))'));
   });
 }

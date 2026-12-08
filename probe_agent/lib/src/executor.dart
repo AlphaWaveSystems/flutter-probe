@@ -2626,8 +2626,15 @@ class ProbeExecutor {
     'IconButton': (w) => w is IconButton,
     'FloatingActionButton': (w) => w is FloatingActionButton,
     'TextField': (w) => w is TextField,
+    'CupertinoTextField': (w) => w is CupertinoTextField,
     'Switch': (w) => w is Switch,
+    'CupertinoSwitch': (w) => w is CupertinoSwitch,
     'Checkbox': (w) => w is Checkbox,
+    'CupertinoCheckbox': (w) => w is CupertinoCheckbox,
+    'Radio': (w) => w is Radio,
+    'CupertinoRadio': (w) => w is CupertinoRadio,
+    'RadioListTile': (w) => w is RadioListTile,
+    'DropdownButtonFormField': (w) => w is DropdownButtonFormField,
   };
   static final Map<String, bool Function(Widget)> _checkedReadNames = {
     'Checkbox': (w) => w is Checkbox,
