@@ -22,6 +22,17 @@ var annotationDocs = []string{
 	"website/src/content/docs/probescript/annotations.md",
 }
 
+// pinDocs are the pages whose install snippets are checked: the annotation docs and the agent's README.
+var pinDocs = append([]string{"probe_agent/README.md"}, annotationDocs...)
+
+// packageReadmes ship inside their package, so pub.dev shows each of them for that very version: they name the version they ship with, with no allowance.
+// Every other page is served from the repository or the website and may keep what pub.dev has until the new version is published.
+var packageReadmes = map[string]bool{
+	"probe_agent/README.md":      true,
+	"probe_annotation/README.md": true,
+	"probe_gen/README.md":        true,
+}
+
 var (
 	concreteClass = regexp.MustCompile(`(?m)^class \w+ extends \w+`)
 	countClaim    = regexp.MustCompile(`\b(\d+) (step|selector) classes\b`)
@@ -76,7 +87,7 @@ func TestAnnotationDocsCountsAndPinsMatchSources(t *testing.T) {
 	}
 
 	claims := 0
-	for _, doc := range annotationDocs {
+	for _, doc := range pinDocs {
 		text := readRepoFile(t, doc)
 		for _, m := range countClaim.FindAllStringSubmatch(text, -1) {
 			claims++
@@ -86,8 +97,8 @@ func TestAnnotationDocsCountsAndPinsMatchSources(t *testing.T) {
 		}
 		for _, m := range pinClaim.FindAllStringSubmatch(text, -1) {
 			claims++
-			if !slices.Contains(allowed[m[1]], m[2]) {
-				t.Errorf("%s pins %s ^%s; %s has version %s (allowed: %v)", doc, m[1], m[2], pubspecs[m[1]], versions[m[1]], allowed[m[1]])
+			if !pinAllowedIn(doc, m[2], versions[m[1]], allowed[m[1]]) {
+				t.Errorf("%s pins %s ^%s; %s has version %s (allowed there: %v)", doc, m[1], m[2], pubspecs[m[1]], versions[m[1]], pinsAllowedIn(doc, versions[m[1]], allowed[m[1]]))
 			}
 		}
 		if loc := staleClaim.FindString(text); loc != "" {
@@ -109,6 +120,57 @@ func TestAnnotationDocsKeepTheCheckedClaims(t *testing.T) {
 		}
 		if !pinClaim.MatchString(text) {
 			t.Errorf("%s no longer has an install snippet", doc)
+		}
+	}
+}
+
+// pinsAllowedIn is what the install snippet of a package may name on a page: the version of the package's pubspec alone in a package README, and in any
+// other page what allowedPins says.
+func pinsAllowedIn(doc, pubspecVersion string, allowed []string) []string {
+	if packageReadmes[doc] {
+		return []string{pubspecVersion}
+	}
+	return allowed
+}
+
+func pinAllowedIn(doc, pin, pubspecVersion string, allowed []string) bool {
+	return slices.Contains(pinsAllowedIn(doc, pubspecVersion, allowed), pin)
+}
+
+// A package README that is not checked, or that lost its install snippet, would stay at an old version unnoticed.
+func TestEveryPackageReadmeIsCheckedAndHasASnippet(t *testing.T) {
+	for doc := range packageReadmes {
+		if !slices.Contains(pinDocs, doc) {
+			t.Errorf("%s is not among the pages whose install snippets are checked", doc)
+		}
+		if !pinClaim.MatchString(readRepoFile(t, doc)) {
+			t.Errorf("%s has no install snippet naming its package version", doc)
+		}
+	}
+}
+
+func TestPackageReadmesNameTheirOwnVersionAndOtherPagesMayLag(t *testing.T) {
+	// 0.35.0 is the pubspec version; the changelog's release before it is 0.34.0 (agent) or 0.9.9 (the generator packages).
+	agent := allowedPins("0.35.0", "## 0.35.0 - 2026-12-08\n## 0.34.0 - 2026-12-05\n")
+	gen := allowedPins("0.35.0", "## 0.35.0 - 2026-12-08\n## 0.9.9 - 2026-05-13\n")
+	for _, c := range []struct {
+		name, doc, pkg, pin string
+		allowed             []string
+		want                bool
+	}{
+		{"agent README at its own version", "probe_agent/README.md", "flutter_probe_agent", "0.35.0", agent, true},
+		{"agent README at the previous version", "probe_agent/README.md", "flutter_probe_agent", "0.34.0", agent, false},
+		{"annotation README at the previous version", "probe_annotation/README.md", "flutter_probe_annotation", "0.9.9", gen, false},
+		{"annotation README names the agent at the previous version", "probe_annotation/README.md", "flutter_probe_agent", "0.34.0", agent, false},
+		{"gen README at its own version", "probe_gen/README.md", "flutter_probe_gen", "0.35.0", gen, true},
+		{"gen README at the previous version", "probe_gen/README.md", "flutter_probe_gen", "0.9.9", gen, false},
+		{"website page at the previous version", "website/src/content/docs/probescript/annotations.md", "flutter_probe_annotation", "0.9.9", gen, true},
+		{"website page, agent at the previous version", "website/src/content/docs/tools/agent.md", "flutter_probe_agent", "0.34.0", agent, true},
+		{"website page, agent two releases back", "website/src/content/docs/tools/agent.md", "flutter_probe_agent", "0.33.0", agent, false},
+		{"root README ahead of the pubspec", "README.md", "flutter_probe_gen", "0.36.0", gen, false},
+	} {
+		if got := pinAllowedIn(c.doc, c.pin, "0.35.0", c.allowed); got != c.want {
+			t.Errorf("%s: allowed = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

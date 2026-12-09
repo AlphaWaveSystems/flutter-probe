@@ -18,17 +18,24 @@ widgets' keys or text, so a wrong id still fails when the test runs, unless the 
 
 ## Install
 
+```bash
+flutter pub add flutter_probe_annotation flutter_probe_agent
+flutter pub add dev:flutter_probe_gen dev:build_runner
+```
+
+This adds the newest versions published on pub.dev. The same lines written by hand in `pubspec.yaml`:
+
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.9
-  flutter_probe_agent: ^0.34.0
+  flutter_probe_annotation: ^0.35.0
+  flutter_probe_agent: ^0.35.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.9
+  flutter_probe_gen: ^0.35.0
   build_runner: ^2.15.0
 ```
 
-Everything below that 0.9.9 does not have arrives with 0.35.0 of both packages (this package takes the version of the CLI release in which it changes; a 0.10.0 was never published). The install lines above name what pub.dev serves until 0.35.0 is on it. Once it is, use `^0.35.0` for both (`^0.9.9` allows 0.9.x only and does not take 0.35.0): `flutter_probe_annotation` and `flutter_probe_gen` move together, and so does the `flutter_probe_agent` line (`^0.35.0`).
+Upgrading from 0.9.x: `^0.9.9` allows 0.9.x only and does not take 0.35.0, so change both package lines to `^0.35.0` (`flutter_probe_annotation` and `flutter_probe_gen` move together).
 
 ## Use
 

@@ -175,10 +175,8 @@ whose version equals the CLI's can be published from that tag; 0.9.9 came out of
 is set on the Admin tab of either package on pub.dev, so this page assumes `v{{version}}` and does not know it. It is to be confirmed there before the
 first publish; until a publish has gone through on the tag, it is unproven.
 
-Install snippets of the two packages follow the rule for the agent (**Install snippets** below): they name what pub.dev has until the new versions are
-published (`^0.9.9` today), and `scripts/docs_annotations_test.go` accepts the pubspec version or the release before it in the package's CHANGELOG, for
-all three packages. A page that describes what 0.9.9 does not have says so (the features arrive with 0.35.0). After pub.dev shows agent, annotation and gen
-at 0.35.0, a follow-up PR moves every snippet to `^0.35.0`.
+Install snippets follow the split described under **Install snippets** below, for all three packages: the README of a package names the version it ships with,
+and every other page names what pub.dev has until the new versions are published.
 
 Greps that find what a bump misses (run them with the **previous** version `P`, and fix every hit that is not history or test data):
 
@@ -194,6 +192,16 @@ git grep -n "flutter_probe_agent: *\^0" -- README.md website probe_agent/README.
   never published, and the pages said `^0.27.0` while pub.dev had 0.26.1. Until the publish succeeds the snippets keep the version that is on
   pub.dev. The install guide leads with `flutter pub add dev:flutter_probe_agent`, which always resolves to what pub.dev has. Historic blog
   posts are left alone.
+  **The split:** the same rule holds for `flutter_probe_annotation` and `flutter_probe_gen` (the snippets name what pub.dev has, `^0.9.9` until their
+  first publish after it), with one exception: **the README of a package names the version it ships with** (`probe_agent/README.md`,
+  `probe_annotation/README.md`, `probe_gen/README.md`: `^X.Y.Z` of this release, for all three packages wherever they name them). pub.dev shows that file
+  for that very version, and a developer who opens the 0.35.0 page must not read `^0.9.9` or `^0.34.0`. The cost is that the GitHub copy of those
+  READMEs is ahead of pub.dev from the merge of the release PR until the publish of the tag, which is why the release PR merges only when the tag
+  follows. Every other page (the root README, the wiki, the website) is served from the repository or the website and keeps what pub.dev has until the
+  publish; each leads with the version-free command (`flutter pub add ...`), which is right before and after the publish. After pub.dev shows agent,
+  annotation and gen at the new version, a follow-up PR moves those pages to `^X.Y.Z`. `scripts/docs_annotations_test.go` checks it: a package README
+  must equal the pubspec version of the package it names (no allowance), and the other pages may also name the release before it in that package's
+  CHANGELOG (for annotation and gen, 0.9.9).
 - **CI recipe pins.** The GitHub Actions page, the Android tutorial, `actions/probe-test` (README, action input and examples) and `docs/ci-examples/*.yml` pin a CLI release (`releases/download/vX.Y.Z/`, `version: 'X.Y.Z'`, `probe_version`). `go test ./scripts/ -run TestCIRecipePins` fails when one is not the current minor of `VERSION` or is newer than it. Set them to the new release in the release PR; these are the recipes that are not yet verified on a hosted runner, so keep their "untested on a hosted runner" notice until a recorded run is linked.
 - **Canary and tag examples** in `docs/ops/release-pipeline.md` and `.github/workflows/dogfood-gate.yml` use the current `X.Y.Z-next.N`; the
   install guide ("Try a canary build") uses the placeholder `vX.Y.Z-next.N`, so it needs no change.

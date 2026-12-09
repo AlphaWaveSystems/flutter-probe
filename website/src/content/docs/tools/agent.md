@@ -17,6 +17,12 @@ sign-in sheet): those are handled by [System dialogs](/tools/system-dialogs/).
 
 ## Add it to your app
 
+```bash
+flutter pub add flutter_probe_agent
+```
+
+This adds the newest version pub.dev has. Written by hand in `pubspec.yaml`, the line is:
+
 ```yaml
 # pubspec.yaml
 dependencies:

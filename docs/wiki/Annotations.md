@@ -31,6 +31,13 @@ tests. Annotations:
 
 ## Install
 
+```bash
+flutter pub add flutter_probe_annotation flutter_probe_agent
+flutter pub add dev:flutter_probe_gen dev:build_runner
+```
+
+These add the newest versions pub.dev has. Written by hand in `pubspec.yaml`, the lines are:
+
 ```yaml
 # pubspec.yaml
 dependencies:

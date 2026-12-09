@@ -557,7 +557,14 @@ Co-locate `.probe` tests with the Flutter widgets they exercise. Two Dart packag
 - **`flutter_probe_annotation`** — `@ProbeSuite`, `@ProbeTest`, `@ProbeRecipe`, `@ProbeCompositeTest` decorators plus a step DSL of 117 step classes and 12 selector classes (hooks, loops, conditionals, recipes, examples, multi-device composite tests).
 - **`flutter_probe_gen`** — a `build_runner` builder that reads the annotations and emits matching `.probe` files into `tests/generated/`.
 
-Add to your Flutter app's `pubspec.yaml`:
+Add the packages to your Flutter app:
+
+```bash
+flutter pub add flutter_probe_annotation flutter_probe_agent
+flutter pub add dev:flutter_probe_gen dev:build_runner
+```
+
+These add the newest versions pub.dev has. Written by hand in `pubspec.yaml`, the lines are:
 
 ```yaml
 dependencies:
