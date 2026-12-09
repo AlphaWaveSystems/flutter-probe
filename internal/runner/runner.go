@@ -72,6 +72,12 @@ type TestResult struct {
 	StepsDropped int
 	// Analysis is the AI review of the screens of a passing test, set only by `probe test --analyze`. Advisory: it never changes Passed.
 	Analysis []ScreenAnalysis
+	// Pulled says which kept file each copied path of Artifacts became when PullArtifacts copied it: the path the run recorded (an on-device path, which the
+	// steps of the test also record) to the path of the copy. It is nil for a result PullArtifacts did not handle (a cloud run, a result read from a
+	// report file or loaded by Studio) and set, empty when nothing was copied, for one it did. A path the run recorded that is neither in it nor
+	// in Artifacts was not kept. A file that PullArtifacts leaves in place (a crash file, a video in the run's folders) is in Artifacts as it was and is
+	// not recorded here: it is its own path. It is never serialized.
+	Pulled map[string]string `json:"-"`
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and
@@ -1030,6 +1036,7 @@ func PullArtifacts(ctx context.Context, results []TestResult, dc *DeviceContext,
 		// the agent named is kept.
 		for i := range results {
 			results[i].Artifacts = withCrashArtifacts(nil, results[i].Crash) // the crash files are the runner's own, written on the host
+			results[i].Pulled = map[string]string{}
 		}
 		return
 	}
@@ -1042,6 +1049,7 @@ func PullArtifacts(ctx context.Context, results []TestResult, dc *DeviceContext,
 	}
 	for i := range results {
 		var localPaths []string
+		pulled := map[string]string{}
 		for _, remotePath := range results[i].Artifacts {
 			// The crash files of a failed test are written by the runner on the host (never named by the agent): they are listed as they are
 			if isCrashFile(results[i].Crash, remotePath) {
@@ -1106,15 +1114,16 @@ func PullArtifacts(ctx context.Context, results []TestResult, dc *DeviceContext,
 				}
 			}
 			if pullErr == nil {
-				absPath, _ := filepath.Abs(localPath)
-				if absPath != "" {
-					localPaths = append(localPaths, absPath)
-				} else {
-					localPaths = append(localPaths, localPath)
+				kept := localPath
+				if absPath, _ := filepath.Abs(localPath); absPath != "" {
+					kept = absPath
 				}
+				localPaths = append(localPaths, kept)
+				pulled[remotePath] = kept
 			}
 		}
 		results[i].Artifacts = localPaths
+		results[i].Pulled = pulled
 	}
 }
 

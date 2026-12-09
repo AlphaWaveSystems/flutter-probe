@@ -117,6 +117,154 @@ func TestReportSteps_ArtifactsAreOnlyTheKeptOnes(t *testing.T) {
 	}
 }
 
+// Two kept files of one name in different folders: a step that names one of them (by the path the test lists) shows that file, not the other. A step that names a
+// path the test does not list, by a file name that two kept files share, shows neither; by a file name only one kept file has, it still shows that file (the on-device
+// path of a file the run pulled).
+// A result with no record of what was pulled (a cloud run, a report file read back, a result Studio loaded) is matched by file name, and only when one kept
+// file has that name.
+func TestReportSteps_WithNoRecordTwoKeptFilesOfOneNameAreNotMixedUp(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a", "shot.png"), filepath.Join(dir, "b", "shot.png")
+	only := filepath.Join(dir, "c", "only.png")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{a, b, only},
+		Steps: []StepRecord{
+			{Description: "first", Status: StepPassed, Artifacts: []string{a}},
+			{Description: "second", Status: StepPassed, Artifacts: []string{b}},
+			{Description: "device path of an ambiguous name", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}},
+			{Description: "device path of a name one file has", Status: StepPassed, Artifacts: []string{"/data/local/tmp/only.png"}},
+		},
+	}
+	got := ReportSteps(res, dir)
+	want := [][]string{{filepath.Join("a", "shot.png")}, {filepath.Join("b", "shot.png")}, nil, {filepath.Join("c", "only.png")}}
+	for i, w := range want {
+		if !reflect.DeepEqual(got[i].Artifacts, w) {
+			t.Errorf("step %d artifacts = %v, want %v", i+1, got[i].Artifacts, w)
+		}
+	}
+}
+
+// The same file listed twice is one file, not two of one name: a device path of that name is that file.
+func TestReportSteps_TheSameFileListedTwiceIsNotAmbiguous(t *testing.T) {
+	dir := t.TempDir()
+	shot := filepath.Join(dir, "out", "shot.png")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{shot, shot},
+		Steps:     []StepRecord{{Description: "shot", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}}},
+	}
+	got := ReportSteps(res, dir)
+	if want := []string{filepath.Join("out", "shot.png")}; !reflect.DeepEqual(got[0].Artifacts, want) {
+		t.Errorf("step artifacts = %v, want %v", got[0].Artifacts, want)
+	}
+}
+
+// With the record of what was pulled, a step whose own file was not kept shows nothing, even when a kept file has the same name.
+func TestReportSteps_AStepWhoseFileWasNotPulledShowsNothing(t *testing.T) {
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "out", "shot.png")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{kept},
+		Pulled:    map[string]string{"/data/local/tmp/a/shot.png": kept},
+		Steps: []StepRecord{
+			{Description: "pulled", Status: StepPassed, Artifacts: []string{"/data/local/tmp/a/shot.png"}},
+			{Description: "not pulled", Status: StepPassed, Artifacts: []string{"/data/local/tmp/b/shot.png"}},
+		},
+	}
+	got := ReportSteps(res, dir)
+	if want := []string{filepath.Join("out", "shot.png")}; !reflect.DeepEqual(got[0].Artifacts, want) {
+		t.Errorf("step 1 artifacts = %v, want %v", got[0].Artifacts, want)
+	}
+	if len(got[1].Artifacts) != 0 {
+		t.Errorf("step 2 shows %v: its file was not pulled", got[1].Artifacts)
+	}
+}
+
+// With the record, two pulled files of one name are told apart by the path each step recorded.
+func TestReportSteps_PulledFilesOfOneNameEachStepShowsItsOwn(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a", "shot.png"), filepath.Join(dir, "b", "shot.png")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{a, b},
+		Pulled:    map[string]string{"/data/local/tmp/a/shot.png": a, "/data/local/tmp/b/shot.png": b},
+		Steps: []StepRecord{
+			{Description: "first", Status: StepPassed, Artifacts: []string{"/data/local/tmp/a/shot.png"}},
+			{Description: "second", Status: StepPassed, Artifacts: []string{"/data/local/tmp/b/shot.png"}},
+		},
+	}
+	got := ReportSteps(res, dir)
+	for i, w := range []string{filepath.Join("a", "shot.png"), filepath.Join("b", "shot.png")} {
+		if want := []string{w}; !reflect.DeepEqual(got[i].Artifacts, want) {
+			t.Errorf("step %d artifacts = %v, want %v", i+1, got[i].Artifacts, want)
+		}
+	}
+}
+
+// A path a step recorded that is itself one of the test's kept paths (a crash file, a video kept where it was, a cloud screenshot) is that file, record or not.
+func TestReportSteps_APathOfTheListIsThatFileWhateverTheRecordSays(t *testing.T) {
+	dir := t.TempDir()
+	video := filepath.Join(dir, "videos", "run.mp4")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{video},
+		Pulled:    map[string]string{},
+		Steps:     []StepRecord{{Description: "record", Status: StepPassed, Artifacts: []string{video}}},
+	}
+	if got, want := ReportSteps(res, dir)[0].Artifacts, []string{filepath.Join("videos", "run.mp4")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("step artifacts = %v, want %v", got, want)
+	}
+}
+
+// An empty record is a record: nothing was copied, so a device path shows nothing even though a kept file has its name. Only no record at all
+// (nil) falls back to the name.
+func TestReportSteps_AnEmptyRecordIsNotNoRecord(t *testing.T) {
+	dir := t.TempDir()
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{filepath.Join(dir, "out", "shot.png")},
+		Pulled:    map[string]string{},
+		Steps:     []StepRecord{{Description: "shot", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}}},
+	}
+	if got := ReportSteps(res, dir); len(got[0].Artifacts) != 0 {
+		t.Errorf("step shows %v: nothing was copied", got[0].Artifacts)
+	}
+	res.Pulled = nil
+	if got, want := ReportSteps(res, dir)[0].Artifacts, []string{filepath.Join("out", "shot.png")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with no record the step artifacts = %v, want %v", got, want)
+	}
+}
+
+// The record is never serialized, whatever encoder a caller points at a result.
+func TestTestResult_PulledIsNeverSerialized(t *testing.T) {
+	res := TestResult{TestName: "t", Pulled: map[string]string{"/data/local/tmp/shot.png": "/reports/screenshots/shot.png"}}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"Pulled", "/data/local/tmp/shot.png", "/reports/screenshots/shot.png"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("the JSON of a result contains %q: %s", bad, b)
+		}
+	}
+}
+
+// An entry of the record whose copy is not in the test's list is not shown (the list is what the report keeps).
+func TestReportSteps_ARecordedCopyThatIsNotKeptIsNotShown(t *testing.T) {
+	dir := t.TempDir()
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{filepath.Join(dir, "out", "other.png")},
+		Pulled:    map[string]string{"/data/local/tmp/shot.png": filepath.Join(dir, "out", "shot.png")},
+		Steps:     []StepRecord{{Description: "shot", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}}},
+	}
+	if got := ReportSteps(res, dir); len(got[0].Artifacts) != 0 {
+		t.Errorf("step shows %v: its copy is not in the test's list", got[0].Artifacts)
+	}
+}
+
 func TestParseFormat(t *testing.T) {
 	for _, c := range []struct {
 		in      string
