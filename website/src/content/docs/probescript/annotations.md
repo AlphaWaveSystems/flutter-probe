@@ -15,13 +15,15 @@ Selectors live in the same file as the widget that owns them, so a renamed butto
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_probe_annotation: ^0.10.0
+  flutter_probe_annotation: ^0.9.9
   flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.10.0
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
+
+The annotation and generator packages take the version of the FlutterProbe release in which they change, and 0.35.0 is the first after 0.9.9. The step classes, selectors and parameters described here that 0.9.9 does not have arrive with 0.35.0 of both packages, so the lines above name what pub.dev serves until 0.35.0 is published; once it is, use `^0.35.0` for `flutter_probe_annotation`, `flutter_probe_gen` and `flutter_probe_agent` (`^0.9.9` allows 0.9.x only).
 
 Run the builder once per change:
 
@@ -212,7 +214,7 @@ There are 117 step classes, each a `const` Dart class. Common ones:
 | `ClearKeychain()` / `BackgroundApp(seconds: 3)` / `ForegroundApp()` / `AddMedia('fixtures/photo.jpg')` | `clear keychain` / `background the app for 3 seconds` / `bring the app to the foreground` / `add media "fixtures/photo.jpg"` |
 | `ProbeSuite(uses: ['recipes/auth.probe'])` | `use "recipes/auth.probe"` at the top of the file |
 
-The steps above marked as added after 0.9.9 are in version 0.10.0 of both packages. Every production of the [grammar](/probescript/grammar/) has an annotation form
+The steps above marked as added after 0.9.9 arrive with version 0.35.0 of both packages. Every production of the [grammar](/probescript/grammar/) has an annotation form
 now (FP-242). The one thing the annotations cannot write is what the grammar does not make a step: use `RunDart` or a hand-written `.probe` file
 for anything a future grammar change adds before its class exists. A test keeps this honest: every statement production of the grammar is mapped
 to its step class in `probe_gen/test/grammar_annotation_map.txt` or listed, with the reason, in `probe_gen/test/grammar_exclusions.txt` (empty

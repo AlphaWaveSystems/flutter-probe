@@ -9,15 +9,15 @@ and emits matching `.probe` test files into `tests/generated/`.
 
 ```yaml
 dependencies:
-  flutter_probe_annotation: ^0.10.0
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_annotation: ^0.9.9
+  flutter_probe_agent: ^0.34.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.10.0
+  flutter_probe_gen: ^0.9.9
   build_runner: ^2.15.0
 ```
 
-Upgrading from 0.9.x: `^0.9.9` allows 0.9.x only and does not take 0.10.0, so change both lines to `^0.10.0` (`flutter_probe_annotation` and `flutter_probe_gen` move together).
+Everything below that 0.9.9 does not have arrives with 0.35.0 of both packages (this package takes the version of the CLI release in which it changes; a 0.10.0 was never published). The install lines above name what pub.dev serves until 0.35.0 is on it. Once it is, use `^0.35.0` for both (`^0.9.9` allows 0.9.x only and does not take 0.35.0): `flutter_probe_annotation` and `flutter_probe_gen` move together, and so does the `flutter_probe_agent` line (`^0.35.0`).
 
 ## Use
 

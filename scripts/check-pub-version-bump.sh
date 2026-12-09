@@ -6,8 +6,8 @@
 # (flutter_probe_annotation and flutter_probe_gen sat at 0.9.9 for months this way).
 #
 # The baseline is the first commit, on the first-parent history of the pubspec, whose version VALUE is the current one. A change of
-# spacing, a comment or the position of the line is not a bump and does not move it. A value that changed and changed back (0.10.0, 0.10.1,
-# 0.10.0) has the commit of its first appearance as the baseline: pub.dev may hold 0.10.0 with the contents of that time, so a later return to
+# spacing, a comment or the position of the line is not a bump and does not move it. A value that changed and changed back (0.35.0, 0.35.1,
+# 0.35.0) has the commit of its first appearance as the baseline: pub.dev may hold 0.35.0 with the contents of that time, so a later return to
 # the value is not a new version. The rule assumes the package changes reach main by squash merge, one commit per pull request, and walks the
 # first-parent history for that reason. A merge commit (`git merge --no-ff`) of a side branch that holds a bump and then a later edit is ONE commit
 # on that walk: it is the baseline, the edit in it counts as part of the bump, and the check prints ok. That is right for an unpublished version (the
