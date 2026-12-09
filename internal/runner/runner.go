@@ -72,11 +72,12 @@ type TestResult struct {
 	StepsDropped int
 	// Analysis is the AI review of the screens of a passing test, set only by `probe test --analyze`. Advisory: it never changes Passed.
 	Analysis []ScreenAnalysis
-	// Pulled says which kept file each path of Artifacts became when PullArtifacts copied it: the path the run recorded (an on-device path, which the
+	// Pulled says which kept file each copied path of Artifacts became when PullArtifacts copied it: the path the run recorded (an on-device path, which the
 	// steps of the test also record) to the path of the copy. It is nil for a result PullArtifacts did not handle (a cloud run, a result read from a
-	// report file or loaded by Studio) and set, empty when nothing was copied, for one it did: a path a step recorded that is not in it was not kept.
-	// It is not part of any report file.
-	Pulled map[string]string
+	// report file or loaded by Studio) and set, empty when nothing was copied, for one it did. A path the run recorded that is neither in it nor
+	// in Artifacts was not kept. A file that PullArtifacts leaves in place (a crash file, a video in the run's folders) is in Artifacts as it was and is
+	// not recorded here: it is its own path. It is never serialized.
+	Pulled map[string]string `json:"-"`
 }
 
 // DefName is the test's name as the file writes it. The result of a data-driven row carries " [row N]" after it, and

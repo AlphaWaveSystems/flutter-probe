@@ -218,6 +218,39 @@ func TestReportSteps_APathOfTheListIsThatFileWhateverTheRecordSays(t *testing.T)
 	}
 }
 
+// An empty record is a record: nothing was copied, so a device path shows nothing even though a kept file has its name. Only no record at all
+// (nil) falls back to the name.
+func TestReportSteps_AnEmptyRecordIsNotNoRecord(t *testing.T) {
+	dir := t.TempDir()
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{filepath.Join(dir, "out", "shot.png")},
+		Pulled:    map[string]string{},
+		Steps:     []StepRecord{{Description: "shot", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}}},
+	}
+	if got := ReportSteps(res, dir); len(got[0].Artifacts) != 0 {
+		t.Errorf("step shows %v: nothing was copied", got[0].Artifacts)
+	}
+	res.Pulled = nil
+	if got, want := ReportSteps(res, dir)[0].Artifacts, []string{filepath.Join("out", "shot.png")}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with no record the step artifacts = %v, want %v", got, want)
+	}
+}
+
+// The record is never serialized, whatever encoder a caller points at a result.
+func TestTestResult_PulledIsNeverSerialized(t *testing.T) {
+	res := TestResult{TestName: "t", Pulled: map[string]string{"/data/local/tmp/shot.png": "/reports/screenshots/shot.png"}}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"Pulled", "/data/local/tmp/shot.png", "/reports/screenshots/shot.png"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("the JSON of a result contains %q: %s", bad, b)
+		}
+	}
+}
+
 // An entry of the record whose copy is not in the test's list is not shown (the list is what the report keeps).
 func TestReportSteps_ARecordedCopyThatIsNotKeptIsNotShown(t *testing.T) {
 	dir := t.TempDir()
