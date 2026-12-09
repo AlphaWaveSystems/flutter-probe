@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/alphawavesystems/flutter-probe/internal/confined"
@@ -28,9 +29,10 @@ import (
 //
 // So the page gets the regular files of two places and nothing else on disk: the open workspace, and that screenshots folder of this process. The renderer is never
 // given a path of this computer. Each file that stays gets a name to show (its path relative to the workspace, or its file name alone when it is not in the
-// workspace), the images the page can embed are copied under that name into a private folder that exists for the export only, and the renderer reads from that folder.
-// A file that is not embedded (not an image, too large, a passed test in the plain page) is therefore shown by that name, never by a path that climbs out of the
-// workspace or starts at the root.
+// workspace), the images the page can embed are copied into a private folder that exists for the export only, each under a name of its own (stageImage), and the
+// renderer reads from that folder. A file that is not embedded (not an image, too large, a passed test in the plain page) is therefore shown by its name, never by a
+// path that climbs out of the workspace or starts at the root. Two files are the same file when the file system says so (os.SameFile); names are never compared, so
+// no file is left out, and none is drawn in place of another, because of how a name is spelled.
 
 // engineScreenshotsDir is the folder the engine saves the screenshots of a run to in this process: `reports/screenshots` under the working directory (the folder
 // probelink.SaveScreenshotBytes writes to; a test pins the two together). Empty when it does not exist or cannot be resolved.
@@ -50,8 +52,8 @@ func engineScreenshotsDir() string {
 type exportStage struct {
 	dir      string
 	detailed bool
-	left     int64           // what is left of the page's image budget (the renderer's own cap)
-	tried    map[string]bool // shown names that were looked at once
+	left     int64 // what is left of the page's image budget (the renderer's own cap)
+	count    int   // the pictures looked at so far: the number that makes a staged name its own
 }
 
 // newExportStage makes the folder. The caller removes it (discardStage) when the page is made.
@@ -60,7 +62,7 @@ func newExportStage(detailed bool) (*exportStage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &exportStage{dir: dir, detailed: detailed, left: htmlreport.MaxEmbedTotalBytes, tried: map[string]bool{}}, nil
+	return &exportStage{dir: dir, detailed: detailed, left: htmlreport.MaxEmbedTotalBytes}, nil
 }
 
 func (s *exportStage) discardStage() { _ = os.RemoveAll(s.dir) }
@@ -84,52 +86,79 @@ func isEmbeddableImage(data []byte) bool {
 	return err == nil
 }
 
-// foldName is the key of a shown name for the comparison of two names: two names that differ only by case are one name, because on a case-insensitive file
-// system (macOS, Windows) the private folder would hold one file for both and the page would draw one picture under the other's name.
-func foldName(shown string) string { return strings.ToLower(shown) }
-
-// stageImage copies the file at real into the folder under shown when the page would embed it: a png, jpeg or gif that decodes as far as its header, within the renderer's limit for
-// one image and for a page. The bytes are read from the file once it is open and checked to be a regular file with one name inside a root (internal/confined), so
-// what is copied is what was checked. Anything else is not copied, and the page shows its name.
-func (s *exportStage) stageImage(shown, real string, roots []string) {
-	key := foldName(shown)
-	if s.tried[key] {
-		return
-	}
-	s.tried[key] = true
+// stageImage copies the file at real into the folder when the page would embed it: a png, jpeg or gif that decodes completely, within the renderer's limit for one
+// image and for a page. The bytes are read from the file once it is open and checked to be a regular file with one name inside a root (internal/confined), so what is
+// copied is what was checked. It returns the name the renderer reads the copy by, and "" when nothing was copied (the page then shows the file by its name).
+//
+// The copy is named by construction, not by the name the page shows: every file looked at gets a folder of its own, "<number>/<shown>", so two copies never share a
+// path, whatever the file system of the private folder treats as one name (case, Unicode normalisation, a letter that lower-cases to another one). The shown name only
+// ends the path, so the name of a picture the page could not embed still says which file it was.
+func (s *exportStage) stageImage(shown, real string, roots []string) string {
+	s.count++
 	fi, err := os.Lstat(real)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > htmlreport.MaxEmbedImageBytes || fi.Size() > s.left {
-		return
+		return ""
 	}
 	data, _, err := confined.ReadFile(real, func(opened string) bool { return underARoot(opened, roots) })
 	if err != nil || len(data) > htmlreport.MaxEmbedImageBytes || int64(len(data)) > s.left {
-		return
+		return ""
 	}
 	if !isEmbeddableImage(data) {
-		return
+		return ""
 	}
-	dst := filepath.Join(s.dir, shown)
+	name := filepath.Join(strconv.Itoa(s.count), shown)
+	dst := filepath.Join(s.dir, name)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		return
+		return ""
 	}
 	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		return
+		return ""
 	}
 	s.left -= int64(len(data))
+	return name
+}
+
+// resultFile is one file of the results: what it is called on the page, and, once it was copied, the name of the copy.
+type resultFile struct {
+	info   os.FileInfo
+	shown  string
+	staged string
+	tried  bool
+}
+
+// resultFiles are the files of the results of one export. Two paths are the same file when the file system says so (os.SameFile: the same device and file), not when
+// their names are alike: a name that differs by case or by Unicode normalisation is one file on one volume and two on another, and Studio does not guess which.
+type resultFiles []*resultFile
+
+// of returns the source of the file at real, and adds it when it is a file not seen before.
+func (l *resultFiles) of(real, shown string) *resultFile {
+	fi, err := os.Lstat(real)
+	if err == nil {
+		for _, src := range *l {
+			if os.SameFile(src.info, fi) {
+				return src
+			}
+		}
+	}
+	src := &resultFile{info: fi, shown: shown}
+	*l = append(*l, src)
+	return src
 }
 
 // exportConfined returns the results with every artifact path that does not point to a regular file inside the workspace or the engine's screenshots folder taken
 // out: of Artifacts, of the Frames that describe them, of each step's Artifacts and of an analysis. A path that stays is replaced by the name the page shows: the
-// path relative to the workspace, or the file name alone for a file outside it. Two different files that would be shown under one name: the first stays, the second
-// is taken out. With a stage, the images of the tests whose images the page embeds (every test in the detailed page, the failed ones in the plain page) are copied
-// into it under those names. The results themselves are not changed.
+// path relative to the workspace, or the file name alone for a file outside it. With a stage, a file the page embeds (every test in the detailed page, the failed ones
+// in the plain page) and that was copied into it is named by its copy instead (see stageImage), which the renderer reads and shows as the picture.
+//
+// A file is never taken out for its name: two different files that would be shown by one name both stay, each with the name of its own copy when it is embedded.
+// The same file, however it was spelled (os.SameFile), is one file: it is copied once and keeps the name of its first path. The results themselves are not changed.
 func exportConfined(results []runner.TestResult, workspace string, stage *exportStage) []runner.TestResult {
 	ws, roots := confinedRoots(workspace)
-	names := map[string]string{} // the name shown, and the file it stands for
+	var sources resultFiles
 	out := make([]runner.TestResult, len(results))
 	for i, r := range results {
 		embeds := stage != nil && (stage.detailed || (!r.Passed && !r.Skipped))
-		keep := func(p string) (string, bool) {
+		keep := func(p string, embed bool) (string, bool) {
 			real, ok := confinedArtifact(p, roots)
 			if !ok {
 				return "", false
@@ -140,16 +169,15 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 					shown = rel
 				}
 			}
-			// names are compared without regard to case (see foldName): the first file keeps the name, a different file that would be shown under a name that
-			// differs only by case is taken out, so every kept path stands for its own file on any file system
-			if other, taken := names[foldName(shown)]; taken && other != real {
-				return "", false
+			src := sources.of(real, shown)
+			if embed && !src.tried {
+				src.tried = true
+				src.staged = stage.stageImage(src.shown, real, roots)
 			}
-			names[foldName(shown)] = real
-			if embeds {
-				stage.stageImage(shown, real, roots)
+			if embed && src.staged != "" {
+				return src.staged, true
 			}
-			return shown, true
+			return src.shown, true
 		}
 		out[i] = r
 		out[i].File = exportFileName(r.File, workspace, ws)
@@ -157,7 +185,7 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 		kept := map[string]string{}                                     // the path the result had, and the one the page gets
 		var arts []string
 		for _, p := range r.Artifacts {
-			if shown, ok := keep(p); ok {
+			if shown, ok := keep(p, embeds); ok {
 				kept[p] = shown
 				arts = append(arts, shown)
 			}
@@ -177,7 +205,7 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 				steps[j] = s
 				var sa []string
 				for _, p := range s.Artifacts {
-					if shown, ok := keep(p); ok {
+					if shown, ok := keep(p, embeds); ok {
 						sa = append(sa, shown)
 					}
 				}
@@ -190,7 +218,7 @@ func exportConfined(results []runner.TestResult, workspace string, stage *export
 			for j, a := range r.Analysis {
 				an[j] = a
 				if a.Image != "" {
-					if shown, ok := keep(a.Image); ok {
+					if shown, ok := keep(a.Image, false); ok { // the page does not draw an analysis image: nothing is copied for it
 						an[j].Image = shown
 					} else {
 						an[j].Image = ""
