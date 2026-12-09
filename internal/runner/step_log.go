@@ -105,8 +105,10 @@ type ReportStep struct {
 // ReportSteps renders the step list of a test for the JSON and the HTML report. Text is masked and made one line (reportText). An artifact
 // is written only when it is one of the test's own artifacts: a step records the path the executor saw (an on-device path
 // before the run pulls it), the test's list holds the path of the copy that was kept. A step path that is one of the test's own paths is that file. Any other
-// is matched by file name, but only when one kept file has that name: with two kept files of one name (a/shot.png and b/shot.png) a name alone does not say which
-// the step took, so the step shows neither. A path the run did not keep (or refused to keep) never reaches a report.
+// is looked up in res.Pulled, the copies PullArtifacts made: a path it did not copy is not kept, so the step shows nothing, whatever the name. Only a result
+// with no such record (a cloud run, a report file read back, a result Studio loaded) is matched by file name, and only when one kept file has that name:
+// with two kept files of one name (a/shot.png and b/shot.png) a name alone does not say which the step took, so the step shows neither. A path the run
+// did not keep (or refused to keep) never reaches a report.
 func ReportSteps(res TestResult, outputDir string) []ReportStep {
 	if len(res.Steps) == 0 {
 		return nil
@@ -123,6 +125,20 @@ func ReportSteps(res TestResult, outputDir string) []ReportStep {
 		}
 		byName[name] = shown
 	}
+	shownFor := func(a string) (string, bool) {
+		if p, ok := byPath[a]; ok {
+			return p, true
+		}
+		if res.Pulled != nil {
+			p, ok := byPath[res.Pulled[a]] // a path that was not copied is "", which is never kept
+			return p, ok
+		}
+		if name := filepath.Base(a); !twice[name] {
+			p, ok := byName[name]
+			return p, ok
+		}
+		return "", false
+	}
 	out := make([]ReportStep, 0, len(res.Steps))
 	for i, s := range res.Steps {
 		js := ReportStep{
@@ -131,12 +147,8 @@ func ReportSteps(res TestResult, outputDir string) []ReportStep {
 			DurationMs: float64(s.Duration.Microseconds()) / 1000, Error: reportText(s.Error),
 		}
 		for _, a := range s.Artifacts {
-			if p, ok := byPath[a]; ok {
+			if p, ok := shownFor(a); ok {
 				js.Artifacts = append(js.Artifacts, p)
-			} else if name := filepath.Base(a); !twice[name] {
-				if p, ok := byName[name]; ok {
-					js.Artifacts = append(js.Artifacts, p)
-				}
 			}
 		}
 		out = append(out, js)
