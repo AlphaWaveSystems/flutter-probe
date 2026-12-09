@@ -286,7 +286,7 @@ Add `bonsoir` to your app (ideally only in a dedicated flavor/target):
 
 ```yaml
 dependencies:
-  bonsoir: 6.0.2
+  bonsoir: 7.1.6
 ```
 
 ```dart
@@ -331,10 +331,15 @@ Future<void> main() async {
 }
 ```
 
-This is the code of the repository's own fixture (`native-test-apps/flutter/lib/probe_advertiser.dart`), which builds for iOS and Android.
-Use `bonsoir` 6.0.2 for now: its 7.1.x Android plugin (`bonsoir_android` 7.1.3) uses `NsdServiceInfo.hostname`, which did not compile against the
-Android SDK platform 36 that was installed when this was checked (2026-10-11) (7.1.x was not tried further). On iOS, bonsoir needs a deployment target
-of at least 13.0 ([its installation notes](https://github.com/Skyost/Bonsoir/blob/main/docs/content/docs.md)).
+This is the code of the repository's own fixture (`native-test-apps/flutter/lib/probe_advertiser.dart`). It compiles against `bonsoir` 7.1.6,
+checked on Flutter 3.50.2 for iOS and Android. Use the 7.x line, not 6.x:
+
+- **Swift Package Manager.** Flutter's iOS build uses Swift Package Manager by default on the stable channel (checked on 3.44.8, 3.50.0 and 3.50.2).
+  `bonsoir` 6.x does not build with it on: its `bonsoir_darwin` 6.1.0 Swift file uses `JSONSerialization` without importing Foundation. 7.x adds the import.
+- **Android.** `bonsoir_android` 7.x reads `NsdServiceInfo.hostname`, which is in the Android API 36 platform and not in 35. Keep the app's `compileSdk`
+  at 36 or higher. With a lower one, the build fails with `Unresolved reference 'hostname'`.
+
+On iOS, bonsoir needs a deployment target of at least 13.0 ([its installation notes](https://github.com/Skyost/Bonsoir/blob/main/docs/content/docs.md)).
 
 Run with `--dart-define=PROBE_AGENT=true --dart-define=PROBE_WIFI=true`. On iOS 14+, add `_flutterprobe._tcp` to
 `NSBonjourServices` and a `NSLocalNetworkUsageDescription` in that build's `Info.plist`. It only advertises in
