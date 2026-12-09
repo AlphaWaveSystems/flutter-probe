@@ -370,3 +370,31 @@ func TestNothingIsCopiedForAnAnalysisImage(t *testing.T) {
 		t.Errorf("the private folder holds %v and %d bytes of the budget are taken: nothing is drawn, so nothing is copied", files, before-stage.left)
 	}
 }
+
+// A step that names one of two pictures with one file name (a/shot.png and b/shot.png) draws that picture in the detailed page, not the other: the step's pictures are
+// matched to the test's by the whole path (internal/runner ReportSteps), where they were matched by the file name, so the second of the two stood for both.
+func TestExportDetailedHTMLDrawsTheStepsOwnPictureOfTwoFilesOfOneName(t *testing.T) {
+	ws := t.TempDir()
+	t.Chdir(t.TempDir())
+	red, blue := filepath.Join(ws, "a", "shot.png"), filepath.Join(ws, "b", "shot.png")
+	writePNG(t, red)
+	redBytes, blueBytes := mustRead(t, red), bluePNG(t, blue)
+	out := filepath.Join(t.TempDir(), "r.html")
+	a := &App{ctx: context.Background()}
+	a.SetWorkspace(ws)
+	a.export.keep([]runner.TestResult{{TestName: "t", File: "t.probe", Error: errors.New("failed"), Attempts: 1, Artifacts: []string{red, blue},
+		Steps: []runner.StepRecord{{Description: `take screenshot "a"`, Status: runner.StepFailed, Artifacts: []string{red}}}}}, exportMeta, ws)
+	a.savePathFn = func(string, string, string) (string, error) { return out, nil }
+	if _, err := a.ExportRunResults("html-detailed"); err != nil {
+		t.Fatal(err)
+	}
+	page, _ := os.ReadFile(out)
+	uri := func(d []byte) string { return "data:image/png;base64," + base64.StdEncoding.EncodeToString(d) }
+	// each picture once as an artifact of the test, and the red one once more in the step that took it
+	if n := strings.Count(string(page), uri(redBytes)); n != 2 {
+		t.Errorf("the step's own picture is in the page %d times, want 2 (the test's list and the step)", n)
+	}
+	if n := strings.Count(string(page), uri(blueBytes)); n != 1 {
+		t.Errorf("the other picture is in the page %d times, want 1 (the test's list only)", n)
+	}
+}

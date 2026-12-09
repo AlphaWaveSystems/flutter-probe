@@ -117,6 +117,32 @@ func TestReportSteps_ArtifactsAreOnlyTheKeptOnes(t *testing.T) {
 	}
 }
 
+// Two kept files of one name in different folders: a step that names one of them (by the path the test lists) shows that file, not the other. A step that names a
+// path the test does not list, by a file name that two kept files share, shows neither; by a file name only one kept file has, it still shows that file (the on-device
+// path of a file the run pulled).
+func TestReportSteps_TwoKeptFilesOfOneNameAreNotMixedUp(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a", "shot.png"), filepath.Join(dir, "b", "shot.png")
+	only := filepath.Join(dir, "c", "only.png")
+	res := TestResult{
+		TestName:  "t",
+		Artifacts: []string{a, b, only},
+		Steps: []StepRecord{
+			{Description: "first", Status: StepPassed, Artifacts: []string{a}},
+			{Description: "second", Status: StepPassed, Artifacts: []string{b}},
+			{Description: "device path of an ambiguous name", Status: StepPassed, Artifacts: []string{"/data/local/tmp/shot.png"}},
+			{Description: "device path of a name one file has", Status: StepPassed, Artifacts: []string{"/data/local/tmp/only.png"}},
+		},
+	}
+	got := ReportSteps(res, dir)
+	want := [][]string{{filepath.Join("a", "shot.png")}, {filepath.Join("b", "shot.png")}, nil, {filepath.Join("c", "only.png")}}
+	for i, w := range want {
+		if !reflect.DeepEqual(got[i].Artifacts, w) {
+			t.Errorf("step %d artifacts = %v, want %v", i+1, got[i].Artifacts, w)
+		}
+	}
+}
+
 func TestParseFormat(t *testing.T) {
 	for _, c := range []struct {
 		in      string

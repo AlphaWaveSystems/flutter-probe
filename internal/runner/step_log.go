@@ -104,15 +104,24 @@ type ReportStep struct {
 
 // ReportSteps renders the step list of a test for the JSON and the HTML report. Text is masked and made one line (reportText). An artifact
 // is written only when it is one of the test's own artifacts: a step records the path the executor saw (an on-device path
-// before the run pulls it), the test's list holds the path of the copy that was kept, and the two are matched by file name,
-// so a path the run did not keep (or refused to keep) never reaches a report.
+// before the run pulls it), the test's list holds the path of the copy that was kept. A step path that is one of the test's own paths is that file. Any other
+// is matched by file name, but only when one kept file has that name: with two kept files of one name (a/shot.png and b/shot.png) a name alone does not say which
+// the step took, so the step shows neither. A path the run did not keep (or refused to keep) never reaches a report.
 func ReportSteps(res TestResult, outputDir string) []ReportStep {
 	if len(res.Steps) == 0 {
 		return nil
 	}
-	kept := map[string]string{} // base name -> the path the test list shows
+	byPath := map[string]string{} // a path of the test's list -> the path the report shows
+	byName := map[string]string{} // file name -> the path the report shows
+	twice := map[string]bool{}    // file names of two different kept files
 	for _, a := range res.Artifacts {
-		kept[filepath.Base(a)] = reportArtifactPath(a, outputDir)
+		shown := reportArtifactPath(a, outputDir)
+		byPath[a] = shown
+		name := filepath.Base(a)
+		if other, ok := byName[name]; ok && other != shown {
+			twice[name] = true
+		}
+		byName[name] = shown
 	}
 	out := make([]ReportStep, 0, len(res.Steps))
 	for i, s := range res.Steps {
@@ -122,8 +131,12 @@ func ReportSteps(res TestResult, outputDir string) []ReportStep {
 			DurationMs: float64(s.Duration.Microseconds()) / 1000, Error: reportText(s.Error),
 		}
 		for _, a := range s.Artifacts {
-			if p, ok := kept[filepath.Base(a)]; ok {
+			if p, ok := byPath[a]; ok {
 				js.Artifacts = append(js.Artifacts, p)
+			} else if name := filepath.Base(a); !twice[name] {
+				if p, ok := byName[name]; ok {
+					js.Artifacts = append(js.Artifacts, p)
+				}
 			}
 		}
 		out = append(out, js)
