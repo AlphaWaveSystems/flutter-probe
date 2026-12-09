@@ -28,25 +28,41 @@ func TestWiFiHintIsNotChosenFromTheAddress(t *testing.T) {
 		port int
 		err  string
 		want string
+		not  []string // sentences the hint must not hold, besides the token hint
 	}{
-		{"closed port 40389", "127.0.0.1", 40389, "dial tcp 127.0.0.1:40389: connect: connection refused", nothingHint},
-		{"closed port 40189", "127.0.0.1", 40189, "dial tcp 127.0.0.1:40189: connect: connection refused", nothingHint},
-		{"closed port 44031", "127.0.0.1", 44031, "dial tcp 127.0.0.1:44031: connect: connection refused", nothingHint},
-		{"the URL of the dial holds the port", "10.0.0.5", 40389, "probelink: dial ws://10.0.0.5:40389/probe?token=***: dial tcp 10.0.0.5:40389: connect: connection refused", nothingHint},
-		{"a host with 403 in its name", "phone403.local", 48686, "probelink: dial ws://phone403.local:48686/probe?token=***: dial tcp: lookup phone403.local: connection refused", nothingHint},
-		{"an IPv6 host with 403 in it", "[fe80::403:1]", 48686, "dial tcp [fe80::403:1]:48686: connect: connection refused", nothingHint},
-		{"a timeout on port 40389", "10.0.0.5", 40389, "dial tcp 10.0.0.5:40389: i/o timeout", lateHint},
-		{"a host called refused.example that timed out", "refused.example", 48686, "dial tcp refused.example:48686: i/o timeout", lateHint},
-		{"a host called timeout.example that refused", "timeout.example", 48686, "dial tcp timeout.example:48686: connect: connection refused", nothingHint},
-		{"a failure that says nothing about the cause", "10.0.0.5", 40389, "dial tcp 10.0.0.5:40389: something odd", "Check:"},
+		{"closed port 40389", "127.0.0.1", 40389, "dial tcp 127.0.0.1:40389: connect: connection refused", nothingHint, nil},
+		{"closed port 40189", "127.0.0.1", 40189, "dial tcp 127.0.0.1:40189: connect: connection refused", nothingHint, nil},
+		{"closed port 44031", "127.0.0.1", 44031, "dial tcp 127.0.0.1:44031: connect: connection refused", nothingHint, nil},
+		{"the URL of the dial holds the port", "10.0.0.5", 40389, "probelink: dial ws://10.0.0.5:40389/probe?token=***: dial tcp 10.0.0.5:40389: connect: connection refused", nothingHint, nil},
+		{"a host with 403 in its name", "phone403.local", 48686, "probelink: dial ws://phone403.local:48686/probe?token=***: dial tcp: lookup phone403.local: connection refused", nothingHint, nil},
+		{"an IPv6 host with 403 in it", "[fe80::403:1]", 48686, "dial tcp [fe80::403:1]:48686: connect: connection refused", nothingHint, nil},
+		{"a timeout on port 40389", "10.0.0.5", 40389, "dial tcp 10.0.0.5:40389: i/o timeout", lateHint, nil},
+		{"a host called refused.example that timed out", "refused.example", 48686, "dial tcp refused.example:48686: i/o timeout", lateHint, nil},
+		{"a host called timeout.example that refused", "timeout.example", 48686, "dial tcp timeout.example:48686: connect: connection refused", nothingHint, nil},
+		{"a failure that says nothing about the cause", "10.0.0.5", 40389, "dial tcp 10.0.0.5:40389: something odd", "Check:", nil},
+		// a failed name lookup names the host alone, with no port
+		{"a name lookup of refused.example that timed out", "refused.example", 48686, "dial tcp: lookup refused.example on 10.0.0.1:53: i/o timeout", lateHint, nil},
+		{"a name lookup of refused.example with no such host", "refused.example", 48686, "dial tcp: lookup refused.example on 10.0.0.1:53: no such host", "Check:", []string{nothingHint, lateHint}},
+		{"a name lookup of timeout.example with no such host", "timeout.example", 48686, "dial tcp: lookup timeout.example: no such host", "Check:", []string{nothingHint, lateHint}},
+		{"a name lookup of a one-letter host with no such host", "r", 48686, "dial tcp: lookup r on 10.0.0.1:53: no such host", "Check:", []string{nothingHint, lateHint}},
+		{"a name lookup of the host tcp", "tcp", 48686, "dial tcp: lookup tcp: no such host", "Check:", []string{nothingHint, lateHint}},
+		{"a name lookup of the host dial that timed out", "dial", 48686, "dial tcp: lookup dial on 10.0.0.1:53: i/o timeout", lateHint, nil},
+		// a host that is a word of the message is not taken out of the message
+		{"a one-letter host and a real refusal", "r", 48686, "dial tcp r:48686: connect: connection refused", nothingHint, nil},
+		{"a one-letter host and a refusal that does not name it", "r", 48686, "dial tcp 10.0.0.5:48686: connect: connection refused", nothingHint, nil},
+		{"the host tcp and a real refusal", "tcp", 48686, "dial tcp tcp:48686: connect: connection refused", nothingHint, nil},
+		{"the host refused and a real refusal", "refused", 48686, "dial tcp refused:48686: connect: connection refused", nothingHint, nil},
+		{"the host timeout and a real timeout", "timeout", 48686, "dial tcp timeout:48686: i/o timeout", lateHint, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := wifiHint(c.host, c.port, errString(c.err))
 			if !strings.Contains(got, c.want) {
 				t.Errorf("hint for %q lacks %q:\n%s", c.err, c.want, got)
 			}
-			if strings.Contains(got, tokenHint) {
-				t.Errorf("hint for %q blames the token:\n%s", c.err, got)
+			for _, not := range append([]string{tokenHint}, c.not...) {
+				if strings.Contains(got, not) {
+					t.Errorf("hint for %q holds %q:\n%s", c.err, not, got)
+				}
 			}
 		})
 	}

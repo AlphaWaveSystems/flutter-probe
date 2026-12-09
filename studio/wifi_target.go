@@ -101,15 +101,17 @@ func wifiHint(host string, port int, err error) string {
 	return checks
 }
 
-// withoutAddress takes the address the person typed (host:port, bracketed for an IPv6 host) out of an error message, so that a word or a number in it is not read as the
-// cause: a host called refused.example, a port such as 40389.
+// withoutAddress takes the address the person typed out of an error message, so that a word or a number in it is not read as the cause: a host called
+// refused.example, a port such as 40389. It is removed where Go's errors name it: as host:port (bracketed for an IPv6 host; the dial's URL holds it too) and as the
+// name a failed lookup is for ("lookup refused.example on 10.0.0.1:53: i/o timeout"). The host is removed there as a whole name and nowhere else: a host can be one
+// letter, or a word the message holds ("tcp", "refused"), and taking it out of every place it appears would take letters out of the real cause.
 func withoutAddress(msg, host string, port int) string {
 	h := strings.Trim(host, "[]")
 	p := strconv.Itoa(port)
 	for _, addr := range []string{net.JoinHostPort(h, p), h + ":" + p} {
 		msg = strings.ReplaceAll(msg, addr, "")
 	}
-	return msg
+	return regexp.MustCompile(`lookup `+regexp.QuoteMeta(h)+`( |:|$)`).ReplaceAllString(msg, "lookup$1")
 }
 
 // TestWiFi checks that an agent is reachable and accepts the token, then closes the connection again: it does
