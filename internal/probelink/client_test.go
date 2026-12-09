@@ -428,3 +428,49 @@ func TestDialCallsOnConnectRefusedAndExplainsTimeout(t *testing.T) {
 		t.Errorf("error should explain a refused timeout, got: %v", err)
 	}
 }
+
+// The agent's refusal is a TokenRejectedError whatever the status (401 or 403) and wherever the dial gives up, so a caller asks for the type and not
+// for the words of the message, which hold the address. The message is as it was.
+func TestDialAuthRejectIsATokenRejectedError(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		for _, refresh := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d refresh=%v", status, refresh), func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+				defer srv.Close()
+				host, port := serverHostPort(t, srv)
+				opts := DialOptions{Host: host, Port: port, Token: "stale", DialTimeout: 300 * time.Millisecond}
+				if refresh {
+					// the dial gives up while it waits to read the token again
+					opts.RefreshToken = func(context.Context) (string, error) { return "", nil }
+				}
+				_, err := DialWithOptions(context.Background(), opts)
+				var rejected *TokenRejectedError
+				if !errors.As(err, &rejected) {
+					t.Fatalf("err = %v (%T), want a *TokenRejectedError", err, err)
+				}
+				if rejected.Status != status || !errors.Is(err, websocket.ErrBadHandshake) {
+					t.Errorf("status = %d, handshake error wrapped = %v", rejected.Status, errors.Is(err, websocket.ErrBadHandshake))
+				}
+				want := fmt.Sprintf("probelink: dial ws://%s:%d/probe?token=***: agent rejected token (HTTP %d): websocket: bad handshake", host, port, status)
+				if !strings.HasPrefix(err.Error(), want) {
+					t.Errorf("message = %q, want it to start with %q", err.Error(), want)
+				}
+			})
+		}
+	}
+}
+
+// Any other failure to dial is not one.
+func TestDialRefusedConnectionIsNotATokenRejectedError(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	_, err = DialWithOptions(context.Background(), DialOptions{Host: "127.0.0.1", Port: port, Token: "x", DialTimeout: 200 * time.Millisecond})
+	var rejected *TokenRejectedError
+	if err == nil || errors.As(err, &rejected) {
+		t.Fatalf("err = %v, want a dial error that is not a rejected token", err)
+	}
+}

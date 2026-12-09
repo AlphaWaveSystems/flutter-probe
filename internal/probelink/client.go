@@ -29,6 +29,21 @@ const (
 // DefaultPort returns the default ProbeAgent WebSocket port.
 func DefaultPort() int { return defaultAgentPort }
 
+// TokenRejectedError is a dial the agent answered with HTTP 401 or 403: it is up and refused the token. A caller that needs to tell this from any other
+// failure to connect asks for the type (errors.As), never for the words of the message, which hold the address.
+type TokenRejectedError struct {
+	Status int    // 401 or 403
+	URL    string // the address as the message shows it, the token hidden
+	Err    error  // what the WebSocket client reported
+	Hint   string // what holds the port, when known; part of the message
+}
+
+func (e *TokenRejectedError) Error() string {
+	return fmt.Sprintf("probelink: dial %s: agent rejected token (HTTP %d): %v%s", e.URL, e.Status, e.Err, e.Hint)
+}
+
+func (e *TokenRejectedError) Unwrap() error { return e.Err }
+
 // DialOptions configures the WebSocket connection to the ProbeAgent.
 type DialOptions struct {
 	Host        string        // default "127.0.0.1"
@@ -201,7 +216,7 @@ func DialWithOptions(ctx context.Context, opts DialOptions) (*Client, error) {
 					opts.trace("probelink: [attempt %d] agent rejected token (HTTP %d) — re-reading the token and retrying", attempt, resp.StatusCode)
 					select {
 					case <-dialCtx.Done():
-						return nil, fmt.Errorf("probelink: dial %s: agent rejected token (HTTP %d): %w%s", safeURL, resp.StatusCode, err, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward))
+						return nil, &TokenRejectedError{Status: resp.StatusCode, URL: safeURL, Err: err, Hint: portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward)}
 					case <-time.After(retryInterval):
 					}
 					if tok, terr := opts.RefreshToken(dialCtx); terr == nil && tok != "" {
@@ -216,7 +231,7 @@ func DialWithOptions(ctx context.Context, opts DialOptions) (*Client, error) {
 				}
 			}
 			opts.trace("probelink: [attempt %d] agent rejected token (HTTP %d) — giving up", attempt, resp.StatusCode)
-			return nil, fmt.Errorf("probelink: dial %s: agent rejected token (HTTP %d): %w%s", safeURL, resp.StatusCode, err, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward))
+			return nil, &TokenRejectedError{Status: resp.StatusCode, URL: safeURL, Err: err, Hint: portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward)}
 		}
 		// "bad handshake" without an auth response is transient on Android:
 		// adb forward accepts the host-side TCP connection before the
