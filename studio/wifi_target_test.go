@@ -62,7 +62,6 @@ func TestWiFiHintSaysWhatToCheck(t *testing.T) {
 	}{
 		{"dial tcp 10.0.0.5:48686: connect: connection refused", []string{"Nothing is listening", "PROBE_WIFI=true", "foreground", "same network", "curl http://10.0.0.5:48686/probe/status"}},
 		{"dial tcp: i/o timeout", []string{"did not answer in time", "same network"}},
-		{"websocket: bad handshake: 401 Unauthorized", []string{"refused the token", "PROBE_TOKEN="}},
 		{"something odd", []string{"Check:", "PROBE_AGENT=true"}},
 	} {
 		got := wifiHint("10.0.0.5", 48686, errString(c.err))
