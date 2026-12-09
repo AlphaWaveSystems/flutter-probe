@@ -42,7 +42,7 @@ diff** is `docs/compat/catalog.json` between the two releases. Anything not in o
 
 - **Released:** 2026-11-20 (the release manifest, `https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json`; the x64 and arm64 stable entries both carry that date). Framework revision `ae9b586f34a8443573f82ef57c3bf914a908cbf7`, checked: `git ls-remote --tags https://github.com/flutter/flutter refs/tags/3.50.1` gives exactly that commit.
 - **Dart:** 3.14.0, the same as 3.50.0 in the manifest. The Dart changes of 3.14.0 are in the 3.50.0 entry below.
-- **Catalog:** not assessed. `catalog.json` is still made from 3.50.0. No 3.50.1 diff was made on its own: the 3.50.0..3.50.2 comparison in the 3.50.2 entry covers it (no framework library file changed in that range, and the regenerated 3.50.2 catalog differs from the 3.50.0 one only in its stamp lines).
+- **Catalog:** not assessed. No catalog was generated from 3.50.1. No 3.50.1 diff was made on its own: the 3.50.0..3.50.2 comparison in the 3.50.2 entry covers it (no framework library file changed in that range, and the regenerated 3.50.2 catalog differs from the 3.50.0 one only in its stamp lines).
 - **Release notes and breaking-change pages:** not assessed. The 3.50.1 pages have not been read.
 - **Tool requirements:** not assessed. The 3.50.0 values in the entry below stay the reference until 3.50.1's are read.
 - **Fixture suite on 3.50.1:** not run. **Assessed:** no.
