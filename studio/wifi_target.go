@@ -82,19 +82,34 @@ func wifiHint(host string, port int, err error) string {
 		"the app is running in the foreground with the screen unlocked; it is a profile build made with --dart-define=PROBE_AGENT=true and --dart-define=PROBE_WIFI=true "+
 		"(a production or debug build does not listen); the port is the one the app printed (PROBE_PORT=, default %d); the token is the latest PROBE_TOKEN= line (a new one is created whenever the app restarts).",
 		net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port)), defaultAgentPort)
+	// The agent's own refusal is told by what it is, never by the words of the message: the message holds the address and the port, and a port such as
+	// 40389 or a name such as phone403.local is not an HTTP status.
+	var rejected *probelink.TokenRejectedError
+	if errors.As(err, &rejected) {
+		return "The agent answered but refused the token. Use the latest PROBE_TOKEN= line from the app's console: it changes whenever the app restarts."
+	}
 	s := ""
 	if err != nil {
-		s = err.Error()
+		s = withoutAddress(err.Error(), host, port)
 	}
 	switch {
-	case strings.Contains(s, "unauthorized") || strings.Contains(s, "401") || strings.Contains(s, "forbidden") || strings.Contains(s, "403"):
-		return "The agent answered but refused the token. Use the latest PROBE_TOKEN= line from the app's console: it changes whenever the app restarts."
 	case strings.Contains(s, "refused"):
 		return "Nothing is listening on that port. " + checks
 	case strings.Contains(s, "timeout") || strings.Contains(s, "deadline") || strings.Contains(s, "no route"):
 		return "The phone did not answer in time. " + checks
 	}
 	return checks
+}
+
+// withoutAddress takes the address the person typed (host:port, bracketed for an IPv6 host) out of an error message, so that a word or a number in it is not read as the
+// cause: a host called refused.example, a port such as 40389.
+func withoutAddress(msg, host string, port int) string {
+	h := strings.Trim(host, "[]")
+	p := strconv.Itoa(port)
+	for _, addr := range []string{net.JoinHostPort(h, p), h + ":" + p} {
+		msg = strings.ReplaceAll(msg, addr, "")
+	}
+	return msg
 }
 
 // TestWiFi checks that an agent is reachable and accepts the token, then closes the connection again: it does
