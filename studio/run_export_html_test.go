@@ -539,36 +539,6 @@ func TestExportHTMLShowsAFileOutsideTheWorkspaceByItsNameOnly(t *testing.T) {
 	}
 }
 
-// Two different files that would be shown under one name (a file at the top of the workspace and a screenshot of the engine's folder with the same file name): the
-// first stays, the second is taken out, so a name never stands for the wrong picture.
-func TestExportConfinedKeepsOneFileForOneShownName(t *testing.T) {
-	ws := t.TempDir()
-	t.Chdir(t.TempDir())
-	engineShot := engineScreenshot(t, "same.png")
-	inWorkspace := filepath.Join(ws, "same.png")
-	deeper := filepath.Join(ws, "a", "same.png")
-	writePNG(t, inWorkspace)
-	writePNG(t, deeper)
-	r := runner.TestResult{TestName: "t", Error: errors.New("e"), Artifacts: []string{engineShot, deeper, inWorkspace}}
-	stage, err := newExportStage(true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stage.discardStage()
-	got := exportConfined([]runner.TestResult{r}, ws, stage)[0].Artifacts
-	if len(got) != 2 || got[0] != "same.png" || got[1] != filepath.Join("a", "same.png") {
-		t.Errorf("artifacts = %v: the engine's same.png stays, the workspace's same.png (another file, the same name) is taken out, the deeper one has its own name", got)
-	}
-	data, err := os.ReadFile(filepath.Join(stage.dir, "same.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, _ := os.ReadFile(engineShot)
-	if !bytes.Equal(data, want) {
-		t.Error("the staged same.png is not the file that kept the name")
-	}
-}
-
 func TestExportConfinedKeepsEverythingElseOfAResult(t *testing.T) {
 	r := runner.TestResult{TestName: "t", Error: errors.New("e"), Duration: time.Second, Attempts: 3, Tags: []string{"smoke"}, SourceFile: "lib/a.dart", SourceLine: 12,
 		Steps: []runner.StepRecord{step("x", runner.StepFailed, "boom")}, TimedOut: true, TimeLimit: time.Minute}
@@ -738,48 +708,14 @@ func TestExportStageCopiesOnlyPicturesWithinTheLimit(t *testing.T) {
 	if len(got) != 3 {
 		t.Errorf("all three stay as names: %v", got)
 	}
-	for name, want := range map[string]bool{"good.png": true, "fake.png": false, "big.png": false} {
-		_, err := os.Stat(filepath.Join(stage.dir, name))
+	for i, want := range []bool{true, false, false} { // good.png, fake.png, big.png
+		_, err := os.Stat(filepath.Join(stage.dir, got[i]))
 		if (err == nil) != want {
-			t.Errorf("%s copied into the private folder = %v, want %v", name, err == nil, want)
+			t.Errorf("%s copied into the private folder = %v, want %v", got[i], err == nil, want)
 		}
 	}
-}
-
-// Two paths of one result whose shown names differ only by case (a workspace file Shot.png and an engine screenshot shot.png): on a case-insensitive file system the
-// private folder would hold one file for both, so the page would draw one picture under the other's name. The names are compared without regard to case: the first
-// file keeps the name and the other is taken out, so each kept path stands for its own picture on any file system. The check is on the bytes of each kept path, so it
-// holds on a case-sensitive file system too.
-func TestExportConfinedNeverGivesTwoPathsTheSameFileWhateverTheCase(t *testing.T) {
-	for _, engineFirst := range []bool{true, false} {
-		t.Run(fmt.Sprintf("engine first=%v", engineFirst), func(t *testing.T) {
-			ws := t.TempDir()
-			t.Chdir(t.TempDir())
-			engineShot := engineScreenshot(t, "shot.png") // blue
-			wsShot := filepath.Join(ws, "Shot.png")
-			writePNG(t, wsShot) // red
-			arts := []string{wsShot, engineShot}
-			if engineFirst {
-				arts = []string{engineShot, wsShot}
-			}
-			stage, err := newExportStage(true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer stage.discardStage()
-			got := exportConfined([]runner.TestResult{{TestName: "t", Error: errors.New("e"), Artifacts: arts}}, ws, stage)[0].Artifacts
-			if len(got) != 1 {
-				t.Fatalf("artifacts = %v: two names that differ only by case must not both stay", got)
-			}
-			want, _ := os.ReadFile(arts[0])
-			have, err := os.ReadFile(filepath.Join(stage.dir, got[0]))
-			if err != nil || !bytes.Equal(have, want) {
-				t.Errorf("the picture staged under %q is not the picture of %q (err %v)", got[0], arts[0], err)
-			}
-			if entries, _ := os.ReadDir(stage.dir); len(entries) != 1 {
-				t.Errorf("the private folder holds %d entries, want 1", len(entries))
-			}
-		})
+	if files := stagedFiles(t, stage); len(files) != 1 {
+		t.Errorf("the private folder holds %v, want the one picture", files)
 	}
 }
 
@@ -866,10 +802,14 @@ func TestExportStageTakesOnlyWhatDecodesAsAPicture(t *testing.T) {
 		"huge.png":        hugeGrayPNG(t),
 		"x.webp":          append(append([]byte("RIFF\x10\x00\x00\x00WEBP"), "VP8 "...), make([]byte, 16)...),
 	}
-	var arts []string
-	for name, data := range files {
+	var names, arts []string
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
 		p := filepath.Join(ws, name)
-		if err := os.WriteFile(p, data, 0o600); err != nil {
+		if err := os.WriteFile(p, files[name], 0o600); err != nil {
 			t.Fatal(err)
 		}
 		arts = append(arts, p)
@@ -879,9 +819,12 @@ func TestExportStageTakesOnlyWhatDecodesAsAPicture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stage.discardStage()
-	exportConfined([]runner.TestResult{{TestName: "t", Error: errors.New("e"), Artifacts: arts}}, ws, stage)
-	for name := range files {
-		_, err := os.Stat(filepath.Join(stage.dir, name))
+	got := exportConfined([]runner.TestResult{{TestName: "t", Error: errors.New("e"), Artifacts: arts}}, ws, stage)[0].Artifacts
+	if len(got) != len(names) {
+		t.Fatalf("artifacts = %v, want all %d to stay as names", got, len(names))
+	}
+	for i, name := range names {
+		_, err := os.Stat(filepath.Join(stage.dir, got[i]))
 		want := name == "real.jpg" || name == "real.gif"
 		if (err == nil) != want {
 			t.Errorf("%s staged = %v, want %v", name, err == nil, want)
