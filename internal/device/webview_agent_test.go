@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -557,60 +560,81 @@ func typeWithInsertFailing(t *testing.T, text string, err error, redact func(str
 	return s.Type(context.Background(), CSS("#x"), text)
 }
 
-// The text of a type step never comes back in an error of the agent or of the connection, as on the Android route (redactText). A literal that is replaced is replaced
-// before the message is cleaned, so a text with a line break is found as it was sent.
-func TestAgentWebViewTypedTextIsNotRepeatedByAnError(t *testing.T) {
-	for _, text := range []string{"zq-literal-typed-9", "zq-line-one\nzq-line-two", "tab\there-and-\x1b[2Jesc"} {
-		for name, err := range map[string]error{
-			"an internal error of the agent": &probelink.RPCError{Code: probelink.CodeInternalError, Message: "insert failed for " + text + " (twice: " + text + ")"},
-			"an error of the connection":     errors.New("write failed after sending " + text),
-		} {
-			got := typeWithInsertFailing(t, text, err, agentIdent)
+// echoesOf is a text and the ways an error message can quote it that a replacement of the exact text does not find: another case, percent-encoded, decomposed
+// (NFD for an NFC text), JSON-encoded twice, with a control character where a space was.
+func echoesOf(text string) []string {
+	twice, _ := json.Marshal(text)
+	twice, _ = json.Marshal(string(twice))
+	return []string{
+		text,
+		strings.ToUpper(text),
+		strings.ToLower(text),
+		url.QueryEscape(text),
+		strings.ReplaceAll(text, "\u00e9", "e\u0301"),
+		string(twice),
+		strings.ReplaceAll(text, " ", "\x01"),
+	}
+}
+
+const (
+	insertAgentFailure = "the app's agent could not insert the <typed text> into the page (an internal error of the agent, code -32603); its message is not shown, because it could quote the text"
+	insertConnFailure  = "the <typed text> could not be inserted: the connection to the app's agent failed (%s); the error's text is not shown, because it could quote the text"
+)
+
+// An error of an insertion carries no word of the agent or of the connection: whatever they say, in whatever form the typed text is quoted, the step's error is the
+// same fixed message. A replacement of the text in their message cannot be complete, so none is attempted.
+func TestAgentWebViewAnInsertErrorCarriesNoWordsFromTheAgentOrTheConnection(t *testing.T) {
+	for _, text := range []string{"Zq typed \u00e9 secret 9", "zq-literal-typed-9", "123", "ab cd", "ab\x01cd"} {
+		for _, echo := range echoesOf(text) {
+			agentErr := &probelink.RPCError{Code: probelink.CodeInternalError, Message: "insert failed for " + echo + "\nsecond line " + echo}
+			got := typeWithInsertFailing(t, text, agentErr, agentIdent)
 			var we *WebViewError
-			if !errors.As(got, &we) {
-				t.Errorf("%s, %q: %v", name, text, got)
-				continue
+			if !errors.As(got, &we) || we.Kind != "page error" || we.Message != insertAgentFailure {
+				t.Errorf("agent error quoting %q for the text %q: %v", echo, text, got)
 			}
-			for _, part := range strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\t' || r == '\x1b' }) {
-				if len(part) >= minLiteral && strings.Contains(got.Error(), part) {
-					t.Errorf("%s: the typed text %q came back in %q", name, text, got.Error())
-				}
-			}
-			if !strings.Contains(got.Error(), "<typed text>") {
-				t.Errorf("%s: %q: the message does not show where the text was: %q", name, text, got.Error())
+			connErr := fmt.Errorf("write: failed after sending %s", echo)
+			got = typeWithInsertFailing(t, text, connErr, agentIdent)
+			if !errors.As(got, &we) || we.Kind != "connection lost" || we.Message != fmt.Sprintf(insertConnFailure, "another error") {
+				t.Errorf("connection error quoting %q for the text %q: %v", echo, text, got)
 			}
 		}
 	}
 }
 
-// A text of fewer than 4 bytes is not replaced: it would mask every occurrence of its characters. The Android route has the same rule; this pins it.
-func TestAgentWebViewAShortTypedTextIsNotReplaced(t *testing.T) {
-	got := typeWithInsertFailing(t, "ab", &probelink.RPCError{Code: probelink.CodeInternalError, Message: "insert failed for ab"}, agentIdent)
-	if got == nil || !strings.Contains(got.Error(), "insert failed for ab") || strings.Contains(got.Error(), "<typed text>") {
-		t.Errorf("err = %v", got)
-	}
-}
+// fakeNetError is a network error that says whether it was a timeout.
+type fakeNetError struct{ timeout bool }
 
-// A secret the run knows is still masked in the same errors, whether or not it is the typed text.
-func TestAgentWebViewASecretIsMaskedInTheErrorsOfAType(t *testing.T) {
-	mask := func(s string) string { return strings.ReplaceAll(s, "zq-known-secret-77", "***") }
-	for name, err := range map[string]error{
-		"agent":      &probelink.RPCError{Code: probelink.CodeInternalError, Message: "failed near zq-known-secret-77"},
-		"connection": errors.New("failed near zq-known-secret-77"),
+func (e fakeNetError) Error() string   { return "zq-never-shown network text" }
+func (e fakeNetError) Timeout() bool   { return e.timeout }
+func (e fakeNetError) Temporary() bool { return false }
+
+// The kind of a connection failure is named by its type, never by its text.
+func TestAgentWebViewAnInsertErrorNamesTheKindOfTheConnectionFailure(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		kind string
+	}{
+		"end of stream":            {io.EOF, "the connection closed"},
+		"an unexpected end":        {fmt.Errorf("read: %w", io.ErrUnexpectedEOF), "the connection closed"},
+		"a closed connection":      {fmt.Errorf("write: %w", net.ErrClosed), "the connection closed"},
+		"a timeout":                {fmt.Errorf("read: %w", fakeNetError{timeout: true}), "a timeout"},
+		"another network error":    {fakeNetError{}, "a network error"},
+		"an error of another kind": {errors.New("zq-never-shown text"), "another error"},
 	} {
-		got := typeWithInsertFailing(t, "hello world", err, mask)
-		if got == nil || strings.Contains(got.Error(), "zq-known-secret-77") || !strings.Contains(got.Error(), "***") {
+		got := typeWithInsertFailing(t, "hello world", c.err, agentIdent)
+		if got == nil || got.Error() != fmt.Sprintf(insertConnFailure, c.kind) || strings.Contains(got.Error(), "zq-never-shown") {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
 }
 
-// A selector the agent quotes in an error of a lookup is replaced too. The Android route does not do this (it shows at most 60 characters of the page's message,
-// masked with the run's secrets); the agent route repeats more of the agent's message, so it holds the selector to the same rule as the typed text.
-func TestAgentWebViewASelectorIsNotRepeatedByAnErrorOfALookup(t *testing.T) {
+// A lookup repeats the agent's words after the listed steps. A control character can stand for a space, so the run's secrets are masked again after the message is
+// made printable: a secret rebuilt that way does not come back.
+func TestAgentWebViewASecretRebuiltByCleaningDoesNotComeBackInALookupError(t *testing.T) {
+	mask := func(s string) string { return strings.ReplaceAll(s, "zq secret 77", "***") }
 	for name, err := range map[string]error{
-		"agent":      &probelink.RPCError{Code: probelink.CodeInternalError, Message: "no luck with [data-token=zq-selector-text-5]"},
-		"connection": errors.New("write failed for [data-token=zq-selector-text-5]"),
+		"agent":      &probelink.RPCError{Code: probelink.CodeInternalError, Message: "failed near zq\x01secret\x0177"},
+		"connection": errors.New("failed near zq\x01secret\x0177"),
 	} {
 		f := &fakeAppAgent{handler: func(p map[string]any) (json.RawMessage, error) {
 			if p["op"] == "pages" {
@@ -618,9 +642,38 @@ func TestAgentWebViewASelectorIsNotRepeatedByAnErrorOfALookup(t *testing.T) {
 			}
 			return nil, err
 		}}
-		_, got := agentOpen(t, f, "").Find(context.Background(), CSS("[data-token=zq-selector-text-5]"))
-		if got == nil || strings.Contains(got.Error(), "zq-selector-text-5") || !strings.Contains(got.Error(), "<selector>") {
+		s, oerr := OpenWebViewViaAgent(context.Background(), AgentWebViewOptions{Call: f.call, Redact: mask})
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		_, got := s.Find(context.Background(), CSS("#x"))
+		if got == nil || strings.Contains(got.Error(), "zq secret 77") || strings.Contains(got.Error(), "zq\x01secret") || !strings.Contains(got.Error(), "***") {
 			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// A selector the agent quotes in an error of a lookup is replaced when it appears exactly as sent, and only from 4 bytes on. A selector is not a secret: it stands in the
+// test file. The Android route does not replace it at all (it shows at most 60 characters of the page's message, masked with the run's secrets).
+func TestAgentWebViewASelectorIsReplacedInALookupErrorWhenItAppearsAsSent(t *testing.T) {
+	for name, c := range map[string]struct {
+		sel      string
+		replaced bool
+	}{"a selector of 4 bytes or more": {"[data-token=zq-selector-text-5]", true}, "a short selector": {"ab", false}} {
+		for kind, err := range map[string]error{
+			"agent":      &probelink.RPCError{Code: probelink.CodeInternalError, Message: "no luck with " + c.sel},
+			"connection": errors.New("write failed for " + c.sel),
+		} {
+			f := &fakeAppAgent{handler: func(p map[string]any) (json.RawMessage, error) {
+				if p["op"] == "pages" {
+					return agentPages("Checkout"), nil
+				}
+				return nil, err
+			}}
+			_, got := agentOpen(t, f, "").Find(context.Background(), CSS(c.sel))
+			if got == nil || strings.Contains(got.Error(), "<selector>") != c.replaced || (c.replaced && strings.Contains(got.Error(), "zq-selector-text-5")) {
+				t.Errorf("%s, %s: %v", name, kind, got)
+			}
 		}
 	}
 }

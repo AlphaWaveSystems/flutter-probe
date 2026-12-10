@@ -368,19 +368,24 @@ func TestWebViewStepOnIOSMasksTheAgentsWords(t *testing.T) {
 	}
 }
 
-// The text of a type step is not repeated in the step's error when the agent's error quotes it, by the literal rule of the driver and not only by the run's known secrets.
+// The step's error for a failed insertion carries no word of the agent: whatever the agent's error says about the typed text, in whatever form (the exact text, another
+// case, with a control character for a space), the error is the same fixed message.
 func TestWebViewTypeStepOnIOSDoesNotRepeatTheTypedText(t *testing.T) {
-	agent := okAgent()
-	inner := agent.handler
-	agent.handler = func(p map[string]any) (json.RawMessage, error) {
-		if p["fn"] == "insert" {
-			return nil, &probelink.RPCError{Code: probelink.CodeInternalError, Message: "insert failed for zq-literal-typed-9"}
+	const typed = "zq literal typed 9"
+	want := "type in webview: the app's agent could not insert the <typed text> into the page (an internal error of the agent, code -32603); its message is not shown, because it could quote the text"
+	for _, echo := range []string{typed, strings.ToUpper(typed), strings.ReplaceAll(typed, " ", "\x01"), "123"} {
+		agent := okAgent()
+		inner := agent.handler
+		agent.handler = func(p map[string]any) (json.RawMessage, error) {
+			if p["fn"] == "insert" {
+				return nil, &probelink.RPCError{Code: probelink.CodeInternalError, Message: "insert failed for " + echo}
+			}
+			return inner(p)
 		}
-		return inner(p)
-	}
-	e, _ := iosExecutor(agent)
-	err := e.runStep(context.Background(), parser.ActionStep{Verb: parser.VerbTypeWebView, Text: "zq-literal-typed-9", WebView: &parser.WebViewTarget{Kind: parser.WebViewCSS, Value: "#f"}})
-	if err == nil || strings.Contains(err.Error(), "zq-literal-typed-9") || !strings.Contains(err.Error(), "insert failed for <typed text>") {
-		t.Errorf("err = %v", err)
+		e, _ := iosExecutor(agent)
+		err := e.runStep(context.Background(), parser.ActionStep{Verb: parser.VerbTypeWebView, Text: typed, WebView: &parser.WebViewTarget{Kind: parser.WebViewCSS, Value: "#f"}})
+		if err == nil || err.Error() != want {
+			t.Errorf("echo %q: err = %v", echo, err)
+		}
 	}
 }
