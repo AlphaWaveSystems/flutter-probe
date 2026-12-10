@@ -12,14 +12,15 @@ import (
 
 // The Go version pins. go.mod's go directive is the authority: every other place that
 // names the Go version the project builds and checks with must name the same one. The
-// places are the nested modules and go.work, the setup-go version of each workflow job,
-// the ci-local job table and its "(workflows: ...)" note, the Go archive in the
-// Dockerfile, and the docs that state the minimum Go version. A pin that differs from
-// go.mod is reported with its file and line. A workflow's go-version-file: go.mod reads
-// the authority and is not a pin.
+// places are the nested modules and go.work (their go and toolchain lines), the setup-go
+// version of each step in each workflow (.yml or .yaml), the ci-local job table and its
+// "(workflows: ...)" note, the Go archive in the Dockerfile, and the docs that state the
+// minimum Go version. A pin that differs from go.mod is reported with its file and line.
+// A workflow's go-version-file: go.mod reads the authority and is not a pin.
 //
 // A place that loses its pin is reported as well, so a file that stops naming the
-// version cannot drop out of the comparison.
+// version cannot drop out of the comparison. Each setup-go step is counted against its
+// pin, so one job that loses its pin is reported even when the other jobs keep theirs.
 
 // goPinModules are the go.mod and go.work files. go.mod itself is the authority.
 var goPinModules = []string{"go.mod", "studio/go.mod", "tools/probe-convert/go.mod", "go.work"}
@@ -35,7 +36,10 @@ var goPinDocs = []string{
 
 var (
 	goModulePin    = regexp.MustCompile(`(?m)^go ([0-9][0-9.]*)\s*$`)
-	goSetupPin     = regexp.MustCompile(`(?m)^\s*go-version:\s*"?([0-9][0-9.]*)"?\s*$`)
+	goToolchainPin = regexp.MustCompile(`(?m)^toolchain go([0-9][0-9.]*)\s*$`)
+	goSetupPin     = regexp.MustCompile(`(?m)^\s*go-version:\s*['"]?([0-9][0-9.]*)['"]?\s*$`)
+	goSetupFile    = regexp.MustCompile(`(?m)^\s*go-version-file:`)
+	goSetupStep    = regexp.MustCompile(`actions/setup-go@`)
 	goLocalJobPin  = regexp.MustCompile(`\bgo=([0-9][0-9.]*)`)
 	goLocalNotePin = regexp.MustCompile(`\(workflows: ([0-9][0-9.]*)\)`)
 	goDockerPin    = regexp.MustCompile(`\bgo([0-9][0-9.]*)\.linux-amd64`)
@@ -72,7 +76,8 @@ type goPinSite struct {
 }
 
 // goPinCheck reads the pins under root. It returns every pin it found and the problems:
-// a pin that differs from go.mod, a place with no pin, and a file it cannot read.
+// a pin that differs from go.mod, a place with no pin, a setup-go step with neither a
+// pin nor a go-version-file line, and a file it cannot read.
 func goPinCheck(root string) ([]goPinSite, []string) {
 	var sites []goPinSite
 	var problems []string
@@ -109,6 +114,7 @@ func goPinCheck(root string) ([]goPinSite, []string) {
 		if f != "go.mod" && scan(f, goModulePin) == 0 {
 			problems = append(problems, f+": no go directive")
 		}
+		scan(f, goToolchainPin)
 	}
 
 	for _, f := range goPinDocs {
@@ -117,9 +123,13 @@ func goPinCheck(root string) ([]goPinSite, []string) {
 		}
 	}
 
-	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
-	if err != nil {
-		problems = append(problems, err.Error())
+	var workflows []string
+	for _, pat := range []string{"*.yml", "*.yaml"} {
+		more, err := filepath.Glob(filepath.Join(root, ".github", "workflows", pat))
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		workflows = append(workflows, more...)
 	}
 	setupSites := 0
 	for _, w := range workflows {
@@ -128,7 +138,19 @@ func goPinCheck(root string) ([]goPinSite, []string) {
 			problems = append(problems, err.Error())
 			continue
 		}
-		setupSites += scan(filepath.ToSlash(rel), goSetupPin)
+		file := filepath.ToSlash(rel)
+		b, err := os.ReadFile(w)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", file, err))
+			continue
+		}
+		pins := scan(file, goSetupPin)
+		setupSites += pins
+		// A setup-go step names its Go version or reads go.mod. A step with neither has lost its pin.
+		steps := len(goSetupStep.FindAll(b, -1))
+		if files := len(goSetupFile.FindAll(b, -1)); pins+files != steps {
+			problems = append(problems, fmt.Sprintf("%s: %d setup-go steps, %d with a go-version pin and %d with go-version-file", file, steps, pins, files))
+		}
 	}
 	if setupSites == 0 {
 		problems = append(problems, ".github/workflows: no setup-go version pin")
@@ -159,15 +181,18 @@ func TestGoPinsAgree(t *testing.T) {
 	}
 }
 
-// goPinFixture is a tree with one pin in each place the check reads, all at version.
+// goPinFixture is a tree with one pin in each place the check reads, all at version. The
+// ci workflow has two jobs, so a pin can be lost from one of them.
 func goPinFixture(version string) map[string]string {
 	v := version
 	return map[string]string{
 		"go.mod":                     "module example.com/probe\n\ngo " + v + "\n",
 		"go.work":                    "go " + v + "\n\nuse .\n",
 		"studio/go.mod":              "module example.com/probe/studio\n\ngo " + v + "\n",
-		"tools/probe-convert/go.mod": "module example.com/probe/tools/probe-convert\n\ngo " + v + "\n",
+		"tools/probe-convert/go.mod": "module example.com/probe/tools/probe-convert\n\ngo " + v + "\ntoolchain go" + v + "\n",
 		".github/workflows/ci.yml": "jobs:\n  build:\n    steps:\n      - uses: actions/setup-go@v7\n" +
+			"        with:\n          go-version: \"" + v + "\"\n" +
+			"  test:\n    steps:\n      - uses: actions/setup-go@v7\n" +
 			"        with:\n          go-version: \"" + v + "\"\n",
 		".github/workflows/release.yml": "jobs:\n  release:\n    steps:\n      - uses: actions/setup-go@v7\n" +
 			"        with:\n          go-version-file: go.mod\n",
@@ -198,9 +223,23 @@ func writeGoPinTree(t *testing.T, files map[string]string) string {
 	return dir
 }
 
+// requireProblemIn fails unless the check of files reports a problem in the file name.
+func requireProblemIn(t *testing.T, files map[string]string, name string) {
+	t.Helper()
+	_, problems := goPinCheck(writeGoPinTree(t, files))
+	for _, p := range problems {
+		if strings.HasPrefix(p, name+":") {
+			return
+		}
+	}
+	t.Fatalf("%s: the check did not name it: %v", name, problems)
+}
+
 // TestGoPinsMutantsAreCaught changes one pin at a time in a consistent fixture and
 // requires the check to fail and to name that file. It also removes a doc's pin and
-// requires the missing pin to be reported.
+// requires the missing pin to be reported, and it covers the other shapes a pin can
+// take: a single-quoted pin, a .yaml workflow, a pin lost from one job of a workflow
+// and a toolchain line.
 func TestGoPinsMutantsAreCaught(t *testing.T) {
 	const good, bad = "1.27.5", "1.27.4"
 
@@ -243,5 +282,42 @@ func TestGoPinsMutantsAreCaught(t *testing.T) {
 			}
 		}
 		t.Fatalf("a doc with no pin was not reported: %v", problems)
+	})
+
+	const ci = ".github/workflows/ci.yml"
+
+	t.Run("single-quoted pin", func(t *testing.T) {
+		agree := goPinFixture(good)
+		agree[ci] = strings.ReplaceAll(agree[ci], "\""+good+"\"", "'"+good+"'")
+		if _, problems := goPinCheck(writeGoPinTree(t, agree)); len(problems) > 0 {
+			t.Fatalf("single-quoted pins at go.mod's version are reported: %v", problems)
+		}
+		mutated := goPinFixture(good)
+		mutated[ci] = strings.ReplaceAll(mutated[ci], "\""+good+"\"", "'"+bad+"'")
+		requireProblemIn(t, mutated, ci)
+	})
+
+	t.Run(".yaml workflow", func(t *testing.T) {
+		mutated := goPinFixture(good)
+		name := ".github/workflows/build.yaml"
+		mutated[name] = "jobs:\n  build:\n    steps:\n      - uses: actions/setup-go@v7\n" +
+			"        with:\n          go-version: \"" + bad + "\"\n"
+		requireProblemIn(t, mutated, name)
+	})
+
+	t.Run("pin lost from one job", func(t *testing.T) {
+		mutated := goPinFixture(good)
+		// The last go-version line is the test job's: the build job keeps its pin.
+		s := mutated[ci]
+		i := strings.LastIndex(s, "          go-version:")
+		mutated[ci] = s[:i] + s[i+strings.IndexByte(s[i:], '\n')+1:]
+		requireProblemIn(t, mutated, ci)
+	})
+
+	t.Run("toolchain line in go.mod", func(t *testing.T) {
+		const mod = "tools/probe-convert/go.mod"
+		mutated := goPinFixture(good)
+		mutated[mod] = strings.Replace(mutated[mod], "toolchain go"+good, "toolchain go"+bad, 1)
+		requireProblemIn(t, mutated, mod)
 	})
 }
