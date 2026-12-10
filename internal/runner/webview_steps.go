@@ -43,7 +43,7 @@ func (e *Executor) runWebViewStep(ctx context.Context, what string, t *parser.We
 		return nil
 	}
 	backend := webViewBackendFor(dc.Platform)
-	if err := backend.check(dc, what); err != nil {
+	if err := backend.check(e, dc, what); err != nil {
 		return err
 	}
 	sel := device.Selector{Kind: device.SelectText, Value: e.resolve(t.Value)}
@@ -51,7 +51,7 @@ func (e *Executor) runWebViewStep(ctx context.Context, what string, t *parser.We
 		sel.Kind = device.SelectCSS
 	}
 	req := webViewRequest{Page: e.resolve(t.Page), CallTimeout: e.timeout}
-	err := backend.open(ctx, dc, req, func(p WebViewPage) error { return fn(p, sel) })
+	err := backend.open(ctx, e, dc, req, func(p WebViewPage) error { return fn(p, sel) })
 	if err != nil {
 		return &webViewStepError{what: what, err: e.scrubEnv(err)}
 	}
@@ -172,7 +172,7 @@ func capShown(s string) string {
 func (e *Executor) runStoreWebView(ctx context.Context, a parser.ActionStep) error {
 	if e.deviceCtx == nil {
 		// a skipped read would leave the variable unset and the test reading a placeholder: the step needs a device
-		return errors.New("store text in webview needs a local Android device (it cannot be skipped in cloud mode)")
+		return errors.New("store text in webview needs a local device (it cannot be skipped in cloud mode)")
 	}
 	var res device.ReadResult
 	err := e.runWebViewStep(ctx, "store text in webview", a.WebView, func(p WebViewPage, sel device.Selector) error {

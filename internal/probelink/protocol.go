@@ -374,6 +374,14 @@ func (r *VisibleSummaryResult) UnmarshalJSON(b []byte) error {
 // CodeWidgetNotFound is the error code of the agent for a selector that matches nothing.
 const CodeWidgetNotFound = -32001
 
+// The other codes of the agent's errors that a caller tells apart (the agent's ProbeError, probe_agent/lib/src/protocol.dart).
+const (
+	CodeTimeout       = -32000 // the agent waited for something and gave up
+	CodeAssertFailed  = -32002 // the step ran and what it checked was not so
+	CodeInvalidParams = -32602 // the call was malformed
+	CodeInternalError = -32603 // the agent could not do it
+)
+
 // BoundsResult is a widget's on-screen pixel bounding box (top-left origin).
 // Used to redact a widget's region from a screenshot before it's sent to an
 // AI provider for a "with ai" assertion.
@@ -438,6 +446,7 @@ const (
 	MethodDumpTree       = "probe.dump_tree"
 	MethodVisibleSummary = "probe.visible_summary"
 	MethodSelectorBounds = "probe.selector_bounds"
+	MethodWebView        = "probe.webview" // the page of a webview_flutter WebView, through three fixed templates of the agent (capability webview_js)
 	MethodRunDart        = "probe.run_dart"
 	MethodMock           = "probe.mock"
 	MethodHTTPLog        = "probe.http_log"
