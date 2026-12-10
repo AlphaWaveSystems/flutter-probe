@@ -35,7 +35,7 @@ jobs:
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
-            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.34.0/probe-darwin-arm64
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-darwin-arm64
           sudo chmod +x /usr/local/bin/probe
 
       # continue-on-error lets the steps below report on a failed run; the last step makes the job red again.

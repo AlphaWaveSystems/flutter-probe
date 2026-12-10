@@ -63,9 +63,9 @@ func TestGenAnnotationRangeFollowsTheAnnotationVersion(t *testing.T) {
 }
 
 func TestGenAnnotationRangeCases(t *testing.T) {
-	annotation := "name: flutter_probe_annotation\nversion: 0.10.0\n"
+	annotation := "name: flutter_probe_annotation\nversion: 0.35.0\n"
 	gen := func(constraint string, override bool) string {
-		s := "name: flutter_probe_gen\nversion: 0.10.0\ndependencies:\n  analyzer: \">=8.0.0 <14.0.0\"\n  flutter_probe_annotation: " + constraint + "\n  source_gen: ^4.0.0\n\ndev_dependencies:\n  test: ^1.26.0\n"
+		s := "name: flutter_probe_gen\nversion: 0.35.0\ndependencies:\n  analyzer: \">=8.0.0 <14.0.0\"\n  flutter_probe_annotation: " + constraint + "\n  source_gen: ^4.0.0\n\ndev_dependencies:\n  test: ^1.26.0\n"
 		if override {
 			s += "\ndependency_overrides:\n  flutter_probe_annotation:\n    path: ../probe_annotation\n"
 		}
@@ -76,16 +76,16 @@ func TestGenAnnotationRangeCases(t *testing.T) {
 		override         bool
 		want             string // a word of the problem, "" for none
 	}{
-		{"the range of the annotation version", `">=0.10.0 <0.11.0"`, true, ""},
-		{"a lower bound below the annotation version", `">=0.9.9 <0.11.0"`, true, "must be"},
-		{"a lower bound above it", `">=0.10.1 <0.11.0"`, true, "must be"},
-		{"an upper bound that reaches the next minor", `">=0.10.0 <0.12.0"`, true, "must be"},
-		{"an upper bound inside the minor", `">=0.10.0 <0.10.5"`, true, "must be"},
-		{"a caret", `^0.10.0`, true, "must be"},
+		{"the range of the annotation version", `">=0.35.0 <0.36.0"`, true, ""},
+		{"a lower bound below the annotation version", `">=0.9.9 <0.36.0"`, true, "must be"},
+		{"a lower bound above it", `">=0.35.1 <0.36.0"`, true, "must be"},
+		{"an upper bound that reaches the next minor", `">=0.35.0 <0.37.0"`, true, "must be"},
+		{"an upper bound inside the minor", `">=0.35.0 <0.35.5"`, true, "must be"},
+		{"a caret", `^0.35.0`, true, "must be"},
 		{"the old caret of the published version", `^0.9.9`, true, "must be"},
-		{"an exact pin", `0.10.0`, true, "must be"},
+		{"an exact pin", `0.35.0`, true, "must be"},
 		{"any", `any`, true, "must be"},
-		{"the override removed", `">=0.10.0 <0.11.0"`, false, "dependency_overrides"},
+		{"the override removed", `">=0.35.0 <0.36.0"`, false, "dependency_overrides"},
 	} {
 		got := genAnnotationProblem(gen(c.constraint, c.override), annotation)
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
@@ -93,12 +93,12 @@ func TestGenAnnotationRangeCases(t *testing.T) {
 		}
 	}
 	// The range moves with the annotation version, and above 1.0 it ends at the next major.
-	for v, want := range map[string]string{"0.10.0": `">=0.10.0 <0.11.0"`, "0.11.2": `">=0.11.2 <0.12.0"`, "1.2.3": `">=1.2.3 <2.0.0"`} {
+	for v, want := range map[string]string{"0.35.0": `">=0.35.0 <0.36.0"`, "0.36.2": `">=0.36.2 <0.37.0"`, "1.2.3": `">=1.2.3 <2.0.0"`} {
 		if got, err := annotationRange(v); err != nil || got != want {
 			t.Errorf("annotationRange(%s) = %q, %v; want %q", v, got, err, want)
 		}
 	}
-	if _, err := annotationRange("0.10"); err == nil {
+	if _, err := annotationRange("0.35"); err == nil {
 		t.Error("a version that is not X.Y.Z must be an error")
 	}
 }
