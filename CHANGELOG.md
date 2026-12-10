@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Correction to 0.35.0: `bonsoir` 7.1.6 needs Flutter 3.47.0 or newer, not 3.44.** The Studio WiFi entry of 0.35.0 and the Studio and iOS pages said 3.44. Its `bonsoir_android` 7.1.4 declares `flutter >=3.44.0`, but its `sdk >=3.13.0` is the binding floor: Flutter 3.44.x ships Dart 3.12, and the first stable Flutter release with Dart 3.13 is 3.47.0 (Flutter's release manifest). The released 0.35.0 text is kept as shipped.
+- **Correction to 0.35.0: `bonsoir` 7.1.6 needs Flutter 3.47.0 or newer, not 3.44.** The Studio WiFi entry of 0.35.0 and the Studio and iOS pages said 3.44. Its `bonsoir_android` 7.1.4 declares `flutter >=3.44.0`, but its `sdk >=3.13.0` is the binding floor: Flutter 3.44.x ships Dart 3.12, and the first stable Flutter release with Dart 3.13 is 3.47.0 (Flutter's release manifest). The released 0.35.0 text is kept as shipped. The Studio and iOS pages also said that an app on an older Flutter stays on `bonsoir` 6.x. That does not hold for the earlier 7.x releases: `bonsoir` 7.0.0 to 7.1.5 declare `sdk >=3.8.0` (only 7.1.6 declares `sdk >=3.13.0`), and pub's constraints let them resolve on Flutter 3.44.8 (Dart 3.12.2); that was not built here.
 
 ## [0.35.0] - 2026-12-08
 
