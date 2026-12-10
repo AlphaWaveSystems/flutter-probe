@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -22,15 +23,18 @@ type webViewRequest struct {
 // (webViewUnsupported).
 type webViewBackend interface {
 	// check says why this device cannot be reached, before anything is opened. what names the step. The error is the step's error as it is.
-	check(dc *DeviceContext, what string) error
+	check(e *Executor, dc *DeviceContext, what string) error
 	// open opens the page of one step, runs fn with it and always closes it again (see WebViewOpener).
-	open(ctx context.Context, dc *DeviceContext, req webViewRequest, fn func(WebViewPage) error) error
+	open(ctx context.Context, e *Executor, dc *DeviceContext, req webViewRequest, fn func(WebViewPage) error) error
 }
 
-// webViewBackendFor is the backend of a device platform.
+// webViewBackendFor is the backend of a device platform: Android through its DevTools socket, iOS through the app's agent.
 func webViewBackendFor(p device.Platform) webViewBackend {
-	if p == device.PlatformAndroid {
+	switch p {
+	case device.PlatformAndroid:
 		return webViewCDP{}
+	case device.PlatformIOS:
+		return webViewAgent{}
 	}
 	return webViewUnsupported{}
 }
@@ -38,12 +42,36 @@ func webViewBackendFor(p device.Platform) webViewBackend {
 // webViewUnsupported is every platform whose WebView is not reachable. It fails the step before anything is opened.
 type webViewUnsupported struct{}
 
-func (webViewUnsupported) check(_ *DeviceContext, what string) error {
-	return fmt.Errorf("%s: only supported on Android (the WebView of an iOS app is not reachable yet, see docs/proposals/webview-content-automation.md)", what)
+func (webViewUnsupported) check(_ *Executor, _ *DeviceContext, what string) error {
+	return fmt.Errorf("%s: a WebView is reachable on Android and iOS only, and this device is neither", what)
 }
 
-func (webViewUnsupported) open(context.Context, *DeviceContext, webViewRequest, func(WebViewPage) error) error {
+func (webViewUnsupported) open(context.Context, *Executor, *DeviceContext, webViewRequest, func(WebViewPage) error) error {
 	return fmt.Errorf("a WebView on this platform is not reachable")
+}
+
+// webViewAgent reaches the WebView of an app on an iOS device through the app's agent (probe.webview, capability webview_js): the agent finds the webview_flutter
+// WebViewWidget on screen and runs the page's lookup, click and insertion itself. An agent that does not report the capability is refused by the client before
+// anything is sent, with a message that says which agent runs and what to update.
+type webViewAgent struct{}
+
+func (webViewAgent) check(e *Executor, _ *DeviceContext, what string) error {
+	if e.client == nil {
+		return fmt.Errorf("%s: there is no connection to the app's agent, which the WebView steps on iOS need", what)
+	}
+	return nil
+}
+
+func (webViewAgent) open(ctx context.Context, e *Executor, _ *DeviceContext, req webViewRequest, fn func(WebViewPage) error) error {
+	return device.WithAgentWebView(ctx, device.AgentWebViewOptions{
+		// the client is read at each call: the executor replaces it when it reconnects
+		Call: func(ctx context.Context, method string, params any) (json.RawMessage, error) {
+			return e.client.Call(ctx, method, params)
+		},
+		Page:        req.Page,
+		CallTimeout: req.CallTimeout,
+		Redact:      sysdialog.ScrubKnown,
+	}, func(s *device.WebViewSession) error { return fn(s) })
 }
 
 // webViewCDP reaches the WebView of an Android app through its Chrome DevTools socket, forwarded with adb.
@@ -57,7 +85,7 @@ func (webViewCDP) adb(dc *DeviceContext) device.AdbRunner {
 	return runner
 }
 
-func (b webViewCDP) check(dc *DeviceContext, what string) error {
+func (b webViewCDP) check(_ *Executor, dc *DeviceContext, what string) error {
 	if b.adb(dc) == nil {
 		return fmt.Errorf("%s: no adb is available for this device", what)
 	}
@@ -67,7 +95,7 @@ func (b webViewCDP) check(dc *DeviceContext, what string) error {
 	return nil
 }
 
-func (b webViewCDP) open(ctx context.Context, dc *DeviceContext, req webViewRequest, fn func(WebViewPage) error) error {
+func (b webViewCDP) open(ctx context.Context, _ *Executor, dc *DeviceContext, req webViewRequest, fn func(WebViewPage) error) error {
 	opts := device.WebViewOptions{
 		Runner:      b.adb(dc),
 		Serial:      dc.Serial,

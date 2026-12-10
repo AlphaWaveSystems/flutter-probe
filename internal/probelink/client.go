@@ -462,6 +462,9 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 	if err := checkSelectorChains(h, req.Params); err != nil {
 		return nil, err
 	}
+	if err := checkWebViewJS(h, method); err != nil {
+		return nil, err
+	}
 
 	ch := make(chan Response, 1)
 	c.mu.Lock()
