@@ -80,8 +80,8 @@ func TestHiddenRuleOverEveryCodePoint(t *testing.T) {
 // The named glyphless joiners and fillers are dropped inside a token, so a token split by one is whole again. U+113D0 is one of them.
 func TestNamedGlyphlessJoinersRejoinAToken(t *testing.T) {
 	for _, r := range []rune{0x2D7F, 0x16FE4, 0x1107F, 0x11A47, 0x11A99, 0x303F, 0x113D0} {
-		in := "sk_live_ab" + string(r) + "cd1234"
-		if got := WithoutInvisible(in, false); got != "sk_live_abcd1234" {
+		in := "tokenab" + string(r) + "cd1234"
+		if got := WithoutInvisible(in, false); got != "tokenabcd1234" {
 			t.Fatalf("U+%04X splits the token: got %q", r, got)
 		}
 	}
