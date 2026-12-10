@@ -43,6 +43,7 @@ class _Controller {
   Future<Object?> runJavaScriptReturningResult(String script) async {
     scripts.add(script);
     final a = answers.length > 1 ? answers.removeAt(0) : answers.first;
+    if (a is _Throws) throw a.thrown;
     if (a is Exception) throw a;
     return a;
   }
@@ -210,6 +211,23 @@ void main() {
       expect(jsonEncode(res), isNot(contains('zq-7731')));
     });
 
+    testWidgets('an insertion that fails never answers with the inserted text, whatever the controller throws', (tester) async {
+      for (final thrown in <Object>[
+        Exception('could not insert zq-typed-text-77'),
+        StateError('could not insert zq-typed-text-77'),
+        'could not insert zq-typed-text-77',
+        const FormatException('bad input', 'zq-typed-text-77', 3),
+      ]) {
+        final c = _Controller([thrown is Exception ? thrown : _Throws(thrown)]);
+        await _show(tester, [WebViewWidget(platform: _on(c))]);
+        final res = await _rpc(tester, {'op': 'call', 'fn': 'insert', 'args': {'text': 'zq-typed-text-77'}});
+        final e = _error(res);
+        expect(e['code'], ProbeError.assertFailed, reason: '$thrown');
+        expect(e['message'], 'The WebView page could not run the lookup', reason: '$thrown');
+        expect(jsonEncode(res), isNot(contains('zq-typed-text-77')), reason: '$thrown');
+      }
+    });
+
     testWidgets('a controller that does not answer in time is a timeout', (tester) async {
       final view = WebViewWidget(platform: _on(_NeverAnswers()));
       await _show(tester, [view]);
@@ -365,6 +383,12 @@ void main() {
       expect(printed, isEmpty);
     });
   });
+}
+
+/// Stands for a controller that throws something that is not an Exception (an Error or a plain object): the fake controller rethrows [thrown].
+class _Throws implements Exception {
+  _Throws(this.thrown);
+  final Object thrown;
 }
 
 class _NeverAnswers {
