@@ -46,7 +46,7 @@ func OpenWebViewViaAgent(ctx context.Context, o AgentWebViewOptions) (*WebViewSe
 		return nil, fmt.Errorf("webview: a Redact function is required")
 	}
 	d := &agentDriver{call: o.Call, timeout: o.CallTimeout, redact: o.Redact}
-	raw, err := d.send(ctx, map[string]any{"op": "pages"})
+	raw, err := d.send(ctx, map[string]any{"op": "pages"}, literal{})
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ type agentDriver struct {
 func (d *agentDriver) close() error { return nil }
 
 // send makes one probe.webview call and answers the `value` of the result (or the whole result for the page list), turning every failure into the error a step reports.
-func (d *agentDriver) send(ctx context.Context, params map[string]any) (json.RawMessage, error) {
+func (d *agentDriver) send(ctx context.Context, params map[string]any, lit literal) (json.RawMessage, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		t := d.timeout
 		if t <= 0 {
@@ -112,14 +112,32 @@ func (d *agentDriver) send(ctx context.Context, params map[string]any) (json.Raw
 	}
 	raw, err := d.call(ctx, probelink.MethodWebView, params)
 	if err != nil {
-		return nil, d.callError(ctx, err)
+		return nil, d.callError(ctx, err, lit)
 	}
 	return raw, nil
 }
 
-// callError turns a failed call into the error a step reports. The agent's own words are repeated only where they carry nothing from the page (the case where its
-// WebView cannot be reached, which names the package versions it was tested against); every other failure has a fixed message.
-func (d *agentDriver) callError(ctx context.Context, err error) error {
+// literal is a text of the caller that an error of the agent must not repeat: the text of a type step or the selector of a lookup. A message of the agent or of the
+// connection that quotes it has it replaced (see redactLiteral).
+type literal struct{ text, label string }
+
+// minLiteral is the shortest literal that is replaced: a shorter one would mask every occurrence of its characters in a message. The Android route has the same rule
+// for the text of a type step (redactText).
+const minLiteral = 4
+
+// redactLiteral returns s with the literal text replaced by its label, when the text is at least minLiteral bytes long.
+func redactLiteral(s string, l literal) string {
+	if len(l.text) < minLiteral {
+		return s
+	}
+	return strings.ReplaceAll(s, l.text, l.label)
+}
+
+// callError turns a failed call into the error a step reports. Most failures have a fixed message. Two repeat words the agent or the connection supplied: the message
+// of an internal error of the agent (it names the package versions the agent was tested against when it cannot reach the WebView, and may say more) and the text of
+// a transport error. Both are first stripped of the literal text of the call (a typed text, a selector), then masked with the run's secrets, made printable and cut at
+// maxAgentText characters, in that order, so that a text with a line break or a control character is replaced before it is cleaned.
+func (d *agentDriver) callError(ctx context.Context, err error, lit literal) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -130,7 +148,7 @@ func (d *agentDriver) callError(ctx context.Context, err error) error {
 	}
 	var rpc *probelink.RPCError
 	if !errors.As(err, &rpc) {
-		return &WebViewError{Kind: "connection lost", Message: "the WebView page could not be reached through the app's agent: " + capRunes(printable(d.redact(err.Error())), maxAgentText)}
+		return &WebViewError{Kind: "connection lost", Message: "the WebView page could not be reached through the app's agent: " + d.repeat(err.Error(), lit)}
 	}
 	switch rpc.Code {
 	case probelink.CodeWidgetNotFound:
@@ -140,14 +158,20 @@ func (d *agentDriver) callError(ctx context.Context, err error) error {
 	case probelink.CodeAssertFailed:
 		return &WebViewError{Kind: "page error", Message: "the WebView page could not run the lookup"}
 	case probelink.CodeInternalError:
-		return &WebViewError{Kind: "page error", Message: capRunes(printable(d.redact(rpc.Message)), maxAgentText)}
+		return &WebViewError{Kind: "page error", Message: d.repeat(rpc.Message, lit)}
 	}
 	return &WebViewError{Kind: "page error", Message: "the app's agent refused the WebView call"}
 }
 
-// value sends a template call and answers the object the page returned.
-func (d *agentDriver) value(ctx context.Context, fn string, args map[string]any) (json.RawMessage, error) {
-	raw, err := d.send(ctx, map[string]any{"op": "call", "fn": fn, "args": args, "page": d.page})
+// repeat makes a text the agent or the connection supplied fit to be repeated in a message: the literal of the call replaced, the run's secrets masked, unprintable
+// characters replaced, at most maxAgentText characters.
+func (d *agentDriver) repeat(s string, lit literal) string {
+	return capRunes(printable(d.redact(redactLiteral(s, lit))), maxAgentText)
+}
+
+// value sends a template call and answers the object the page returned. lit is the caller's text that an error must not repeat.
+func (d *agentDriver) value(ctx context.Context, fn string, args map[string]any, lit literal) (json.RawMessage, error) {
+	raw, err := d.send(ctx, map[string]any{"op": "call", "fn": fn, "args": args, "page": d.page}, lit)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +185,7 @@ func (d *agentDriver) value(ctx context.Context, fn string, args map[string]any)
 }
 
 func (d *agentDriver) lookup(ctx context.Context, sel Selector, mode string, maxText int) (lookupValue, error) {
-	v, err := d.value(ctx, "find", map[string]any{"kind": string(sel.Kind), "query": sel.Value, "maxText": maxText, "mode": mode})
+	v, err := d.value(ctx, "find", map[string]any{"kind": string(sel.Kind), "query": sel.Value, "maxText": maxText, "mode": mode}, literal{sel.Value, "<selector>"})
 	if err != nil {
 		return lookupValue{}, err
 	}
@@ -173,7 +197,7 @@ func (d *agentDriver) lookup(ctx context.Context, sel Selector, mode string, max
 }
 
 func (d *agentDriver) click(ctx context.Context, x, y float64) error {
-	v, err := d.value(ctx, "click", map[string]any{"x": x, "y": y})
+	v, err := d.value(ctx, "click", map[string]any{"x": x, "y": y}, literal{})
 	if err != nil {
 		return err
 	}
@@ -190,7 +214,7 @@ func (d *agentDriver) click(ctx context.Context, x, y float64) error {
 }
 
 func (d *agentDriver) insert(ctx context.Context, text string) error {
-	v, err := d.value(ctx, "insert", map[string]any{"text": text})
+	v, err := d.value(ctx, "insert", map[string]any{"text": text}, literal{text, "<typed text>"})
 	if err != nil {
 		return err
 	}
