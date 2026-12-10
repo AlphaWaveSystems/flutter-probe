@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The test that keeps the install snippets in step with the package versions (`scripts/docs_annotations_test.go`) now also reads the website's install guide, agent page and login tutorial, and fails when one of them loses its `flutter_probe_agent` line. These three pages were not read before, so one of them could stay at an old version unnoticed. No page text changes.
 - Install snippets: the root README, the wiki's Annotations page and the website's install guide, annotations, agent and login-tutorial pages name `^0.35.0` for `flutter_probe_agent`, `flutter_probe_annotation` and `flutter_probe_gen`, now that pub.dev serves all three at 0.35.0 (read on pub.dev on 2026-12-09). The notes that said the lines name what pub.dev serves "until 0.35.0 is published" are gone; the annotation pages keep one sentence that a project on `^0.9.9` must change both lines, because `^0.9.9` allows 0.9.x only.
 
 ## [0.35.0] - 2026-12-08

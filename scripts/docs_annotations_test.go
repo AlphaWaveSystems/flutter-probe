@@ -22,8 +22,16 @@ var annotationDocs = []string{
 	"website/src/content/docs/probescript/annotations.md",
 }
 
-// pinDocs are the pages whose install snippets are checked: the annotation docs and the agent's README.
-var pinDocs = append([]string{"probe_agent/README.md"}, annotationDocs...)
+// installPages are the website pages, besides the annotations page, that carry a `flutter_probe_agent: ^X.Y.Z` line: the install guide, the agent page and the
+// login tutorial. This test did not read them, so one could stay at an old version unnoticed.
+var installPages = []string{
+	"website/src/content/docs/getting-started/installation.md",
+	"website/src/content/docs/tools/agent.md",
+	"website/src/content/docs/tutorials/flutter-login-test.md",
+}
+
+// pinDocs are the pages whose install snippets are checked: the annotation docs, the agent's README and the install pages.
+var pinDocs = append(append([]string{"probe_agent/README.md"}, annotationDocs...), installPages...)
 
 // packageReadmes ship inside their package, so pub.dev shows each of them for that very version: they name the version they ship with, with no allowance.
 // Every other page is served from the repository or the website and may keep what pub.dev has until the new version is published.
@@ -107,6 +115,19 @@ func TestAnnotationDocsCountsAndPinsMatchSources(t *testing.T) {
 	}
 	if claims < 8 {
 		t.Errorf("found only %d count or pin claims in the annotation docs; the docs or the patterns changed", claims)
+	}
+}
+
+// An install page that loses its agent line is not checked by the pin test, so it must keep one.
+func TestInstallPagesKeepTheirAgentSnippet(t *testing.T) {
+	for _, doc := range installPages {
+		found := false
+		for _, m := range pinClaim.FindAllStringSubmatch(readRepoFile(t, doc), -1) {
+			found = found || m[1] == "flutter_probe_agent"
+		}
+		if !found {
+			t.Errorf("%s has no flutter_probe_agent install snippet; the pin test no longer reads it", doc)
+		}
 	}
 }
 
