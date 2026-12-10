@@ -194,9 +194,9 @@ func TestAnAndroidInsertThatLosesTheConnectionSaysSoWithoutAnyText(t *testing.T)
 	}
 }
 
-// KNOWN LIMIT, pinned so that a change is deliberate: the lookup that runs before an insertion repeats the page's message with the run's registered secrets masked and
-// nothing else. A typed text that is not a registered secret comes back there if the message quotes it. The lookup runs before the text is sent, so a page can quote it
-// only from an earlier step, and a replacement of the exact text would be incomplete anyway.
+// KNOWN LIMIT, pinned so that a change is deliberate: the lookup that runs before an insertion repeats the page's message with the run's registered secrets masked, made
+// printable and cut. A typed text that is not a registered secret comes back there if the message quotes it. A page can quote a typed text it already shows (for example a
+// value the app displays before the test types it), and a replacement of the exact text would be incomplete anyway.
 func TestKnownLimitAndroidLookupErrorRepeatsATypedTextThatIsNotASecret(t *testing.T) {
 	for _, typed := range []string{"zq-literal-typed-9", "123"} {
 		p := newPageFake(t)
