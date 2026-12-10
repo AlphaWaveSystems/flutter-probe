@@ -19,6 +19,12 @@ In a test, `#email` selects the widget with `ValueKey('email')`.
 
 ## 2. Add the agent and build with the flag
 
+```bash
+flutter pub add dev:flutter_probe_agent
+```
+
+This adds the newest version pub.dev has. Written by hand in `pubspec.yaml`, the line is:
+
 ```yaml
 # pubspec.yaml
 dev_dependencies:

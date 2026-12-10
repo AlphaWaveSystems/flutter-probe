@@ -120,13 +120,12 @@ Version-bearing files (set all to the new `X.Y.Z`):
 - `CHANGELOG.md` (move Unreleased into `[X.Y.Z] - date`, grouped Added / Changed / Security / Fixed / Docs) and `probe_agent/CHANGELOG.md`
 
 Packages with their own version line (not the CLI version): `flutter_probe_annotation` (`probe_annotation/pubspec.yaml`) and
-`flutter_probe_gen` (`probe_gen/pubspec.yaml`). `publish-pub-dev.yml` has a job for each of them (see **Open before the first 0.10.0 publish** below for
-how a publish is triggered and accepted), but pub.dev refuses a version it already has and the workflow skips it, so a package whose contents changed since its version was last set stays at the old contents forever (both sat at 0.9.9
-from 2026-05-13 until 0.10.0). Before the tag:
+`flutter_probe_gen` (`probe_gen/pubspec.yaml`). `publish-pub-dev.yml` has a job for each of them (see **How the packages are published** below), but pub.dev refuses a version it already has and the workflow skips it, so a package whose contents changed since its version was last set stays at the old contents forever (both sat at 0.9.9
+from 2026-05-13 until 0.35.0). Before the tag:
 
 - Run `scripts/check-pub-version-bump.sh`. It fails for a package whose contents changed after the version was first set. The baseline is the
   oldest commit on the first-parent history of the pubspec whose version VALUE is the current one, so a change of spacing, a comment or the position
-  of the line is not a bump, and a value that changed and changed back (0.10.0, 0.10.1, 0.10.0) is judged from its first appearance, because pub.dev
+  of the line is not a bump, and a value that changed and changed back (0.35.0, 0.35.1, 0.35.0) is judged from its first appearance, because pub.dev
   may already hold that version with the contents of that time. More than `lib/` ships (`probe_gen/build.yaml` is the builder definition, and the
   pubspec's dependency ranges, environment and description are what a consumer resolves), so every file of the package directory counts, and the
   whole `pubspec.yaml` (a changed version line with the same value is a pubspec change), except `CHANGELOG.md`, `README.md` and `test/`. A new
@@ -142,7 +141,7 @@ from 2026-05-13 until 0.10.0). Before the tag:
   The fix is a bump in the release PR: set the new version in the pubspec, add a
   section to the package CHANGELOG, and set the `flutter_probe_annotation: ^X.Y.Z` / `flutter_probe_gen: ^X.Y.Z` install snippets
   (`scripts/docs_annotations_test.go` checks them against the pubspecs).
-- `probe_gen` needs `flutter_probe_annotation` 0.10.x, never older than 0.10.0: its constraint is `">=X.Y.Z <X.(Y+1).0"` for the annotation version `X.Y.Z`
+- `probe_gen` needs `flutter_probe_annotation` 0.35.x, never older than 0.35.0: its constraint is `">=X.Y.Z <X.(Y+1).0"` for the annotation version `X.Y.Z`
   (the same reach as `^X.Y.Z` on a 0.x package, written as a range so `dart pub publish --dry-run` has no warning about a single allowed version). The
   generator then never resolves an annotation package that lacks the classes it writes. `scripts/pub_gen_annotation_range_test.go` checks the range
   against `probe_annotation/pubspec.yaml`, so a bump of the annotation package fails it until the range is moved with it. The `dependency_overrides`
@@ -151,26 +150,33 @@ from 2026-05-13 until 0.10.0). Before the tag:
 - **A package change that lands after the bump commit but before the release tag needs a second bump.** The bump commit sets the version; any later change
   to the package contents (another `lib/` edit, `build.yaml`, a dependency range) is a change after it, and the check fails closed on the tagged commit,
   in `scripts/release.sh` and in the publish workflow. The remedy is one line: set the next version in the package's `pubspec.yaml` (for example
-  `0.10.0` to `0.10.1`), add its CHANGELOG section, move the install snippets and the `probe_gen` range with it, and merge that before tagging.
+  `0.35.0` to `0.35.1`), add its CHANGELOG section, move the install snippets and the `probe_gen` range with it, and merge that before tagging.
 - `publish-pub-dev.yml` runs the same check at the moment it would skip an already published version, and fails instead of skipping when the package contents changed.
 - Publish order is annotation first (the gen job `needs` it). A `dart pub publish --dry-run` for `probe_gen` exits 0 before the new annotation version
   is on pub.dev, because the pubspec keeps the `dependency_overrides` path to `probe_annotation` (its one hint is about that override); the range is not
-  loosened for it. Measured on 0.10.0: `probe_annotation` 0 warnings, `probe_gen` 0 warnings and 1 hint, both exit 0.
-- **Users on `^0.9.9` must change the line.** `^0.9.9` allows 0.9.x only, so a project that has it does not get 0.10.0: both install lines in the
-  pubspec of the project become `flutter_probe_annotation: ^0.10.0` and `flutter_probe_gen: ^0.10.0` (the package CHANGELOGs and READMEs say so).
+  loosened for it. Measured on the 0.10.0 contents (the version was then renumbered 0.35.0, see below): `probe_annotation` 0 warnings, `probe_gen` 0 warnings and 1 hint, both exit 0.
+- **Users on `^0.9.9` must change the line.** `^0.9.9` allows 0.9.x only, so a project that has it does not get 0.35.0: both install lines in the
+  pubspec of the project become `flutter_probe_annotation: ^0.35.0` and `flutter_probe_gen: ^0.35.0` (the package CHANGELOGs and READMEs say so).
 
-### Open before the first 0.10.0 publish
+### How the packages are published
 
-**How `flutter_probe_annotation` and `flutter_probe_gen` 0.10.0 are published is not settled, and the sentences elsewhere that say they are published with the
-next release or by the same stable tag are not a decision.** What
+**`flutter_probe_annotation` and `flutter_probe_gen` take the version of the CLI release in which they change, and the stable CLI tag publishes them.** The
+owner decided this on 2026-12-08. A generator package has no number of its own: when a release changes one of them, its pubspec, its CHANGELOG section
+and the `probe_gen` range on the annotation package carry the CLI version of that release (0.35.0 for the first one after 0.9.9; a 0.10.0 was prepared and
+never published, and nothing refers to it as a release). The package that did not change in a release keeps its version, and the release guard
+(`scripts/check-pub-version-bump.sh`) accepts that.
+
+Why: `.github/workflows/publish-pub-dev.yml` runs on the CLI's tag (`v[0-9]+.[0-9]+.[0-9]+`) and has one job per package. What
 [dart.dev/tools/pub/automated-publishing](https://dart.dev/tools/pub/automated-publishing) says (read on 2026-12-07): publishing from GitHub Actions is
-accepted only for a workflow that a push of a git tag triggered, and the tag has to match the tag pattern that is configured for the package on its pub.dev
-Admin tab, a string that contains `{{version}}` (the page's example is `v{{version}}` with the tag `v1.2.3` publishing 1.2.3). The page calls it important
-that the `version` in `pubspec.yaml` is the number in the tag. It does not describe how pub.dev enforces that. For a repository that holds several packages
-it suggests a pattern of its own for each (`package_name-v{{version}}`) and a workflow trigger that matches it. This workflow triggers on `v[0-9]+.[0-9]+.[0-9]+`,
-the CLI's tag, and the CLI's version is not the version of these packages. So a CLI tag such as `v0.35.0` cannot publish `flutter_probe_annotation`
-0.10.0 under a `v{{version}}` pattern: the number in the tag and the number in the pubspec differ. The publish path has to be settled first: a pattern and a
-trigger per package, or a manual first publish. That decision is the owner's; this change does not touch the trigger or the publish jobs.
+accepted only for a workflow that a push of a git tag triggered, and the tag has to match the tag pattern configured for the package on its pub.dev Admin
+tab, a string that contains `{{version}}` (the page's example is `v{{version}}` with the tag `v1.2.3` publishing 1.2.3); the page calls it important that
+the `version` in `pubspec.yaml` is the number in the tag. A `v{{version}}` pattern therefore cannot publish 0.10.0 from the tag `v0.35.0`, while a package
+whose version equals the CLI's can be published from that tag; 0.9.9 came out of the tag `v0.9.9` the same way. **What we did not read:** the pattern that
+is set on the Admin tab of either package on pub.dev, so this page assumes `v{{version}}` and does not know it. It is to be confirmed there before the
+first publish; until a publish has gone through on the tag, it is unproven.
+
+Install snippets follow the split described under **Install snippets** below, for all three packages: the README of a package names the version it ships with,
+and every other page names what pub.dev has until the new versions are published.
 
 Greps that find what a bump misses (run them with the **previous** version `P`, and fix every hit that is not history or test data):
 
@@ -186,6 +192,16 @@ git grep -n "flutter_probe_agent: *\^0" -- README.md website probe_agent/README.
   never published, and the pages said `^0.27.0` while pub.dev had 0.26.1. Until the publish succeeds the snippets keep the version that is on
   pub.dev. The install guide leads with `flutter pub add dev:flutter_probe_agent`, which always resolves to what pub.dev has. Historic blog
   posts are left alone.
+  **The split:** the same rule holds for `flutter_probe_annotation` and `flutter_probe_gen` (the snippets name what pub.dev has, `^0.9.9` until their
+  first publish after it), with one exception: **the README of a package names the version it ships with** (`probe_agent/README.md`,
+  `probe_annotation/README.md`, `probe_gen/README.md`: `^X.Y.Z` of this release, for all three packages wherever they name them). pub.dev shows that file
+  for that very version, and a developer who opens the 0.35.0 page must not read `^0.9.9` or `^0.34.0`. The cost is that the GitHub copy of those
+  READMEs is ahead of pub.dev from the merge of the release PR until the publish of the tag, which is why the release PR merges only when the tag
+  follows. Every other page (the root README, the wiki, the website) is served from the repository or the website and keeps what pub.dev has until the
+  publish; each leads with the version-free command (`flutter pub add ...`), which is right before and after the publish. After pub.dev shows agent,
+  annotation and gen at the new version, a follow-up PR moves those pages to `^X.Y.Z`. `scripts/docs_annotations_test.go` checks it: a package README
+  must equal the pubspec version of the package it names (no allowance), and the other pages may also name the release before it in that package's
+  CHANGELOG (for annotation and gen, 0.9.9).
 - **CI recipe pins.** The GitHub Actions page, the Android tutorial, `actions/probe-test` (README, action input and examples) and `docs/ci-examples/*.yml` pin a CLI release (`releases/download/vX.Y.Z/`, `version: 'X.Y.Z'`, `probe_version`). `go test ./scripts/ -run TestCIRecipePins` fails when one is not the current minor of `VERSION` or is newer than it. Set them to the new release in the release PR; these are the recipes that are not yet verified on a hosted runner, so keep their "untested on a hosted runner" notice until a recorded run is linked.
 - **Canary and tag examples** in `docs/ops/release-pipeline.md` and `.github/workflows/dogfood-gate.yml` use the current `X.Y.Z-next.N`; the
   install guide ("Try a canary build") uses the placeholder `vX.Y.Z-next.N`, so it needs no change.

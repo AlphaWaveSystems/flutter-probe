@@ -45,10 +45,16 @@ probe version
 
 ## Step 2: Add the Agent to Your App
 
+```bash
+flutter pub add dev:flutter_probe_agent
+```
+
+This adds the newest version published on pub.dev. The same line written by hand in `pubspec.yaml`:
+
 ```yaml
 # pubspec.yaml
 dev_dependencies:
-  flutter_probe_agent: ^0.34.0
+  flutter_probe_agent: ^0.35.0
 ```
 
 Initialize in your `main.dart`:
