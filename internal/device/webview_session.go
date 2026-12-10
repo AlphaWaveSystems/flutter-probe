@@ -113,7 +113,7 @@ func OpenWebView(ctx context.Context, o WebViewOptions) (sess *WebViewSession, e
 		return nil, err
 	}
 	conn.Timeout = o.CallTimeout
-	title := shown(redact(target.Title))
+	title := maskedShown(redact, target.Title)
 	opened = true
 	return &WebViewSession{conn: conn, fwd: fwd, title: title, redact: redact}, nil
 }
@@ -170,11 +170,11 @@ func pickPage(pages []Target, page string, redact func(string) string) (Target, 
 	}
 	switch len(hit) {
 	case 0:
-		return Target{}, &WebViewError{Kind: "no match", Message: fmt.Sprintf("No WebView page matches %q (%d pages open: %s)", shown(redact(page)), len(pages), listTitles(pages, redact))}
+		return Target{}, &WebViewError{Kind: "no match", Message: fmt.Sprintf("No WebView page matches %q (%d pages open: %s)", maskedShown(redact, page), len(pages), listTitles(pages, redact))}
 	case 1:
 		return hit[0], nil
 	}
-	return Target{}, &WebViewError{Kind: "several pages", Message: fmt.Sprintf("%q matches %d WebView pages (%s); use a longer part of the title or url", shown(redact(page)), len(hit), listTitles(hit, redact))}
+	return Target{}, &WebViewError{Kind: "several pages", Message: fmt.Sprintf("%q matches %d WebView pages (%s); use a longer part of the title or url", maskedShown(redact, page), len(hit), listTitles(hit, redact))}
 }
 
 // listTitles lists up to five page titles, each cleaned and shortened; the URL is never listed.
@@ -186,7 +186,7 @@ func listTitles(pages []Target, redact func(string) string) string {
 			t = append(t, fmt.Sprintf("and %d more", len(pages)-most))
 			break
 		}
-		title := shown(redact(p.Title))
+		title := maskedShown(redact, p.Title)
 		if title == "" {
 			title = "untitled"
 		}

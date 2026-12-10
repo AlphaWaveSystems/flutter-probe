@@ -287,3 +287,15 @@ func TestWebViewWaitWithoutAStepTimeoutUsesTheDefaultTotal(t *testing.T) {
 		t.Errorf("wait total = %v", r.page.waits[0])
 	}
 }
+
+// The device layer makes a page's text printable (a control character becomes a space), which can rebuild a registered secret that it had not seen as written. The
+// finished error of a WebView step is masked once more by the executor, so the rebuilt secret does not reach the step's error.
+func TestAWebViewStepErrorIsMaskedAfterTheDeviceLayerCleanedIt(t *testing.T) {
+	sysdialog.NoteSecret("zq rebuilt secret 91")
+	r := newWebViewRig()
+	r.page.seeErr = &device.WebViewError{Kind: "page error", Message: "failed near zq rebuilt secret 91"} // what shown() leaves of "zq\x01rebuilt\x01secret\x0191"
+	err := r.e.runStep(context.Background(), parser.AssertStep{WebView: &parser.WebViewTarget{Kind: parser.WebViewText, Value: "Pay"}})
+	if err == nil || strings.Contains(err.Error(), "zq rebuilt secret 91") || !strings.Contains(err.Error(), "failed near") {
+		t.Errorf("err = %v", err)
+	}
+}
