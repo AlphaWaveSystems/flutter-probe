@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 )
 
 // lookupValue is what the page's lookup function (findFunction) answered. It is the page's word and is checked by callFindFunction before it is used.
@@ -96,9 +97,21 @@ func (d *cdpDriver) click(ctx context.Context, x, y float64) error {
 
 func (d *cdpDriver) insert(ctx context.Context, text string) error {
 	if _, err := d.conn.Call(ctx, "Input.insertText", map[string]any{"text": text}); err != nil {
-		return d.callError(ctx, redactText(err, text))
+		return d.insertError(ctx, err)
 	}
 	return nil
+}
+
+// insertError turns a failed Input.insertText into the error of the step. A DevTools error carries no word of the page's message: the message can quote the typed text
+// in another case, percent-encoded, normalised differently or with a line break (the DevTools client has already turned control characters into spaces by the time
+// the error exists), and no replacement of the text in a message can be complete. The step says only that the page refused the text and the code of the error. Every
+// other failure (a cancelled step, a malformed reply, a lost connection) has a fixed message in callError.
+func (d *cdpDriver) insertError(ctx context.Context, err error) error {
+	var ce *CDPError
+	if ctx.Err() == nil && errors.As(err, &ce) {
+		return &WebViewError{Kind: "page error", Message: fmt.Sprintf("the WebView page refused to insert the <typed text> (a DevTools error, code %d); its message is not shown, because it could quote the text", ce.Code)}
+	}
+	return d.callError(ctx, err)
 }
 
 // callError turns a failed Call into the error a step reports: the context's own error, or a lost connection.
@@ -111,7 +124,7 @@ func (d *cdpDriver) callError(ctx context.Context, err error) error {
 	}
 	var ce *CDPError
 	if errors.As(err, &ce) {
-		return &WebViewError{Kind: "page error", Message: "the WebView page refused the command: " + shown(d.redact(ce.Message))}
+		return &WebViewError{Kind: "page error", Message: "the WebView page refused the command: " + maskedShown(d.redact, ce.Message)}
 	}
 	return &WebViewError{Kind: "connection lost", Message: "the WebView page changed or closed while the step ran"}
 }

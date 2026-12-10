@@ -2,7 +2,6 @@ package device
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -127,6 +126,13 @@ type WebViewError struct {
 
 func (e *WebViewError) Error() string { return e.Message }
 
+// maskedShown returns s, which came from the page or the script, made safe to repeat in a message: masked with redact, made printable and cut by shown, and masked
+// again. The second mask matters: shown replaces a control character with a space, which can rebuild a registered secret that the first mask did not see (a page that
+// writes `zq<0x01>secret<0x01>77` for the secret `zq secret 77`).
+func maskedShown(redact func(string) string, s string) string {
+	return redact(shown(redact(s)))
+}
+
 // shown returns s made safe to repeat in a message: printable characters only, at most maxShownChars of them.
 func shown(s string) string {
 	var b strings.Builder
@@ -174,7 +180,7 @@ func (s *WebViewSession) callFindFunction(ctx context.Context, sel Selector, mod
 		return ElementInfo{}, err
 	}
 	if v.Invalid {
-		return ElementInfo{}, &WebViewError{Kind: "invalid selector", Message: fmt.Sprintf("%q is not a valid selector for the WebView page", shown(s.redact(query)))}
+		return ElementInfo{}, &WebViewError{Kind: "invalid selector", Message: fmt.Sprintf("%q is not a valid selector for the WebView page", maskedShown(s.redact, query))}
 	}
 	// the numbers come from the page: they are checked before anything is done with them
 	if v.Count < 0 || v.Count > maxMatchCount {
@@ -190,7 +196,7 @@ func (s *WebViewSession) callFindFunction(ctx context.Context, sel Selector, mod
 	if mode == "read" {
 		read = v.Text
 	}
-	return ElementInfo{TextLength: v.TextLen, Read: read, Count: v.Count, Visible: v.Visible, Focused: v.Focused, X: v.X, Y: v.Y, W: v.W, H: v.H, Text: shown(s.redact(v.Text)),
+	return ElementInfo{TextLength: v.TextLen, Read: read, Count: v.Count, Visible: v.Visible, Focused: v.Focused, X: v.X, Y: v.Y, W: v.W, H: v.H, Text: maskedShown(s.redact, v.Text),
 		Tag: kindWord(v.Tag), InputType: kindWord(v.Type), ReadOnly: v.ReadOnly, Disabled: v.Disabled, Editable: v.Editable}, nil
 }
 
@@ -218,9 +224,9 @@ func (s *WebViewSession) locate(ctx context.Context, sel Selector, mode string) 
 	}
 	switch {
 	case info.Count == 0:
-		return ElementInfo{}, &WebViewError{Kind: "not found", Message: fmt.Sprintf("No element in the WebView page %q matches %q", s.title, shown(s.redact(query)))}
+		return ElementInfo{}, &WebViewError{Kind: "not found", Message: fmt.Sprintf("No element in the WebView page %q matches %q", s.title, maskedShown(s.redact, query))}
 	case !info.Visible:
-		return ElementInfo{}, &WebViewError{Kind: "not visible", Message: fmt.Sprintf("The element %q exists in the WebView page %q but is not visible", shown(s.redact(query)), s.title)}
+		return ElementInfo{}, &WebViewError{Kind: "not visible", Message: fmt.Sprintf("The element %q exists in the WebView page %q but is not visible", maskedShown(s.redact, query), s.title)}
 	}
 	return info, nil
 }
@@ -250,7 +256,7 @@ var textInputTypes = map[string]bool{"": true, "text": true, "search": true, "em
 // notEditable is the refusal of a step that would type into an element that takes no text. Input.insertText into such an element does nothing and reports no
 // error, so the step refuses instead of passing with nothing typed.
 func (s *WebViewSession) notEditable(sel Selector, why string) error {
-	return &WebViewError{Kind: "not editable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot be typed into (%s), so nothing was typed", shown(s.redact(sel.Value)), s.title, why)}
+	return &WebViewError{Kind: "not editable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot be typed into (%s), so nothing was typed", maskedShown(s.redact, sel.Value), s.title, why)}
 }
 
 // formControls are elements that take no typed text whatever their surroundings: inside a content-editable host they report isContentEditable too, but typing
@@ -313,21 +319,9 @@ func (s *WebViewSession) Type(ctx context.Context, sel Selector, text string) er
 	}
 	if !info.Focused {
 		// typing into whatever else has the focus would put the text in the wrong place
-		return &WebViewError{Kind: "not focusable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot take the focus, so nothing was typed", shown(s.redact(sel.Value)), s.title)}
+		return &WebViewError{Kind: "not focusable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot take the focus, so nothing was typed", maskedShown(s.redact, sel.Value), s.title)}
 	}
 	return s.d.insert(ctx, text)
-}
-
-// redactText returns err with the typed text removed from the page's message. The kind of the error is kept: a CDPError stays a CDPError, so the caller still reports a page error and not a lost connection.
-func redactText(err error, text string) error {
-	if text == "" || len(text) < 4 { // a shorter text would mask every occurrence of its characters in the message
-		return err
-	}
-	var ce *CDPError
-	if errors.As(err, &ce) {
-		return &CDPError{Code: ce.Code, Message: strings.ReplaceAll(ce.Message, text, "<typed text>")}
-	}
-	return fmt.Errorf("%s", strings.ReplaceAll(err.Error(), text, "<typed text>"))
 }
 
 // WaitFor waits until a visible element matches sel, polling every 250 ms. The total time is limited to timeout (and to the caller's own deadline, whichever is shorter) over the whole loop, including a poll
@@ -336,7 +330,7 @@ func (s *WebViewSession) WaitFor(ctx context.Context, sel Selector, timeout time
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	timedOut := func() error {
-		return &WebViewError{Kind: "not found", Message: fmt.Sprintf("Timed out waiting for %q in the WebView page %q", shown(s.redact(sel.Value)), s.title)}
+		return &WebViewError{Kind: "not found", Message: fmt.Sprintf("Timed out waiting for %q in the WebView page %q", maskedShown(s.redact, sel.Value), s.title)}
 	}
 	for {
 		info, err := s.Find(wctx, sel)

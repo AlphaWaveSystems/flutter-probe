@@ -677,3 +677,50 @@ func TestAgentWebViewASelectorIsReplacedInALookupErrorWhenItAppearsAsSent(t *tes
 		}
 	}
 }
+
+// The title of the page the session reaches, and the titles listed in a message, are masked again after they are made printable: a control character stands for a
+// space, which can rebuild a registered secret that the first mask did not see.
+func TestAgentWebViewASecretRebuiltInATitleDoesNotComeBack(t *testing.T) {
+	mask := func(s string) string { return strings.ReplaceAll(s, "zq secret 77", "***") }
+	rebuiltTitle := "Account zq\x01secret\x0177"
+	one := &fakeAppAgent{handler: func(p map[string]any) (json.RawMessage, error) { return agentPages(rebuiltTitle), nil }}
+	s, err := OpenWebViewViaAgent(context.Background(), AgentWebViewOptions{Call: one.call, Redact: mask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s.Title(), "zq secret 77") || !strings.Contains(s.Title(), "***") {
+		t.Errorf("title = %q", s.Title())
+	}
+	two := &fakeAppAgent{handler: func(p map[string]any) (json.RawMessage, error) { return agentPages(rebuiltTitle, "Other"), nil }}
+	_, err = OpenWebViewViaAgent(context.Background(), AgentWebViewOptions{Call: two.call, Redact: mask})
+	if err == nil || strings.Contains(err.Error(), "zq secret 77") || !strings.Contains(err.Error(), "***") {
+		t.Errorf("the list of titles: %v", err)
+	}
+}
+
+// KNOWN LIMIT, pinned so that a change is deliberate: the lookup that runs before an insertion repeats the page's or the agent's message with the run's registered secrets
+// masked (and the selector), made printable and cut. A typed text that is not a registered secret comes back there if the message quotes it. A page can quote a typed text
+// it already shows (for example a value the app displays before the test types it), and a replacement of the exact text would be incomplete anyway.
+func TestKnownLimitAgentWebViewLookupErrorRepeatsATypedTextThatIsNotASecret(t *testing.T) {
+	for _, typed := range []string{"zq-literal-typed-9", "123"} {
+		f := &fakeAppAgent{handler: func(p map[string]any) (json.RawMessage, error) {
+			if p["op"] == "pages" {
+				return agentPages("Checkout"), nil
+			}
+			return nil, &probelink.RPCError{Code: probelink.CodeInternalError, Message: "field shows " + typed}
+		}}
+		got := agentOpen(t, f, "").Type(context.Background(), CSS("#f"), typed)
+		if got == nil || !strings.Contains(got.Error(), "field shows "+typed) {
+			t.Errorf("the known limit no longer holds for %q (a change must be deliberate): %v", typed, got)
+		}
+		// a registered secret is masked there
+		secret := &fakeAppAgent{handler: f.handler}
+		s, err := OpenWebViewViaAgent(context.Background(), AgentWebViewOptions{Call: secret.call, Redact: func(s string) string { return strings.ReplaceAll(s, typed, "***") }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Type(context.Background(), CSS("#f"), typed); got == nil || strings.Contains(got.Error(), "field shows "+typed) || !strings.Contains(got.Error(), "field shows ***") {
+			t.Errorf("a registered secret is not masked in the lookup error: %v", got)
+		}
+	}
+}
