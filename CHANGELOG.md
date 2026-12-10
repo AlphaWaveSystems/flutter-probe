@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- iOS WebView, the agent side: `probe.webview` and the capability `webview_js`. The agent finds the `webview_flutter` `WebViewWidget` on screen and runs the page's lookup, a click at a point and an insertion of text through its controller, with three fixed JavaScript templates that take their arguments as JSON: a caller cannot make the agent run a script of its own. The lookup is the function the CLI runs on an Android page, so a selector means the same on both (a test keeps the two equal). Nothing in ProbeScript uses the call yet, so the WebView steps still fail on iOS with `only supported on Android`; the CLI side follows. The agent reaches the controller through internals of `webview_flutter` (`widget.platform.params.controller`), tested against `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.26.2, and says so in its error when an app's package is built differently.
+
 ### Changed
 
 - WebView steps on iOS, the CLI side: on an iOS device the six WebView steps (`tap`, `type`, `see`, `don't see`, `wait until`, `store text`, each with `in webview`) now go through the app's agent (`probe.webview`, capability `webview_js`) instead of failing with `only supported on Android`. An agent that does not report `webview_js` (every release so far) is refused before anything is sent, with a message that says which `probe_agent` runs and what to update (the new error type `probelink.CapabilityError`, which the client now returns for every missing capability). Android is unchanged. The docs still describe the steps as Android only: the device proof and the docs follow. `store text in webview` in cloud mode now says it needs `a local device`, not `a local Android device`.
