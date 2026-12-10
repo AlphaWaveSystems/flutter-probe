@@ -325,7 +325,7 @@ a wrong result text).
 
 #### iOS: the agent reaches the page (in progress)
 
-A WKWebView has no DevTools socket the CLI can use, so on iOS the agent runs the page's JavaScript itself, through the controller of the `WebViewWidget` on screen. **Part 1 (the agent) only:** `probe.webview`, capability `webview_js`, three fixed templates (a lookup, a click at a point, an insertion of text) with JSON arguments. No ProbeScript step uses it yet: the WebView steps on iOS still fail with `only supported on Android`. What was measured:
+A WKWebView has no DevTools socket the CLI can use, so on iOS the agent runs the page's JavaScript itself, through the controller of the `WebViewWidget` on screen. **The agent side only:** `probe.webview`, capability `webview_js`, three fixed templates (a lookup, a click at a point, an insertion of text) with JSON arguments. No ProbeScript step uses it yet: the WebView steps on iOS still fail with `only supported on Android`. What was measured:
 
 | What | Result |
 |---|---|
