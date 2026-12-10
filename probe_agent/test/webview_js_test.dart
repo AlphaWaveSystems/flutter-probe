@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'webview_js_variants.dart' as variant;
 
-// FP-328: probe.webview, the agent side of the iOS WebView support. The agent finds the WebViewWidget on screen by the name of its class, reads the controller at
+// probe.webview, the agent side of the iOS WebView support. The agent finds the WebViewWidget on screen by the name of its class, reads the controller at
 // `widget.platform.params.controller` and runs one of three fixed templates on it. These tests use a fake widget with that shape and a fake controller that
 // records the scripts it is given; no page is loaded, so what the page would answer is what the test says it answers. A real page is exercised on a simulator
 // (docs/compat/MATRIX.md, "WebView content").

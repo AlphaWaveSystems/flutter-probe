@@ -323,7 +323,7 @@ The variants of the suite whose steps assert something wrong or cross the bounda
 the message that says why (a title the page does not have, the raw three spaces, the hidden characters kept, the message still there after a reload, an element that is not on the page, a Flutter widget looked for in the page, the page text looked for in the Flutter tree, a wrong typed value,
 a wrong result text).
 
-#### iOS: the agent reaches the page (FP-328, in progress)
+#### iOS: the agent reaches the page (in progress)
 
 A WKWebView has no DevTools socket the CLI can use, so on iOS the agent runs the page's JavaScript itself, through the controller of the `WebViewWidget` on screen. **Part 1 (the agent) only:** `probe.webview`, capability `webview_js`, three fixed templates (a lookup, a click at a point, an insertion of text) with JSON arguments. No ProbeScript step uses it yet: the WebView steps on iOS still fail with `only supported on Android`. What was measured:
 

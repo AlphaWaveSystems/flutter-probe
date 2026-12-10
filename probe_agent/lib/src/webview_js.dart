@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import 'protocol.dart';
 
-/// FP-328 (iOS WebView): the page of a `webview_flutter` WebView, reached from inside the app.
+/// iOS WebView: the page of a `webview_flutter` WebView, reached from inside the app.
 ///
 /// The probe CLI reaches the page of an Android WebView through its DevTools socket. An iOS WKWebView has no such socket the CLI can use, so the agent, which runs in
 /// the app, runs the page's JavaScript itself through the controller of the `WebViewWidget` on screen. What it runs is fixed here: three templates (a lookup, a

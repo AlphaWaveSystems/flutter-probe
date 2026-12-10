@@ -471,7 +471,7 @@ class ProbeExecutor {
         };
 
       case ProbeMethods.webview:
-        // FP-328: the page of a webview_flutter WebView, through the fixed templates of webview_js.dart. No script from the caller is ever run.
+        // iOS WebView: the page of a webview_flutter WebView, through the fixed templates of webview_js.dart. No script from the caller is ever run.
         return _webView.handle(req.params);
 
       case ProbeMethods.saveLogs:

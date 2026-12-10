@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The agent runs the same lookup function on an iOS WebView that the CLI runs on an Android one (probe_agent/lib/src/webview_js.dart, FP-328), so that a
+// The agent runs the same lookup function on an iOS WebView that the CLI runs on an Android one (probe_agent/lib/src/webview_js.dart), so that a
 // selector means the same thing on both. The Dart copy must be the Go function, byte for byte; this test fails when one of them is edited alone.
 func TestTheAgentsFindTemplateIsTheCLIsFindFunction(t *testing.T) {
 	src, err := os.ReadFile("../../probe_agent/lib/src/webview_js.dart")
