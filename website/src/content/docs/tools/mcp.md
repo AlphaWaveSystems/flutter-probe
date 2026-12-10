@@ -545,6 +545,7 @@ Limits: `list_annotated_tests` reads the annotation text, not the resolved annot
 
 - Flutter app running with `--dart-define=PROBE_AGENT=true` (for live tools like `get_widget_tree`, `take_screenshot`, `run_tests`)
 - An MCP-compatible client (Claude Desktop, Cursor, etc.)
+- On macOS, the `probe-mcp` binary from the next release on needs macOS 13 (Ventura) or later; macOS 11 and 12 stay on 0.35.0
 - For Option 2 below: the `probe-mcp` binary v0.9.0+ and the `probe` CLI installed (`probe-mcp` looks for `probe` next to itself, then in `PATH`; `brew install` puts both on `PATH`)
 
 ## Install — Option 1: one-click Claude Desktop Extension (recommended)
