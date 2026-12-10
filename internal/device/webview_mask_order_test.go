@@ -193,3 +193,37 @@ func TestAnAndroidInsertThatLosesTheConnectionSaysSoWithoutAnyText(t *testing.T)
 		t.Errorf("err = %v", err)
 	}
 }
+
+// KNOWN LIMIT, pinned so that a change is deliberate: the lookup that runs before an insertion repeats the page's message with the run's registered secrets masked and
+// nothing else. A typed text that is not a registered secret comes back there if the message quotes it. The lookup runs before the text is sent, so a page can quote it
+// only from an earlier step, and a replacement of the exact text would be incomplete anyway.
+func TestKnownLimitAndroidLookupErrorRepeatsATypedTextThatIsNotASecret(t *testing.T) {
+	for _, typed := range []string{"zq-literal-typed-9", "123"} {
+		p := newPageFake(t)
+		p.rawReply = func(id float64) string {
+			b, _ := json.Marshal(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "field shows " + typed}})
+			return string(b)
+		}
+		s, err := openMasked(t, p, "") // the mask of openMasked knows only "zq secret 77"
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := s.Type(context.Background(), CSS("#f"), typed)
+		if got == nil || !strings.Contains(got.Error(), "field shows "+typed) {
+			t.Errorf("the known limit no longer holds for %q (a change must be deliberate): %v", typed, got)
+		}
+	}
+	// and a registered secret is masked there
+	p := newPageFake(t)
+	p.rawReply = func(id float64) string {
+		b, _ := json.Marshal(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "field shows zq secret 77"}})
+		return string(b)
+	}
+	s, err := openMasked(t, p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Type(context.Background(), CSS("#f"), "zq secret 77"); got == nil || strings.Contains(got.Error(), "zq secret 77") || !strings.Contains(got.Error(), "field shows ***") {
+		t.Errorf("a registered secret is not masked in the lookup error: %v", got)
+	}
+}

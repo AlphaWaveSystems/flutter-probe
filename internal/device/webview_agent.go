@@ -74,7 +74,7 @@ func OpenWebViewViaAgent(ctx context.Context, o AgentWebViewOptions) (*WebViewSe
 		return nil, err
 	}
 	d.page, _ = strconv.Atoi(target.ID)
-	return &WebViewSession{d: d, title: shown(o.Redact(target.Title)), redact: o.Redact}, nil
+	return &WebViewSession{d: d, title: maskedShown(o.Redact, target.Title), redact: o.Redact}, nil
 }
 
 // WithAgentWebView opens a session through the agent, runs fn with it and always closes it.
