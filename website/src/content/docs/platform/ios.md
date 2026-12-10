@@ -114,7 +114,7 @@ checks at the end tell you which one does not.
      [Studio: Manual WiFi entry](/tools/studio/#manual-wifi-entry).
    - **Studio's 📡 overlay, discovery:** it browses the Bonjour service `_flutterprobe._tcp` and lists what answers; you pick the
      device and paste the token. A device only appears when the agent advertises: it only does when the app passes a `ProbeAdvertiser`
-     (for example one built on `bonsoir` 7.x, which needs Flutter 3.44 or newer; an app on an older Flutter stays on 6.x, which does not build with Swift Package Manager on) to `ProbeAgent.start(advertiser: ...)`,
+     (for example one built on `bonsoir` 7.x, which needs Flutter 3.47.0 or newer (its Dart SDK floor is 3.13); an app on an older Flutter stays on 6.x, which does not build with Swift Package Manager on) to `ProbeAgent.start(advertiser: ...)`,
      which on iOS 14+ needs the `_flutterprobe._tcp` entry in `NSBonjourServices` and a `NSLocalNetworkUsageDescription` in that build's `Info.plist`
      (see [Studio: WiFi auto-discovery](/tools/studio/#wifi-auto-discovery)). Without an advertiser the app logs `PROBE_MDNS=off`.
    - **Studio's device picker** lists the phone even when it is only paired over the network (as "WiFi only") and says what it needs; see [Studio: the device picker and physical phones](/tools/studio/#the-device-picker-and-physical-phones).

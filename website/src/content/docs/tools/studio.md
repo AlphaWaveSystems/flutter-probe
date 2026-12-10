@@ -338,7 +338,7 @@ checked on Flutter 3.50.2 for iOS and Android. Use the 7.x line, not 6.x:
   `bonsoir` 6.x does not build with it on: its `bonsoir_darwin` 6.1.0 Swift file uses `JSONSerialization` without importing Foundation. 7.x adds the import.
 - **Android.** `bonsoir_android` 7.x reads `NsdServiceInfo.hostname`, which is in the Android API 36 platform and not in 35. Keep the app's `compileSdk`
   at 36 or higher. With a lower one, the build fails with `Unresolved reference 'hostname'`.
-- **Flutter version.** `bonsoir` 7.1.6 needs Flutter 3.44 or newer and Dart 3.13 or newer: its `bonsoir_android` 7.1.4 declares `flutter >=3.44.0` and `sdk >=3.13.0`, so pub cannot resolve it on an older Flutter. An app on an older Flutter stays on `bonsoir` 6.x, which does not build for iOS with Swift Package Manager on (checked on 3.44.8, 3.50.0 and 3.50.2). With Swift Package Manager turned off, 6.x builds (checked on 3.50.2).
+- **Flutter version.** `bonsoir` 7.1.6 needs Flutter 3.47.0 or newer, because it needs Dart 3.13 or newer: its `bonsoir_android` 7.1.4 declares `flutter >=3.44.0` and `sdk >=3.13.0`, and Flutter 3.44.x ships Dart 3.12, so pub cannot resolve it on an older Flutter. The first stable Flutter release with Dart 3.13 is 3.47.0. An app on an older Flutter stays on `bonsoir` 6.x, which does not build for iOS with Swift Package Manager on (checked on 3.44.8, 3.50.0 and 3.50.2). With Swift Package Manager turned off, 6.x builds (checked on 3.50.2).
 
 On iOS, bonsoir needs a deployment target of at least 13.0 ([its installation notes](https://github.com/Skyost/Bonsoir/blob/main/docs/content/docs.md)).
 

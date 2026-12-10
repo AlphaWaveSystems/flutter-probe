@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Correction to 0.35.0: `bonsoir` 7.1.6 needs Flutter 3.47.0 or newer, not 3.44.** The Studio WiFi entry of 0.35.0 and the Studio and iOS pages said 3.44. Its `bonsoir_android` 7.1.4 declares `flutter >=3.44.0`, but its `sdk >=3.13.0` is the binding floor: Flutter 3.44.x ships Dart 3.12, and the first stable Flutter release with Dart 3.13 is 3.47.0 (Flutter's release manifest). The released 0.35.0 text is kept as shipped.
+
 ## [0.35.0] - 2026-12-08
 
 0.35.0 makes the AI redaction fail closed and read the right region (also for the pictures an AI session is handed), adds the agent call that reads a form field's error, hint, label, helper, counter and max length (the ProbeScript steps that use it come later), makes the interactive device view the default pane for simulators and emulators and ends a recording by itself when the app's connection is lost, adds Export HTML to Studio, makes the JSON and HTML reports show the picture a step took when two pictures of a test share a file name, makes `is enabled` and `is disabled` read eight controls they read as enabled, and brings Studio's Save as step, version check and editor closer to the CLI. `probe_agent` 0.35.0 and `probe` 0.35.0 go together: the new agent answers several redaction matches only to a CLI that asks for them.
