@@ -41,15 +41,15 @@ These add the newest versions pub.dev has. Written by hand in `pubspec.yaml`, th
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_probe_annotation: ^0.9.9
-  flutter_probe_agent: ^0.34.0
+  flutter_probe_annotation: ^0.35.0
+  flutter_probe_agent: ^0.35.0
 
 dev_dependencies:
-  flutter_probe_gen: ^0.9.9
+  flutter_probe_gen: ^0.35.0
   build_runner: ^2.15.0
 ```
 
-The annotation and generator packages take the version of the FlutterProbe release in which they change, and 0.35.0 is the first after 0.9.9. The step classes, selectors and parameters described here that 0.9.9 does not have arrive with 0.35.0 of both packages, so the lines above name what pub.dev serves until 0.35.0 is published; once it is, use `^0.35.0` for `flutter_probe_annotation`, `flutter_probe_gen` and `flutter_probe_agent` (`^0.9.9` allows 0.9.x only).
+The annotation and generator packages take the version of the FlutterProbe release in which they change, and 0.35.0 is the first after 0.9.9. A project that has `^0.9.9` must change both lines: `^0.9.9` allows 0.9.x only and does not take 0.35.0.
 
 ---
 
