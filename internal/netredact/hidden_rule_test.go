@@ -19,7 +19,7 @@ func keptByRule(r rune) bool {
 		return false
 	case r == 0x2800, r == 0xFFFC, r == 0x00AD, r == 0x034F, r == 0x180E:
 		return false
-	case r == 0x2D7F, r == 0x16FE4, r == 0x1107F, r == 0x11A47, r == 0x11A99, r == 0x303F: // glyphless joiners and fillers
+	case r == 0x2D7F, r == 0x16FE4, r == 0x1107F, r == 0x11A47, r == 0x11A99, r == 0x303F, r == 0x113D0: // glyphless joiners and fillers
 		return false
 	}
 	return true
@@ -68,11 +68,22 @@ func TestHiddenRuleOverEveryCodePoint(t *testing.T) {
 	t.Logf("kept %d, dropped %d, space separators converted %d", kept, dropped, spaces)
 	// The numbers are those of the Unicode tables of this Go release. A new release can add a glyphless joiner or filler that
 	// Unicode keeps graphic and the rule does not name: this fails then, so the new characters are read and named or accepted.
-	// Go 1.27 has Unicode 17.0.0: against 15.0.0 it keeps 10615 more code points (the assignments of Unicode 15.1, 16 and 17) and
+	// Go 1.27 has Unicode 17.0.0: against 15.0.0 it keeps 10614 more code points (the assignments of Unicode 15.1, 16 and 17) and
 	// drops none that was kept. Read by name, only one could be glyphless: U+113D0 TULU-TIGALARI CONJOINER, a nonspacing mark
-	// (Mn) that the core spec writes on a dotted circle, so it has a visible form and stays kept.
-	if unicode.Version != "17.0.0" || kept != 159338 || dropped != 952707 || spaces != 16 {
-		t.Fatalf("Unicode %s: kept %d, dropped %d, spaces %d; want 17.0.0, 159338, 952707, 16: read what changed and name any glyphless character", unicode.Version, kept, dropped, spaces)
+	// (Mn). It is dropped, as the other named joiners are, as the cautious choice: a kept joiner can split a token, and a rendering
+	// check here (no font) does not show whether it is visible.
+	if unicode.Version != "17.0.0" || kept != 159337 || dropped != 952708 || spaces != 16 {
+		t.Fatalf("Unicode %s: kept %d, dropped %d, spaces %d; want 17.0.0, 159337, 952708, 16: read what changed and name any glyphless character", unicode.Version, kept, dropped, spaces)
+	}
+}
+
+// The named glyphless joiners and fillers are dropped inside a token, so a token split by one is whole again. U+113D0 is one of them.
+func TestNamedGlyphlessJoinersRejoinAToken(t *testing.T) {
+	for _, r := range []rune{0x2D7F, 0x16FE4, 0x1107F, 0x11A47, 0x11A99, 0x303F, 0x113D0} {
+		in := "sk_live_ab" + string(r) + "cd1234"
+		if got := WithoutInvisible(in, false); got != "sk_live_abcd1234" {
+			t.Fatalf("U+%04X splits the token: got %q", r, got)
+		}
 	}
 }
 
