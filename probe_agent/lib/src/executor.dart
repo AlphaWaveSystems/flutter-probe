@@ -27,6 +27,7 @@ import 'recorder.dart';
 import 'signal.dart' as signal_lib;
 import 'sync.dart';
 import 'view_ready.dart';
+import 'webview_js.dart';
 
 typedef SendFn = void Function(String message);
 
@@ -77,6 +78,7 @@ Offset swipeDelta(String direction, Size size, double fraction) {
 class ProbeExecutor {
   SendFn _send;
   final ProbeFinder _finder = ProbeFinder.instance;
+  late final WebViewJs _webView = WebViewJs(isShown: _finder.isShown);
   final ProbeSync _sync = ProbeSync.instance;
   final ProbeRecorder _recorder = ProbeRecorder();
 
@@ -467,6 +469,10 @@ class ProbeExecutor {
             shownOf: _finder.isShown,
           ),
         };
+
+      case ProbeMethods.webview:
+        // FP-328: the page of a webview_flutter WebView, through the fixed templates of webview_js.dart. No script from the caller is ever run.
+        return _webView.handle(req.params);
 
       case ProbeMethods.saveLogs:
         return {'ok': true}; // device logs collected by CLI via adb logcat

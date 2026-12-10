@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- iOS WebView, part 1 (FP-328), the agent only: `probe.webview` and the capability `webview_js`. The agent finds the `webview_flutter` `WebViewWidget` on screen and runs the page's lookup, a click at a point and an insertion of text through its controller, with three fixed JavaScript templates that take their arguments as JSON: a caller cannot make the agent run a script of its own. The lookup is the function the CLI runs on an Android page, so a selector means the same on both (a test keeps the two equal). Nothing in ProbeScript uses the call yet, so the WebView steps still fail on iOS with `only supported on Android`; the CLI side follows. The agent reaches the controller through internals of `webview_flutter` (`widget.platform.params.controller`), tested against `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.26.2, and says so in its error when an app's package is built differently.
+
 ### Changed
 
 - The test that keeps the install snippets in step with the package versions (`scripts/docs_annotations_test.go`) now also reads the website's install guide, agent page and login tutorial, and fails when one of them loses its `flutter_probe_agent` line. These three pages were not read before, so one of them could stay at an old version unnoticed. No page text changes.

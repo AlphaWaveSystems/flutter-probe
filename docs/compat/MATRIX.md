@@ -323,6 +323,17 @@ The variants of the suite whose steps assert something wrong or cross the bounda
 the message that says why (a title the page does not have, the raw three spaces, the hidden characters kept, the message still there after a reload, an element that is not on the page, a Flutter widget looked for in the page, the page text looked for in the Flutter tree, a wrong typed value,
 a wrong result text).
 
+#### iOS: the agent reaches the page (FP-328, in progress)
+
+A WKWebView has no DevTools socket the CLI can use, so on iOS the agent runs the page's JavaScript itself, through the controller of the `WebViewWidget` on screen. **Part 1 (the agent) only:** `probe.webview`, capability `webview_js`, three fixed templates (a lookup, a click at a point, an insertion of text) with JSON arguments. No ProbeScript step uses it yet: the WebView steps on iOS still fail with `only supported on Android`. What was measured:
+
+| What | Result |
+|---|---|
+| Widget tests with a fake controller (`probe_agent/test/webview_js_test.dart`) | the three calls, the answer in its three shapes, page choice, argument checks before anything runs, the injection cases, the error when the controller is not where the agent reads it, nothing printed |
+| A spike on a simulator (iPhone 17, iOS 26.5, one created for the run), Flutter 3.44.8, `webview_flutter` 4.14.1, `webview_flutter_wkwebview` 3.26.2, debug build | the controller is reached at `widget.platform.params.controller` (a `WebViewWidget` has no `controller` getter); `document.title`, the lookup by text and by CSS, the read of an element's text, typing into a field (the page showed `hello`) and a click on the button (the page showed `Message sent`) all worked (the typed value and the click's result were checked on screenshots of the screen; the other results were read from the app's status line); **synthetic Flutter pointer events at the button did not reach the page** |
+
+So a tap in a WebView on iOS is a click dispatched by script, which is not a trusted user event: a page that only accepts trusted events will not react. **Relies on the internals of `webview_flutter`**, tested against the versions above only. **Not verified:** profile and release builds (the path is read dynamically; the first thing the physical-device follow-up checks), a physical iPhone, iOS before 26.3, real touches, the iOS driver's view of the page, `flutter_inappwebview`.
+
 ### How it was run
 
 Flutter 3.50.0 (Dart 3.14.0) and Flutter 3.44.8 (Dart 3.12.2), each building the fixture with `--dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=<family>`; the 3.50.0 builds used the Gradle, AGP and Kotlin versions of #711. Device: the emulator `ProbeWebViewSpike` (Android 15, API 35), one run per family

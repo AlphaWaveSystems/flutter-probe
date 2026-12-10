@@ -112,6 +112,7 @@ class ProbeMethods {
   static const selectorBounds = 'probe.selector_bounds';
   static const readText = 'probe.read_text';
   static const readField = 'probe.read_field'; // FP-326: the error, hint, label, helper, counter and max length of a field
+  static const webview = 'probe.webview'; // FP-328: the page of a webview_flutter WebView, through fixed templates (see webview_js.dart)
   static const saveLogs = 'probe.save_logs';
   static const runDart = 'probe.run_dart';
   static const mock = 'probe.mock';

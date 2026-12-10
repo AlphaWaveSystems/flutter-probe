@@ -29,4 +29,5 @@ const List<String> probeAgentCapabilities = [
   'text_match',
   'type_at_caret',
   'waits_for_view_size',
+  'webview_js',
 ];
