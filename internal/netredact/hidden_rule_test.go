@@ -68,8 +68,11 @@ func TestHiddenRuleOverEveryCodePoint(t *testing.T) {
 	t.Logf("kept %d, dropped %d, space separators converted %d", kept, dropped, spaces)
 	// The numbers are those of the Unicode tables of this Go release. A new release can add a glyphless joiner or filler that
 	// Unicode keeps graphic and the rule does not name: this fails then, so the new characters are read and named or accepted.
-	if unicode.Version != "15.0.0" || kept != 148723 || dropped != 963322 || spaces != 16 {
-		t.Fatalf("Unicode %s: kept %d, dropped %d, spaces %d; want 15.0.0, 148723, 963322, 16: read what changed and name any glyphless character", unicode.Version, kept, dropped, spaces)
+	// Go 1.27 has Unicode 17.0.0: against 15.0.0 it keeps 10615 more code points (the assignments of Unicode 15.1, 16 and 17) and
+	// drops none that was kept. Read by name, only one could be glyphless: U+113D0 TULU-TIGALARI CONJOINER, a nonspacing mark
+	// (Mn) that the core spec writes on a dotted circle, so it has a visible form and stays kept.
+	if unicode.Version != "17.0.0" || kept != 159338 || dropped != 952707 || spaces != 16 {
+		t.Fatalf("Unicode %s: kept %d, dropped %d, spaces %d; want 17.0.0, 159338, 952707, 16: read what changed and name any glyphless character", unicode.Version, kept, dropped, spaces)
 	}
 }
 
