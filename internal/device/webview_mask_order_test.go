@@ -137,10 +137,10 @@ func TestARegisteredSecretRebuiltByCleaningDoesNotComeBackInTheTextOfAnElement(t
 	}
 }
 
-// echoesOf is a text and the ways a DevTools error message can quote it that a replacement of the exact text does not find: another case, percent-encoded, decomposed
+// androidEchoesOf is a text and the ways a DevTools error message can quote it that a replacement of the exact text does not find: another case, percent-encoded, decomposed
 // (NFD for an NFC text), JSON-encoded twice, with a control character where a space was. A line break needs no entry of its own: the DevTools client turns it into a
 // space before the error exists, so a text with a line break is one of the texts below.
-func echoesOf(text string) []string {
+func androidEchoesOf(text string) []string {
 	twice, _ := json.Marshal(text)
 	twice, _ = json.Marshal(string(twice))
 	return []string{
@@ -161,7 +161,7 @@ const androidInsertFailure = "the WebView page refused to insert the <typed text
 // message. The exact-text replacement this used to be (redactText) missed a text with a line break and every other form.
 func TestAnAndroidInsertErrorCarriesNoWordsFromThePage(t *testing.T) {
 	for _, text := range []string{"Zq typed \u00e9 secret 9", "zq-literal-typed-9", "123", "ab cd", "ab\x01cd", "zq line one\nzq line two"} {
-		for _, echo := range echoesOf(text) {
+		for _, echo := range androidEchoesOf(text) {
 			p := newPageFake(t)
 			p.lookup = func(q string) map[string]any { return visibleAt(1, 1, "") }
 			p.typeErr = "cannot insert " + echo + " here\nsecond line " + echo

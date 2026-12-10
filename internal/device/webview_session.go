@@ -32,8 +32,8 @@ type WebViewOptions struct {
 // WebViewSession is an open connection to one page of one app's WebView, with the adb forward it runs through. It fails closed: when it cannot be opened, whatever was created is removed, and Close removes
 // both the connection and the forward.
 type WebViewSession struct {
-	conn   *CDPConn
-	fwd    *WebViewForward
+	d      pageDriver
+	fwd    *WebViewForward // nil when the page is reached through the app's agent (no adb forward)
 	title  string
 	redact func(string) string
 
@@ -115,7 +115,7 @@ func OpenWebView(ctx context.Context, o WebViewOptions) (sess *WebViewSession, e
 	conn.Timeout = o.CallTimeout
 	title := maskedShown(redact, target.Title)
 	opened = true
-	return &WebViewSession{conn: conn, fwd: fwd, title: title, redact: redact}, nil
+	return &WebViewSession{d: &cdpDriver{conn: conn, redact: redact}, fwd: fwd, title: title, redact: redact}, nil
 }
 
 // A loopback host in the forms an address can take: 127.x.y.z (also 127.1), 0.0.0.0, localhost, [::1], an IPv4-mapped IPv6 address.
@@ -204,7 +204,10 @@ func (s *WebViewSession) Close() error {
 	defer s.mu.Unlock()
 	if !s.closed {
 		s.closed = true
-		_ = s.conn.Close()
+		_ = s.d.close()
+	}
+	if s.fwd == nil {
+		return nil
 	}
 	return s.fwd.Close()
 }

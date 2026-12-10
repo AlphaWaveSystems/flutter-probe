@@ -164,6 +164,19 @@ func warnBareTypeReplaces(h *HandshakeResult, sel SelectorParam) error {
 // relaunch, a step does not run on a screen laid out at 0×0. Informational: no step needs it, and nothing is refused without it.
 const CapabilityWaitsForViewSize = "waits_for_view_size"
 
+// CapabilityWebViewJS is reported by an agent that answers `probe.webview`: it finds the webview_flutter WebView on screen and runs a lookup, a click and an
+// insertion on its page through fixed templates. The WebView steps on iOS need it, and an agent without it is refused before anything is sent.
+const CapabilityWebViewJS = "webview_js"
+
+// checkWebViewJS returns the refusal for a probe.webview call to an agent whose handshake does not report CapabilityWebViewJS (or that did no handshake), and
+// nil for every other method and for an agent that reports it.
+func checkWebViewJS(h *HandshakeResult, method string) error {
+	if method != MethodWebView {
+		return nil
+	}
+	return checkCapability(h, CapabilityWebViewJS, "a WebView step on iOS", "the release that adds WebView steps on iOS")
+}
+
 // CapabilitySwipeFrom is reported by an agent that starts a swipe on a target at the point start_percent gives, not the
 // centre. An agent without it swipes from the centre, so the CLI refuses a swipe with a start rather than swipe from the
 // wrong place.
@@ -222,9 +235,15 @@ func checkCapability(h *HandshakeResult, capability, step, release string) error
 	} else if h != nil {
 		running = "a probe_agent that predates the version handshake"
 	}
-	return fmt.Errorf("%s needs a probe_agent that supports it, and this app runs %s, which does not: "+
-		"update probe_agent to %s and rebuild the app", step, running, release)
+	return &CapabilityError{Message: fmt.Sprintf("%s needs a probe_agent that supports it, and this app runs %s, which does not: "+
+		"update probe_agent to %s and rebuild the app", step, running, release)}
 }
+
+// CapabilityError is the refusal of a step that needs a capability the agent does not report. Its message says what the step needs, which agent runs and what to
+// update; a caller that wants to tell it from a broken connection looks for the type.
+type CapabilityError struct{ Message string }
+
+func (e *CapabilityError) Error() string { return e.Message }
 
 // majorVersion extracts the leading numeric major-version component from a
 // version string like "0.9.9" or "1.2.0". It returns ok=false for anything

@@ -251,23 +251,23 @@ func TestWebViewStepFailuresNameTheStepAndKeepTheMessage(t *testing.T) {
 	}
 }
 
-func TestWebViewStepsNeedAnAndroidDevice(t *testing.T) {
+func TestWebViewStepsNeedADeviceTheyCanReach(t *testing.T) {
 	// cloud mode: no device context, the step is skipped like the native ones
 	e := &Executor{vars: map[string]string{}}
 	if err := e.runStep(context.Background(), webviewSteps()[0]); err != nil {
 		t.Errorf("cloud mode: %v", err)
 	}
-	// iOS: a clear refusal, nothing opened
+	// a platform that is neither Android nor iOS: a clear refusal, nothing opened
 	r := newWebViewRig()
-	r.e.deviceCtx.Platform = device.PlatformIOS
+	r.e.deviceCtx.Platform = device.Platform("web")
 	for _, st := range webviewSteps() {
 		err := r.e.runStep(context.Background(), st)
-		if err == nil || !strings.Contains(err.Error(), "only supported on Android") {
-			t.Errorf("%T on iOS: %v", st, err)
+		if err == nil || !strings.Contains(err.Error(), "reachable on Android and iOS only") {
+			t.Errorf("%T on another platform: %v", st, err)
 		}
 	}
 	if len(r.opens) != 0 {
-		t.Errorf("a session was opened on iOS")
+		t.Errorf("a session was opened on another platform")
 	}
 	// no adb at all
 	r = newWebViewRig()
