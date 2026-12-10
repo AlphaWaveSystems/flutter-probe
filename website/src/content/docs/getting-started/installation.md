@@ -120,7 +120,7 @@ This adds the newest version published on [pub.dev](https://pub.dev/packages/flu
 
 ```yaml
 dev_dependencies:
-  flutter_probe_agent: ^0.34.0
+  flutter_probe_agent: ^0.35.0
 ```
 
 The agent is versioned separately from the CLI, so the newest agent on pub.dev can be one release behind the newest CLI. See [Compatibility](/advanced/compatibility/) for what a CLI and an agent of different versions can do together.

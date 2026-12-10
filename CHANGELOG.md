@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Install snippets: the root README, the wiki's Annotations page and the website's install guide, annotations, agent and login-tutorial pages name `^0.35.0` for `flutter_probe_agent`, `flutter_probe_annotation` and `flutter_probe_gen`, now that pub.dev serves all three at 0.35.0 (read on pub.dev on 2026-12-09). The notes that said the lines name what pub.dev serves "until 0.35.0 is published" are gone; the annotation pages keep one sentence that a project on `^0.9.9` must change both lines, because `^0.9.9` allows 0.9.x only.
+
 ## [0.35.0] - 2026-12-08
 
 0.35.0 makes the AI redaction fail closed and read the right region (also for the pictures an AI session is handed), adds the agent call that reads a form field's error, hint, label, helper, counter and max length (the ProbeScript steps that use it come later), makes the interactive device view the default pane for simulators and emulators and ends a recording by itself when the app's connection is lost, adds Export HTML to Studio, makes the JSON and HTML reports show the picture a step took when two pictures of a test share a file name, makes `is enabled` and `is disabled` read eight controls they read as enabled, and brings Studio's Save as step, version check and editor closer to the CLI. `probe_agent` 0.35.0 and `probe` 0.35.0 go together: the new agent answers several redaction matches only to a CLI that asks for them.
