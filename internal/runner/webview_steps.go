@@ -42,36 +42,16 @@ func (e *Executor) runWebViewStep(ctx context.Context, what string, t *parser.We
 		fmt.Printf("    \033[33m⚠\033[0m  Skipping %s (cloud mode)\n", what)
 		return nil
 	}
-	if dc.Platform != device.PlatformAndroid {
-		return fmt.Errorf("%s: only supported on Android (the WebView of an iOS app is not reachable yet, see docs/proposals/webview-content-automation.md)", what)
-	}
-	var runner device.AdbRunner = dc.WebViewADB
-	if runner == nil && dc.Manager != nil {
-		runner = dc.Manager.ADB()
-	}
-	if runner == nil {
-		return fmt.Errorf("%s: no adb is available for this device", what)
-	}
-	if dc.AppID == "" {
-		return fmt.Errorf("%s: the app id of this run is not known; set `app` under `project` in probe.yaml", what)
+	backend := webViewBackendFor(dc.Platform)
+	if err := backend.check(e, dc, what); err != nil {
+		return err
 	}
 	sel := device.Selector{Kind: device.SelectText, Value: e.resolve(t.Value)}
 	if t.Kind == parser.WebViewCSS {
 		sel.Kind = device.SelectCSS
 	}
-	opts := device.WebViewOptions{
-		Runner:      runner,
-		Serial:      dc.Serial,
-		AppID:       dc.AppID,
-		Page:        e.resolve(t.Page),
-		CallTimeout: e.timeout,
-		Redact:      sysdialog.ScrubKnown,
-	}
-	open := dc.WebViewOpen
-	if open == nil {
-		open = openWebViewPage
-	}
-	err := open(ctx, opts, func(p WebViewPage) error { return fn(p, sel) })
+	req := webViewRequest{Page: e.resolve(t.Page), CallTimeout: e.timeout}
+	err := backend.open(ctx, e, dc, req, func(p WebViewPage) error { return fn(p, sel) })
 	if err != nil {
 		return &webViewStepError{what: what, err: e.scrubEnv(err)}
 	}
@@ -192,7 +172,7 @@ func capShown(s string) string {
 func (e *Executor) runStoreWebView(ctx context.Context, a parser.ActionStep) error {
 	if e.deviceCtx == nil {
 		// a skipped read would leave the variable unset and the test reading a placeholder: the step needs a device
-		return errors.New("store text in webview needs a local Android device (it cannot be skipped in cloud mode)")
+		return errors.New("store text in webview needs a local device (it cannot be skipped in cloud mode)")
 	}
 	var res device.ReadResult
 	err := e.runWebViewStep(ctx, "store text in webview", a.WebView, func(p WebViewPage, sel device.Selector) error {
