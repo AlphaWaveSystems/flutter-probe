@@ -6,7 +6,7 @@
 
 | Tool | Version | Purpose | Install |
 |---|---|---|---|
-| Go | 1.26+ | Build the CLI | [go.dev](https://go.dev/dl/) |
+| Go | 1.27.5+ | Build the CLI | [go.dev](https://go.dev/dl/) |
 | Flutter | 3.19+ (latest tested: 3.50.0) | Build apps with ProbeAgent | [flutter.dev](https://flutter.dev/docs/get-started/install) |
 | Dart | 3.3+ | Included with Flutter | — |
 

@@ -51,7 +51,7 @@ reviews:
     - path: ".github/workflows/**"
       instructions: |
         CI/CD changes affect all contributors. Check that:
-        - Go version matches go.mod (1.26)
+        - Go version matches go.mod (1.27)
         - Actions use pinned major versions (e.g. @v6 not @latest)
         - Secrets are not exposed in logs
         - Matrix strategies use fail-fast: false for independent jobs
