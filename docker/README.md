@@ -8,7 +8,7 @@ docker build -f docker/Dockerfile -t probe-ci .
 docker run --rm -v $(pwd):/app probe-ci probe test
 ```
 
-**Not verified.** This file has not been built by whoever last edited it (no Docker on that machine). The Dockerfile installs Go 1.23.0 while `go.mod` requires a newer Go, and
+**Not verified.** This file has not been built by whoever last edited it (no Docker on that machine). The Dockerfile installs Go 1.27.5, the version `go.mod` requires, and
 it declares a `PROBE_VERSION` argument that nothing uses.
 
 Build arguments (see `Dockerfile`): `FLUTTER_VERSION`, `ANDROID_API_LEVEL`, `ANDROID_BUILD_TOOLS_VERSION`, `PROBE_VERSION`.

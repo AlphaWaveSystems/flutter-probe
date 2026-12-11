@@ -7,8 +7,7 @@
 # Run it on a Flutter project:
 #   docker run --rm -v $(pwd):/app probe-ci probe test
 #
-# Not verified: this file has not been built by whoever last edited this header (no Docker on that machine). It installs Go 1.23.0 below while
-# go.mod requires a newer Go, and it declares a PROBE_VERSION argument that nothing uses.
+# Not verified: this file has not been built by whoever last edited this header (no Docker on that machine). It installs Go 1.27.5 below, the version go.mod requires, and it declares a PROBE_VERSION argument that nothing uses.
 
 FROM ubuntu:22.04
 
@@ -32,7 +31,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # ---- Go toolchain ----
-RUN curl -fsSL https://go.dev/dl/go1.23.0.linux-amd64.tar.gz | tar -C /usr/local -xz
+RUN curl -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz | tar -C /usr/local -xz
 
 # ---- Flutter SDK ----
 RUN curl -fsSL \

@@ -134,7 +134,7 @@ The runner is a library, not a subprocess. The connection-stability work in v0.6
 
 ## System requirements
 
-- macOS 11+ (Apple Silicon or Intel), Windows 10/11, or a recent Linux distribution
+- macOS 13 (Ventura) or later (Apple Silicon or Intel), Windows 10/11, or a recent Linux distribution
 - A running Flutter app on a booted simulator, online emulator, or physical device, launched with `--dart-define=PROBE_AGENT=true`
 - Linux only: WebKitGTK 4.1+ (`apt install libwebkit2gtk-4.1-dev`)
 - Physical iOS over USB: `libimobiledevice` for `iproxy` (`brew install libimobiledevice` on macOS)

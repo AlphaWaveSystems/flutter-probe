@@ -142,7 +142,7 @@ make build        # → bin/probe
 make install      # → $GOPATH/bin/probe (optional)
 ```
 
-**Requirements:** Go 1.26.11+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS)
+**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from the next release on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
 
 ### Physical iOS Devices
 
