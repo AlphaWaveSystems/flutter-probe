@@ -1,6 +1,6 @@
 # Flutter Web support (scope only)
 
-**Status:** On 2026-12-09 the owner ordered Flutter web support to be built, second in order after WebView content inside iOS apps, and accepted the six decisions below. Nothing is built yet. No estimate of effort beyond the slices below.
+**Status:** On 2026-12-09 the owner accepted six recommendations for Flutter web support, listed below. Nothing is built yet. No estimate of effort beyond the slices below.
 **Touches (if built):** `probe_agent` (Dart), `internal/probelink`, `internal/device`, `internal/runner`, the ProbeScript dictionary surfaces.
 **Related:** `docs/proposals/webview-content-automation.md` (the same loopback and cleanup rules apply to anything that talks to a browser).
 
@@ -79,14 +79,16 @@ Do a **spike first, with option C in mind**, in this order. Do not write the pla
 
 ## Decisions (owner, 2026-12-09)
 
-What the owner accepted, for the three open questions of the first version of this page and for the web test suite:
+The owner accepted these six recommendations on 2026-12-09:
 
-1. **Browser and renderer.** Chrome only, headless, one named version per run, with CanvasKit from a plain `flutter build web`. Skwasm (`--wasm`) is a later slice with its own matrix column. Firefox, Safari and Edge: no for the first version.
-2. **Where the app comes from.** A local build served by the CLI on loopback over plain `http`. No deployed URL in the first version.
-3. **Package.** The same `flutter_probe_agent` package with a web transport behind conditional imports. The pub.dev tags gain web only when a web build of the package is proven in CI. The fallback, if spike 2 shows mobile regressions, is a separate web package.
-4. **Software.** No browser download. Use the Chrome preinstalled on the hosted runner and any Chrome already on a developer machine, and record the version of every run.
-5. **Fixture.** A `web/` folder and conditional stubs in the existing `native-test-apps/flutter` app, not a separate web fixture app. No new package and no package upgrade in a fixture without asking again.
-6. **Release gate.** The web suite is not part of the dogfood gate now. The release checklist (`docs/ops/release-pipeline.md`) gets a line for it once the first suite (P4 below) is green, and the hosted job becomes a required check later.
+1. **Browser and renderer.** Chrome only, headless, with the default CanvasKit build. Other browsers and the Wasm renderer come later.
+2. **Where the app comes from.** A local build served by the CLI on loopback. No deployed URLs in the first version.
+3. **Package.** The same `flutter_probe_agent` package with a web transport. Fall back to a thin separate web package only if a spike shows mobile regressions.
+4. **Software.** Installing a browser: none. Use the Chrome already on the hosted runner and on the dev machine, and record the exact version in every run.
+5. **Fixture.** Add a `web/` folder to the existing fixture app (`native-test-apps/flutter`), with stubs on web for the crash screen, the load screen and the WiFi advertiser. No separate web fixture app.
+6. **Release gate.** Not part of the dogfood gate yet. List it in the release checklist (`docs/ops/release-pipeline.md`) once the first suite (P4 below) is green, and make it a required check after it has been stable over several runs.
+
+Standing rule, not part of this list (owner rule of 2026-11-10): No new package and no package upgrade in a fixture without asking again.
 
 ## Facts the decisions rest on (checked 2026-12-09)
 
@@ -107,5 +109,13 @@ Each step is meant to be its own pull request, with tests that fail without the 
 - P3. S1: `device.Platform` web value and the browser launcher.
 - P4. S2 and S3: the agent core and web transport, then the steps; the first suite is the fixture's buttons, display and text-input tests, each result tied to the named Chrome version and checked against a screenshot of the real page.
 - P5. The fixture web variant, and a Web column in `docs/compat/MATRIX.md` for every row (a feature that cannot work on the web is listed as unsupported, with the reason, never left out). Choosing the widget family at runtime (a URL query) instead of one build per family is optional and would come with this step.
-- P6. A check in `scripts/ci-local.sh` and the hosted job that runs it, kept in step by `scripts/ci_local_drift_test.go`. Proposed: the hosted job becomes a required check after it is stable over several runs.
+- P6. A check in `scripts/ci-local.sh` and the hosted job that runs it, kept in step by `scripts/ci_local_drift_test.go`.
 - P7. The release checklist line.
+
+Notes on the decisions, proposed and not decided:
+
+- The web transport sits behind conditional imports, as `probe_agent/lib/src/device_info.dart` already does for its implementation. The pub.dev tags gain web only when a web build of the package is proven in CI.
+- A test run serves the app itself over plain `http` on loopback (see Facts).
+- Firefox, Safari and Edge are not in the first version. Skwasm (`--wasm`) is a later slice with its own matrix column.
+- One named Chrome version per run, recorded with the run (item 4).
+- Branch-protection changes are the owner's.
