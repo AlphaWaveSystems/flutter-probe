@@ -60,7 +60,8 @@ function run(req) {
     constructor(spec) {
       super(spec);
       this._v = spec.value === undefined ? '' : String(spec.value);
-      this.type = String(spec.type || 'text').toLowerCase();
+      // as written: a browser reports the type of a known kind in lower case, but the template must not rely on that
+      this.type = String(spec.type || 'text');
     }
     get value() { return this._v; }
     set value(x) { this._v = String(x); }

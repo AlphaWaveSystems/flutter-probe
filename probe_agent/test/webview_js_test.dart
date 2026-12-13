@@ -415,6 +415,23 @@ void main() {
       });
     });
 
+    testWidgets('the type is read in any letter case: a field of type PassWord is a password field', (tester) async {
+      final read = await scriptOf(tester, _find(kind: 'css', query: '#pw', mode: 'read'));
+      final byText = await scriptOf(tester, _find(query: 'hunter2'));
+      final dom = [
+        {'tag': 'input', 'type': 'PassWord', 'id': 'pw', 'value': 'hunter2'},
+      ];
+      await tester.runAsync(() async {
+        final r = await _inPage([read, byText], dom);
+        if (r == null) return markTestSkipped('node is not installed');
+        final results = (r['results'] as List).map((e) => jsonDecode(e as String) as Map).toList();
+        expect(results[0]['visible'], true);
+        expect(results[0]['text'], '');
+        expect(r['results'].toString(), isNot(contains('hunter2')));
+        expect(results[1]['visible'], false);
+      });
+    });
+
     testWidgets('a text field is unchanged: its value is read and it is found by its value', (tester) async {
       final read = await scriptOf(tester, _find(kind: 'css', query: '#user', mode: 'read'));
       final byText = await scriptOf(tester, _find(query: 'ana@example.test'));
