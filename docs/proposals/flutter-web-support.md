@@ -1,6 +1,6 @@
 # Flutter Web support (scope only)
 
-**Status:** Proposal, scope only. No code, no estimate of effort beyond the slices below, no commitment to build.
+**Status:** On 2026-12-09 the owner accepted six recommendations for Flutter web support, listed below. Nothing is built yet. No estimate of effort beyond the slices below.
 **Touches (if built):** `probe_agent` (Dart), `internal/probelink`, `internal/device`, `internal/runner`, the ProbeScript dictionary surfaces.
 **Related:** `docs/proposals/webview-content-automation.md` (the same loopback and cleanup rules apply to anything that talks to a browser).
 
@@ -77,8 +77,45 @@ Do a **spike first, with option C in mind**, in this order. Do not write the pla
 - No raw script from a `.probe` file runs in the page.
 - Typed values and page text follow the existing redaction rules.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-09)
 
-- Which browser and renderer first?
-- Does a web app test run against a deployed URL, a local build served by the CLI, or both?
-- Is the web agent shipped in the same package as the mobile agent, or as a separate one?
+The owner accepted these six recommendations on 2026-12-09:
+
+1. **Browser and renderer.** Chrome only, headless, with the default CanvasKit build. Other browsers and the Wasm renderer come later.
+2. **Where the app comes from.** A local build served by the CLI on loopback. No deployed URLs in the first version.
+3. **Package.** The same `flutter_probe_agent` package with a web transport. Fall back to a thin separate web package only if a spike shows mobile regressions.
+4. **Software.** Installing a browser: none. Use the Chrome already on the hosted runner and on the dev machine, and record the exact version in every run.
+5. **Fixture.** Add a `web/` folder to the existing fixture app (`native-test-apps/flutter`), with stubs on web for the crash screen, the load screen and the WiFi advertiser. No separate web fixture app.
+6. **Release gate.** Not part of the dogfood gate yet. List it in the release checklist (`docs/ops/release-pipeline.md`) once the first suite is green, and make it a required check after it has been stable over several runs.
+
+Standing rule, not part of this list (owner rule of 2026-11-10): No new package and no package upgrade in a fixture without asking again.
+
+## Facts the decisions rest on (checked 2026-12-09)
+
+- **Renderer.** The Flutter 3.50 web documentation names CanvasKit and Skwasm as the renderers. Skwasm is the `--wasm` build and needs a browser with WasmGC, JS String Builtins and exception handling; a `--wasm` build falls back to "dart2js + CanvasKit" where those are missing. The documentation does not say in one sentence that a plain `flutter build web` is CanvasKit; that is read from it, and the first spike confirms it from the built output.
+- **Hosted Chrome.** GitHub's runner-images README maps `ubuntu-latest` to Ubuntu 26.04, whose image 20261129.15.1 lists Google Chrome 158.0.8127.88 and ChromeDriver 158.0.8127.88 (the 24.04 image lists the same).
+- **Chrome for Testing.** Stable 160.0.8195.19 has `chrome`, `chromedriver` and `chrome-headless-shell` downloads for linux64 and the other platforms. It stays available if a pinned browser is wanted later; that would be a new decision.
+- **Loopback.** A page served over `https` cannot open a loopback WebSocket without mixed-content trouble, which is why a local build is served over plain `http`.
+- **What stops the fixture compiling for the web today.** `dart:ffi` and `DynamicLibrary.process()` (the crash screen), `Isolate.spawn` (the load screen) and the `bonsoir` advertiser: `bonsoir` is tagged for Android, iOS, Windows, Linux and macOS on pub.dev, not for web.
+- **The agent package.** `probe_agent/lib/src/device_info.dart` already selects its implementation by a conditional import. `flutter_probe_agent` is tagged for Android, iOS, Windows, Linux and macOS on pub.dev, not for web.
+
+## Plan (proposed, not decided)
+
+Each step is meant to be its own pull request, with tests that fail without the change. The order and the contents below are a proposal; only the decisions above were accepted.
+
+- P0. This page records the decisions.
+- P1. Spike 1 (drive a page by CDP only), a report with evidence, in a Chrome already on the machine with a fresh temporary profile directory that the run creates and removes.
+- P2. Spike 2 (an agent core without `dart:io` that compiles for the web, and a client transport).
+- P3. S1: `device.Platform` web value and the browser launcher.
+- P4. S2 and S3: the agent core and web transport, then the steps; the first suite is the fixture's buttons, display and text-input tests, each result tied to the named Chrome version and checked against a screenshot of the real page.
+- P5. The fixture web variant, and a Web column in `docs/compat/MATRIX.md` for every row (a feature that cannot work on the web is listed as unsupported, with the reason, never left out). Choosing the widget family at runtime (a URL query) instead of one build per family is optional and would come with this step.
+- P6. A check in `scripts/ci-local.sh` and the hosted job that runs it, kept in step by `scripts/ci_local_drift_test.go`.
+- P7. The release checklist line.
+
+Notes on the decisions, proposed and not decided:
+
+- The web transport sits behind conditional imports, as `probe_agent/lib/src/device_info.dart` already does for its implementation. The pub.dev tags gain web only when a web build of the package is proven in CI.
+- A test run serves the app itself over plain `http` on loopback (see Facts).
+- Firefox, Safari and Edge are not in the first version. Skwasm (`--wasm`) is a later slice with its own matrix column.
+- One named Chrome version per run, recorded with the run (item 4).
+- Branch-protection changes are the owner's.
