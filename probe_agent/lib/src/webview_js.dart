@@ -20,9 +20,13 @@ import 'protocol.dart';
 const String webViewTestedVersions = 'webview_flutter 4.14.1 with webview_flutter_wkwebview 3.26.2';
 
 /// The lookup of an element: the same function the CLI runs on an Android page (`findFunction` in internal/device/webview_ops.go; a test keeps the two equal), so a
-/// selector means the same thing on both. kind is "text" or "css", mode is "find", "focus" or "read".
+/// selector means the same thing on both. kind is "text" or "css", mode is "find", "focus" or "read". The value of an `<input type=password>` is never read: its label is
+/// empty, so a text does not match it and no text of it is returned (the element is still found by a css selector, and text can be inserted into it).
 const String webViewFindTemplate = r'''function (kind, query, maxText, mode) {
-  function label(e) { return String(e.innerText || e.value || '').replace(/\s+/g, ' ').trim(); }
+  function label(e) {
+    if (e.tagName === 'INPUT' && String(e.type || '').toLowerCase() === 'password') { return ''; }
+    return String(e.innerText || e.value || '').replace(/\s+/g, ' ').trim();
+  }
   function innermost(e) {
     var mine = label(e);
     return !Array.prototype.some.call(e.children, function (c) { return label(c) === mine; });
@@ -90,9 +94,10 @@ const String webViewInsertTemplate = r'''function (text) {
   return { inserted: true };
 }''';
 
-/// The title and address of a page.
+/// The title and address of a page. The address has no user and password, no query and no fragment (a query can carry a token), and is cut at 500 characters.
 const String webViewInfoTemplate = r'''function () {
-  return { title: String(document.title || '').slice(0, 200), url: String(location.href || '').slice(0, 500) };
+  var u = String(location.href || '').split('#')[0].split('?')[0].replace(/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\/]*@/, '$1');
+  return { title: String(document.title || '').slice(0, 200), url: u.slice(0, 500) };
 }''';
 
 /// Longest selector or text a lookup takes, and the longest text an insertion takes (the same limits as the CLI's, internal/device/webview_ops.go).
@@ -102,6 +107,10 @@ const int webViewMaxLookupText = 4000;
 
 /// The longest answer the agent hands back for one call, and how long it waits for the page.
 const int webViewMaxAnswerChars = 1 << 20;
+
+/// How deeply an answer may nest. The templates answer one flat object (depth 1); a page that answers something deeper is refused, because a very deep answer
+/// cannot be encoded for the reply.
+const int webViewMaxAnswerDepth = 4;
 const Duration webViewCallTimeout = Duration(seconds: 10);
 
 /// Runs [script] on [controller] and returns what it answers. The default calls `runJavaScriptReturningResult`.
@@ -167,9 +176,21 @@ class WebViewJs {
     final views = _webViews();
     for (var i = 0; i < views.length; i++) {
       final info = await _answer(views[i], _template(webViewInfoTemplate, const []));
-      out.add({'index': i, 'title': info['title'] is String ? info['title'] : '', 'url': info['url'] is String ? info['url'] : ''});
+      out.add({'index': i, 'title': info['title'] is String ? info['title'] : '', 'url': info['url'] is String ? _addressOf(info['url'] as String) : ''});
     }
     return out;
+  }
+
+  /// An address of a page without the user and password, the query and the fragment (the template does it in the page; this is the same again, for a page that answers
+  /// something else), at most 500 characters.
+  static String _addressOf(String url) {
+    var u = url;
+    for (final cut in const ['#', '?']) {
+      final i = u.indexOf(cut);
+      if (i >= 0) u = u.substring(0, i);
+    }
+    u = u.replaceFirstMapped(RegExp(r'^([A-Za-z][A-Za-z0-9+.\-]*://)[^/]*@'), (m) => m[1]!);
+    return u.runes.length > 500 ? String.fromCharCodes(u.runes.take(500)) : u;
   }
 
   /// The script for one allowed call: the fixed template with the checked arguments as a JSON array. Nothing else is accepted.
@@ -238,6 +259,9 @@ class WebViewJs {
       if (c != null) return c;
     } on NoSuchMethodError {
       // falls through to the error below
+    } catch (_) {
+      // Any other failure of a getter on the way: the exception is not repeated (it carries text of the app, and a stack).
+      throw _unreachable(view, 'reading platform.params.controller failed');
     }
     throw _unreachable(view, 'it has no platform.params.controller');
   }
@@ -259,7 +283,25 @@ class WebViewJs {
     } on FormatException {
       throw const ProbeError(ProbeError.assertFailed, 'The WebView page gave an answer the agent cannot read');
     }
-    if (v is Map) return v.cast<String, dynamic>();
-    throw const ProbeError(ProbeError.assertFailed, 'The WebView page gave an answer the agent cannot read');
+    if (v is! Map) throw const ProbeError(ProbeError.assertFailed, 'The WebView page gave an answer the agent cannot read');
+    if (_nestsDeeperThan(v, webViewMaxAnswerDepth)) {
+      throw const ProbeError(ProbeError.assertFailed, 'The WebView page gave an answer that is nested too deeply');
+    }
+    return v.cast<String, dynamic>();
+  }
+
+  /// Whether [root] holds maps or lists nested more than [limit] levels deep. It walks with its own stack, so a very deep answer cannot overflow the one of the agent.
+  static bool _nestsDeeperThan(Object root, int limit) {
+    final todo = <(Object, int)>[(root, 1)];
+    while (todo.isNotEmpty) {
+      final (node, depth) = todo.removeLast();
+      final Iterable<Object?> children = node is Map ? node.values : (node is List ? node : const []);
+      if (children.isEmpty) continue;
+      if (depth >= limit && children.any((c) => c is Map || c is List)) return true;
+      for (final c in children) {
+        if (c is Map || c is List) todo.add((c as Object, depth + 1));
+      }
+    }
+    return false;
   }
 }

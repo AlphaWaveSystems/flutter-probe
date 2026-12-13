@@ -19,8 +19,13 @@ import (
 // findFunction finds the elements that match query and describes the first visible one. kind says what query is: "css" (a CSS selector) or anything else (the visible text of an element: an exact match first,
 // then a text that contains the query, innermost element first). The caller chooses the kind; the function never guesses it from the characters of the query. mode "focus" also focuses the element and reports
 // whether it holds the focus afterwards. The text it returns is capped at maxText characters; vw and vh are the viewport, so the caller can check the position it gets back.
+// The value of an <input type=password> is never read: the element's label is empty, so it is not matched by a text and no text of it is returned (it is still found by a css selector, and a text can be
+// typed into it). A change to this function is made in the agent's copy too (probe_agent/lib/src/webview_js.dart); a test keeps the two equal.
 const findFunction = `function (kind, query, maxText, mode) {
-  function label(e) { return String(e.innerText || e.value || '').replace(/\s+/g, ' ').trim(); }
+  function label(e) {
+    if (e.tagName === 'INPUT' && String(e.type || '').toLowerCase() === 'password') { return ''; }
+    return String(e.innerText || e.value || '').replace(/\s+/g, ' ').trim();
+  }
   function innermost(e) {
     var mine = label(e);
     return !Array.prototype.some.call(e.children, function (c) { return label(c) === mine; });

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_probe_agent/src/agent_version.dart';
@@ -28,7 +29,7 @@ class _Platform {
 /// Has the shape of webview_flutter's `WebViewWidget`: its class name and `platform.params.controller`.
 class WebViewWidget extends StatelessWidget {
   const WebViewWidget({super.key, required this.platform});
-  final _Platform platform;
+  final Object platform;
 
   @override
   Widget build(BuildContext context) => const SizedBox(width: 120, height: 80);
@@ -50,6 +51,36 @@ class _Controller {
 }
 
 class _NoRunner {}
+
+/// A platform whose `params` getter throws, as a package that changed could.
+class _ThrowingPlatform {
+  Object get params => throw Exception('zq-controller-secret-5521 and more text of the app');
+}
+
+/// Runs scripts, in order, on a small fake page in node (test/webview_fake_dom.js, the file the Go test of the CLI's lookup uses too) and returns what each answered
+/// and the value each element holds at the end. Null when node is not installed.
+Future<Map<String, dynamic>?> _inPage(List<String> scripts, List<Map<String, dynamic>> dom, {String location = 'about:blank'}) async {
+  final ProcessResult r;
+  try {
+    final p = await Process.start('node', ['test/webview_fake_dom.js']);
+    p.stdin.write(jsonEncode({'scripts': scripts, 'dom': dom, 'location': location}));
+    await p.stdin.close();
+    final out = await utf8.decodeStream(p.stdout);
+    final err = await utf8.decodeStream(p.stderr);
+    final code = await p.exitCode;
+    r = ProcessResult(p.pid, code, out, err);
+  } on ProcessException {
+    return null;
+  }
+  if (r.exitCode != 0) fail('node failed: ${r.stderr}');
+  return jsonDecode(r.stdout as String) as Map<String, dynamic>;
+}
+
+List<Map<String, dynamic>> _loginPage() => [
+      {'tag': 'label', 'text': 'Password'},
+      {'tag': 'input', 'type': 'password', 'id': 'pw', 'value': 'hunter2', 'attrs': {'placeholder': 'Secret'}},
+      {'tag': 'input', 'type': 'text', 'id': 'user', 'value': 'ana@example.test', 'attrs': {'placeholder': 'Email'}},
+    ];
 
 _Platform _on(Object? controller) => _Platform(_Params(controller));
 
@@ -234,10 +265,166 @@ void main() {
       final js = WebViewJs(isShown: (_) => true, timeout: const Duration(milliseconds: 50));
       // the timer is a real one: testWidgets runs on fake time, which only moves when the test pumps
       await tester.runAsync(() async {
+        // The outer bound makes a missing timeout a failure, not a hang: without the agent's own timeout the call below never returns.
         await expectLater(
-          () => js.handle(_find()),
+          () => js.handle(_find()).timeout(const Duration(seconds: 5), onTimeout: () => throw StateError('the call did not return within 5 seconds: the agent has no timeout of its own')),
           throwsA(isA<ProbeError>().having((e) => e.code, 'code', ProbeError.timeout)),
         );
+      });
+    });
+  });
+
+  group('the answer is bounded in depth', () {
+    Future<Map<String, dynamic>> answerOf(WidgetTester tester, Object? answer) async {
+      final c = _Controller([answer]);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      return _rpc(tester, _find());
+    }
+
+    String nested(int levels) => '{"a":${'[' * levels}${']' * levels}}';
+
+    testWidgets('an answer nested about 250000 levels deep is refused with a fixed message, not a stack overflow', (tester) async {
+      final deep = nested(250000);
+      expect(deep.length, lessThan(webViewMaxAnswerChars));
+      final res = await answerOf(tester, deep);
+      final e = _error(res);
+      expect(e['code'], ProbeError.assertFailed);
+      expect(e['message'], 'The WebView page gave an answer that is nested too deeply');
+      expect(jsonEncode(res), isNot(contains('Stack Overflow')));
+    });
+
+    testWidgets('the limit itself is accepted and one more level is not', (tester) async {
+      // the answer is one object (level 1); the list in it is level 2, and so on
+      expect(_value(await answerOf(tester, nested(webViewMaxAnswerDepth - 1))), isNotNull);
+      expect(_error(await answerOf(tester, nested(webViewMaxAnswerDepth)))['message'], 'The WebView page gave an answer that is nested too deeply');
+    });
+
+    testWidgets('the depth is counted on any branch, in a list of objects too', (tester) async {
+      final tooDeep = '{"a":${'{"b":' * webViewMaxAnswerDepth}1${'}' * webViewMaxAnswerDepth}}';
+      expect(_error(await answerOf(tester, tooDeep))['message'], 'The WebView page gave an answer that is nested too deeply');
+      expect(_error(await answerOf(tester, '{"ok":1,"x":[[[[2]]]]}'))['code'], ProbeError.assertFailed);
+      expect(_value(await answerOf(tester, '{"ok":1,"x":[[[2]]]}'))['ok'], 1);
+    });
+  });
+
+  group('the address of a page carries no query, fragment or user', () {
+    testWidgets('a page answer with a query, a fragment and a login is listed without them', (tester) async {
+      final c = _Controller([
+        '{"title":"Pay","url":"https://ana:pw@example.test/pay?token=zq-token-9\u0023frag"}',
+      ]);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      final pages = ((await _rpc(tester, {'op': 'pages'}))['result'] as Map)['pages'] as List;
+      expect((pages.single as Map)['url'], 'https://example.test/pay');
+    });
+
+    testWidgets('a fragment alone, a fragment before a query and a query alone are each removed', (tester) async {
+      final cases = {
+        'https://example.test/pay#section': 'https://example.test/pay',
+        'https://example.test/pay#section?token=zq-9': 'https://example.test/pay',
+        'https://example.test/pay?token=zq-9': 'https://example.test/pay',
+        'https://example.test/pay': 'https://example.test/pay',
+        'http://host:8080/a/b.html#top': 'http://host:8080/a/b.html',
+      };
+      for (final e in cases.entries) {
+        final c = _Controller([jsonEncode({'title': 't', 'url': e.key})]);
+        await _show(tester, [WebViewWidget(platform: _on(c))]);
+        final url = (((await _rpc(tester, {'op': 'pages'}))['result'] as Map)['pages'] as List).single['url'];
+        expect(url, e.value, reason: e.key);
+      }
+    });
+
+    testWidgets('the address is cut at 500 characters and a plain address is kept as it is', (tester) async {
+      final long = 'https://example.test/${'a' * 600}';
+      final c = _Controller([jsonEncode({'title': 't', 'url': long})]);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      final url = (((await _rpc(tester, {'op': 'pages'}))['result'] as Map)['pages'] as List).single['url'] as String;
+      expect(url.length, 500);
+      expect(url, startsWith('https://example.test/aaa'));
+    });
+
+    testWidgets('the info template, run on a page, answers the address without query, fragment or login', (tester) async {
+      final c = _Controller(['{"title":"x","url":"y"}']);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      await _rpc(tester, {'op': 'pages'});
+      final script = c.scripts.single;
+      await tester.runAsync(() async {
+        final r = await _inPage([script], const [], location: 'https://ana:pw@example.test/pay?token=zq-token-9&x=1#frag');
+        if (r == null) return markTestSkipped('node is not installed');
+        final answer = jsonDecode(r['result'] as String) as Map;
+        expect(answer['url'], 'https://example.test/pay');
+        expect(jsonEncode(answer), isNot(contains('zq-token-9')));
+        final plain = await _inPage([script], const [], location: 'about:blank');
+        expect(jsonDecode(plain!['result'] as String)['url'], 'about:blank');
+        final long = await _inPage([script], const [], location: 'https://example.test/${'a' * 600}?q=1');
+        expect((jsonDecode(long!['result'] as String)['url'] as String).length, 500);
+      });
+    });
+  });
+
+  group('the value of a password field is never returned', () {
+    Future<String> scriptOf(WidgetTester tester, Map<String, dynamic> params) async {
+      final c = _Controller([_found]);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      await _rpc(tester, params);
+      return c.scripts.single;
+    }
+
+    testWidgets('a css lookup of a password field finds it and reads no text', (tester) async {
+      for (final mode in ['find', 'focus', 'read']) {
+        final script = await scriptOf(tester, _find(kind: 'css', query: 'input[type=password]', mode: mode));
+        await tester.runAsync(() async {
+          final r = await _inPage([script], _loginPage());
+          if (r == null) return markTestSkipped('node is not installed');
+          final answer = jsonDecode(r['result'] as String) as Map;
+          expect(answer['visible'], true, reason: mode);
+          expect(answer['inputType'], 'password', reason: mode);
+          expect(answer['text'], '', reason: mode);
+          expect(answer['textLength'], 0, reason: mode);
+          expect(r['result'], isNot(contains('hunter2')), reason: mode);
+        });
+      }
+    });
+
+    testWidgets('a text lookup does not match the value of a password field', (tester) async {
+      for (final query in ['hunter2', 'hunter', 'unter2']) {
+        final script = await scriptOf(tester, _find(query: query));
+        await tester.runAsync(() async {
+          final r = await _inPage([script], _loginPage());
+          if (r == null) return markTestSkipped('node is not installed');
+          final answer = jsonDecode(r['result'] as String) as Map;
+          expect(answer['visible'], false, reason: query);
+          expect(answer['count'], 0, reason: query);
+        });
+      }
+    });
+
+    testWidgets('a password field found by its attributes takes the focus and text is inserted into it', (tester) async {
+      final focus = await scriptOf(tester, _find(kind: 'css', query: 'input[placeholder=Secret]', mode: 'focus'));
+      final c = _Controller(['{"inserted":true}']);
+      await _show(tester, [WebViewWidget(platform: _on(c))]);
+      await _rpc(tester, {'op': 'call', 'fn': 'insert', 'args': {'text': 'abc'}});
+      final insert = c.scripts.single;
+      await tester.runAsync(() async {
+        final r = await _inPage([focus, insert], _loginPage());
+        if (r == null) return markTestSkipped('node is not installed');
+        final results = (r['results'] as List).map((e) => jsonDecode(e as String) as Map).toList();
+        expect(results[0]['focused'], true);
+        expect(results[1]['inserted'], true);
+        expect((r['values'] as Map)['pw'], 'hunter2abc', reason: 'the text was inserted at the end of the field');
+        expect(r['results'].toString(), isNot(contains('abc')), reason: 'the insertion answers no text');
+      });
+    });
+
+    testWidgets('a text field is unchanged: its value is read and it is found by its value', (tester) async {
+      final read = await scriptOf(tester, _find(kind: 'css', query: '#user', mode: 'read'));
+      final byText = await scriptOf(tester, _find(query: 'ana@example.test'));
+      await tester.runAsync(() async {
+        final r = await _inPage([read, byText], _loginPage());
+        if (r == null) return markTestSkipped('node is not installed');
+        final results = (r['results'] as List).map((e) => jsonDecode(e as String) as Map).toList();
+        expect(results[0]['text'], 'ana@example.test');
+        expect(results[1]['visible'], true);
+        expect(results[1]['inputType'], 'text');
       });
     });
   });
@@ -262,6 +449,19 @@ void main() {
     testWidgets('a platform whose controller is null', (tester) async {
       await _show(tester, [WebViewWidget(platform: _on(null))]);
       await expectUnreachable(tester, await _rpc(tester, _find()), 'no platform.params.controller');
+    });
+
+    testWidgets('a platform that throws while the controller is read is reported without the exception text or a stack', (tester) async {
+      await _show(tester, [WebViewWidget(platform: _ThrowingPlatform())]);
+      for (final params in <Map<String, dynamic>>[_find(), {'op': 'pages'}]) {
+        final res = await _rpc(tester, params);
+        await expectUnreachable(tester, res, 'reading platform.params.controller failed');
+        final raw = jsonEncode(res);
+        expect(raw, isNot(contains('zq-controller-secret-5521')));
+        expect(raw, isNot(contains('Exception')));
+        expect(raw, isNot(contains('#0')), reason: 'no stack trace');
+        expect(_error(res)['data'], isNull);
+      }
     });
 
     testWidgets('a controller that cannot run JavaScript', (tester) async {
