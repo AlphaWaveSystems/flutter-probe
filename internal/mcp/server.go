@@ -396,7 +396,8 @@ Supports the full ProbeScript syntax:
                      A quoted string is element text, css:"…" a CSS selector; an
                      optional quoted page name after "in webview" picks one page.
                    store text of css:"…" in webview ["page"] as name — reads an
-                     element's visible text (max 1000 characters) into a variable.
+                     element's visible text (max 1000 characters) into a variable;
+                     a password field's value is never read.
                      A value read from a page can be typed, looked for and used in
                      selectors, but open link, add media, set language, type native,
                      screenshot names, call, mock, start measuring and system

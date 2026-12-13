@@ -650,7 +650,7 @@ wait until "Message sent" appears in webview
 tap "Pay" in webview "checkout"          # name the page when the app has more than one
 ```
 
-- A **quoted string is text**: the visible text of an element (for an input without text, its value), with runs of whitespace
+- A **quoted string is text**: the visible text of an element (for an input without text, its value; **never the value of a password input**, which is not read and not matched), with runs of whitespace
   collapsed. An element whose whole text equals yours is looked for first; if there is none, an element whose text contains
   yours. The match is case-sensitive. An element is skipped when one of its children has exactly the same text, but for a
   part of a text the first visible element in document order wins, which can be a container that holds the text.
@@ -702,7 +702,7 @@ The last line is the usual typing form (`type "text" into css:"..." in webview`)
 variable. It takes a CSS selector only: with a quoted text the value would be the operand itself, so that is a parse error. The page name works as in
 the other WebView steps, and `as name` ends the step.
 
-- **What is stored.** The element's visible text (the value of an input without text), with runs of whitespace collapsed, as the page reports it. Characters
+- **What is stored.** The element's visible text (the value of an input without text, except a password input, whose value is never read: it stores an empty string), with runs of whitespace collapsed, as the page reports it. Characters
   that show nothing are dropped (control and format characters, zero-width characters, bidi controls, variation selectors, the Hangul fillers, the braille blank,
   line separators, invalid UTF-8), and at most **1000 characters** are kept; the step prints `cut from N` when it cut. An element with no text stores an empty
   string. A missing or hidden element (an empty paragraph with no height counts as hidden) fails the step and changes nothing, so the variable keeps its old value.

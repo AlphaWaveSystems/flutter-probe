@@ -313,6 +313,7 @@ Flutter widgets: a status text, a reload button and a text field with its echo. 
 | tap by visible text | `tap "Contact support" in webview` | pass (the page then shows `Message sent`, found by `wait until "Message sent" appears in webview`, and the text of `#result` is **read back**: `store text of css:"#result" in webview`, typed into the Flutter field, the echo reads `Echo: Message sent`) |
 | type | `type "hello" into css:"#message" in webview` | pass, **read back**: `store text of css:"#message" in webview as typed`, typed into the Flutter field, the echo reads `Echo: hello` |
 | read | `store text of css:"#total" in webview as total` | pass: runs of spaces collapse (`Total: 42.00   USD` is stored as `Total: 42.00 USD`, 16 characters) and hidden characters are dropped (`css:"#hidden"` stores `abc d`, 5 characters) |
+| read of a password field | `store text of css:"input[type=password]" in webview as p` | **returns no value**: the lookup never reads the value of an `<input type=password>` (empty string, length 0), a text lookup does not match it, the field is still found by a CSS selector or an attribute and takes typed text. This changed released Android behaviour. Run in node against a fake page by the tests of both sides (`internal/device/webview_template_run_test.go`, `probe_agent/test/webview_js_test.dart`); **not run on a device or a real page**. Not covered: `autocomplete="one-time-code"` / `cc-number` fields, a field that hides its text with CSS |
 | reload from Flutter | `tap "Reload page"`, then `wait until "Page loaded (2)" appears` | pass: the page starts again (`Message sent` is gone) |
 | scroll | there is no WebView scroll step | **not assessed** |
 
@@ -322,6 +323,17 @@ the Dart steps for the widgets and the `in webview` steps for the page, and both
 The variants of the suite whose steps assert something wrong or cross the boundary are in `native-test-apps/flutter-webview/probe-tests/negative/webview.probe.expect-fail` (the extension keeps them out of directory runs; the header says how to run them). All 9 fail with
 the message that says why (a title the page does not have, the raw three spaces, the hidden characters kept, the message still there after a reload, an element that is not on the page, a Flutter widget looked for in the page, the page text looked for in the Flutter tree, a wrong typed value,
 a wrong result text).
+
+#### iOS: the agent reaches the page (in progress)
+
+A WKWebView has no DevTools socket the CLI can use, so on iOS the agent runs the page's JavaScript itself, through the controller of the `WebViewWidget` on screen, which it finds by the **class name** `WebViewWidget` (the capability `webview_js` is advertised by every app that hosts the agent, with or without a WebView). **The agent side only:** `probe.webview`, capability `webview_js`, three fixed templates (a lookup, a click at a point, an insertion of text) with JSON arguments. No ProbeScript step uses it yet: the WebView steps on iOS still fail with `only supported on Android`. What was measured:
+
+| What | Result |
+|---|---|
+| Widget tests with a fake controller (`probe_agent/test/webview_js_test.dart`; the lookup, the address and the insertion also run in node against a fake page) | the three calls, the address of a page without its user, query and fragment, an answer nested too deeply, an exception while the controller is read, the answer in its three shapes, page choice, argument checks before anything runs, the injection cases, the error when the controller is not where the agent reads it, nothing printed |
+| A spike on a simulator (iPhone 17, iOS 26.5, one created for the run), Flutter 3.44.8, `webview_flutter` 4.14.1, `webview_flutter_wkwebview` 3.26.2, debug build | the controller is reached at `widget.platform.params.controller` (a `WebViewWidget` has no `controller` getter); `document.title`, the lookup by text and by CSS, the read of an element's text, typing into a field (the page showed `hello`) and a click on the button (the page showed `Message sent`) all worked (the typed value and the click's result were checked on screenshots of the screen; the other results were read from the app's status line); **synthetic Flutter pointer events at the button did not reach the page** |
+
+So a tap in a WebView on iOS is a click dispatched by script, which is not a trusted user event: a page that only accepts trusted events will not react. **Relies on the internals of `webview_flutter`**, tested against the versions above only. **Not verified:** profile and release builds (the path is read dynamically; the first thing the physical-device follow-up checks), a physical iPhone, iOS before 26.3, real touches, the iOS driver's view of the page, `flutter_inappwebview`.
 
 ### How it was run
 
