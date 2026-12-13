@@ -86,7 +86,7 @@ The owner accepted these six recommendations on 2026-12-09:
 3. **Package.** The same `flutter_probe_agent` package with a web transport. Fall back to a thin separate web package only if a spike shows mobile regressions.
 4. **Software.** Installing a browser: none. Use the Chrome already on the hosted runner and on the dev machine, and record the exact version in every run.
 5. **Fixture.** Add a `web/` folder to the existing fixture app (`native-test-apps/flutter`), with stubs on web for the crash screen, the load screen and the WiFi advertiser. No separate web fixture app.
-6. **Release gate.** Not part of the dogfood gate yet. List it in the release checklist (`docs/ops/release-pipeline.md`) once the first suite (P4 below) is green, and make it a required check after it has been stable over several runs.
+6. **Release gate.** Not part of the dogfood gate yet. List it in the release checklist (`docs/ops/release-pipeline.md`) once the first suite is green, and make it a required check after it has been stable over several runs.
 
 Standing rule, not part of this list (owner rule of 2026-11-10): No new package and no package upgrade in a fixture without asking again.
 
