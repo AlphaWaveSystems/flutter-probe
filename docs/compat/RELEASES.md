@@ -10,13 +10,36 @@ How the facts below were gathered, so they can be checked: **release date, Dart 
 minimum-requirements section**; **Dart changes** were read in the Dart SDK's own changelog at the release tag (`https://github.com/dart-lang/sdk/blob/3.14.0/CHANGELOG.md`, and `.../blob/3.13.7/CHANGELOG.md` for 3.13); **tool requirements** were read in the Flutter tool's source at each release's tag commit (`packages/flutter_tools`), not in prose; the **catalog
 diff** is `docs/compat/catalog.json` between the two releases. Anything not in one of those is not claimed.
 
-## Dart 3.14.3 (stable), no Flutter release yet
+## Flutter 3.50.3 (stable) with Dart 3.14.3
+
+- **Released:** 2026-12-10 (the release manifest, `https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json`, read on 2026-12-13; the x64 and arm64 stable entries both carry that date, in UTC). The manifest names 3.50.3 as the current stable release, and it is the newest stable entry in the manifest. Framework revision `493b58a7f990b9f69491a0116208c713946ece77`, checked: `git ls-remote --tags https://github.com/flutter/flutter 3.50.3` gives exactly that commit, and the tag is lightweight (no peeled line).
+- **Dart:** 3.14.3 (the manifest). The commit in the 3.50.2..3.50.3 range that updates the framework's `DEPS` (`9512202666`) names the Dart revision `a1c36d80a694895d4174b7229251261d7d524d2d`, the same revision as the Dart tag; see the Dart 3.14.3 section below.
+- **Release notes:** not assessed as a release-notes page. `https://docs.flutter.dev/release/release-notes/release-notes-3.50.3` returned 404 on 2026-12-13. The stable changelog at the tag (`https://raw.githubusercontent.com/flutter/flutter/3.50.3/CHANGELOG.md`, section `3.50.3`) lists these items, as written there; the linked issues were not opened:
+  - flutter/197706: an Android build failure with a hyphen in the Gradle `distributionUrl` host or path gave a false Java/Gradle incompatibility report.
+  - flutter/190357: orphan semantics updates from a Material `Slider` or another `OverlayPortal` widget in a pushed route or dialog could freeze or empty the accessibility tree (Windows, macOS, iOS).
+  - flutter/197137: an intermittent crash on Android with Impeller OpenGLES, after `toImageSync()` and app lifecycle changes.
+  - flutter/196980: blank or partly drawn pixels from `Picture.toImage` and `Image.toByteData` on Android with Impeller/Vulkan.
+  - flutter/195905: `flutter test` on Windows could crash with a `PathExistsException` when copying `NativeAssetsManifest.json`.
+  - flutter/196476: content scaled incorrectly on Linux Wayland.
+  - flutter/196120: `flutter test` crashed on macOS AppleDouble files (`._*_test.dart`) and on non-UTF-8 test files, instead of ignoring the first or exiting with a readable error on the second.
+  - flutter/192774: VoiceOver single-finger swipes could not advance past visible items in scrollable views on iOS 27 and later.
+  - flutter/198267: the Dart update to 3.14.3.
+- **Framework libraries:** one file under `packages/flutter/lib` changed between 3.50.2 (`7ba05ddf9b`) and 3.50.3: `packages/flutter/lib/src/semantics/semantics.dart`, in how a semantics node whose traversal parent is missing is handled (commit `8190b7c29d`, #198077). Nothing changed under `packages/flutter_test/lib`, `packages/flutter_driver/lib` or `packages/integration_test/lib`. Read from the GitHub comparison of the two tags, which lists 11 commits and 37 changed files; the other changed files were not read.
+- **Catalog:** not assessed. `catalog.json` was not regenerated: that needs a clone of the tag, and no clone was made for this entry. The framework-library change above was not checked against the catalog.
+- **Tool requirements:** read from the GitHub comparison, not from the files at the tag. `packages/flutter_tools/lib/src/android/gradle_utils.dart` changed in one hunk, the parsing of the Gradle version from `distributionUrl` (commit `1236f63afc`, #198067). `DependencyVersionChecker.kt` and `xcode.dart` did not change, and the rest of `gradle_utils.dart` did not either, so the minimums in the 3.50.2 entry hold for this tag. The fixture's `distributionUrl` is `gradle-9.5.0-all.zip`; by reading the new pattern it still gives 9.5.0 (not run).
+- **`flutter test` on the repository's tests:** the change for AppleDouble and non-UTF-8 test files (flutter/196120) was checked against the tree at `origin/main`: no AppleDouble `._` file is tracked, and all 101 tracked `*_test.dart` files decode as UTF-8. This is a local check; `flutter test` was not run on 3.50.3.
+- **Affects FlutterProbe:** not assessed beyond these checks. The agent and the fixtures do not reference `SemanticsNode`, the semantics owner, traversal parents, `SemanticsHandle` or `ensureSemantics` (a search of `probe_agent` and `native-test-apps` at `origin/main`). The other items (Impeller, Wayland, the Windows test copy, VoiceOver on iOS 27, the `OverlayPortal` semantics freeze) were not run on any platform.
+- **Reported, not independently verified:** under 3.50.3 a plain `flutter pub get` in `native-test-apps/flutter-webview` moves `webview_flutter_wkwebview` from 3.26.2 to 3.27.2; under 3.50.2 it stays at 3.26.2 (the lock on `origin/main` pins 3.26.2). The `pub get` was not run in this entry on either version.
+- **Fixture suite on 3.50.3:** not run. **Assessed:** no. No `flutter build`, simulator, emulator or device run was made on 3.50.3 for this entry. The fixture's results stay as recorded for 3.50.2.
+- **Why this entry exists:** the release manifest names 3.50.3, published 2026-12-10, as the current stable release, and this log did not have it. The entry records the release.
+
+## Dart 3.14.3 (stable), in Flutter 3.50.3
 
 - **Released:** 2026-12-08. The Dart SDK archive (`https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.3/VERSION`, read on 2026-12-08) names version 3.14.3, date 2026-12-08 and revision `a1c36d80a694895d4174b7229251261d7d524d2d`, and the stable channel's `latest` file names the same version. The tag `3.14.3` is annotated: `git ls-remote https://github.com/dart-lang/sdk refs/tags/3.14.3 'refs/tags/3.14.3^{}'` gives the tag object `d97d9f55867a7db0f08dba7141935289a6f27dda` and, peeled, the commit `a1c36d80a694895d4174b7229251261d7d524d2d`, the revision above.
 - **Changes:** one patch: `dart migrate` rejects pub workspace roots instead of editing workspace member files without bumping member SDK constraints (issue #65165). Read in the Dart SDK's CHANGELOG at that tag (`https://raw.githubusercontent.com/dart-lang/sdk/3.14.3/CHANGELOG.md`, section `## 3.14.3`).
 - **Affects FlutterProbe:** no. The repository does not run `dart migrate`, and no package uses pub workspaces (a search of the tree for `dart migrate` and `resolution: workspace` finds no use).
 - **What we did or must do:** nothing for this patch.
-- **Flutter:** Flutter 3.50.2 ships Dart 3.14.2 (the release manifest; see its entry below). The manifest, read on 2026-12-08, names 3.50.2 as the current stable release and lists no stable Flutter release with Dart 3.14.3.
+- **Flutter:** Flutter 3.50.3 ships Dart 3.14.3 (the release manifest, read on 2026-12-13; see the 3.50.3 entry above). Before 3.50.3 was published, the manifest read on 2026-12-08 named 3.50.2 as the current stable release, with Dart 3.14.2.
 - **Assessed:** no. The fixture suite was not run on Dart 3.14.3.
 
 ## Flutter 3.50.2 (stable) with Dart 3.14.2
