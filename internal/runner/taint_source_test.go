@@ -99,18 +99,21 @@ func TestAFailedReadSetsNothingAndLeavesTheOldValue(t *testing.T) {
 	}
 }
 
-func TestStoreTextNeedsAnAndroidDeviceAndNeverSkips(t *testing.T) {
+func TestStoreTextNeedsALocalDeviceAndNeverSkips(t *testing.T) {
 	e := &Executor{vars: map[string]string{}, timeout: time.Second} // cloud mode: no device context
-	if err := e.runStep(context.Background(), storeStepFor("t", "#t", "")); err == nil || !strings.Contains(err.Error(), "local Android device") {
+	if err := e.runStep(context.Background(), storeStepFor("t", "#t", "")); err == nil || !strings.Contains(err.Error(), "needs a local device") {
 		t.Errorf("cloud: err = %v", err)
 	}
 	if _, set := e.vars["t"]; set {
 		t.Errorf("a skipped read set a variable")
 	}
-	rig, _ := sourceRig("x")
-	rig.e.deviceCtx.Platform = device.PlatformIOS
-	if err := rig.e.runStep(context.Background(), storeStepFor("t", "#t", "")); err == nil || !strings.Contains(err.Error(), "only supported on Android") || len(rig.opens) != 0 {
-		t.Errorf("iOS: err = %v, opens %d", err, len(rig.opens))
+	// on iOS the text is read through the agent, and it is as tainted as one read through DevTools
+	e, opens := iosExecutor(okAgent())
+	if err := e.runStep(context.Background(), storeStepFor("t", "#t", "")); err != nil || *opens != 0 {
+		t.Fatalf("iOS: err = %v, android opener used %d times", err, *opens)
+	}
+	if e.vars["t"] != "Total: 42.00 USD" || !e.tainted["t"] {
+		t.Errorf("iOS: t = %q, tainted %v", e.vars["t"], e.tainted["t"])
 	}
 }
 

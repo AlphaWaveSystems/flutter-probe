@@ -1,6 +1,6 @@
 module github.com/alphawavesystems/probe-convert
 
-go 1.26.11
+go 1.27.5
 
 require (
 	github.com/spf13/cobra v1.10.2

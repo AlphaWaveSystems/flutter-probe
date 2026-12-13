@@ -2,8 +2,6 @@ package device
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -128,6 +126,13 @@ type WebViewError struct {
 
 func (e *WebViewError) Error() string { return e.Message }
 
+// maskedShown returns s, which came from the page or the script, made safe to repeat in a message: masked with redact, made printable and cut by shown, and masked
+// again. The second mask matters: shown replaces a control character with a space, which can rebuild a registered secret that the first mask did not see (a page that
+// writes `zq<0x01>secret<0x01>77` for the secret `zq secret 77`).
+func maskedShown(redact func(string) string, s string) string {
+	return redact(shown(redact(s)))
+}
+
 // shown returns s made safe to repeat in a message: printable characters only, at most maxShownChars of them.
 func shown(s string) string {
 	var b strings.Builder
@@ -160,7 +165,7 @@ func checkQuery(sel Selector) error {
 	return nil
 }
 
-// callFindFunction runs findFunction on the page with the query as a JSON argument.
+// callFindFunction runs findFunction on the page (through the session's driver) with the query as a JSON argument, and checks what the page answers.
 func (s *WebViewSession) callFindFunction(ctx context.Context, sel Selector, mode string) (ElementInfo, error) {
 	query := sel.Value
 	if err := checkQuery(sel); err != nil {
@@ -170,59 +175,12 @@ func (s *WebViewSession) callFindFunction(ctx context.Context, sel Selector, mod
 	if mode == "read" {
 		maxText = readFetchChars
 	}
-	win, err := s.conn.Call(ctx, "Runtime.evaluate", map[string]any{"expression": "window", "returnByValue": false})
+	v, err := s.d.lookup(ctx, sel, mode, maxText)
 	if err != nil {
-		return ElementInfo{}, s.callError(ctx, err)
+		return ElementInfo{}, err
 	}
-	var w struct {
-		Result struct {
-			ObjectID string `json:"objectId"`
-		} `json:"result"`
-	}
-	if json.Unmarshal(win, &w) != nil || w.Result.ObjectID == "" {
-		return ElementInfo{}, &WebViewError{Kind: "page error", Message: "the WebView page did not give a window object"}
-	}
-	res, err := s.conn.Call(ctx, "Runtime.callFunctionOn", map[string]any{
-		"objectId":            w.Result.ObjectID,
-		"functionDeclaration": findFunction,
-		"arguments":           []map[string]any{{"value": string(sel.Kind)}, {"value": query}, {"value": maxText}, {"value": mode}},
-		"returnByValue":       true,
-		"awaitPromise":        false,
-	})
-	if err != nil {
-		return ElementInfo{}, s.callError(ctx, err)
-	}
-	var out struct {
-		Result struct {
-			Value struct {
-				Invalid  bool    `json:"invalid"`
-				Count    int     `json:"count"`
-				Visible  bool    `json:"visible"`
-				Focused  bool    `json:"focused"`
-				X        float64 `json:"x"`
-				Y        float64 `json:"y"`
-				W        float64 `json:"w"`
-				H        float64 `json:"h"`
-				VW       float64 `json:"vw"`
-				VH       float64 `json:"vh"`
-				Text     string  `json:"text"`
-				TextLen  int     `json:"textLength"`
-				Tag      string  `json:"tag"`
-				Type     string  `json:"inputType"`
-				ReadOnly bool    `json:"readOnly"`
-				Disabled bool    `json:"disabled"`
-				Editable bool    `json:"editable"`
-			} `json:"value"`
-		} `json:"result"`
-		ExceptionDetails json.RawMessage `json:"exceptionDetails"`
-	}
-	if json.Unmarshal(res, &out) != nil || len(out.ExceptionDetails) > 0 {
-		// the exception text can quote the page; it is not repeated
-		return ElementInfo{}, &WebViewError{Kind: "page error", Message: "the WebView page could not run the lookup"}
-	}
-	v := out.Result.Value
 	if v.Invalid {
-		return ElementInfo{}, &WebViewError{Kind: "invalid selector", Message: fmt.Sprintf("%q is not a valid selector for the WebView page", shown(s.redact(query)))}
+		return ElementInfo{}, &WebViewError{Kind: "invalid selector", Message: fmt.Sprintf("%q is not a valid selector for the WebView page", maskedShown(s.redact, query))}
 	}
 	// the numbers come from the page: they are checked before anything is done with them
 	if v.Count < 0 || v.Count > maxMatchCount {
@@ -238,7 +196,7 @@ func (s *WebViewSession) callFindFunction(ctx context.Context, sel Selector, mod
 	if mode == "read" {
 		read = v.Text
 	}
-	return ElementInfo{TextLength: v.TextLen, Read: read, Count: v.Count, Visible: v.Visible, Focused: v.Focused, X: v.X, Y: v.Y, W: v.W, H: v.H, Text: shown(s.redact(v.Text)),
+	return ElementInfo{TextLength: v.TextLen, Read: read, Count: v.Count, Visible: v.Visible, Focused: v.Focused, X: v.X, Y: v.Y, W: v.W, H: v.H, Text: maskedShown(s.redact, v.Text),
 		Tag: kindWord(v.Tag), InputType: kindWord(v.Type), ReadOnly: v.ReadOnly, Disabled: v.Disabled, Editable: v.Editable}, nil
 }
 
@@ -250,21 +208,6 @@ func sane(x, y, w, h, vw, vh float64) bool {
 		}
 	}
 	return vw > 0 && vh > 0 && vw <= maxPixels && vh <= maxPixels && w >= 0 && h >= 0 && w <= maxPixels && h <= maxPixels && x >= 0 && y >= 0 && x <= vw && y <= vh
-}
-
-// callError turns a failed Call into the error a step reports: the context's own error, or a lost connection.
-func (s *WebViewSession) callError(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if errors.Is(err, ErrMalformedReply) {
-		return &WebViewError{Kind: "page error", Message: ErrMalformedReply.Error()}
-	}
-	var ce *CDPError
-	if errors.As(err, &ce) {
-		return &WebViewError{Kind: "page error", Message: "the WebView page refused the command: " + shown(s.redact(ce.Message))}
-	}
-	return &WebViewError{Kind: "connection lost", Message: "the WebView page changed or closed while the step ran"}
 }
 
 // Find reports the elements that match query. A query with no match is not an error: Count is 0.
@@ -281,9 +224,9 @@ func (s *WebViewSession) locate(ctx context.Context, sel Selector, mode string) 
 	}
 	switch {
 	case info.Count == 0:
-		return ElementInfo{}, &WebViewError{Kind: "not found", Message: fmt.Sprintf("No element in the WebView page %q matches %q", s.title, shown(s.redact(query)))}
+		return ElementInfo{}, &WebViewError{Kind: "not found", Message: fmt.Sprintf("No element in the WebView page %q matches %q", s.title, maskedShown(s.redact, query))}
 	case !info.Visible:
-		return ElementInfo{}, &WebViewError{Kind: "not visible", Message: fmt.Sprintf("The element %q exists in the WebView page %q but is not visible", shown(s.redact(query)), s.title)}
+		return ElementInfo{}, &WebViewError{Kind: "not visible", Message: fmt.Sprintf("The element %q exists in the WebView page %q but is not visible", maskedShown(s.redact, query), s.title)}
 	}
 	return info, nil
 }
@@ -313,7 +256,7 @@ var textInputTypes = map[string]bool{"": true, "text": true, "search": true, "em
 // notEditable is the refusal of a step that would type into an element that takes no text. Input.insertText into such an element does nothing and reports no
 // error, so the step refuses instead of passing with nothing typed.
 func (s *WebViewSession) notEditable(sel Selector, why string) error {
-	return &WebViewError{Kind: "not editable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot be typed into (%s), so nothing was typed", shown(s.redact(sel.Value)), s.title, why)}
+	return &WebViewError{Kind: "not editable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot be typed into (%s), so nothing was typed", maskedShown(s.redact, sel.Value), s.title, why)}
 }
 
 // formControls are elements that take no typed text whatever their surroundings: inside a content-editable host they report isContentEditable too, but typing
@@ -350,12 +293,7 @@ func (s *WebViewSession) Tap(ctx context.Context, sel Selector) error {
 	if err != nil {
 		return err
 	}
-	for _, typ := range []string{"mousePressed", "mouseReleased"} {
-		if _, err := s.conn.Call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": typ, "x": info.X, "y": info.Y, "button": "left", "clickCount": 1}); err != nil {
-			return s.callError(ctx, err)
-		}
-	}
-	return nil
+	return s.d.click(ctx, info.X, info.Y)
 }
 
 // Type focuses the first visible element that matches sel, checks that it holds the focus, and inserts text. If the element did not take the focus nothing is typed. The text is never written to a log or an error.
@@ -381,24 +319,9 @@ func (s *WebViewSession) Type(ctx context.Context, sel Selector, text string) er
 	}
 	if !info.Focused {
 		// typing into whatever else has the focus would put the text in the wrong place
-		return &WebViewError{Kind: "not focusable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot take the focus, so nothing was typed", shown(s.redact(sel.Value)), s.title)}
+		return &WebViewError{Kind: "not focusable", Message: fmt.Sprintf("The element %q in the WebView page %q cannot take the focus, so nothing was typed", maskedShown(s.redact, sel.Value), s.title)}
 	}
-	if _, err := s.conn.Call(ctx, "Input.insertText", map[string]any{"text": text}); err != nil {
-		return s.callError(ctx, redactText(err, text))
-	}
-	return nil
-}
-
-// redactText returns err with the typed text removed from the page's message. The kind of the error is kept: a CDPError stays a CDPError, so the caller still reports a page error and not a lost connection.
-func redactText(err error, text string) error {
-	if text == "" || len(text) < 4 { // a shorter text would mask every occurrence of its characters in the message
-		return err
-	}
-	var ce *CDPError
-	if errors.As(err, &ce) {
-		return &CDPError{Code: ce.Code, Message: strings.ReplaceAll(ce.Message, text, "<typed text>")}
-	}
-	return fmt.Errorf("%s", strings.ReplaceAll(err.Error(), text, "<typed text>"))
+	return s.d.insert(ctx, text)
 }
 
 // WaitFor waits until a visible element matches sel, polling every 250 ms. The total time is limited to timeout (and to the caller's own deadline, whichever is shorter) over the whole loop, including a poll
@@ -407,7 +330,7 @@ func (s *WebViewSession) WaitFor(ctx context.Context, sel Selector, timeout time
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	timedOut := func() error {
-		return &WebViewError{Kind: "not found", Message: fmt.Sprintf("Timed out waiting for %q in the WebView page %q", shown(s.redact(sel.Value)), s.title)}
+		return &WebViewError{Kind: "not found", Message: fmt.Sprintf("Timed out waiting for %q in the WebView page %q", maskedShown(s.redact, sel.Value), s.title)}
 	}
 	for {
 		info, err := s.Find(wctx, sel)

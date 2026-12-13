@@ -408,7 +408,7 @@ func TestTypeInsertsTheTextAndNeverRepeatsIt(t *testing.T) {
 	p.typeErr = "cannot insert " + secret + " here"
 	err = s.Type(context.Background(), CSS("#message"), secret)
 	var we *WebViewError
-	if err == nil || strings.Contains(err.Error(), secret) || !errors.As(err, &we) || we.Kind != "page error" || !strings.HasPrefix(err.Error(), "the WebView page refused the command") {
+	if err == nil || strings.Contains(err.Error(), secret) || !errors.As(err, &we) || we.Kind != "page error" || err.Error() != "the WebView page refused to insert the <typed text> (a DevTools error, code -32000); its message is not shown, because it could quote the text" {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -693,8 +693,8 @@ func TestRedactHookMasksEveryTextThatCameFromThePageOrTheScript(t *testing.T) {
 	p.typeErr = "bad value " + secret
 	p.lookup = func(q string) map[string]any { return visibleAt(1, 1, "") }
 	err = s.Type(context.Background(), CSS("#f"), "other-text-here")
-	if err == nil || strings.Contains(err.Error(), secret) || !strings.Contains(err.Error(), "****") {
-		t.Fatalf("the page's error text was not masked: %v", err)
+	if err == nil || strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "bad value") {
+		t.Fatalf("the page's error text was shown: %v", err)
 	}
 }
 

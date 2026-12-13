@@ -16,7 +16,7 @@ const (
 // control, format (Cf), private-use, surrogate, line or paragraph separator and unassigned code point is hidden; it is also hidden
 // when Unicode marks it default-ignorable or a variation selector (the Mongolian free variation selectors, the Hangul fillers,
 // the combining grapheme joiner, the Khmer inherent vowels); noncharacters are unassigned, so they are hidden as well; and the blank-looking or glyphless graphic
-// characters found so far are named (braille blank, the object replacement character, the soft hyphen, the Tifinagh, Brahmi, Zanabazar and Soyombo joiners, the Khitan filler, the ideographic half fill space). It is the one rule for every text
+// characters found so far are named (braille blank, the object replacement character, the soft hyphen, the Tifinagh, Brahmi, Zanabazar and Soyombo joiners, the Tulu-Tigalari conjoiner, the Khitan filler, the ideographic half fill space). It is the one rule for every text
 // Studio sends to a provider or shows from one: a model id in the label, a failure Explain sends, and the advice it shows.
 // Dropped before the redaction gate reads a text, such a character cannot split a token past it. A combining mark, a space
 // separator and a lookalike of an ASCII letter or hyphen are graphic, so they are not hidden, and another glyphless joiner or
@@ -30,7 +30,7 @@ func HiddenRune(r rune) bool {
 		return true
 	case r == 0x2800, r == 0xFFFC, r == 0x00AD, r == 0x034F, r == 0x180E: // blank-looking graphic characters, named
 		return true
-	case r == 0x2D7F, r == 0x16FE4, r == 0x1107F, r == 0x11A47, r == 0x11A99, r == 0x303F: // glyphless joiners and fillers that Unicode keeps graphic, named
+	case r == 0x2D7F, r == 0x16FE4, r == 0x1107F, r == 0x11A47, r == 0x11A99, r == 0x303F, r == 0x113D0: // glyphless joiners and fillers that Unicode keeps graphic, named
 		return true
 	}
 	return false

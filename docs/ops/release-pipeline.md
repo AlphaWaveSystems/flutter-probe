@@ -118,6 +118,7 @@ Version-bearing files (set all to the new `X.Y.Z`):
 - `ios-driver/UITests/Driver.swift` (the version the driver reports)
 - `native-test-apps/flutter/pubspec.lock` (run `flutter pub get` there)
 - `CHANGELOG.md` (move Unreleased into `[X.Y.Z] - date`, grouped Added / Changed / Security / Fixed / Docs) and `probe_agent/CHANGELOG.md`
+- The stable Homebrew formula (in the tap repository, changed there) states macOS 13 (Ventura) or later from the next release on, because the macOS binaries are built with Go 1.27 and need it
 
 Packages with their own version line (not the CLI version): `flutter_probe_annotation` (`probe_annotation/pubspec.yaml`) and
 `flutter_probe_gen` (`probe_gen/pubspec.yaml`). `publish-pub-dev.yml` has a job for each of them (see **How the packages are published** below), but pub.dev refuses a version it already has and the workflow skips it, so a package whose contents changed since its version was last set stays at the old contents forever (both sat at 0.9.9

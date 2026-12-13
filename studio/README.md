@@ -48,7 +48,7 @@ without the folder picker.
 From this directory (`studio/`):
 
 ```bash
-# Install Wails CLI once (Go 1.23+):
+# Install Wails CLI once (wails v2.17.2 needs Go 1.26.0+):
 go install github.com/wailsapp/wails/v2/cmd/wails@latest
 
 # Verify your toolchain:
@@ -85,7 +85,7 @@ design. The runner becomes a library, not a child process.
 
 ## Prerequisites (when implementation lands)
 
-- Go 1.26.11+
+- Go 1.27.5+
 - [Wails CLI v2.10+](https://wails.io/docs/gettingstarted/installation)
 - Platform-specific WebView runtime:
   - **macOS**: WebKit (built in)
