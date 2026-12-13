@@ -83,10 +83,10 @@ What the owner accepted, for the three open questions of the first version of th
 
 1. **Browser and renderer.** Chrome only, headless, one named version per run, with CanvasKit from a plain `flutter build web`. Skwasm (`--wasm`) is a later slice with its own matrix column. Firefox, Safari and Edge: no for the first version.
 2. **Where the app comes from.** A local build served by the CLI on loopback over plain `http`. No deployed URL in the first version.
-3. **Package.** The same `flutter_probe_agent` package with a web transport behind conditional imports, decided finally after spike 2. The pub.dev tags gain web only when a web build of the package is proven in CI. The fallback, if spike 2 shows mobile regressions, is a thin separate web package.
+3. **Package.** The same `flutter_probe_agent` package with a web transport behind conditional imports. The pub.dev tags gain web only when a web build of the package is proven in CI. The fallback, if spike 2 shows mobile regressions, is a separate web package.
 4. **Software.** No browser download. Use the Chrome preinstalled on the hosted runner and any Chrome already on a developer machine, and record the version of every run.
-5. **Fixture.** A `web/` folder and conditional stubs in the existing `native-test-apps/flutter` app, not a separate web fixture app. No new package for the fixture; ask the owner again if a new dependency is needed.
-6. **Release gate.** The web suite is not part of the dogfood gate now. The release checklist (`docs/ops/release-pipeline.md`) gets a line for it once the first suite (P4 below) is green, and the hosted job becomes a required check later, after it is stable over several runs. Branch-protection changes are the owner's.
+5. **Fixture.** A `web/` folder and conditional stubs in the existing `native-test-apps/flutter` app, not a separate web fixture app. No new package and no package upgrade in a fixture without asking again.
+6. **Release gate.** The web suite is not part of the dogfood gate now. The release checklist (`docs/ops/release-pipeline.md`) gets a line for it once the first suite (P4 below) is green, and the hosted job becomes a required check later.
 
 ## Facts the decisions rest on (checked 2026-12-09)
 
@@ -107,5 +107,5 @@ Each step is meant to be its own pull request, with tests that fail without the 
 - P3. S1: `device.Platform` web value and the browser launcher.
 - P4. S2 and S3: the agent core and web transport, then the steps; the first suite is the fixture's buttons, display and text-input tests, each result tied to the named Chrome version and checked against a screenshot of the real page.
 - P5. The fixture web variant, and a Web column in `docs/compat/MATRIX.md` for every row (a feature that cannot work on the web is listed as unsupported, with the reason, never left out). Choosing the widget family at runtime (a URL query) instead of one build per family is optional and would come with this step.
-- P6. A check in `scripts/ci-local.sh` and the hosted job that runs it, kept in step by `scripts/ci_local_drift_test.go`.
+- P6. A check in `scripts/ci-local.sh` and the hosted job that runs it, kept in step by `scripts/ci_local_drift_test.go`. Proposed: the hosted job becomes a required check after it is stable over several runs.
 - P7. The release checklist line.
