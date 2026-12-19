@@ -27,6 +27,7 @@ import 'recorder.dart';
 import 'signal.dart' as signal_lib;
 import 'sync.dart';
 import 'view_ready.dart';
+import 'web_guard.dart';
 import 'webview_js.dart';
 
 typedef SendFn = void Function(String message);
@@ -149,7 +150,8 @@ class ProbeExecutor {
         // to that doesn't recognize agent_version, both degrade gracefully
         // (missing/extra JSON fields are simply ignored on either side).
         final clientVersion = req.params['client_version'] as String?;
-        if (clientVersion != null && clientVersion.isNotEmpty) {
+        // Not in a page: it has no stdout, and the handshake answer below is the same fields as on a phone.
+        if (!probeOnWeb && clientVersion != null && clientVersion.isNotEmpty) {
           stdout.writeln('ProbeAgent: CLI version $clientVersion connected (agent $probeAgentVersion)');
         }
         // flutter_version, flutter_channel, framework_revision and dart_version describe the app's own build; each is left out when unknown.
@@ -297,6 +299,11 @@ class ProbeExecutor {
 
       // ---- Diagnostics ----
       case ProbeMethods.screenshot:
+        // A page has no temporary directory to write the picture to. The CLI takes the page's screenshot itself over the browser's own
+        // protocol, so the agent says so with the same error code the phone's unsupported device actions use.
+        if (probeOnWeb) {
+          throw ProbeError(ProbeError.invalidParams, 'probe.screenshot is not available in a web page: take the screenshot through the browser (the CLI does this for web runs)');
+        }
         final name = req.params['name'] as String? ?? 'screenshot';
         // PT-16: every other verb calls this before acting/capturing —
         // screenshot didn't, so a capture taken right after navigation

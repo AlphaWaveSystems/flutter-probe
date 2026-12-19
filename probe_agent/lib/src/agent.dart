@@ -6,6 +6,8 @@ import 'http_capture.dart';
 import 'relay_client.dart';
 import 'server.dart';
 import 'view_ready.dart';
+import 'web_guard.dart';
+import 'web_start.dart';
 
 /// ProbeAgent is the top-level entry point for embedding in a Flutter app.
 ///
@@ -90,6 +92,13 @@ class ProbeAgent {
         // ignore: avoid_print
         print('    Add --dart-define=PROBE_AGENT_FORCE=true to suppress this warning.');
       }
+    }
+
+    // In a page the agent connects OUT to the CLI (web_start.dart) and never listens. It starts only after the two checks above and keeps
+    // its own: allowReleaseBuild does not open it, a release build is refused. On a phone probeOnWeb is false and this branch is gone.
+    if (probeOnWeb) {
+      await startWebAgent(defined: enabled, release: isRelease, allowRelease: allowReleaseBuild);
+      return;
     }
 
     if (isProfile) {

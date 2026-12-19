@@ -14,6 +14,8 @@ import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'web_guard.dart' show probeOnWeb;
+
 const String? _definedAppId = bool.hasEnvironment('PROBE_APP_ID')
     ? String.fromEnvironment('PROBE_APP_ID')
     : null;
@@ -52,7 +54,8 @@ String? probeAppId() {
   if (_cachedRead) return _cached;
   _cachedRead = true;
   List<int>? cmdline;
-  if (Platform.isAndroid) {
+  // `Platform` has no operating system in a page (it throws), and a page has no process command line.
+  if (!probeOnWeb && Platform.isAndroid) {
     try {
       cmdline = File('/proc/self/cmdline').readAsBytesSync();
     } catch (_) {
