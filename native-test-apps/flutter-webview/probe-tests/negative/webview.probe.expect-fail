@@ -2,7 +2,7 @@
 # They show that the positive suite can fail, and why. This file does not end in .probe, so `probe test` never picks it up in a directory run. To run it:
 #
 #   cp probe-tests/negative/webview.probe.expect-fail /tmp/webview-negative.probe
-#   probe test /tmp/webview-negative.probe --device <serial> -y      # (the app of the README is installed and started, the same probe.yaml as for webview.probe)
+#   probe test /tmp/webview-negative.probe --device <serial or simulator UDID> -y      # (the app of the README is installed and started, the same probe.yaml as for webview.probe)
 #
 # Expected: 0 passed, 9 failed, each with the message in its comment. A test that passes is a finding: either the agent changed or the positive suite no longer proves what it says.
 
