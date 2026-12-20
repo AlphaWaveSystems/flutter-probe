@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writePort puts a port file next to the token of one container of simulatorWith's simulator.
@@ -92,5 +93,43 @@ func TestReadAgentPortForAnIDThatIsNotASimulator(t *testing.T) {
 		if got := New().ReadAgentPort(context.Background(), id); got != 0 {
 			t.Errorf("%q: %d", id, got)
 		}
+	}
+}
+
+// A port file that is not from the launch that wrote the token is not followed: an older agent rewrites the token and leaves the port of an earlier launch.
+func TestAgentPortFromAnEarlierLaunchIsNotFollowed(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	port := filepath.Join(dir, "port")
+	if err := os.WriteFile(token, []byte(strings.Repeat("a", 32)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(port, []byte("48687"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	set := func(portAge, tokenAge time.Duration) {
+		t.Helper()
+		if err := os.Chtimes(port, now.Add(-portAge), now.Add(-portAge)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(token, now.Add(-tokenAge), now.Add(-tokenAge)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(100*time.Millisecond, 0) // the agent writes the port, then the token
+	if got := freshAgentPort(token); got != 48687 {
+		t.Errorf("same launch: %d", got)
+	}
+	set(time.Hour, 0) // a token written an hour after the port
+	if got := freshAgentPort(token); got != 0 {
+		t.Errorf("a port an hour older than the token was followed: %d", got)
+	}
+	set(0, time.Hour) // a port written an hour after the token cannot be of its launch either
+	if got := freshAgentPort(token); got != 0 {
+		t.Errorf("a port newer than the token was followed: %d", got)
+	}
+	if got := freshAgentPort(filepath.Join(dir, "missing", "token")); got != 0 {
+		t.Errorf("no files: %d", got)
 	}
 }

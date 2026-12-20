@@ -173,7 +173,7 @@ func init() {
 	// Agent connection
 	f.String("host", "", "ProbeAgent host IP (default: 127.0.0.1; use device IP for WiFi testing)")
 	f.Int("port", 0, "ProbeAgent WebSocket port (default: 48686)")
-	f.Int("agent-port", 0, "alias for --port (same name probe studio uses); set it per run to avoid a stale process holding 48686")
+	f.Int("agent-port", 0, "alias for --port (same name probe studio uses); on Android it is the host port of the forward. An iOS app takes its port when it is built (--dart-define=PROBE_PORT=<n>; else it starts at 48686 and moves up when that is taken): a port set here that the app does not listen on is an error, it never moves the app")
 	f.Duration("dial-timeout", 0, "max time to establish WebSocket connection (default: 30s)")
 	f.String("token", "", "ProbeAgent auth token (skip auto-detection; use with --host for WiFi testing)")
 	f.Duration("token-timeout", 0, "max time to wait for agent auth token on startup (default: 30s)")
@@ -421,6 +421,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if agentPort == 0 {
 		agentPort, _ = cmd.Flags().GetInt("agent-port")
 	}
+	agentPortExplicit := cmd.Flags().Changed("port") || cmd.Flags().Changed("agent-port") || cfg.Agent.PortSet
 	dialTimeout, _ := cmd.Flags().GetDuration("dial-timeout")
 	tokenTimeout, _ := cmd.Flags().GetDuration("token-timeout")
 	reconnectDelay, _ := cmd.Flags().GetDuration("reconnect-delay")
@@ -1163,8 +1164,12 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				dialOpts.Token = token
 				if !isPhysicalIOS && agentHost == "" {
 					// Simulators share the Mac's loopback: the agent of a second one listens above the configured port and writes where (FP-281).
-					if p := dm.SimulatorAgentPort(ctx, deviceSerial, cfg.Project.App, cfg.Agent.Port); p != cfg.Agent.Port {
-						statusInfo(statusW, "the agent on simulator %s listens on port %d, not %d (another simulator or session holds it): connecting to %d", device.CleanOneLine(deviceSerial, 80), p, cfg.Agent.Port, p)
+					p, note, portErr := simulatorPort(cfg.Agent.Port, agentPortExplicit, dm.SimulatorAgentPort(ctx, deviceSerial, cfg.Project.App, 0))
+					if portErr != nil {
+						return portErr
+					}
+					if note != "" {
+						statusInfo(statusW, "simulator %s: %s", device.CleanOneLine(deviceSerial, 80), note)
 						cfg.Agent.Port = p
 						dialOpts.Port = p
 					}
@@ -1177,7 +1182,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				}
 				if err != nil {
 					connectFailed = true
-					return fmt.Errorf("connecting to ProbeAgent: %w", err)
+					return fmt.Errorf("connecting to ProbeAgent%s: %w", simulatorDialHint(isPhysicalIOS, agentPortExplicit, cfg.Agent.Port), err)
 				}
 				defer client.Close()
 			} else {

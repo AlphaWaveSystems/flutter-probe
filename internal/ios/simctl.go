@@ -336,9 +336,32 @@ func (s *SimCtl) ReadAgentPort(ctx context.Context, udid string, bundleID ...str
 		if err != nil || len(strings.TrimSpace(string(data))) < 16 {
 			continue
 		}
-		return parseAgentPort(filepath.Join(filepath.Dir(tp), "port"))
+		return freshAgentPort(tp)
 	}
 	return 0
+}
+
+// agentPortFreshness is how long before its token an agent's port file may have been written and still be of the same launch. The agent writes the port first and the
+// token right after (writeSimulatorFiles), so the two differ by milliseconds; a port file older than that beside a newer token is left by an earlier launch or an older
+// agent that writes no port, and is not followed.
+const agentPortFreshness = 10 * time.Second
+
+// freshAgentPort reads the port file beside the token file tokenPath and returns its port, or 0 when it is not there, is no port, or was not written by the launch
+// that wrote the token (its modification time is later than the token's, or earlier by more than agentPortFreshness).
+func freshAgentPort(tokenPath string) int {
+	portPath := filepath.Join(filepath.Dir(tokenPath), "port")
+	pi, err := os.Stat(portPath)
+	if err != nil {
+		return 0
+	}
+	ti, err := os.Stat(tokenPath)
+	if err != nil {
+		return 0
+	}
+	if age := ti.ModTime().Sub(pi.ModTime()); age < -time.Second || age > agentPortFreshness {
+		return 0
+	}
+	return parseAgentPort(portPath)
 }
 
 // parseAgentPort reads a port file: one decimal number from 1 to 65535, nothing else. A larger file, a number with other text, zero or a negative number is no port.
