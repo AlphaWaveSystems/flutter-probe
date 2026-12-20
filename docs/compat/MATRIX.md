@@ -586,6 +586,7 @@ A web run uses the same agent code as a phone: the widget rows above describe wh
 |---|---|---|
 | Start and connect | pass | The CLI serves a profile build on `127.0.0.1` and starts a headless Chrome; the page connects out to the CLI with a one-time token. Tested against stand-ins for Chrome and against a real Chrome 159.0.8154.110 (`internal/webrun`, `internal/cli/test_web_test.go`) |
 | Widget lookup, tap, type, scroll, read text | not yet run on the web | Same agent code; no fixture suite has run on the web yet |
+| One page per run | by design | All files of a run share one page; nothing reloads it between tests, so state carries over |
 | Screenshot (`take screenshot`, the failure picture, `compare screenshot`) | unsupported | `probe.screenshot` is an error in a page; the browser's own screenshot is a later step |
 | `set_next_token` | unsupported | An error on the web (-32602) |
 | Device steps (restart the app, clear app data, permissions, rotate, hardware keys, system dialogs, video) | unsupported | A web run has no device |

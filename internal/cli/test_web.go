@@ -125,8 +125,8 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 	if b, _ := flags.GetBool("video"); b {
 		return no("--video")
 	}
-	if b, _ := flags.GetBool("upload-report"); b {
-		return no("--upload-report")
+	if b, _ := flags.GetBool("upload-report"); b || cfg.Hosted.UploadReport {
+		return no("an upload of the report (--upload-report or hosted.upload_report)")
 	}
 	if b, _ := flags.GetBool("upload-local"); b {
 		return no("--upload-local")

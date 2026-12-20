@@ -34,7 +34,7 @@ web:
 
 `probe doctor` shows two lines for a project that sets `web.dir`, `web.chrome_path` or `PROBE_CHROME`: `chrome` (the version, read with `chrome --version`; no browser starts) and `web build` (`index.html` found in `web.dir`). Both are warnings, never failures.
 
-A web run has one browser and no device. These are refused before anything starts (exit code 2): `--device`, `--devices`, `--parallel`, `--shard-split`, `--shard-all`, `--locale`, `--locales`, a cloud provider, composite devices, `--video`, `--upload-report` and `--upload-local`. `--chrome` without a web run is an error too.
+A web run has one browser and no device. These are refused before anything starts (exit code 2): `--device`, `--devices`, `--parallel`, `--shard-split`, `--shard-all`, `--locale`, `--locales`, a cloud provider, composite devices, `--video`, `--upload-report` (and `hosted.upload_report`) and `--upload-local`. `--chrome` without a web run is an error too.
 
 The same options reach the MCP server as the `web_dir` and `chrome_path` parameters of `run_tests` and `start_tests`, see [MCP server](/tools/mcp/).
 
@@ -47,6 +47,7 @@ The same options reach the MCP server as the `web_dir` and `chrome_path` paramet
 
 ## What is different from a phone
 
+- **One page for the whole run.** Every test file runs one after another in the same page, and nothing reloads it between tests (there is no app to restart), so state a test leaves behind (a counter, typed text) is still there for the next one. Write web tests so each one touches its own widgets, or builds the state it needs.
 - **Screenshots** are not available yet: `take screenshot` and the failure picture fail in a web run with the agent's message (the browser's own screenshot comes later).
 - `set_next_token` is an error on the web.
 - Steps that need a device (restart the app, clear app data, permissions, rotate, hardware keys, system dialogs, video) are not available: a web run has no device.

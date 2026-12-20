@@ -309,6 +309,9 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Cloud: config.CloudConfig{Provider: "browserstack"}}, "build/web"); err == nil {
 		t.Error("a cloud provider in probe.yaml was accepted with a web run")
 	}
+	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Hosted: config.HostedConfig{UploadReport: true}}, "build/web"); err == nil {
+		t.Error("hosted.upload_report in probe.yaml was accepted with a web run")
+	}
 	if err := refuseWebCombinations(flagsCmd(t, nil), cfg, "build/web"); err != nil {
 		t.Errorf("a plain web run was refused: %v", err)
 	}
