@@ -32,14 +32,21 @@ test "an if on a stored value picks the branch"
     fail "the counter reads <c>, expected Taps: 1"
   see "Taps: 2"
 
+# The two `if`s are independent: on Android only the first runs its branch (1 tap); on iOS the `otherwise` of the first runs (2 taps) and then the
+# second runs its branch (3 more taps), so the counter reads 5. Each branch checks the count it should reach on its platform, and the second `if` checks
+# the final count on Android too (its `otherwise`), so a platform that runs the wrong branch is caught.
 test "a platform branch runs the branch of the connected device"
   if platform is android
     tap "Tap Me"
+    see "Taps: 1"
   otherwise
     tap "Tap Me"
     tap "Tap Me"
+    see "Taps: 2"
   if platform is ios
     tap "Tap Me"
     tap "Tap Me"
     tap "Tap Me"
-  see "Taps: 1"
+    see "Taps: 5"
+  otherwise
+    see "Taps: 1"
