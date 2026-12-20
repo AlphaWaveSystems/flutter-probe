@@ -40,8 +40,16 @@ func (c *webPageClient) ScreenshotInfo(ctx context.Context, name string) (probel
 	return probelink.ScreenshotInfo{Path: path, ViewWidth: float64(c.w), ViewHeight: float64(c.h), Source: runner.ShotSourceBrowser}, nil
 }
 
-// ScreenshotBytes is the browser's picture, written nowhere.
+// webSettleBound bounds the wait for the page to settle before a picture, the same bound a device capture uses.
+const webSettleBound = 3 * time.Second
+
+// ScreenshotBytes is the browser's picture, written nowhere. The agent's own capture on a phone first waits for the screen to settle (frames, animations,
+// requests), so a picture is not taken half way through an animation; this does the same here with the agent's existing settled call, then takes the
+// browser's picture. The wait is best effort: an agent that does not answer is not a reason to skip the picture.
 func (c *webPageClient) ScreenshotBytes(ctx context.Context, _ string) ([]byte, error) {
+	sctx, cancel := context.WithTimeout(ctx, webSettleBound)
+	_ = c.ProbeClient.WaitSettled(sctx, 2*time.Second)
+	cancel()
 	data, err := c.shot(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("the browser could not take the picture: %w", err)
