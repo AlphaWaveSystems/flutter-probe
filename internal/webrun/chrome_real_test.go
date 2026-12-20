@@ -36,6 +36,7 @@ func TestRealChrome(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	t.Setenv("TMPDIR", t.TempDir()) // the profile Launch makes goes under this test's own folder
 	b, err := Launch(chrome)
 	if err != nil {
 		t.Fatal(err)
