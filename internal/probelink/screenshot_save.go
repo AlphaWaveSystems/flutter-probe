@@ -10,8 +10,23 @@ import (
 	"github.com/alphawavesystems/flutter-probe/internal/confined"
 )
 
-// screenshotDir is where a screenshot the agent sends as data is saved on the host.
-var screenshotDir = filepath.Join("reports", "screenshots")
+// defaultScreenshotDir is where the pictures of a run are saved unless --test-output-dir names another folder.
+var defaultScreenshotDir = filepath.Join("reports", "screenshots")
+
+// screenshotDir is where a screenshot the agent sends as data (or a picture the host captured itself) is saved on the host.
+var screenshotDir = defaultScreenshotDir
+
+// ScreenshotDir is the folder the pictures of this run are saved in: ./reports/screenshots, or the screenshots folder of --test-output-dir.
+func ScreenshotDir() string { return screenshotDir }
+
+// SetScreenshotDir sets the folder the pictures of this run are saved in. An empty dir puts back the default (./reports/screenshots). A relative dir
+// is relative to the working folder, as the default is. It is set once, before a run starts; the CLI process runs one run.
+func SetScreenshotDir(dir string) {
+	if dir == "" {
+		dir = defaultScreenshotDir
+	}
+	screenshotDir = dir
+}
 
 // simulatorDevicesRoot is the folder that holds every simulator's data. A test replaces it.
 var simulatorDevicesRoot = func() (string, error) {
