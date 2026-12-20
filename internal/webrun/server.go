@@ -42,6 +42,7 @@ type Server struct {
 	used     bool // the token is spent: a good upgrade or a wrong-Origin attempt
 	conn     chan *websocket.Conn
 	fatal    chan error
+	files    *fileHandler
 	closeOne sync.Once
 }
 
@@ -77,6 +78,7 @@ func Start(dir string) (*Server, error) {
 		ln.Close()
 		return nil, err
 	}
+	s.files = files
 	mux := http.NewServeMux()
 	mux.HandleFunc(s.wsPath, s.handleWS)
 	mux.Handle("/", files)
@@ -115,7 +117,7 @@ func (s *Server) Wait(ctx context.Context) (*probelink.Client, error) {
 // Close stops the server. A Client from Wait is closed by its own Close.
 func (s *Server) Close() error {
 	var err error
-	s.closeOne.Do(func() { err = s.srv.Close() })
+	s.closeOne.Do(func() { err = s.srv.Close(); s.files.close() })
 	return err
 }
 
