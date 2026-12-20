@@ -16,9 +16,14 @@ test "the app bar's title is seen and its action is found by its tooltip"
   tap #wf_search
   see "Queries: 2"
 
+# The pushed page slides in from the right (about 300 ms on iOS). While it moves, the agent counts a widget that lies entirely outside the screen as not seen
+# (the off-screen rule of probe_agent's finder). On iOS Flutter's AppBar centres its title by default, so the title is to the right of the left-aligned body text and
+# comes into view after it; on Android the title sits next to the back button, near the left edge. So `see` on the title right after `tap` can fail on iOS
+# (seen on an iPhone 17 simulator, iOS 26.5, in the test below the fold): wait for the title itself, then assert. The wait in this test is preventive; this test did not fail.
 test "a pushed route is seen"
   tap "Open message"
   wait until "From: Ada" appears
+  wait until "Message" appears
   see "Message"
   see "From: Ada"
 
@@ -49,6 +54,7 @@ test "a button below the fold opens a route, and go back returns to the list"
   scroll down until "Open bottom message" appears
   tap "Open bottom message"
   wait until "From: Grace" appears
+  wait until "Bottom message" appears
   see "Bottom message"
   go back
   wait until "Open bottom message" appears
