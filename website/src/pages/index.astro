@@ -189,21 +189,19 @@ const dartLogin = `<span class="kw">testWidgets</span>(<span class="str">'user c
   </section>
   <div class="divider"></div>
 
-  <!-- New in this release: shown only while the released version is 0.35.x, so it cannot go stale -->
-  {version.startsWith('0.35.') && (
+  <!-- New in this release: shown only while the released version is 0.36.x, so it cannot go stale -->
+  {version.startsWith('0.36.') && (
   <Fragment>
   <section class="sec" id="new" aria-labelledby="new-h">
-    <div class="sec-h"><h2 id="new-h">New in 0.35</h2><p>A redaction you can rely on, and Studio that agrees with the CLI. <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/tag/v0.35.0">Release notes</a></p></div>
+    <div class="sec-h"><h2 id="new-h">New in 0.36</h2><p>Flutter web in a browser, and the WebView steps on iOS. <a href="https://github.com/AlphaWaveSystems/flutter-probe/releases/tag/v0.36.0">Release notes</a></p></div>
     <div class="features">
-      <div class="feat"><h3>Redaction that fails closed</h3><p><code>ai.redact</code> now blacks out the whole widget on a phone, every widget a selector matches, and one that is drawn scaled or rotated. If it cannot be sure it covered them all, the step fails and nothing is sent to the AI provider. It covers the AI steps and <code>--analyze</code>, and the pictures the MCP screenshot tools hand to an AI session when <code>redact:</code> rules are set; the file <code>take screenshot</code> writes to disk and Studio's own window are not redacted. Needs agent 0.35.0 in the app.</p></div>
-      <div class="feat"><h3>Crops of one widget are the right size</h3><p><code>take screenshot "card" of "Card"</code> and <code>compare screenshot ... of</code> cut the widget out of the picture at its real size on a phone. Baselines recorded with <code>of</code> before this are wrong; delete them and record again.</p></div>
-      <div class="feat"><h3>Save as step writes headers and every method</h3><p>Studio's Send panel saves PATCH, HEAD and OPTIONS requests and their headers as a <code>call</code> step. A credential header is saved as an environment variable to set, never as its value.</p></div>
-      <div class="feat"><h3>Studio says when versions differ</h3><p>Studio shows its version, warns when the app's agent is another one, and refuses an agent of another major version, as <code>probe test</code> does.</p></div>
-      <div class="feat"><h3>An editor that reads ProbeScript like the parser</h3><p>An <code>#id</code> is no longer coloured as a comment, every reserved word is coloured in any case, and the selector chip in the device view writes <code>#login-button</code> for a key with a hyphen, a dot or a colon. Settings stays closed until <code>probe.yaml</code> has been read, so a failed load can never be saved over the file.</p></div>
-      <div class="feat"><h3>Click in the device pane</h3><p>For a simulator or an emulator Studio's device pane is now the interactive device view: a click taps the app and the recorder takes it. A recording keeps what it has when the app's connection is lost, and says why. A physical phone keeps the screenshot pane, and the line under the toolbar says so. <a href="/tools/studio/#interactive-device-view">Studio</a></p></div>
-      <div class="feat"><h3>Newer step forms from the pane</h3><p>An Alt+click in the device pane offers more than <code>tap</code> and <code>see</code> (a <b>+ more</b> menu: element states, <code>wait until</code>, <code>store text</code>, <code>tap ... in</code> a keyed parent and <code>tap at</code> a percent point), and a step goes into the body of the test it belongs to.</p></div>
-      <div class="feat"><h3>Export HTML from Studio</h3><p>After a run, Studio saves the report as the HTML page <code>probe test --format html</code> writes, plain or detailed, from the same renderer as the CLI.</p></div>
-      <div class="feat"><h3>Read before you upgrade</h3><p>A percent point on a widget under a scale or a rotation, and the tap the recorder writes for it, now land on the middle of the drawn widget. The <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/v0.35.0/CHANGELOG.md#0350---2026-12-08">Changed (behaviour)</a> list has each one with what to do.</p></div>
+      <div class="feat"><h3>Run your tests on Flutter web</h3><p><code>probe test --web-dir build/web</code> serves a Flutter web profile build on 127.0.0.1, starts a headless Chrome of your machine and runs the tests in it. Chrome only; no device and no cloud.</p></div>
+      <div class="feat"><h3>Screenshots of the page</h3><p><code>take screenshot</code> and the picture saved when a test fails are taken by the browser: the whole page, 1280x800 by default, <code>--window-size</code> to change it. A picture waits for the page's animations to finish first.</p></div>
+      <div class="feat"><h3>An agent that connects out</h3><p>In a web page <code>ProbeAgent.start()</code> opens no listener: it connects out to a loopback WebSocket the CLI opened, with a token the agent removes from the page address. A release build never starts it.</p></div>
+      <div class="feat"><h3>A first web suite</h3><p>The fixture app has four web test files (a default screen, a list that scrolls, the selection widgets, the text input widgets), each with a build command.</p></div>
+      <div class="feat"><h3>WebView steps on iOS</h3><p><code>tap</code>, <code>type</code>, <code>see</code>, <code>wait until</code> and <code>store text</code> with <code>in webview</code> now run on an iOS device, with a <code>webview_flutter</code> WebView and <code>flutter_probe_agent</code> 0.36.0 or newer.</p></div>
+      <div class="feat"><h3>Password fields are never read</h3><p>The lookup the WebView steps run, on Android and iOS, no longer reads the value of an <code>&lt;input type=password&gt;</code>.</p></div>
+      <div class="feat"><h3>Read before you upgrade</h3><p>The macOS binaries (<code>probe</code>, <code>probe-mcp</code> and Studio) need macOS 13 (Ventura) or later from this release; macOS 12 users stay on 0.35.0. The <a href="https://github.com/AlphaWaveSystems/flutter-probe/blob/main/CHANGELOG.md#0360---2026-12-20">changelog</a> has the rest.</p></div>
     </div>
   </section>
   <div class="divider"></div>
