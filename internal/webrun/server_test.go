@@ -457,3 +457,36 @@ func differentFirst(token string) string {
 	}
 	return "A"
 }
+
+// The hand-over slot holds one connection and the token allows one upgrade. If the slot is ever full anyway, the new connection is
+// closed and the one in the slot stays (fail closed, no block under the lock). The slot is filled by hand to reach that branch.
+func TestFullSlotClosesTheNewConnection(t *testing.T) {
+	other := newServer(t)
+	oWS, oToken := target(t, other)
+	held, code := dial(t, oWS, oToken, other.origin, true)
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", code)
+	}
+	defer held.Close()
+
+	s := newServer(t)
+	s.conn <- held // a connection already in the slot
+	wsURL, token := target(t, s)
+	page, code := dial(t, wsURL, token, s.origin, true)
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", code)
+	}
+	defer page.Close()
+	if !pageSeesClose(page) {
+		t.Fatal("the connection that found the slot full stays open")
+	}
+	select {
+	case got := <-s.conn:
+		if got != held {
+			t.Fatal("the slot lost the connection it held")
+		}
+		s.conn <- got
+	default:
+		t.Fatal("the slot was emptied")
+	}
+}

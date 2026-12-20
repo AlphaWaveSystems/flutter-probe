@@ -384,6 +384,7 @@ func (r *Reporter) junitSuiteProps() *junitProps {
 		add("device_class", m.DeviceClass)
 		add("provider", m.Provider)
 		add("locale", m.Locale)
+		add("browser", m.Browser)
 	}
 	add("run_label", r.junit.Label)
 	for _, kv := range ReportProperties(r.properties) {

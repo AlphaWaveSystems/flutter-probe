@@ -53,6 +53,7 @@ export default defineConfig({
           items: [
             { label: 'Android', slug: 'platform/android' },
             { label: 'iOS', slug: 'platform/ios' },
+            { label: 'Web', slug: 'platform/web' },
             { label: 'App Lifecycle', slug: 'platform/app-lifecycle' },
           ],
         },
