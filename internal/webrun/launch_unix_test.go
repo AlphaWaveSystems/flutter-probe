@@ -158,11 +158,10 @@ func TestCloseEndsOnlyOurChromeAndProfile(t *testing.T) {
 	defer func() { _ = bystander.Process.Kill(); _ = bystander.Wait() }()
 	other := t.TempDir()
 	_ = os.WriteFile(filepath.Join(other, "keep"), []byte("x"), 0o600)
-	userProfile, err := os.MkdirTemp("", "user-chrome-profile-")
-	if err != nil {
+	userProfile := filepath.Join(t.TempDir(), "user-chrome-profile")
+	if err := os.Mkdir(userProfile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(userProfile)
 
 	b, _ := startFake(t, "normal")
 	pid, profile := b.Pid(), b.ProfileDir()
@@ -245,12 +244,66 @@ func TestLaunchFailureLeavesNoProfile(t *testing.T) {
 	}
 }
 
-func TestRemoveProfileRefusesOtherPaths(t *testing.T) {
+// The guard is tested through checkProfilePath, which only reads: the dangerous paths ("/", the home folder, the
+// parent of the temporary directory) are handed to it and nothing can be deleted. Only paths inside this test's own
+// t.TempDir() ever reach a function that deletes.
+func TestProfileGuardRefusesOtherPaths(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(root, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, profilePrefix+"link")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, profilePrefix+"file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	refused := map[string]string{
+		"empty":                   "",
+		"root":                    "/",
+		"home folder":             home,
+		"parent of the temp dir":  filepath.Dir(root),
+		"the temp dir itself":     root,
+		"relative":                profilePrefix + "x",
+		"relative with a prefix":  "relative/" + profilePrefix + "x",
+		"unclean":                 root + "/../" + filepath.Base(root) + "/" + profilePrefix + "x",
+		"symlink to outside":      link,
+		"a file, not a directory": file,
+		"wrong name":              filepath.Join(root, "not-a-profile"),
+	}
+	for name, p := range refused {
+		if err := checkProfilePath(p); err == nil {
+			t.Errorf("%s: checkProfilePath(%q) did not refuse", name, p)
+		}
+	}
+	// the symlink and the folder it points at are still there after the checks (they only read)
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("the folder behind the symlink is gone")
+	}
+	good := filepath.Join(root, profilePrefix+"ok")
+	if err := os.Mkdir(good, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkProfilePath(good); err != nil {
+		t.Errorf("a profile directory made here was refused: %v", err)
+	}
+}
+
+// removeProfile itself: paths inside this test's own t.TempDir() only.
+func TestRemoveProfileRefusesWithoutDeleting(t *testing.T) {
 	keep := t.TempDir()
-	_ = os.WriteFile(filepath.Join(keep, "f"), []byte("x"), 0o600)
-	// only paths inside this test's own temporary directory: a mutant that drops the guard must not be able to delete anything else
-	_ = os.MkdirAll(filepath.Join(keep, "sub"), 0o700)
-	for _, p := range []string{"", "relative/probe-web-chrome-x", keep, filepath.Join(keep, "sub")} {
+	if err := os.WriteFile(filepath.Join(keep, "f"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(keep, profilePrefix+"link")
+	if err := os.Symlink(keep, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"", "relative/" + profilePrefix + "x", keep, link} {
 		b := &Browser{profile: p}
 		if err := b.removeProfile(); err == nil {
 			t.Errorf("removeProfile(%q) did not refuse", p)
@@ -258,5 +311,19 @@ func TestRemoveProfileRefusesOtherPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(keep, "f")); err != nil {
 		t.Fatal("a refused removal deleted something")
+	}
+}
+
+func TestRemoveProfileRemovesItsOwnDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), profilePrefix+"mine")
+	if err := os.MkdirAll(filepath.Join(dir, "Default"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b := &Browser{profile: dir}
+	if err := b.removeProfile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("the profile directory is still there")
 	}
 }

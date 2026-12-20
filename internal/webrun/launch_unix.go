@@ -211,9 +211,28 @@ func (b *Browser) ProfileDir() string { return b.profile }
 func (b *Browser) Done() <-chan struct{} { return b.exited }
 
 func (b *Browser) removeProfile() error {
-	// refuse anything that is not a directory made by Launch: empty, relative or not named as made here is left alone
-	if b.profile == "" || !filepath.IsAbs(b.profile) || !strings.HasPrefix(filepath.Base(b.profile), profilePrefix) {
-		return errors.New("webrun: refusing to remove an unexpected profile path")
+	if err := checkProfilePath(b.profile); err != nil {
+		return err
 	}
 	return os.RemoveAll(b.profile)
+}
+
+// checkProfilePath says whether p is a directory Launch made, and so one removeProfile may delete. It only reads
+// (Lstat) and never deletes, so a test can hand it any path, "/" and the home folder included. Refused: empty,
+// relative or unclean paths, a final name that does not start with profilePrefix (this also refuses "/", the home
+// folder and the parent of a temporary directory), a symlink (even one named like a profile that points elsewhere)
+// and anything that is not a directory. A path that does not exist passes: there is then nothing to remove.
+func checkProfilePath(p string) error {
+	errUnexpected := errors.New("webrun: refusing to remove an unexpected profile path")
+	if p == "" || !filepath.IsAbs(p) || filepath.Clean(p) != p || !strings.HasPrefix(filepath.Base(p), profilePrefix) {
+		return errUnexpected
+	}
+	fi, err := os.Lstat(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return errUnexpected
+	}
+	return nil
 }
