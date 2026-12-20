@@ -64,7 +64,7 @@ func planTestFiles(cfg *config.Config, paths []string) (testFilePlan, error) {
 	return plan, nil
 }
 
-// screenshotCopyDir is the folder a phone run (and a cloud run) copies the pictures into, and the folder the report links point at.
+// screenshotCopyDir is the folder a phone run copies the pictures into (a cloud run only makes the folder), and the folder the report links point at.
 // With --test-output-dir it is DIR/screenshots (reportsBase is DIR then), whether or not -o is given, so the originals the run saves and the
 // copies are in one place. Without the flag it is what it always was: reports_folder/screenshots, or screenshots next to the -o file.
 func screenshotCopyDir(reportsBase, outFile string, outputDirFlag bool) string {

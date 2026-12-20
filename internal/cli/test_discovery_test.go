@@ -180,7 +180,6 @@ func TestScreenshotCopyDir(t *testing.T) {
 		{"no flag, -o file", "reports", "ci/r.json", false, filepath.Join("ci", "screenshots")},
 		{"no flag, reports_folder and -o: -o wins as before", "build/out", "ci/r.json", false, filepath.Join("ci", "screenshots")},
 		{"flag, no -o", "res", "", true, filepath.Join("res", "screenshots")},
-		{"flag wins over reports_folder (cfg.Reports is the flag's folder)", "res", "", true, filepath.Join("res", "screenshots")},
 		{"flag and -o: the flag's folder", "res", "ci/r.json", true, filepath.Join("res", "screenshots")},
 		{"flag with an absolute folder and -o elsewhere", "/abs/res", "/other/r.html", true, filepath.Join("/abs/res", "screenshots")},
 		{"-o in the working folder, no flag", "reports", "r.json", false, "screenshots"},
@@ -194,7 +193,7 @@ func TestScreenshotCopyDir(t *testing.T) {
 	}
 }
 
-// probe test uses screenshotCopyDir for the phone and cloud copy folder (the old inline choice ignored --test-output-dir when -o was given).
+// probe test uses screenshotCopyDir for the folder a phone run copies the pictures into (the old inline choice ignored --test-output-dir when -o was given).
 func TestProbeTestUsesScreenshotCopyDir(t *testing.T) {
 	src, err := os.ReadFile("test.go")
 	if err != nil {
