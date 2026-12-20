@@ -31,3 +31,7 @@ test "a radio group takes one choice at a time"
   see "Size: large"
   see "Large" is checked
   don't see "Medium" is checked
+
+test "the page after the tests"
+  wait 1 seconds
+  take screenshot "selection_after"

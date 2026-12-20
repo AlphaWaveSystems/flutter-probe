@@ -26,3 +26,7 @@ test "a password field takes typed text and its value is not searchable"
   see "Password length: 6"
   see #wf_password
   don't see "secret"
+
+test "the page after the tests"
+  wait 1 seconds
+  take screenshot "textinput_after"

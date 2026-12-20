@@ -28,3 +28,7 @@ test "a tap drives real state"
 test "typed text is echoed by the screen"
   type "hello probe" into #native_input
   wait until "Echo: hello probe" appears
+
+test "the page after the tests"
+  wait 1 seconds
+  take screenshot "default_surface_after"
