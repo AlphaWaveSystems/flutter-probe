@@ -187,6 +187,7 @@ func init() {
 
 	// Flutter web run
 	f.String("web-dir", "", "run the tests in a headless Chrome against this Flutter web build (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn); the CLI serves it on 127.0.0.1 and no device is used (also web.dir in probe.yaml)")
+	f.String("window-size", "", "with --web-dir: the size of the page, WIDTHxHEIGHT in pixels (default 1280x800; overrides web.window_size in probe.yaml). Screenshots have this size")
 	f.String("chrome", "", "with --web-dir: the Google Chrome to run (overrides PROBE_CHROME, web.chrome_path in probe.yaml and the installed Chrome; nothing is downloaded)")
 
 	// Destructive operations
@@ -805,7 +806,8 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	var sessionStopped bool                   // prevents double-stop in defer
 	var webSess *webSession                   // non-nil on a web run (--web-dir): a browser instead of a device
 	if webDir != "" && !dryRun {
-		sess, err := startWebSession(ctx, realWebStack(), webDir, webChromeFlag(cmd), cfg.Web.ChromePath, cfg.Agent.LaunchTimeout, statusW)
+		view, _ := webViewport(cmd, cfg) // checked by refuseWebCombinations
+		sess, err := startWebSessionAt(ctx, realWebStack(), webDir, webChromeFlag(cmd), cfg.Web.ChromePath, view, cfg.Agent.LaunchTimeout, statusW)
 		if err != nil {
 			connectFailed = true
 			return fmt.Errorf("web run: %w", err)
@@ -822,7 +824,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		if warning != "" {
 			printAgentWarning(statusW, warning)
 		}
-		statusOK(statusW, "Connected to ProbeAgent in %s", webSess.Browser)
+		statusOK(statusW, "Connected to ProbeAgent in %s (page %s)", webSess.Browser, webSess.Viewport)
 	}
 	if !dryRun && webSess == nil {
 		if cloudProvider != "" {

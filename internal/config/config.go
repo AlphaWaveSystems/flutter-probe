@@ -230,6 +230,8 @@ func ResolveEnvVar(s string) string {
 type WebConfig struct {
 	Dir        string `yaml:"dir"`         // the profile build of the app (flutter build web --profile --dart-define=PROBE_AGENT=true); a run with it set is a web run
 	ChromePath string `yaml:"chrome_path"` // Google Chrome to use; empty finds the installed one (nothing is downloaded)
+	// WindowSize is the size of the page, "WIDTHxHEIGHT" in CSS pixels (default 1280x800). Pictures have this size. --window-size wins.
+	WindowSize string `yaml:"window_size"`
 }
 
 // ToolsConfig holds paths to external tools. Empty means "find in PATH".

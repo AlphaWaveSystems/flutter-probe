@@ -37,6 +37,7 @@ func runFakeChrome(mode string) {
 		_ = c.Start()
 		_ = os.WriteFile(filepath.Join(out, "child"), []byte(strconv.Itoa(c.Process.Pid)), 0o600)
 	}
+	shotCalls, lastURL := 0, ""
 	in := bufio.NewReader(os.NewFile(3, "from-probe"))
 	w := os.NewFile(4, "to-probe")
 	for {
@@ -45,22 +46,67 @@ func runFakeChrome(mode string) {
 			return
 		}
 		var req struct {
-			ID     int            `json:"id"`
-			Method string         `json:"method"`
-			Params map[string]any `json:"params"`
+			ID        int            `json:"id"`
+			Method    string         `json:"method"`
+			SessionID string         `json:"sessionId"`
+			Params    map[string]any `json:"params"`
 		}
 		if json.Unmarshal(msg[:len(msg)-1], &req) != nil {
 			continue
 		}
 		switch req.Method {
 		case "Target.createTarget":
-			if u, _ := req.Params["url"].(string); u == "REFUSE" {
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "target"), b, 0o600)
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"targetId":"t1"}}`), 0))
+		case "Target.attachToTarget":
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"sessionId":"s1"}}`), 0))
+		case "Emulation.setDeviceMetricsOverride":
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "metrics"), b, 0o600)
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{}}`), 0))
+		case "Page.navigate":
+			u, _ := req.Params["url"].(string)
+			if u == "REFUSE" {
 				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":"bad url `+u+`"}}`), 0))
 				continue
 			}
-			u, _ := req.Params["url"].(string)
+			if u == "NXDOMAIN" {
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"errorText":"net::ERR_NAME_NOT_RESOLVED for `+u+`"}}`), 0))
+				continue
+			}
 			_ = os.WriteFile(filepath.Join(out, "url"), []byte(u), 0o600)
-			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"targetId":"t1"}}`), 0))
+			lastURL = u
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"frameId":"f1"}}`), 0))
+		case "Page.captureScreenshot":
+			if req.SessionID != "s1" {
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":"no session"}}`), 0))
+				continue
+			}
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "shot"), b, 0o600)
+			shotCalls++
+			_ = os.WriteFile(filepath.Join(out, "shotcalls"), []byte(strconv.Itoa(shotCalls)), 0o600)
+			fail := func(msg string) {
+				m, _ := json.Marshal(msg)
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":`+string(m)+`}}`), 0))
+			}
+			switch {
+			case mode == "shot_retry2" && shotCalls <= 2, mode == "shot_never":
+				fail("Not attached to an active page")
+				continue
+			case mode == "shot_other":
+				fail("Internal error")
+				continue
+			case mode == "shot_echo":
+				fail("cannot capture " + lastURL)
+				continue
+			}
+			data := fakeShotPNG
+			if mode == "badshot" {
+				data = "bm90IGEgcG5n" // "not a png"
+			}
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"data":"`+data+`"}}`), 0))
 		case "Browser.close":
 			if mode == "ignoreclose" || mode == "child" {
 				continue // a Chrome that hangs: Close must kill it
@@ -418,5 +464,209 @@ func TestRelativeTmpdirGivesAnAbsoluteProfile(t *testing.T) {
 	}
 	if err := checkProfilePath(b.ProfileDir(), b.tmp); err != nil {
 		t.Fatalf("the guard refuses the profile Launch made: %v", err)
+	}
+}
+
+// fakeShotPNG is a 1x1 PNG, base64: what the fake Chrome answers Page.captureScreenshot with.
+const fakeShotPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+
+func TestNavigateSetsTheViewportThenOpensThePage(t *testing.T) {
+	b, out := startFake(t, "normal")
+	if err := b.SetViewport(1024, 600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	page := "http://127.0.0.1:5555/#probe_token=SECRET"
+	if err := b.Navigate(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	target := string(waitFile(t, filepath.Join(out, "target")))
+	if strings.Contains(target, "SECRET") || !strings.Contains(target, "about:blank") {
+		t.Errorf("the tab is made blank, the address is not in it: %s", target)
+	}
+	metrics := string(waitFile(t, filepath.Join(out, "metrics")))
+	for _, want := range []string{`"width":1024`, `"height":600`, `"deviceScaleFactor":1`, `"mobile":false`} {
+		if !strings.Contains(metrics, want) {
+			t.Errorf("device metrics lack %s: %s", want, metrics)
+		}
+	}
+	if got := string(waitFile(t, filepath.Join(out, "url"))); got != page {
+		t.Errorf("the page opened was %q", got)
+	}
+	if w, h := b.Viewport(); w != 1024 || h != 600 {
+		t.Errorf("viewport = %dx%d", w, h)
+	}
+	if err := b.SetViewport(800, 600); err == nil {
+		t.Error("the size changed after the page was opened")
+	}
+}
+
+func TestDefaultViewportIs1280x800(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	if w, h := b.Viewport(); w != 1280 || h != 800 {
+		t.Errorf("default viewport = %dx%d, want 1280x800", w, h)
+	}
+}
+
+func TestSetViewportRefusesBadSizes(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	for _, wh := range [][2]int{{0, 0}, {199, 800}, {1280, 199}, {4097, 800}, {1280, 4097}, {-1, 800}} {
+		if err := b.SetViewport(wh[0], wh[1]); err == nil {
+			t.Errorf("%dx%d was accepted", wh[0], wh[1])
+		}
+	}
+	if w, h := b.Viewport(); w != 1280 || h != 800 {
+		t.Errorf("a refused size changed the viewport to %dx%d", w, h)
+	}
+}
+
+func TestScreenshotOverThePageSession(t *testing.T) {
+	b, out := startFake(t, "normal")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := b.Screenshot(ctx); err == nil {
+		t.Fatal("a picture before the page was opened")
+	}
+	if err := b.Navigate(ctx, "http://127.0.0.1:5555/"); err != nil {
+		t.Fatal(err)
+	}
+	png, err := b.Screenshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(png) < 8 || string(png[:8]) != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("not a PNG: %q", png)
+	}
+	if p := string(waitFile(t, filepath.Join(out, "shot"))); !strings.Contains(p, `"format":"png"`) {
+		t.Errorf("capture params: %s", p)
+	}
+}
+
+func TestScreenshotRefusesAnswerThatIsNotAPNG(t *testing.T) {
+	b, _ := startFake(t, "badshot")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, "http://127.0.0.1:5555/"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Screenshot(ctx); err == nil || !strings.Contains(err.Error(), "not a PNG") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNavigateErrorTextHoldsNoAddress(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := b.Navigate(ctx, "NXDOMAIN")
+	if err == nil || strings.Contains(strings.ReplaceAll(err.Error(), "***", ""), "NXDOMAIN") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func shotCalls(t *testing.T, out string) int {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(out, "shotcalls"))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(string(b))
+	return n
+}
+
+func openPage(t *testing.T, mode string) (*Browser, string) {
+	t.Helper()
+	b, out := startFake(t, mode)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, "http://127.0.0.1:5555/#probe_token=SECRET-TOKEN"); err != nil {
+		t.Fatal(err)
+	}
+	return b, out
+}
+
+// Chrome answers "Not attached to an active page" twice while the navigation commits, then a picture: one picture, three captures.
+func TestScreenshotRetriesWhileThePageCommits(t *testing.T) {
+	b, out := openPage(t, "shot_retry2")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	png, err := b.Screenshot(ctx)
+	if err != nil || len(png) < 8 {
+		t.Fatalf("png %d bytes, err %v", len(png), err)
+	}
+	if n := shotCalls(t, out); n != 3 {
+		t.Errorf("%d captures, want 3 (two refused, one answered)", n)
+	}
+}
+
+// The same answer for ever: the capture gives up after shotTries tries, within about two seconds, and says what Chrome said.
+func TestScreenshotGivesUpOnAPageThatNeverAttaches(t *testing.T) {
+	b, out := openPage(t, "shot_never")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err := b.Screenshot(ctx)
+	took := time.Since(start)
+	if err == nil || !strings.Contains(err.Error(), "Not attached to an active page") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := shotCalls(t, out); n != shotTries {
+		t.Errorf("%d captures, want %d", n, shotTries)
+	}
+	// shotTries-1 waits of shotRetryEvery: no wait after the last try
+	if max := time.Duration(shotTries-1)*shotRetryEvery + shotRetryEvery/2; took > max {
+		t.Errorf("gave up after %s, want within %s", took, max)
+	}
+	if took < time.Duration(shotTries-1)*shotRetryEvery {
+		t.Errorf("gave up after %s: it did not wait between the tries", took)
+	}
+}
+
+// Any other error is not retried: one capture, and that error.
+func TestScreenshotDoesNotRetryOtherErrors(t *testing.T) {
+	b, out := openPage(t, "shot_other")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err := b.Screenshot(ctx)
+	if err == nil || !strings.Contains(err.Error(), "Internal error") {
+		t.Fatalf("err = %v", err)
+	}
+	if n := shotCalls(t, out); n != 1 {
+		t.Errorf("%d captures, want 1", n)
+	}
+	if time.Since(start) >= shotRetryEvery {
+		t.Errorf("it waited %s for an error that is not retried", time.Since(start))
+	}
+}
+
+// A cancelled context ends the retries at once.
+func TestScreenshotRetryStopsWhenTheContextEnds(t *testing.T) {
+	b, out := openPage(t, "shot_never")
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := b.Screenshot(ctx); err == nil {
+		t.Fatal("expected an error")
+	}
+	if n := shotCalls(t, out); n >= shotTries {
+		t.Errorf("%d captures: the cancelled context did not stop the retries", n)
+	}
+}
+
+// Chrome's error text may echo the page address, which holds the token: the error the caller gets does not.
+func TestScreenshotErrorHoldsNoTokenWhenChromeEchoesTheAddress(t *testing.T) {
+	b, _ := openPage(t, "shot_echo")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := b.Screenshot(ctx)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), "SECRET-TOKEN") || strings.Contains(err.Error(), "probe_token") {
+		t.Fatalf("the token is in the error: %v", err)
+	}
+	if !strings.Contains(err.Error(), "cannot capture") {
+		t.Errorf("the rest of Chrome's message was lost: %v", err)
 	}
 }

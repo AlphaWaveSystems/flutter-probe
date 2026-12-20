@@ -31,3 +31,17 @@ func TestWebSectionIsReadFromTheFile(t *testing.T) {
 		})
 	}
 }
+
+func TestWebWindowSizeIsReadFromTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "probe.yaml")
+	if err := os.WriteFile(path, []byte("web:\n  dir: build/web\n  window_size: 1024x600\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Web.WindowSize != "1024x600" {
+		t.Errorf("window_size = %q", cfg.Web.WindowSize)
+	}
+}

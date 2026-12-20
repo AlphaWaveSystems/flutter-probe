@@ -85,6 +85,20 @@ type ScreenshotInfo struct {
 	// ViewWidth and ViewHeight are the Flutter view's size in logical pixels, 0 when the agent does not say (agents before 0.26.0): with the picture's
 	// own size they give the scale from a widget's bounds, which are logical, to the picture's pixels (FP-307).
 	ViewWidth, ViewHeight float64
+	// Source is "browser" for a picture the browser itself took of a web page (see BrowserPageClient), empty for the agent's own.
+	Source string
+}
+
+// BrowserPageClient is implemented by a client whose pictures are taken by the browser the app runs in (a web run), because the agent cannot capture
+// inside a page. Its pictures show the whole page, not the Flutter surface.
+type BrowserPageClient interface {
+	BrowserPage() bool
+}
+
+// IsBrowserPage reports whether c takes its pictures from the browser (a web run).
+func IsBrowserPage(c ProbeClient) bool {
+	b, ok := c.(BrowserPageClient)
+	return ok && b.BrowserPage()
 }
 
 // ScreenshotInfoProvider is implemented by clients that can say what the agent reported with a screenshot.

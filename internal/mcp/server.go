@@ -505,7 +505,7 @@ Key flags for the flags parameter:
   --screenshot-source auto|device|app  what screenshots show (the take screenshot step, the failure frame, the HTML report): auto (default) is the device's whole screen on a local simulator or emulator, so the keyboard and system dialogs are in the picture, and the Flutter surface elsewhere; device asks for the device's whole screen wherever a tool can take it; app is the Flutter surface only. A compare screenshot baseline keeps the kind it was recorded from (a baseline without a .meta.json is the surface); asking for the other kind fails and says to delete the baseline. The JSON result has a frames list that says where each picture came from
   --close-keyboard-before-action  close the on-screen keyboard first when the target of a tap, long press, double tap or type into lies under it (without it that step fails with "is under the on-screen keyboard"; a script can also say close keyboard before the step)
   --video                     record device screen during the run
-  --web-dir DIR               a Flutter WEB run: serve the profile build in DIR (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn) on 127.0.0.1 and run the tests in a headless Google Chrome; no device is used (also the web_dir parameter, or web.dir in probe.yaml). Chrome is found for you (macOS, Linux, Windows install places); name one with --chrome PATH, the chrome_path parameter, PROBE_CHROME or web.chrome_path. Nothing is downloaded. The report records the exact browser build in a "browser" field. Not combinable with --device, --devices, --parallel, --shard-split, --shard-all, --locale, --locales, a cloud provider, composite devices, --video, --record, --port, --agent-port, --driver-port, --host, --token, --app-path, --grant, --no-grant-on-clear, --dial-timeout, --token-timeout, --reconnect-delay, --adb, --flutter, the --relay* flags and --cloud-url, --video-resolution, --video-framerate, --cloud-app, --cloud-device, --cloud-key, --cloud-secret (when given), video recording, and any upload of the report or results. Web: screenshots are not available yet, and set_next_token is an error
+  --web-dir DIR               a Flutter WEB run: serve the profile build in DIR (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn) on 127.0.0.1 and run the tests in a headless Google Chrome; no device is used (also the web_dir parameter, or web.dir in probe.yaml). Chrome is found for you (macOS, Linux, Windows install places); name one with --chrome PATH, the chrome_path parameter, PROBE_CHROME or web.chrome_path. Nothing is downloaded. The page is 1280x800 by default (--window-size WxH, the window_size parameter or web.window_size); take screenshot and the picture on a failure work in a web run and are taken by the browser (compare screenshot and "of <selector>" are not available yet). The report records the exact browser build in a "browser" field. Not combinable with --device, --devices, --parallel, --shard-split, --shard-all, --locale, --locales, a cloud provider, composite devices, --video, --record, --redact-screenshots, --screenshot-source, --port, --agent-port, --driver-port, --host, --token, --app-path, --grant, --no-grant-on-clear, --dial-timeout, --token-timeout, --reconnect-delay, --adb, --flutter, the --relay* flags and --cloud-url, --video-resolution, --video-framerate, --cloud-app, --cloud-device, --cloud-key, --cloud-secret (when given), video recording, and any upload of the report or results. Web: screenshots are not available yet, and set_next_token is an error
   --stream                    emit one ndjson line per test as it completes (requires --format json)
 
 For composite multi-device tests use the composite_devices parameter.
@@ -1156,6 +1156,7 @@ var testRunProps = map[string]mcpProp{
 	"format":            {Type: "string", Description: formatPropDescription},
 	"web_dir":           {Type: "string", Description: "A Flutter web run: the folder of the profile web build (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn). The tests run in a headless Google Chrome the CLI starts and serves the build on 127.0.0.1; no device is used, so device, composite_devices, --parallel, --locale(s) and a cloud provider cannot be combined with it. probe test --web-dir; also web.dir in probe.yaml"},
 	"chrome_path":       {Type: "string", Description: "With web_dir: the Google Chrome to run (probe test --chrome). Default: PROBE_CHROME, web.chrome_path of probe.yaml, then the installed Chrome. Nothing is downloaded. The report's \"browser\" field holds the exact build that ran"},
+	"window_size":       {Type: "string", Description: "With web_dir: the size of the page, WIDTHxHEIGHT in pixels (probe test --window-size; default 1280x800, 200 to 4096 each way; overrides web.window_size of probe.yaml). Screenshots of a web run have this size."},
 	"composite_devices": {Type: "string", Description: "Space-separated ALIAS=SPEC pairs for composite multi-device tests. Formats: host:port/token (WiFi), iOS UDID, or Android serial. Example: \"A=192.168.1.10:48686/tok B=emulator-5556\""},
 }
 
@@ -1170,7 +1171,7 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	if err := refusedHostedFlag(args["flags"]); err != nil {
 		return nil, err
 	}
-	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["test_output_dir"], args["flags"], args["device"], args["composite_devices"], args["web_dir"], args["chrome_path"]); err != nil {
+	if err := refusedConsentFlag(args["paths"], args["tag"], args["include_tags"], args["exclude_tags"], args["test_output_dir"], args["flags"], args["device"], args["composite_devices"], args["web_dir"], args["chrome_path"], args["window_size"]); err != nil {
 		return nil, err
 	}
 	cmdArgs := []string{"test"}
@@ -1194,6 +1195,9 @@ func buildTestArgs(args map[string]string) ([]string, error) {
 	}
 	if args["chrome_path"] != "" {
 		cmdArgs = append(cmdArgs, "--chrome", args["chrome_path"])
+	}
+	if args["window_size"] != "" {
+		cmdArgs = append(cmdArgs, "--window-size", args["window_size"])
 	}
 	if args["flags"] != "" {
 		cmdArgs = append(cmdArgs, strings.Fields(args["flags"])...)

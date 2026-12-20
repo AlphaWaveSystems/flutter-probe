@@ -172,6 +172,7 @@ A Flutter web run (`probe test --web-dir`, see [Web](/platform/web/)). Both path
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `dir` | string | — | The folder of the profile web build (`flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn`, normally `build/web`). With it set, `probe test` is a web run unless a device option is given (that is refused). `--web-dir` for one run |
+| `window_size` | string | `1280x800` | The size of the page, `WIDTHxHEIGHT` in pixels (200 to 4096 each way). Screenshots have this size. `--window-size` wins |
 | `chrome_path` | string | the installed Chrome | The Google Chrome to run. Order: `--chrome`, `PROBE_CHROME`, this key, then the usual install places. Nothing is downloaded |
 
 ### agent
