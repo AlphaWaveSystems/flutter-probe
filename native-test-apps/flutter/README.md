@@ -96,7 +96,8 @@ flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cd
 
 The web suite is in `probe-tests/web/` (4 files: the default screen, the list screen, the selection and the text input widget families). The screen is
 chosen at compile time, so each file has its own build; `build_web.sh` builds one and can run its file (from `native-test-apps/flutter`, with the Flutter you
-use for the fixture in `FLUTTER` and the `probe` binary in `PROBE`):
+use for the fixture in `FLUTTER` and the `probe` binary in `PROBE`). The script builds with `--no-pub`, and a fresh checkout has no `.dart_tool`, so run
+`flutter pub get --enforce-lockfile` first, with the same Flutter (its full path if it is not the one on your `PATH`):
 
 ```bash
 sh probe-tests/web/build_web.sh <default|list|selection|textinput> run
