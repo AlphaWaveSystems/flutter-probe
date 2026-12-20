@@ -50,6 +50,19 @@ type kbClient struct {
 	err     error
 	surface int
 	settled int
+	// events is the order of the settle waits and the device capture ("settled", "animations", "shot"); waitErr and settledErr are what the agent answers to the
+	// second and the first wait; block makes the first wait last until its context ends (an agent that does not answer); waitKind and waitTimeout are what the
+	// second wait asked for.
+	events     []string
+	waitErr    error
+	settledErr error
+	block      bool
+	// settledDelay is how long the first wait lasts before it answers; blockWait makes the second wait last until its context ends (at most 10 s, so that a
+	// second wait that is not bound by the context cannot hang the test).
+	settledDelay time.Duration
+	blockWait    bool
+	waitKind     string
+	waitTimeout  float64
 }
 
 func (c *kbClient) Screenshot(ctx context.Context, name string) (string, error) {
@@ -67,7 +80,28 @@ func (c *kbClient) ScreenshotInfo(ctx context.Context, name string) (probelink.S
 
 func (c *kbClient) WaitSettled(ctx context.Context, d time.Duration) error {
 	c.settled++
-	return nil
+	c.events = append(c.events, "settled")
+	if c.block {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if c.settledDelay > 0 {
+		time.Sleep(c.settledDelay)
+	}
+	return c.settledErr
+}
+
+func (c *kbClient) Wait(ctx context.Context, p probelink.WaitParams) error {
+	c.events = append(c.events, p.Kind)
+	c.waitKind, c.waitTimeout = p.Kind, p.Timeout
+	if c.blockWait {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+		}
+	}
+	return c.waitErr
 }
 
 func simDC() *DeviceContext {
@@ -677,3 +711,106 @@ func TestNoFailureFrameWhenTheTestPassed(t *testing.T) {
 		t.Errorf("device %d, surface %d, frames %v; want nothing", *n, cl.surface, exec.Frames())
 	}
 }
+
+// shotEvents makes the fake device capture add "shot" to the client's events, so a test sees what the picture waited for.
+func shotEvents(t *testing.T, cl *kbClient) {
+	t.Helper()
+	old := deviceScreenPNG
+	data := pngOf(t, 30, 60, color.RGBA{R: 240, G: 240, B: 250, A: 255}, true)
+	deviceScreenPNG = func(ctx context.Context, dc *DeviceContext) ([]byte, error) {
+		cl.events = append(cl.events, "shot")
+		return data, nil
+	}
+	t.Cleanup(func() { deviceScreenPNG = old })
+}
+
+// The settled call of the agent misses a radio's dot and an ink ripple (they run on tickers it does not track): the wait for animations follows it, and the
+// picture is taken after both.
+func TestDevicePictureWaitsForSettledThenAnimations(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	cl := &kbClient{path: "/never/used.png"}
+	shotEvents(t, cl)
+	if _, err := captureFrame(context.Background(), cl, simDC(), "anim", shotWant{use: useEvidence}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cl.events, ","); got != "settled,animations,shot" {
+		t.Errorf("order = %s, want settled,animations,shot", got)
+	}
+	if cl.waitKind != "animations" || cl.waitTimeout != animationBound.Seconds() {
+		t.Errorf("the second wait asked for %q with a timeout of %v s; want animations and %v s", cl.waitKind, cl.waitTimeout, animationBound.Seconds())
+	}
+}
+
+// An agent that errors on either wait (an older agent that does not know the wait for animations) does not stop the picture, and the second wait is still tried
+// when only the first failed.
+func TestDevicePictureIsTakenWhenAWaitFails(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	for _, c := range []struct {
+		name       string
+		settledErr error
+		waitErr    error
+	}{
+		{"the settled call fails", errors.New("settled: boom"), nil},
+		{"the animations wait fails", nil, errors.New("unknown wait kind")},
+		{"both fail", errors.New("settled: boom"), errors.New("unknown wait kind")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl := &kbClient{path: "/never/used.png", settledErr: c.settledErr, waitErr: c.waitErr}
+			shotEvents(t, cl)
+			f, err := captureFrame(context.Background(), cl, simDC(), "anim", shotWant{use: useEvidence})
+			if err != nil || f.Source != ShotSourceDevice {
+				t.Fatalf("frame = %+v, err = %v; want the device picture", f, err)
+			}
+			if got := strings.Join(cl.events, ","); got != "settled,animations,shot" {
+				t.Errorf("order = %s, want settled,animations,shot", got)
+			}
+		})
+	}
+}
+
+// An agent that does not answer the first wait spends the one bound: the picture comes after at most that bound, and no second wait is sent.
+func TestDevicePictureTakesNoSecondWaitOnceTheBoundIsSpent(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	cl := &kbClient{path: "/never/used.png", block: true}
+	shotEvents(t, cl)
+	start := time.Now()
+	if _, err := captureFrame(context.Background(), cl, simDC(), "anim", shotWant{use: useEvidence}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > settleBound+2*time.Second {
+		t.Errorf("the picture took %v; want about the bound of %v", d, settleBound)
+	}
+	if got := strings.Join(cl.events, ","); got != "settled,shot" {
+		t.Errorf("order = %s, want settled,shot (no animations wait after the bound)", got)
+	}
+}
+
+// Both waits share one bound: a first wait that takes 2 s leaves 1 s for the second, so a screen that never stops animating costs the bound, not the bound
+// plus the second wait's own time.
+func TestDevicePictureWaitsShareOneBound(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	cl := &kbClient{path: "/never/used.png", settledDelay: 2 * time.Second, blockWait: true}
+	shotEvents(t, cl)
+	start := time.Now()
+	if _, err := captureFrame(context.Background(), cl, simDC(), "anim", shotWant{use: useEvidence}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > settleBound+time.Second {
+		t.Errorf("the picture took %v; want about %v (one bound for both waits)", d, settleBound)
+	}
+	if got := strings.Join(cl.events, ","); got != "settled,animations,shot" {
+		t.Errorf("order = %s, want settled,animations,shot", got)
+	}
+}
+
+// A client with no wait at all (a nil client, or a double that panics) does not take the run down.
+func TestSettleSurvivesAClientThatPanics(t *testing.T) {
+	settle(context.Background(), nil)
+	settle(context.Background(), panicWaitClient{})
+}
+
+type panicWaitClient struct{ probelink.ProbeClient }

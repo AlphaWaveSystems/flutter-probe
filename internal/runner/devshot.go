@@ -395,14 +395,29 @@ func (e *Executor) compareShotWant(a parser.ActionStep, opts visual.Options) (sh
 	return want, nil
 }
 
-// settle waits, within a short bound, for the app to report that the screen is settled, the way the agent's own capture does first. It is best effort: a client
-// that cannot answer is not a reason to skip the picture.
+// The waits before a device picture. settleBound bounds both of them together; animationBound is the longest the wait for scheduled frames asks the agent to wait
+// inside that time.
+const (
+	settleBound    = 3 * time.Second
+	animationBound = 2 * time.Second
+)
+
+// settle waits, within one short bound, for the app to report that the screen is settled, the way the agent's own capture does first, and then for the frames that
+// are still scheduled. The settled call alone is not enough: the agent's settled check looks at the animation controllers it tracks and at the frame phase, and a
+// radio's dot or an ink ripple runs on tickers it does not track, so it returns while they are still moving (a tap on a radio followed at once by a picture showed
+// the dot on the old choice and half a ripple, on an iOS simulator and an Android emulator). The agent's wait for animations (frames still scheduled) sees them, so it
+// follows. Both waits are best effort: a client that cannot answer, an agent that does not know the second wait, or a screen that animates for ever is not a reason to skip
+// the picture (the second wait ends after animationBound, so such a screen costs at most that much, once per picture). The second call is skipped only when the 3 s bound has run out: a first wait that errors (at its own 2 s timeout, say) still leaves the rest of the bound for the animations call.
 func settle(ctx context.Context, client probelink.ProbeClient) {
 	if client == nil {
 		return
 	}
-	defer func() { _ = recover() }() // a client that does not implement it (a test double) must not take the run down
-	sctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer func() { _ = recover() }()                      // a client that does not implement it (a test double) must not take the run down
+	sctx, cancel := context.WithTimeout(ctx, settleBound) // one bound for both waits: a silent agent costs at most this
 	defer cancel()
 	_ = client.WaitSettled(sctx, 2*time.Second)
+	if sctx.Err() != nil { // the bound is spent when the agent did not answer the first call: no second call
+		return
+	}
+	_ = client.Wait(sctx, probelink.WaitParams{Kind: "animations", Timeout: animationBound.Seconds()})
 }
