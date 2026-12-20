@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -270,6 +271,16 @@ const (
 	shotRetryEvery = 200 * time.Millisecond
 )
 
+// shotWait waits d between two tries and returns an error when ctx ends first. A variable so that a test can see the waits without sitting through them.
+var shotWait = func(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Screenshot returns a PNG of the page as it is now: the whole viewport (width by height from Viewport), taken by the browser itself over the pipe. It
 // shows what a person would see in that window, which the agent cannot capture inside a web page.
 func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
@@ -290,9 +301,7 @@ func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
 		if try == shotTries-1 {
 			break // the last try failed: nothing to wait for
 		}
-		select {
-		case <-time.After(shotRetryEvery):
-		case <-ctx.Done():
+		if waitErr := shotWait(ctx, shotRetryEvery); waitErr != nil {
 			return nil, err
 		}
 	}
@@ -316,7 +325,14 @@ func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
 func pageSecrets(pageURL string) []string {
 	out := []string{pageURL}
 	if i := strings.Index(pageURL, "#"); i >= 0 && i+1 < len(pageURL) {
-		out = append(out, pageURL[i+1:])
+		frag := pageURL[i+1:]
+		out = append(out, frag)
+		// Chrome may echo only the token, so the token value (as written in the address and decoded) is a secret of its own
+		if q, err := url.ParseQuery(frag); err == nil {
+			if tok := q.Get("probe_token"); tok != "" {
+				out = append(out, tok, url.QueryEscape(tok))
+			}
+		}
 	}
 	return out
 }
