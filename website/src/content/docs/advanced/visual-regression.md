@@ -33,7 +33,7 @@ dialog is a native layer on top of the app and is not in that picture. A test th
 a button therefore used to leave a failure frame with the button in plain view. On a local simulator or emulator,
 `take screenshot` and the failure frame of a failed test (and so the HTML report, the JSON report and the MCP
 `take_screenshot` result) are now the **device's whole screen** (`xcrun simctl io <udid> screenshot`,
-`adb exec-out screencap`), taken after the app has settled and its scheduled frames have run (a radio's dot, an ink ripple), within about 3 seconds in all; a screen that never stops animating is taken when that time is up.
+`adb exec-out screencap`), taken after the app has settled and its scheduled frames have run (a radio's dot, an ink ripple), within about 3 seconds in all; a screen that never stops animating is taken when that time is up. A device baseline recorded before this wait existed may hold a picture taken mid-animation; if a compare starts failing after the upgrade, record the device baselines again.
 
 | `--screenshot-source` (`defaults.screenshot_source`) | `take screenshot`, failure frame | `compare screenshot` |
 |---|---|---|

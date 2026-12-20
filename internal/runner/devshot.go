@@ -407,7 +407,7 @@ const (
 // radio's dot or an ink ripple runs on tickers it does not track, so it returns while they are still moving (a tap on a radio followed at once by a picture showed
 // the dot on the old choice and half a ripple, on an iOS simulator and an Android emulator). The agent's wait for animations (frames still scheduled) sees them, so it
 // follows. Both waits are best effort: a client that cannot answer, an agent that does not know the second wait, or a screen that animates for ever is not a reason to skip
-// the picture (the second wait ends after animationBound, so such a screen costs at most that much, once per picture).
+// the picture (the second wait ends after animationBound, so such a screen costs at most that much, once per picture). The second call is skipped only when the 3 s bound has run out: a first wait that errors (at its own 2 s timeout, say) still leaves the rest of the bound for the animations call.
 func settle(ctx context.Context, client probelink.ProbeClient) {
 	if client == nil {
 		return
