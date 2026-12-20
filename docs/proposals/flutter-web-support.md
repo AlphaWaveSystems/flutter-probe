@@ -1,6 +1,6 @@
 # Flutter Web support (scope only)
 
-**Status:** On 2026-12-09 the owner accepted six recommendations for Flutter web support, listed below. Nothing is built yet. No estimate of effort beyond the slices below.
+**Status:** On 2026-12-09 the owner accepted six recommendations for Flutter web support, listed below. Built so far: the agent's web start (step P2, in the agent package only); the CLI side, the fixture and the suite are not. No estimate of effort beyond the slices below.
 **Touches (if built):** `probe_agent` (Dart), `internal/probelink`, `internal/device`, `internal/runner`, the ProbeScript dictionary surfaces.
 **Related:** `docs/proposals/webview-content-automation.md` (the same loopback and cleanup rules apply to anything that talks to a browser).
 
@@ -88,6 +88,13 @@ The owner accepted these six recommendations on 2026-12-09:
 4. **Software.** Installing a browser: none. Use the Chrome already on the hosted runner and on the dev machine, and record the exact version in every run.
 5. **Fixture.** Add a `web/` folder to the existing fixture app (`native-test-apps/flutter`), with stubs on web for the crash screen, the load screen and the WiFi advertiser. No separate web fixture app.
 6. **Release gate.** Not part of the dogfood gate yet. List it in the release checklist (`docs/ops/release-pipeline.md`) once the first suite is green, and make it a required check after it has been stable over several runs.
+
+### Addendum (owner, 2026-12-19)
+
+The owner answered two open questions on 2026-12-19. The six decisions above are unchanged.
+
+7. **Build mode.** A web suite may use a non-release build, profile or debug, made with `--dart-define=PROBE_AGENT=true`. A release build is never used: the agent does not start in one, and `allowReleaseBuild` does not change that on the web. Which of the two is settled in P2: **profile**. Both answered the same calls in one scratch run each (Flutter 3.50.2, Chrome 159.0.8154.110, the one-screen app of the spikes: ping, see, tap by text and by key, type, read text), so the choice rests on three smaller things: profile is optimised dart2js with no asserts, so the page is the nearer to what the app ships; it is the mode the agent's docs already name for tests on a physical iOS device; and its output was smaller and faster to build (7.9 MB against 10.2 MB, 14.7 s against 17.8 s, one build each). A debug build still starts the agent, for a developer who wants one.
+8. **CDN.** Web test builds are made with `--no-web-resources-cdn`, so the page loads CanvasKit from the build and a run stays on loopback.
 
 Standing rule, not part of this list (owner rule of 2026-11-10): No new package and no package upgrade in a fixture without asking again.
 

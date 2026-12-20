@@ -6,6 +6,8 @@ import 'http_capture.dart';
 import 'relay_client.dart';
 import 'server.dart';
 import 'view_ready.dart';
+import 'web_guard.dart';
+import 'web_start.dart';
 
 /// ProbeAgent is the top-level entry point for embedding in a Flutter app.
 ///
@@ -61,6 +63,21 @@ class ProbeAgent {
     // Detect build mode
     const isRelease = bool.fromEnvironment('dart.vm.product', defaultValue: false);
     const isProfile = bool.fromEnvironment('dart.vm.profile', defaultValue: false);
+
+    // In a page the agent connects OUT to the CLI (web_start.dart) and never listens, so the phone's release texts (a server "on the device", the
+    // `allowReleaseBuild: true` way out) do not apply: a page gets one line that says release builds are refused, and `allowReleaseBuild` does not
+    // open the web path. Without `allowReleaseBuild` a release build stops here (start() prints the refusal line; no server or token code runs) and the page's address left alone (the CLI
+    // serves only non-release builds it made with the define, so no token reaches such a page). With it, startWebAgent drops the address fragment
+    // first and then refuses. This branch comes before the phone's checks, so none of their text prints in a page; the phone's text is unchanged.
+    if (probeOnWeb) {
+      if (isRelease && !allowReleaseBuild) {
+        // ignore: avoid_print
+        print(webRefusalLine(webReleaseRefusal));
+        return;
+      }
+      await startWebAgent(defined: enabled, release: isRelease, allowRelease: allowReleaseBuild);
+      return;
+    }
 
     if (isRelease && !allowReleaseBuild) {
       // ignore: avoid_print
@@ -140,6 +157,7 @@ class ProbeAgent {
 
   /// Stops the ProbeAgent server or relay client.
   static Future<void> stop() async {
+    await stopWebAgent();
     await _server?.stop();
     _server = null;
     await _relayClient?.stop();
@@ -155,7 +173,7 @@ class ProbeAgent {
   static void stopPairing() => _server?.stopPairing();
 
   /// Whether the agent is currently running.
-  static bool get isRunning => _server != null || _relayClient != null;
+  static bool get isRunning => _server != null || _relayClient != null || webAgentRunning;
 
   /// The port the agent is actually listening on (0 in relay mode).
   /// May differ from the [port] parameter passed to [start] if the preferred

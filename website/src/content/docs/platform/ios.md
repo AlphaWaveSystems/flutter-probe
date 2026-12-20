@@ -78,7 +78,7 @@ When targeting a physical device, the CLI runs `iproxy <host-port> <device-port>
 
 ### Two simulators on one Mac
 
-Every simulator shares the Mac's loopback, so the agents of two running simulators cannot both listen on 48686: the second one takes 48687 (up to 48695). Since the agent that writes `tmp/probe/port` (FP-281) the app tells the CLI which port it really got, next to its token, and `probe test --device <udid>` (also `--devices a,b` and the reconnect after `restart the app`) dials that port, so two simulators need no manual port. An Android emulator running at the same time is forwarded on the first free host port instead. An agent older than this release writes no port file: pin the second simulator with `--agent-port <the PROBE_PORT= value in its log>`. Studio, `probe record` and `probe studio` still use the configured port.
+Every simulator shares the Mac's loopback, so the agents of two running simulators cannot both listen on 48686: the second one takes 48687 (up to 48695). Since the agent that writes `tmp/probe/port` (FP-281) the app tells the CLI which port it really got, next to its token, and `probe test --device <udid>` (also `--devices a,b` and the reconnect after `restart the app`) dials that port, so two simulators need no manual port. An Android emulator running at the same time is forwarded on the first free host port instead. An iOS app takes its port when it is built (`--dart-define=PROBE_PORT=<n>`, else it starts at 48686), so on a single-device run (`--device`) a port you set (`--agent-port`, `agent.port`; a 0 counts as not set) that the app does not listen on is an error that names both ports and the rebuild line. With `--devices` and after `restart the app` the CLI follows the port the app wrote. A port file that does not match its token file (an older agent, or one written 10 seconds or more before the token, with 1 second of tolerance the other way) is not followed; a pair left by an earlier launch is still read, and the dial then fails (connection refused, or a token refusal if another agent answers). An agent older than this release writes no port file: pin the second simulator with `--agent-port <the PROBE_PORT= value in its log>`. Studio, `probe record` and `probe studio` still use the configured port.
 
 :::note
 `iproxy` is **not** needed for iOS simulators (they share the host loopback network) or Android devices (which use `adb forward` for port forwarding).
@@ -279,10 +279,13 @@ deep-link step if the app might not be running. Android has no such caveat.
 
 ## WebView content
 
-The `in webview` steps (`tap "..." in webview`, `type ... in webview`, `see`, `don't see`, `wait until ... appears in webview`)
-are **Android-only today**. A `WKWebView` is reached through Safari's Web Inspector protocol, not CDP, and nothing in probe
-speaks it yet: on iOS these steps fail with a message that says so, and nothing is tapped or typed. See the repo's
-[`docs/proposals/webview-content-automation.md`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/proposals/webview-content-automation.md) for what is known.
+The `in webview` steps (`tap "..." in webview`, `type ... in webview`, `see`, `don't see`, `wait until ... appears in webview` and `store text of css:"..." in webview as name`) run on iOS **through the app's agent**. A `WKWebView` has no debugging socket the CLI can use, so the agent runs probe's fixed lookup, click and insertion in the page itself, through the controller of the `webview_flutter` `WebViewWidget` on screen.
+
+What it needs: a Flutter app with a `webview_flutter` WebView, and a `probe_agent` that reports the capability `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet) (an older agent is refused before anything is sent, with a message that names the agent to update). Nothing has to be switched on in the app. A native iOS app with a `WKWebView` and no agent cannot be driven.
+
+What to know: a `tap` is a click dispatched by script, not a touch, so a page that reacts only to trusted events does not react; the agent reads the controller through internals of `webview_flutter` and was tested with `webview_flutter` 4.14.1 and `webview_flutter_wkwebview` 3.26.2 only; a password field's value is never read.
+
+What was run: the six tests of `native-test-apps/flutter-webview/probe-tests/webview.probe` and its 9 negative variants on an iPhone 17 simulator (iOS 26.5, Flutter 3.50.2, debug build). Not run: a physical iPhone, profile and release builds, iOS before 26.5, real touches, `flutter_inappwebview`. See [WebView content](/probescript/syntax/#webview-content-android-and-ios) for the steps and [the compatibility matrix](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/compat/MATRIX.md) for what was measured.
 
 ## Native UI Automation
 
