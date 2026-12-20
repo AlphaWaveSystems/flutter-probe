@@ -4,7 +4,7 @@
 # Based on probe-tests/widgets/textinput.probe without `restart the app` and `clear`: only type, tap, see and wait. Each test touches its own field.
 
 # The wait below is on the last element of the screen with an id; on a lazy list that text is built only within the window's build range, so this wait
-# depends on the window height (it passes at the headless window's current size; if it ever times out, scroll first or wait for an element higher up).
+# depends on the window height (it passes at the default 1280x800 page; if it ever times out, scroll first or wait for an element higher up).
 before all tests
   wait until #wf_cupertino_state appears
 
