@@ -96,8 +96,9 @@ func TestReadAgentPortForAnIDThatIsNotASimulator(t *testing.T) {
 	}
 }
 
-// A port file that is not from the launch that wrote the token is not followed: an older agent rewrites the token and leaves the port of an earlier launch.
-func TestAgentPortFromAnEarlierLaunchIsNotFollowed(t *testing.T) {
+// A port file that does not match its token file is not followed: an older agent rewrites the token and leaves the port file of an earlier launch (older by more than
+// the freshness window), and a port file newer than its token is not from the launch that wrote it.
+func TestAgentPortThatDoesNotMatchItsTokenFileIsNotFollowed(t *testing.T) {
 	dir := t.TempDir()
 	token := filepath.Join(dir, "token")
 	port := filepath.Join(dir, "port")

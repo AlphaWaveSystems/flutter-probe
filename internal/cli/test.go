@@ -417,11 +417,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	// Agent connection overrides: CLI flag > probe.yaml (already loaded)
 	agentHost, _ := cmd.Flags().GetString("host")
 	agentToken, _ := cmd.Flags().GetString("token")
-	agentPort, _ := cmd.Flags().GetInt("port")
-	if agentPort == 0 {
-		agentPort, _ = cmd.Flags().GetInt("agent-port")
-	}
-	agentPortExplicit := agentPortIsSet(agentPort, cfg.Agent.PortSet)
+	agentPort, agentPortExplicit := agentPortFromFlags(cmd, cfg.Agent.PortSet)
 	dialTimeout, _ := cmd.Flags().GetDuration("dial-timeout")
 	tokenTimeout, _ := cmd.Flags().GetDuration("token-timeout")
 	reconnectDelay, _ := cmd.Flags().GetDuration("reconnect-delay")
@@ -1986,8 +1982,8 @@ func applyRunSettings(cmd *cobra.Command, cfg *config.Config) error {
 	return runner.ApplyRunSettings(cfg.Defaults, f)
 }
 
-// agentPortIsDefault reports whether the agent port is the default one, which a run may move away from when it is taken. A port the person set (agent.port,
-// --agent-port) is never moved: a busy one is an error that names the holder (FP-281).
+// agentPortIsDefault reports whether the agent port is the default one, which a run may move away from when it is taken. On Android a port the person set (agent.port,
+// --agent-port) is not moved: a busy one is an error that names the holder (FP-281).
 func agentPortIsDefault(port int) bool { return port == probelink.DefaultPort() }
 
 // claimHostPort claims the host side of the adb forward for an Android device (device.ClaimAndroidHostPort) when the agent port is the default, and says so when it

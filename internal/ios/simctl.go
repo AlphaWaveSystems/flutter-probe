@@ -342,8 +342,9 @@ func (s *SimCtl) ReadAgentPort(ctx context.Context, udid string, bundleID ...str
 }
 
 // agentPortFreshness is how long before its token an agent's port file may have been written and still be of the same launch. The agent writes the port first and the
-// token right after (writeSimulatorFiles), so the two differ by milliseconds; a port file older than that beside a newer token is left by an earlier launch or an older
-// agent that writes no port, and is not followed.
+// token right after (writeSimulatorFiles), so the two differ by milliseconds; a port file older than that beside a newer token (an older agent rewrites the token and
+// leaves the port file), or newer than the token, does not match it and is not followed. The check does not prove the pair is from this launch: a pair left by an earlier
+// launch has equal ages and is still read.
 const agentPortFreshness = 10 * time.Second
 
 // freshAgentPort reads the port file beside the token file tokenPath and returns its port, or 0 when it is not there, is no port, or was not written by the launch

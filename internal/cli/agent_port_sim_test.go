@@ -77,7 +77,7 @@ func TestAndroidPortRuleIsUnchanged(t *testing.T) {
 
 // The decision whether the port was "set" comes from the value, not from the flag having been written: 0 is not a port. The MCP port argument reaches the CLI as
 // "--agent-port N" in the flags of the probe test it runs (mergePortArg in internal/mcp; a 0 or invalid port argument is refused there before anything runs).
-func TestAgentPortIsSet(t *testing.T) {
+func TestAgentPortFromFlags(t *testing.T) {
 	cases := []struct {
 		name      string
 		flags     []string
@@ -101,12 +101,8 @@ func TestAgentPortIsSet(t *testing.T) {
 			if err := cmd.ParseFlags(tc.flags); err != nil {
 				t.Fatal(err)
 			}
-			p, _ := cmd.Flags().GetInt("port")
-			if p == 0 {
-				p, _ = cmd.Flags().GetInt("agent-port")
-			}
-			if got := agentPortIsSet(p, tc.configSet); got != tc.want {
-				t.Errorf("agentPortIsSet = %v, want %v", got, tc.want)
+			if _, got := agentPortFromFlags(cmd, tc.configSet); got != tc.want {
+				t.Errorf("explicit = %v, want %v", got, tc.want)
 			}
 		})
 	}
