@@ -741,7 +741,7 @@ store-webview-step = "store" , fillers , "text" , fillers , [ "of" ] , fillers ,
 store-text-step    = "store" , fillers , "text" , "of" , fillers , selector , [ fillers ] , "as" , fillers , ( WORD | STRING ) ;   (* reads the text of a widget of the app (FP-170) into a variable; `as <name>` ends the step; a name the parser manages (`clipboard`, `response...`) is an error; needs an agent that reports `read_text` *)
 ```
 
-These steps reach content inside an app's WebView (Android). The kind of the operand comes from the
+These steps reach content inside an app's WebView (Android and iOS). The kind of the operand comes from the
 syntax: a quoted string is **text**, `css:"..."` is a **CSS selector**, so a text such as `#1 Item` or
 `.5 off` is text. `in webview` is recognised only when the bare word `webview` follows `in`; with a
 quoted container (`tap "Item" in "List"`) the line is an ordinary `tap-step`. The optional quoted page
@@ -753,8 +753,8 @@ the line except a trailing `within N seconds`, which wraps the step like any oth
 backslash, `\n` and `\t` a new line and a tab, and any other `\x` is the character `x` (so `\:` is `:`; a CSS
 id such as `#a\:b` is written `"#a\\:b"`); a raw new line inside a string is a parse error. A text that
 starts with `css:` stays text when it is quoted (`tap "css:x" in webview`). On Android the runner runs
-these steps in the app's own WebView (the app must have WebView debugging on); on iOS they fail with a
-message that says so, and in a cloud run they are skipped like the other device-only steps.
+these steps in the app's own WebView (the app must have WebView debugging on); on iOS it runs them through the app's agent
+(a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet); an older agent is refused with a message that names it), and in a cloud run they are skipped like the other device-only steps.
 
 ```probe
 test "webview steps"
@@ -1675,7 +1675,7 @@ run around every test; `on failure` runs after a failed test.
 **Examples.** `with examples` repeats the preceding test once per row; `"<column>"` placeholders in the
 body are replaced by that row's cells. Row width is not validated against the header.
 
-**Platform notes.** Native UI steps (`tap native`, `type native`, `see native`) and the WebView steps (`in webview`) are Android only.
+**Platform notes.** Native UI steps (`tap native`, `type native`, `see native`) are Android only. The WebView steps (`in webview`) run on Android and on iOS (on iOS through the app's agent; run on a simulator, not yet on a physical iPhone).
 Location, travel, media, biometric and permission steps apply to simulators and emulators.
 
 ## Where the docs and the parser disagree

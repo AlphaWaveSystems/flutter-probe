@@ -338,9 +338,9 @@ see native "IMG_0001.jpg"
 type native "wifi" into "Search settings"
 ```
 
-### WebView content (Android)
+### WebView content (Android and iOS)
 
-Act on the page inside an app's WebView (the app needs WebView debugging on):
+Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet), run so far on a simulator only):
 
 ```
 tap "Contact support" in webview

@@ -279,10 +279,13 @@ deep-link step if the app might not be running. Android has no such caveat.
 
 ## WebView content
 
-The `in webview` steps (`tap "..." in webview`, `type ... in webview`, `see`, `don't see`, `wait until ... appears in webview`)
-are **Android-only today**. A `WKWebView` is reached through Safari's Web Inspector protocol, not CDP, and nothing in probe
-speaks it yet: on iOS these steps fail with a message that says so, and nothing is tapped or typed. See the repo's
-[`docs/proposals/webview-content-automation.md`](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/proposals/webview-content-automation.md) for what is known.
+The `in webview` steps (`tap "..." in webview`, `type ... in webview`, `see`, `don't see`, `wait until ... appears in webview` and `store text of css:"..." in webview as name`) run on iOS **through the app's agent**. A `WKWebView` has no debugging socket the CLI can use, so the agent runs probe's fixed lookup, click and insertion in the page itself, through the controller of the `webview_flutter` `WebViewWidget` on screen.
+
+What it needs: a Flutter app with a `webview_flutter` WebView, and a `probe_agent` that reports the capability `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet) (an older agent is refused before anything is sent, with a message that names the agent to update). Nothing has to be switched on in the app. A native iOS app with a `WKWebView` and no agent cannot be driven.
+
+What to know: a `tap` is a click dispatched by script, not a touch, so a page that reacts only to trusted events does not react; the agent reads the controller through internals of `webview_flutter` and was tested with `webview_flutter` 4.14.1 and `webview_flutter_wkwebview` 3.26.2 only; a password field's value is never read.
+
+What was run: the six tests of `native-test-apps/flutter-webview/probe-tests/webview.probe` and its 9 negative variants on an iPhone 17 simulator (iOS 26.5, Flutter 3.50.2, debug build). Not run: a physical iPhone, profile and release builds, iOS before 26.5, real touches, `flutter_inappwebview`. See [WebView content](/probescript/syntax/#webview-content-android-and-ios) for the steps and [the compatibility matrix](https://github.com/AlphaWaveSystems/flutter-probe/blob/main/docs/compat/MATRIX.md) for what was measured.
 
 ## Native UI Automation
 
