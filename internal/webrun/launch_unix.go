@@ -1,0 +1,254 @@
+//go:build !windows
+
+package webrun
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// profilePrefix names the temporary profile directories made here; removeProfile refuses any other name.
+const profilePrefix = "probe-web-chrome-"
+
+// Browser is a headless Chrome this process started, with its own temporary profile. It is reached over --remote-debugging-pipe, not over a debugging
+// port: a port on loopback lets any local process attach and read the page (its token included); a pipe belongs to this process alone. Close ends exactly
+// this Chrome (its own process group) and removes exactly this profile directory.
+type Browser struct {
+	cmd      *exec.Cmd
+	profile  string
+	tmp      string         // the temporary directory the profile was made in (os.TempDir() at Launch): the only parent removeProfile accepts
+	killGrp  func(pgid int) // ends a process group; a test replaces it to see when it is called
+	toChrome io.WriteCloser
+	replies  chan pipeReply
+	exited   chan struct{}
+
+	mu     sync.Mutex
+	nextID int
+	closed bool
+}
+
+type pipeReply struct {
+	ID     int             `json:"id"`
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// chromeArgs are the command-line flags. The page address is never among them: it carries the session token, and a command line is readable by every
+// local user.
+func chromeArgs(profile string) []string {
+	return []string{
+		"--headless=new",
+		"--user-data-dir=" + profile,
+		"--remote-debugging-pipe",
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-extensions",
+		"--disable-background-networking",
+		"--disable-sync",
+		"--disable-component-update",
+		"--mute-audio",
+		"about:blank",
+	}
+}
+
+// Launch starts a headless Chrome from chromePath with a new temporary profile. Call Close to end it.
+func Launch(chromePath string) (*Browser, error) {
+	// absolute, so that a relative TMPDIR still gives an absolute profile path (removeProfile refuses relative ones) and the profile does not depend on the working directory later
+	tmp, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return nil, fmt.Errorf("webrun: temporary directory: %w", err)
+	}
+	profile, err := os.MkdirTemp(tmp, profilePrefix)
+	if err != nil {
+		return nil, fmt.Errorf("webrun: temporary profile: %w", err)
+	}
+	b := &Browser{profile: profile, tmp: tmp, replies: make(chan pipeReply, 16), exited: make(chan struct{}), killGrp: killGroup}
+
+	// fd 3 of the child is what Chrome reads, fd 4 is what it writes
+	childRead, toChrome, err := os.Pipe()
+	if err != nil {
+		_ = b.removeProfile()
+		return nil, err
+	}
+	fromChrome, childWrite, err := os.Pipe()
+	if err != nil {
+		childRead.Close()
+		toChrome.Close()
+		_ = b.removeProfile()
+		return nil, err
+	}
+	cmd := exec.Command(chromePath, chromeArgs(profile)...)
+	cmd.ExtraFiles = []*os.File{childRead, childWrite}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		for _, f := range []*os.File{childRead, toChrome, fromChrome, childWrite} {
+			f.Close()
+		}
+		_ = b.removeProfile()
+		return nil, fmt.Errorf("webrun: start Chrome: %w", err)
+	}
+	childRead.Close()
+	childWrite.Close()
+	b.cmd = cmd
+	b.toChrome = toChrome
+
+	go func() { _ = cmd.Wait(); close(b.exited) }()
+	go b.readReplies(fromChrome)
+	return b, nil
+}
+
+// readReplies reads the NUL-terminated JSON messages Chrome writes and keeps the answers (events are dropped).
+func (b *Browser) readReplies(r io.ReadCloser) {
+	defer r.Close()
+	defer close(b.replies)
+	br := bufio.NewReader(r)
+	for {
+		msg, err := br.ReadBytes(0)
+		if len(msg) > 1 {
+			var rep pipeReply
+			if json.Unmarshal(msg[:len(msg)-1], &rep) == nil && rep.ID != 0 {
+				select {
+				case b.replies <- rep:
+				case <-b.exited:
+					return
+				}
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (b *Browser) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	b.mu.Lock()
+	b.nextID++
+	id := b.nextID
+	b.mu.Unlock()
+	msg, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := b.toChrome.Write(append(msg, 0)); err != nil {
+		return nil, fmt.Errorf("webrun: write to Chrome: %w", err)
+	}
+	for {
+		select {
+		case rep, ok := <-b.replies:
+			if !ok {
+				return nil, errors.New("webrun: Chrome closed its debugging pipe")
+			}
+			if rep.ID != id {
+				continue
+			}
+			if rep.Error != nil {
+				return nil, fmt.Errorf("webrun: Chrome refused %s: %s", method, rep.Error.Message)
+			}
+			return rep.Result, nil
+		case <-b.exited:
+			return nil, errors.New("webrun: Chrome exited")
+		case <-ctx.Done():
+			return nil, fmt.Errorf("webrun: %s: %w", method, ctx.Err())
+		}
+	}
+}
+
+// Navigate opens pageURL in a new tab, over the pipe. The URL (it holds the session token) is never in an error message.
+func (b *Browser) Navigate(ctx context.Context, pageURL string) error {
+	if _, err := b.call(ctx, "Target.createTarget", map[string]any{"url": pageURL}); err != nil {
+		return redact(err, pageURL)
+	}
+	return nil
+}
+
+func redact(err error, secret string) error {
+	if secret == "" || !strings.Contains(err.Error(), secret) {
+		return err
+	}
+	return errors.New(strings.ReplaceAll(err.Error(), secret, "***"))
+}
+
+// Close ends this Chrome and removes its profile directory. It asks Chrome to close, waits briefly, then kills the process group this package created. It
+// touches no other process and no other directory. Safe to call more than once.
+func (b *Browser) Close() error {
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return nil
+	}
+	b.closed = true
+	b.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, _ = b.call(ctx, "Browser.close", map[string]any{})
+	select {
+	case <-b.exited:
+		// Chrome ended by itself. The group is NOT signalled now: the leader has been reaped, so its pid (the group id) may already belong to another
+		// process. Nothing here shows that Chrome ended its helpers on a clean exit; any that are left are not ended by this package.
+	case <-time.After(2 * time.Second):
+		// Chrome hung. While exited is open the leader has not been reaped, so the group id is still ours: end the group (the helpers go with it). The check
+		// below narrows the window but is not atomic with the kill: the goroutine that reaps the leader can run between them. A group that is not ours could
+		// only be hit if the pid were reused as a group leader in that gap, which is very unlikely.
+		select {
+		case <-b.exited: // it ended between the timer and here: the leader is gone, signal nothing
+		default:
+			b.killGrp(b.cmd.Process.Pid)
+			<-b.exited
+		}
+	}
+	b.toChrome.Close()
+	return b.removeProfile()
+}
+
+// Pid is the process id of the Chrome started here.
+func (b *Browser) Pid() int { return b.cmd.Process.Pid }
+
+// ProfileDir is the temporary profile directory this Browser created.
+func (b *Browser) ProfileDir() string { return b.profile }
+
+// Done is closed when the Chrome process has exited, whoever ended it.
+func (b *Browser) Done() <-chan struct{} { return b.exited }
+
+func (b *Browser) removeProfile() error {
+	if err := checkProfilePath(b.profile, b.tmp); err != nil {
+		return err
+	}
+	return os.RemoveAll(b.profile)
+}
+
+// killGroup ends the process group pgid. Only Close calls it, with the pid of the Chrome it started (Setpgid made that pid the group id).
+func killGroup(pgid int) { _ = syscall.Kill(-pgid, syscall.SIGKILL) }
+
+// checkProfilePath says whether p is a directory Launch made, and so one removeProfile may delete: a direct child of tmp (the temporary directory
+// Launch used) named with profilePrefix. It only reads (Lstat) and never deletes, so a test can hand it any path, "/" and the home folder included.
+// Refused: empty, relative or unclean paths, a parent other than tmp (this also refuses "/", the home folder and the parent of tmp), a final name
+// that does not start with profilePrefix, a symlink (even one named like a profile that points elsewhere) and anything that is not a directory.
+// A path that does not exist passes: there is then nothing to remove.
+func checkProfilePath(p, tmp string) error {
+	errUnexpected := errors.New("webrun: refusing to remove an unexpected profile path")
+	if p == "" || tmp == "" || !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) != tmp || !strings.HasPrefix(filepath.Base(p), profilePrefix) {
+		return errUnexpected
+	}
+	fi, err := os.Lstat(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return errUnexpected
+	}
+	return nil
+}
