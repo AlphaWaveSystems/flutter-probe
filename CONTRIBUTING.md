@@ -136,3 +136,7 @@ that decision.
 ## Questions?
 
 If you are unsure about anything, open an issue to discuss before starting work. We are happy to help guide contributions.
+
+## Keeping the MCP up to date
+
+The MCP must stay in step with the CLI: `go test ./internal/cli -run MCP` (the parity test in `internal/cli/mcp_parity_test.go`) fails when a CLI flag, a CLI command or a ProbeScript statement keyword is not reachable through, or named in, the MCP. Fix it by adding a tool argument or a line in the tool description (then run `UPDATE_MCP_DOCS=1 go test ./internal/mcp -run TestGeneratedToolTablesUpToDate` and refresh `internal/mcp/testdata/cli_invocations.golden`), or by listing the item with a one-line reason in the test's exclusion tables.

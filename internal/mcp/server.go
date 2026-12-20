@@ -267,6 +267,10 @@ Supports the full ProbeScript syntax:
                      (needs Xcode) and Android emulators/devices only. On iOS the app's
                      share sheet (activity sheet) is detected too when project.app is set:
                      see system dialog "Share sheet", tap "Copy", dismiss system dialog.
+  Other steps:     go back (system back; no arguments) | pause (a 1-second pause) | drag "Item" "Target" (drag one widget onto another) |
+                     allow permission "camera" / deny permission "camera" | grant all permissions | unset permission "camera" (back to not asked) |
+                     enroll biometric, then biometric match (or biometric no match) to answer a fingerprint or face prompt | deliver signal "name" "true" (resolves a pending awaitSignal(name) call in the app; the value defaults to "true") |
+                     verify external browser opened "https://example.com" (a link the app handed to the browser). The exact forms are in cheat_sheet.
   Devices:         start_device names every simulator it boots (name arg; created when
                      missing); results carry the device name and id.
   Syntax:          cheat_sheet returns every ProbeScript step form with an example (generated
@@ -499,13 +503,20 @@ Key flags for the flags parameter:
   --retry-failed N            re-run a failing test up to N extra times
   --ai-heal                   optional: add an advisory selector_proposal to each selector step that ran into its timeout in the JSON report
                                (needs ai: in probe.yaml; not applied, not verified; the step stays failed)
+  --test-timeout 5m           wall-clock limit per test attempt (also defaults.test_timeout): a test that runs past it fails with "test exceeded <limit>" and the run goes on; 0 turns it off
+  --fail-on-warning           treat agent warnings (a tap that did nothing, press enter with no focus, go back at the root) as step failures
+  --clear-data-before-each-test  wipe the app's data and relaunch before every test (also defaults.clear_data_before_each_test); the CLI asks the person once per run, and this tool cannot answer for them (there is no --yes here), so set it in probe.yaml with the person's consent
+  --visual-threshold 0.5      max allowed pixel difference in percent for compare screenshot (default 0.5); --visual-pixel-delta 8 is the per-pixel colour distance, 0 to 255 (default 8)
+  --perf-history FILE         append this run's measurements to this JSON-lines file for the perf_trend tool (default <reports>/perf-history.jsonl); --no-perf-history records nothing
+  --no-video                  turn video recording off for this run (overrides probe.yaml)
+  --ai-triage                 after the run, ask the ai: model of probe.yaml to explain failures (advisory; never changes the results or the exit code)
   --analyze                   optional, opt in: after each test that passes, the vision model of probe.yaml's ai: block reviews its final screen for spelling, layout and UI defects and an HTML report is written (reports/analysis.html, or --analyze-report FILE; read the file, it is not returned as text). Needs ai: (provider: local keeps screenshots on the machine; BYOK sends them to that vendor only); ai.redact regions are blacked out before sending. --analyze-steps also reviews the screen after every step (at most 20 screens per test). Advisory: never changes results or the exit code
   --disable-animations       set timeDilation to 0.001 so Flutter animations end within a frame
   --redact-screenshots        the take screenshot step saves its picture with the ai.redact regions of probe.yaml blacked out (the Flutter surface only; --screenshot-source device is refused with rules; a rule that cannot be applied fails the step and saves no picture). The take_screenshot tool sets it itself when rules are set
   --screenshot-source auto|device|app  what screenshots show (the take screenshot step, the failure frame, the HTML report): auto (default) is the device's whole screen on a local simulator or emulator, so the keyboard and system dialogs are in the picture, and the Flutter surface elsewhere; device asks for the device's whole screen wherever a tool can take it; app is the Flutter surface only. A compare screenshot baseline keeps the kind it was recorded from (a baseline without a .meta.json is the surface); asking for the other kind fails and says to delete the baseline. The JSON result has a frames list that says where each picture came from
   --close-keyboard-before-action  close the on-screen keyboard first when the target of a tap, long press, double tap or type into lies under it (without it that step fails with "is under the on-screen keyboard"; a script can also say close keyboard before the step)
   --video                     record device screen during the run
-  --web-dir DIR               a Flutter WEB run: serve the profile build in DIR (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn) on 127.0.0.1 and run the tests in a headless Google Chrome; no device is used (also the web_dir parameter, or web.dir in probe.yaml). Chrome is found for you (macOS, Linux, Windows install places); name one with --chrome PATH, the chrome_path parameter, PROBE_CHROME or web.chrome_path. Nothing is downloaded. The page is 1280x800 by default (--window-size WxH, the window_size parameter or web.window_size); take screenshot and the picture on a failure work in a web run and are taken by the browser (compare screenshot and "of <selector>" are not available yet). The report records the exact browser build in a "browser" field. Not combinable with --device, --devices, --parallel, --shard-split, --shard-all, --locale, --locales, a cloud provider, composite devices, --video, --record, --redact-screenshots, --screenshot-source, --port, --agent-port, --driver-port, --host, --token, --app-path, --grant, --no-grant-on-clear, --dial-timeout, --token-timeout, --reconnect-delay, --adb, --flutter, the --relay* flags and --cloud-url, --video-resolution, --video-framerate, --cloud-app, --cloud-device, --cloud-key, --cloud-secret (when given), video recording, and any upload of the report or results. Web: screenshots are not available yet, and set_next_token is an error
+  --web-dir DIR               a Flutter WEB run: serve the profile build in DIR (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn) on 127.0.0.1 and run the tests in a headless Google Chrome; no device is used (also the web_dir parameter, or web.dir in probe.yaml). Chrome is found for you (macOS, Linux, Windows install places); name one with --chrome PATH, the chrome_path parameter, PROBE_CHROME or web.chrome_path. Nothing is downloaded. The page is 1280x800 by default (--window-size WxH, the window_size parameter or web.window_size); take screenshot and the picture on a failure work in a web run and are taken by the browser (compare screenshot and "of <selector>" are not available yet). The report file (--format json -o FILE, or the JSON report get_report reads) records the exact browser build in a "browser" field; the result text of this tool does not. Not combinable with --device, --devices, --parallel, --shard-split, --shard-all, --locale, --locales, a cloud provider, composite devices, --video, --record, --redact-screenshots, --screenshot-source, --port, --agent-port, --driver-port, --host, --token, --app-path, --grant, --no-grant-on-clear, --dial-timeout, --token-timeout, --reconnect-delay, --adb, --flutter, the --relay* flags and --cloud-url, --video-resolution, --video-framerate, --cloud-app, --cloud-device, --cloud-key, --cloud-secret (when given), video recording, and any upload of the report or results.
   --stream                    emit one ndjson line per test as it completes (requires --format json)
 
 For composite multi-device tests use the composite_devices parameter.
@@ -524,7 +535,7 @@ This call blocks until the run ends. For multi-device runs (--parallel, composit
 		Name: "start_tests",
 		Description: `Start FlutterProbe tests in the background and return a job_id immediately, instead of blocking like run_tests. Use it for multi-device runs (--parallel, composite_devices, several devices), large suites, --retry-failed, or anything that may outlast your tool timeout: a blocking call that times out is reported as failed even though the run continues.
 
-Takes the same arguments as run_tests (see its description for the flags), including the rule that a multi-device run refuses to clear app data unless the person's own settings allow it: there is no yes option here. Then poll test_status (state, elapsed time, the last lines of output), call test_result once the state is passed, failed or cancelled, and call cancel_tests to stop a run. Jobs live in this server process: they are killed when it exits and forgotten if it restarts.`,
+Takes the same arguments as run_tests (see its description for the flags, among them --web-dir for a Flutter web run: the web_dir, chrome_path and window_size parameters work here too), including the rule that a multi-device run refuses to clear app data unless the person's own settings allow it: there is no yes option here. Then poll test_status (state, elapsed time, the last lines of output), call test_result once the state is passed, failed or cancelled, and call cancel_tests to stop a run. Jobs live in this server process: they are killed when it exits and forgotten if it restarts.`,
 		InputSchema: mcpSchema{
 			Type:       "object",
 			Properties: testRunProps,
@@ -603,7 +614,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "take_screenshot",
-		Description: "Capture the current screen of the running Flutter app and return the image. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned). With ai.redact rules in probe.yaml the picture is redacted before it is returned: it is the Flutter surface only (source device is refused, with the reason), with the widgets of the rules blacked out; if a rule cannot be applied no picture is returned and the answer says why. The capture run reads probe.yaml only: rules, or a file that cannot be read, only in a probe.<platform>.yaml of the folder mean no picture. Without rules in any config file nothing changes.",
+		Description: "Capture the current screen of the running Flutter app on a device and return the image. This tool has no web route: a picture of a Flutter web page is taken inside a web run, with run_tests web_dir and a take screenshot step (the browser takes it). On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned). With ai.redact rules in probe.yaml the picture is redacted before it is returned: it is the Flutter surface only (source device is refused, with the reason), with the widgets of the rules blacked out; if a rule cannot be applied no picture is returned and the answer says why. The capture run reads probe.yaml only: rules, or a file that cannot be read, only in a probe.<platform>.yaml of the folder mean no picture. Without rules in any config file nothing changes.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -647,6 +658,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 				"baseline":  {Type: "string", Description: "The reference baseline file"},
 				"candidate": {Type: "string", Description: "The baseline file to check against it"},
 				"tolerance": {Type: "string", Description: "Percent a number may exceed the reference by (default 20)"},
+				"metrics":   {Type: "string", Description: "Metrics to compare, comma separated, or all (default: memory,cpu,slow_frames,frame_time,data)"},
 			},
 		},
 	},
@@ -658,6 +670,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 			Required: []string{"prompt"},
 			Properties: map[string]mcpProp{
 				"prompt": {Type: "string", Description: "Natural language description of the test to generate"},
+				"model":  {Type: "string", Description: "Claude model name when the Anthropic key is used (default: the CLI's own default); ignored with an ai: block that names another provider"},
 				"output": {Type: "string", Description: "Output file path (default: tests/<generated_name>.probe)"},
 			},
 		},
@@ -738,6 +751,7 @@ Typing into system fields is intentionally not available here so secrets never p
 			Required: []string{"action"},
 			Properties: map[string]mcpProp{
 				"action": {Type: "string", Description: "list | see | tap | dismiss | wait | sign-in-sandbox"},
+				"app":    {Type: "string", Description: "Bundle id of the app under test, whose share sheet is also detected on iOS (default: project.app from probe.yaml)"},
 				"button": {Type: "string", Description: "Button label for tap, e.g. Allow"},
 				"title":  {Type: "string", Description: "Only match a dialog whose text contains this"},
 				"gone":   {Type: "string", Description: "For wait: \"true\" waits for the dialog to disappear"},
@@ -751,9 +765,10 @@ Typing into system fields is intentionally not available here so secrets never p
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"output":  {Type: "string", Description: "Output .probe file path (default: tests/recorded.probe)"},
-				"device":  {Type: "string", Description: "Target device id (default: first available)"},
-				"timeout": {Type: "string", Description: "Max recording duration as a Go duration (default: 30s)"},
+				"output":      {Type: "string", Description: "Output .probe file path (default: tests/recorded.probe)"},
+				"device":      {Type: "string", Description: "Target device id (default: first available)"},
+				"timeout":     {Type: "string", Description: "Max recording duration as a Go duration (default: 30s)"},
+				"keep_pauses": {Type: "string", Description: "\"true\" writes the idle gaps between your actions as wait N seconds (default: a pause writes nothing, or wait until \"X\" appears before a tap on X); same as defaults.record_keep_pauses in probe.yaml"},
 			},
 		},
 	},
@@ -936,9 +951,12 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 		if args["tolerance"] != "" {
 			cmdArgs = append(cmdArgs, "--tolerance", args["tolerance"])
 		}
+		if args["metrics"] != "" {
+			cmdArgs = append(cmdArgs, "--metrics", args["metrics"])
+		}
 		return s.runProbeArgs(req.ID, cmdArgs...)
 	case "generate_test":
-		return s.generateTest(req.ID, args["prompt"], args["output"])
+		return s.generateTest(req.ID, args["prompt"], args["output"], args["model"])
 	case "init_project":
 		return s.initProject(req.ID)
 	case "doctor":
@@ -956,7 +974,7 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "system_dialog":
 		return s.systemDialog(req.ID, args)
 	case "record":
-		return s.record(req.ID, args["output"], args["device"], args["timeout"])
+		return s.record(req.ID, args["output"], args["device"], args["timeout"], args["keep_pauses"] == "true")
 	default:
 		return errResp(req.ID, -32602, "Unknown tool: "+params.Name)
 	}
@@ -1282,13 +1300,16 @@ func (s *Server) getReport(id any, path string) *mcpResponse {
 	}}
 }
 
-func (s *Server) generateTest(id any, prompt, output string) *mcpResponse {
+func (s *Server) generateTest(id any, prompt, output, model string) *mcpResponse {
 	if prompt == "" {
 		return errResp(id, -32602, "prompt is required")
 	}
 	cmdArgs := []string{"generate", "prompt", "--prompt", prompt}
 	if output != "" {
 		cmdArgs = append(cmdArgs, "--output", output)
+	}
+	if model != "" {
+		cmdArgs = append(cmdArgs, "--model", model)
 	}
 	cmd := s.command(cmdArgs...)
 	cmd.Env = os.Environ()
@@ -1509,8 +1530,11 @@ func (s *Server) systemDialog(id any, args map[string]string) *mcpResponse {
 	default:
 		return errResp(id, -32602, "unknown action "+strconv.Quote(action)+": use list, see, tap, dismiss, wait or sign-in-sandbox")
 	}
-	if args["title"] != "" && action != "list" && action != "sign-in-sandbox" {
+	if args["title"] != "" {
 		cmdArgs = append(cmdArgs, "--title", args["title"])
+	}
+	if args["app"] != "" {
+		cmdArgs = append(cmdArgs, "--app", args["app"])
 	}
 	if args["device"] != "" {
 		cmdArgs = append(cmdArgs, "--device", args["device"])
@@ -1556,7 +1580,7 @@ func (s *Server) triageFailure(id any, input, output string) *mcpResponse {
 	}}
 }
 
-func (s *Server) record(id any, output, deviceID, timeout string) *mcpResponse {
+func (s *Server) record(id any, output, deviceID, timeout string, keepPauses bool) *mcpResponse {
 	d := 30 * time.Second
 	if timeout != "" {
 		parsed, err := time.ParseDuration(timeout)
@@ -1571,6 +1595,9 @@ func (s *Server) record(id any, output, deviceID, timeout string) *mcpResponse {
 	cmdArgs := []string{"record", "--output", output}
 	if deviceID != "" {
 		cmdArgs = append(cmdArgs, "--device", deviceID)
+	}
+	if keepPauses {
+		cmdArgs = append(cmdArgs, "--keep-pauses")
 	}
 	ctx, cancel := context.WithTimeout(s.context(), d)
 	defer cancel()
