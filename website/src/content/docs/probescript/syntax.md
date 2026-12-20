@@ -643,7 +643,7 @@ ProbeScript run (it fails at connect with "agent token not found"). The Go tests
 
 **On iOS** the same six steps (`tap`, `type`, `see`, `don't see`, `wait until` and `store text`, each with `in webview`) run through the app's agent instead of a debugging socket: the agent runs probe's lookup, click and insertion in the page through the controller of the `webview_flutter` `WebViewWidget` on screen. What that needs and where it differs:
 
-- The app is a Flutter app with a `webview_flutter` WebView and `probe_agent`, and the agent reports the capability `webview_js` (an agent that does not is refused before anything is sent, with a message that names the agent to update). Nothing has to be turned on in the app: no inspectable flag, no debugging socket. A native iOS app with a `WKWebView` and no agent cannot be driven, as on Android.
+- The app is a Flutter app with a `webview_flutter` WebView and `probe_agent`, and the agent reports the capability `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet) (an agent that does not is refused before anything is sent, with a message that names the agent to update). Nothing has to be turned on in the app: no inspectable flag, no debugging socket. A native iOS app with a `WKWebView` and no agent cannot be driven, as on Android.
 - The agent reaches the controller through internals of `webview_flutter` (`widget.platform.params.controller`) and finds the widget by its **class name** `WebViewWidget`, so it was tested against `webview_flutter` 4.14.1 with `webview_flutter_wkwebview` 3.26.2 only; if an app's package is built differently, the step fails and says so.
 - A `tap` is a click dispatched by script at the element, not a touch: a page that reacts only to trusted events does not react. `type` inserts text at the caret of the focused element, as on Android.
 - A page's address (used when a step names the page by a part of it) has its user and password, query and fragment removed, so a part of an address that is in a query matches on Android and not on iOS. With several WebViews on screen a step must name one.
@@ -727,7 +727,7 @@ the other WebView steps, and `as name` ends the step.
   steps may print the resolved page text, for example in the line of a `type "<total>"` step or in an error that quotes a selector. Name a variable like a secret
   when the page text is one.
 - **Names.** The name may not be empty or one that another step manages (`clipboard`, `response`, `response.*`).
-- **Where it runs.** On a local device (Android, or iOS with an agent that reports `webview_js`), like the other WebView steps. In a cloud run the step is an error: a skipped read would leave the variable
+- **Where it runs.** On a local device (Android, or iOS with an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet)), like the other WebView steps. In a cloud run the step is an error: a skipped read would leave the variable
   unset and the test reading a placeholder.
 - A variable lives for the test, like every variable, and each step opens the page for itself.
 
@@ -736,7 +736,7 @@ the other WebView steps, and `as name` ends the step.
 - **On Android the app's WebView must have debugging on**: `WebView.setWebContentsDebuggingEnabled(true)` in the app (a debug or profile
   build usually has it; a release build with it off has nothing to reach, and the step says so). probe only ever uses the
   debugging socket of the app under test, over a loopback port it removes again after the step.
-- **Android and iOS, local devices.** On iOS the steps need an agent that reports `webview_js` (see above); in a cloud run (no adb, no local device) they are skipped like the other
+- **Android and iOS, local devices.** On iOS the steps need an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet) (see above); in a cloud run (no adb, no local device) they are skipped like the other
   device-only steps.
 - **Only the top document of a page is searched.** Content inside a shadow DOM or an iframe is not found.
 - **A field that cannot take typed text is refused, with the reason, and nothing is typed**: a disabled or read-only field, a

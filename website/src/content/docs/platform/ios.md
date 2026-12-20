@@ -281,7 +281,7 @@ deep-link step if the app might not be running. Android has no such caveat.
 
 The `in webview` steps (`tap "..." in webview`, `type ... in webview`, `see`, `don't see`, `wait until ... appears in webview` and `store text of css:"..." in webview as name`) run on iOS **through the app's agent**. A `WKWebView` has no debugging socket the CLI can use, so the agent runs probe's fixed lookup, click and insertion in the page itself, through the controller of the `webview_flutter` `WebViewWidget` on screen.
 
-What it needs: a Flutter app with a `webview_flutter` WebView, and a `probe_agent` that reports the capability `webview_js` (an older agent is refused before anything is sent, with a message that names the agent to update). Nothing has to be switched on in the app. A native iOS app with a `WKWebView` and no agent cannot be driven.
+What it needs: a Flutter app with a `webview_flutter` WebView, and a `probe_agent` that reports the capability `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet) (an older agent is refused before anything is sent, with a message that names the agent to update). Nothing has to be switched on in the app. A native iOS app with a `WKWebView` and no agent cannot be driven.
 
 What to know: a `tap` is a click dispatched by script, not a touch, so a page that reacts only to trusted events does not react; the agent reads the controller through internals of `webview_flutter` and was tested with `webview_flutter` 4.14.1 and `webview_flutter_wkwebview` 3.26.2 only; a password field's value is never read.
 
