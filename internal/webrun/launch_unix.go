@@ -65,7 +65,12 @@ func chromeArgs(profile string) []string {
 }
 
 // Launch starts a headless Chrome from chromePath with a new temporary profile. Call Close to end it.
-func Launch(chromePath string) (*Browser, error) {
+func Launch(chromePath string) (*Browser, error) { return LaunchWith(chromePath, nil) }
+
+// LaunchWith is Launch with a hook: onStarted (when not nil) is called, from the goroutine that called LaunchWith, as soon as the process runs and the
+// Browser can be closed, before LaunchWith returns. A caller that must end Chrome from another goroutine (a forced exit) registers the Browser there,
+// so Chrome is never running without being known to it. The only window left is between the fork/exec inside cmd.Start and the call.
+func LaunchWith(chromePath string, onStarted func(*Browser)) (*Browser, error) {
 	// absolute, so that a relative TMPDIR still gives an absolute profile path (removeProfile refuses relative ones) and the profile does not depend on the working directory later
 	tmp, err := filepath.Abs(os.TempDir())
 	if err != nil {
@@ -107,6 +112,9 @@ func Launch(chromePath string) (*Browser, error) {
 
 	go func() { _ = cmd.Wait(); close(b.exited) }()
 	go b.readReplies(fromChrome)
+	if onStarted != nil {
+		onStarted(b)
+	}
 	return b, nil
 }
 

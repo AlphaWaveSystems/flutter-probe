@@ -135,10 +135,13 @@ func newWebHarness(t *testing.T, connect bool) *webHarness {
 		version: func(context.Context, string) (webrun.ChromeVersion, error) {
 			return webrun.ParseChromeVersion("Google Chrome 159.0.8154.110"), nil
 		},
-		launch: func(string) (webBrowser, error) {
+		launch: func(_ string, onStarted func(webBrowser)) (webBrowser, error) {
 			h.mu.Lock()
 			h.launchs++
 			h.mu.Unlock()
+			if onStarted != nil {
+				onStarted(h.browser)
+			}
 			return h.browser, nil
 		},
 	}
@@ -287,9 +290,13 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 	for _, n := range []string{"web-dir", "chrome", "device", "devices", "locales", "locale", "cloud-provider"} {
 		f.String(n, "", "")
 	}
-	for _, n := range []string{"host", "token", "app-path", "pay", "cloud-token"} {
+	for _, n := range []string{"host", "token", "app-path", "pay", "cloud-token", "adb", "flutter", "relay-url", "relay-token", "relay-session-id", "cloud-app", "cloud-device", "cloud-key", "cloud-secret"} {
 		f.String(n, "", "")
 	}
+	for _, n := range []string{"dial-timeout", "token-timeout", "reconnect-delay"} {
+		f.Duration(n, 0, "")
+	}
+	f.Bool("relay", false, "")
 	f.StringSlice("grant", nil, "")
 	for _, n := range []string{"parallel", "video", "upload-report", "upload-local", "upload-dry-run", "record", "no-grant-on-clear"} {
 		f.Bool(n, false, "")
@@ -333,6 +340,19 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 		"upload-dry-run":    {"upload-dry-run": "true"},
 		"pay":               {"pay": "x402"},
 		"cloud-token":       {"cloud-token": "k"},
+		"dial-timeout":      {"dial-timeout": "5s"},
+		"token-timeout":     {"token-timeout": "5s"},
+		"reconnect-delay":   {"reconnect-delay": "1s"},
+		"adb":               {"adb": "/x/adb"},
+		"flutter":           {"flutter": "/x/flutter"},
+		"relay":             {"relay": "true"},
+		"relay-url":         {"relay-url": "wss://x"},
+		"relay-token":       {"relay-token": "t"},
+		"relay-session-id":  {"relay-session-id": "s"},
+		"cloud-app":         {"cloud-app": "a.apk"},
+		"cloud-device":      {"cloud-device": "d"},
+		"cloud-key":         {"cloud-key": "k"},
+		"cloud-secret":      {"cloud-secret": "s"},
 	} {
 		set["web-dir"] = "build/web"
 		err := refuseWebCombinations(flagsCmd(t, set), cfg, "build/web")
@@ -342,6 +362,19 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 		}
 	}
 	// the config can carry a device farm or composite devices too
+	vid := &config.Config{}
+	vid.Defaults.VideoEnabled = true
+	if err := refuseWebCombinations(flagsCmd(t, nil), vid, "build/web"); err == nil {
+		t.Error("defaults.video in probe.yaml was accepted with a web run")
+	}
+	// the same device settings from probe.yaml are general defaults: a web run ignores them
+	gen := &config.Config{}
+	gen.Agent.DialTimeout = 5 * time.Second
+	gen.Tools.ADB = "/x/adb"
+	gen.Tools.Flutter = "/x/flutter"
+	if err := refuseWebCombinations(flagsCmd(t, nil), gen, "build/web"); err != nil {
+		t.Errorf("general defaults from probe.yaml must not refuse a web run: %v", err)
+	}
 	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Cloud: config.CloudConfig{Provider: "browserstack"}}, "build/web"); err == nil {
 		t.Error("a cloud provider in probe.yaml was accepted with a web run")
 	}
@@ -424,6 +457,66 @@ func TestForcedExitDuringTheWaitClosesTheBrowser(t *testing.T) {
 	<-errc
 	if h.browser.closedCount() != 1 || h.server.closeCount() != 1 {
 		t.Errorf("after the run ended: browser closed %d, server %d (want 1 and 1: the stop runs once)", h.browser.closedCount(), h.server.closeCount())
+	}
+	setForcedExitCleanup(nil)
+}
+
+// Chrome is running but launch has not returned (the second signal arrives in that gap): the stop registered by the launch hook ends it. A launch
+// that only hands the browser back at its end would leave it running.
+func TestForcedExitDuringLaunchClosesTheBrowser(t *testing.T) {
+	setForcedExitCleanup(nil)
+	h := newWebHarness(t, false)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	h.st.launch = func(_ string, onStarted func(webBrowser)) (webBrowser, error) {
+		onStarted(h.browser) // the process runs; launch has not returned yet
+		close(started)
+		<-release
+		return h.browser, nil
+	}
+	runCtx, stopRun := context.WithCancel(context.Background())
+	defer stopRun()
+	errc := make(chan error, 1)
+	go func() {
+		_, err := startWebSession(runCtx, h.st, buildDir(t), "", "", time.Minute, &bytes.Buffer{})
+		errc <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the launch never started")
+	}
+	runForcedExitCleanup() // the second signal, while launch is still blocked
+	if got := h.browser.closedCount(); got != 1 {
+		t.Fatalf("the browser was closed %d times by the forced exit during the launch, want 1", got)
+	}
+	close(release)
+	stopRun() // in a real run the process exits after the signal handler; here the run is ended by hand
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	select {
+	case <-errc:
+	case <-ctx.Done():
+		t.Fatal("startWebSession did not return after the forced exit")
+	}
+	if h.browser.closedCount() != 1 {
+		t.Errorf("browser closed %d times, want 1", h.browser.closedCount())
+	}
+	setForcedExitCleanup(nil)
+}
+
+// The hook registered after the stop ran closes the browser at once.
+func TestLaunchHookAfterTheStopClosesAtOnce(t *testing.T) {
+	setForcedExitCleanup(nil)
+	h := newWebHarness(t, false)
+	h.st.launch = func(_ string, onStarted func(webBrowser)) (webBrowser, error) {
+		runForcedExitCleanup() // the stop runs before Chrome is known
+		onStarted(h.browser)   // so the hook must close it now
+		return h.browser, nil
+	}
+	_, _ = startWebSession(context.Background(), h.st, buildDir(t), "", "", 2*time.Second, &bytes.Buffer{})
+	if got := h.browser.closedCount(); got != 1 {
+		t.Errorf("browser closed %d times, want 1", got)
 	}
 	setForcedExitCleanup(nil)
 }

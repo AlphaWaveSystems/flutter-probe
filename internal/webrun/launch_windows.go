@@ -15,6 +15,9 @@ func Launch(string) (*Browser, error) {
 	return nil, errors.New("web runs are not supported on Windows yet")
 }
 
+// LaunchWith always fails on Windows.
+func LaunchWith(string, func(*Browser)) (*Browser, error) { return Launch("") }
+
 func (b *Browser) Navigate(context.Context, string) error { return errors.New("not supported") }
 func (b *Browser) Close() error                           { return nil }
 func (b *Browser) Done() <-chan struct{}                  { return nil }

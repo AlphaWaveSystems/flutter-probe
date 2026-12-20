@@ -31,7 +31,7 @@ type webStack struct {
 	start   func(dir string) (webServer, error)
 	chrome  func(flagPath, cfgPath string) (path string, source webrun.ChromeSource, err error)
 	version func(ctx context.Context, chrome string) (webrun.ChromeVersion, error)
-	launch  func(chrome string) (webBrowser, error)
+	launch  func(chrome string, onStarted func(webBrowser)) (webBrowser, error) // onStarted is called as soon as Chrome runs, before launch returns
 }
 
 // webServer is the part of *webrun.Server the run uses.
@@ -54,8 +54,8 @@ func realWebStack() webStack {
 			return webrun.FindChrome(flagPath, cfgPath, webrun.DefaultChromeEnv())
 		},
 		version: webrun.GetChromeVersion,
-		launch: func(chrome string) (webBrowser, error) {
-			b, err := webrun.Launch(chrome)
+		launch: func(chrome string, onStarted func(webBrowser)) (webBrowser, error) {
+			b, err := webrun.LaunchWith(chrome, func(b *webrun.Browser) { onStarted(b) })
 			if err != nil {
 				return nil, err
 			}
@@ -122,8 +122,15 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 	if a, _ := flags.GetStringArray("composite-device"); len(a) > 0 || len(cfg.Composite.Devices) > 0 {
 		return no("composite devices")
 	}
-	if b, _ := flags.GetBool("video"); b {
-		return no("--video")
+	if b, _ := flags.GetBool("video"); b || cfg.Defaults.VideoEnabled {
+		return no("video recording (--video or defaults.video)")
+	}
+	// settings of the device and cloud paths: refused when given on the command line (the user meant them for this run); from probe.yaml they are general
+	// defaults for every platform and a web run ignores them
+	for _, n := range []string{"dial-timeout", "token-timeout", "reconnect-delay", "adb", "flutter", "relay", "relay-url", "relay-token", "relay-session-id", "cloud-app", "cloud-device", "cloud-key", "cloud-secret"} {
+		if f := flags.Lookup(n); f != nil && f.Changed {
+			return no("--" + n)
+		}
 	}
 	if b, _ := flags.GetBool("record"); b {
 		return no("--record (until web screenshots exist)")
@@ -221,11 +228,12 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 	}
 	statusInfo(w, "Browser: %s (headless, from %s)", ver, source)
 
-	b, err := st.launch(chrome)
+	// the stop for Chrome is registered by launch itself the moment the process runs, under the same lock as stopAll: a forced exit during the launch
+	// ends it, and if the stop already ran, add closes the browser at once
+	b, err := st.launch(chrome, func(b webBrowser) { add(func() { _ = b.Close() }) })
 	if err != nil {
 		return nil, fmt.Errorf("starting Chrome: %w", err)
 	}
-	add(func() { _ = b.Close() })
 
 	// the page address carries the session token: it goes to Chrome over the pipe and is never printed
 	if err := b.Navigate(ctx, srv.PageURL()); err != nil {
