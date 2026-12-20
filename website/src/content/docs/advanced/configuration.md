@@ -165,6 +165,15 @@ List of target devices:
 | `name` | string | Device display name |
 | `serial` | string | UDID (iOS) or serial (Android). Use `auto` for auto-detection |
 
+### web
+
+A Flutter web run (`probe test --web-dir`, see [Web](/platform/web/)). Both paths are read relative to the folder `probe` runs in; a flag or `PROBE_CHROME` wins.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `dir` | string | — | The folder of the profile web build (`flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn`, normally `build/web`). With it set, `probe test` is a web run unless a device option is given (that is refused). `--web-dir` for one run |
+| `chrome_path` | string | the installed Chrome | The Google Chrome to run. Order: `--chrome`, `PROBE_CHROME`, this key, then the usual install places. Nothing is downloaded |
+
 ### agent
 
 WebSocket connection settings:

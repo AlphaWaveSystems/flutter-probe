@@ -27,7 +27,7 @@ var propertyKey = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 var reservedProperties = map[string]bool{
 	"probe_version": true, "agent_version": true, "platform": true, "os_version": true, "app_id": true,
 	"app_version": true, "device_name": true, "device_class": true, "provider": true, "locale": true,
-	"run_label": true, "tags": true, "row": true, "device": true, "attempt": true, "attempts": true,
+	"run_label": true, "browser": true, "tags": true, "row": true, "device": true, "attempt": true, "attempts": true,
 }
 
 // Property is one run property of a report.

@@ -244,3 +244,23 @@ func TestHTMLReport_TagsAreMasked(t *testing.T) {
 		t.Fatalf("tag secret on the page, or the tag is gone")
 	}
 }
+
+// A web run shows the browser build next to the device, labelled as a browser (not as an OS version).
+func TestHTMLReport_Write_WithBrowser(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "report.html")
+	r := report.NewHTMLReport(outPath, "Web Test")
+	r.Metadata = &report.ReportMetadata{DeviceName: "Chrome (headless)", Platform: "web", Browser: "Chrome/159.0.8154.110"}
+	if err := r.Write([]runner.TestResult{{TestName: "t", Passed: true}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "Browser: Chrome/159.0.8154.110") {
+		t.Error("the browser build is not in the HTML report")
+	}
+	if strings.Contains(string(data), "OS: Chrome") {
+		t.Error("the browser is labelled as an OS")
+	}
+}

@@ -352,7 +352,7 @@ This table is generated from the server's own `tools/list`, so it always matches
 | `generate_test` | Use AI to generate a .probe test file from a natural language description. |
 | `init_project` | Initialize a new FlutterProbe project in the current working directory. |
 | `validate_project` | Check probe.yaml and the probe_version pin without connecting to a device or running tests. |
-| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS) and the visible devices; in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
+| `doctor` | Check that this project and this machine are ready for probe test: probe.yaml, the tests folder, the Flutter SDK, the platform tools (adb for Android, xcrun for iOS), the visible devices and, in a project with web.dir, web.chrome_path or PROBE_CHROME, the Google Chrome and the web build of a Flutter web run (the version is read with chrome --version, no browser starts); in a project that uses flutter_probe_annotation or flutter_probe_gen it also warns about missing build_runner setup, missing generated tests under tests/generated and a CI that does not run build_runner. |
 | `cheat_sheet` | Return the ProbeScript cheat sheet: the reserved words and a runnable example for every step form (tap, type, see, wait, swipe, scroll, system dialogs, recipes, hooks, composite tests and more). |
 | `update_status` | Report whether a newer stable FlutterProbe release exists than this server's version. |
 | `generate_report` | Generate a standalone, self-contained HTML test report (one file; a failed test's screenshots are inside it) from a JSON results file. |
@@ -440,10 +440,11 @@ The agent's text dump has no text values or bounds, so the compact tree has none
 
 ## `run_tests` flags
 
-The `run_tests` tool has named parameters for common options (`paths`, `include_tags`, `tag`, `exclude_tags`, `test_output_dir`, `device`, `composite_devices`) and a `flags` string for everything else. Key flags an agent should know:
+The `run_tests` tool has named parameters for common options (`paths`, `include_tags`, `tag`, `exclude_tags`, `test_output_dir`, `device`, `composite_devices`, `web_dir`, `chrome_path`) and a `flags` string for everything else. Key flags an agent should know:
 
 | Flag | What it does |
 |---|---|
+| `--web-dir DIR` | A Flutter **web** run: serve the profile build in `DIR` on `127.0.0.1` and run the tests in a headless Google Chrome; no device. The `web_dir` parameter is the same, and so is `web.dir` in `probe.yaml`. Chrome is found for you; `--chrome PATH` (the `chrome_path` parameter), `PROBE_CHROME` or `web.chrome_path` name one. Nothing is downloaded. The report's `browser` field holds the exact build. Not combinable with --device, --devices, --parallel, --shard-split, --shard-all, --locale, --locales, a cloud provider, composite devices, --video, --record, --port, --agent-port, --driver-port, --host, --token, --app-path, --grant, --no-grant-on-clear, --dial-timeout, --token-timeout, --reconnect-delay, --adb, --flutter, the --relay* flags and --cloud-url, --video-resolution, --video-framerate, --cloud-app, --cloud-device, --cloud-key, --cloud-secret (when given), video recording, and any upload of the report or results. Example: `run_tests` with `{"paths": "tests/web", "web_dir": "build/web"}`. See [Web](/platform/web/) |
 | `--timeout 60s` | Per-step timeout (default 30s) |
 | `include_tags` / `exclude_tags` (parameters) | Select tests by tag, comma-separated (OR), case and a leading `@` ignored: `include_tags: "smoke"`, `exclude_tags: "wip,slow"` runs the smoke tests that are not tagged wip or slow. `tag` is the older name of `include_tags`. A parameter replaces the matching `defaults.include_tags` / `defaults.exclude_tags` list of `probe.yaml` |
 | `--launch-timeout 3m` | Timeout for `restart the app`/`clear app data` specifically (default 120s) — raise this if those steps time out on an app with an expensive cold-launch path (e.g. Firebase App Check init) |

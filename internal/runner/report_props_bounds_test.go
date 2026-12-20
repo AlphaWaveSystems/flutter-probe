@@ -13,7 +13,7 @@ import (
 // Every name the reports write themselves is refused as a --property key, in any case.
 func TestEveryReservedKeyIsRefusedInAnyCase(t *testing.T) {
 	reserved := []string{"probe_version", "agent_version", "platform", "os_version", "app_id", "app_version", "device_name", "device_class",
-		"provider", "locale", "run_label", "tags", "row", "device", "attempt", "attempts"}
+		"provider", "locale", "run_label", "browser", "tags", "row", "device", "attempt", "attempts"}
 	for _, k := range reserved {
 		for _, form := range []string{k, strings.ToUpper(k), strings.ToUpper(k[:1]) + k[1:]} {
 			if _, err := runner.ParseProperties([]string{form + "=x"}); err == nil {

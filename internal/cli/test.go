@@ -185,6 +185,10 @@ func init() {
 	f.String("adb", "", "path to adb binary (overrides probe.yaml and PATH)")
 	f.String("flutter", "", "path to flutter binary (overrides probe.yaml and PATH)")
 
+	// Flutter web run
+	f.String("web-dir", "", "run the tests in a headless Chrome against this Flutter web build (flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn); the CLI serves it on 127.0.0.1 and no device is used (also web.dir in probe.yaml)")
+	f.String("chrome", "", "with --web-dir: the Google Chrome to run (overrides PROBE_CHROME, web.chrome_path in probe.yaml and the installed Chrome; nothing is downloaded)")
+
 	// Destructive operations
 	f.BoolP("yes", "y", false, "auto-confirm destructive operations (clear app data, permissions)")
 
@@ -315,6 +319,11 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err := checkProbeVersion(pinCfg, Version); err != nil {
 		return err
 	}
+	// A web run has one browser and no device: the options that mean a device, several devices or a farm are refused before anything starts.
+	webDir := webRunDir(cmd, pinCfg)
+	if err := refuseWebCombinations(cmd, pinCfg, webDir); err != nil {
+		return err
+	}
 	// A bad --property is refused before anything starts; the message never repeats the value.
 	if _, err := runPropertiesFromFlags(cmd); err != nil {
 		return UsageError{err}
@@ -351,6 +360,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		// this point the user has explicitly asked us to bail immediately.
 		<-sigCh
 		fmt.Fprintln(os.Stderr, "  ⚠  forced exit")
+		runForcedExitCleanup() // os.Exit skips the defers: a web run's browser and temporary profile are ended here
 		os.Exit(130)
 	}()
 
@@ -793,7 +803,28 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	var cloudSession *cloud.Session           // non-nil when using a cloud provider
 	var cloudProviderImpl cloud.CloudProvider // saved for artifact collection
 	var sessionStopped bool                   // prevents double-stop in defer
-	if !dryRun {
+	var webSess *webSession                   // non-nil on a web run (--web-dir): a browser instead of a device
+	if webDir != "" && !dryRun {
+		sess, err := startWebSession(ctx, realWebStack(), webDir, webChromeFlag(cmd), cfg.Web.ChromePath, cfg.Agent.LaunchTimeout, statusW)
+		if err != nil {
+			connectFailed = true
+			return fmt.Errorf("web run: %w", err)
+		}
+		webSess = sess
+		defer webSess.Close()
+		defer setForcedExitCleanup(nil) // startWebSession registered the stop at its first step
+		client = webSess.Client
+		handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
+		if err != nil {
+			return fmt.Errorf("agent handshake failed: %w", err)
+		}
+		announceRun(handshake.AgentVersion)
+		if warning != "" {
+			printAgentWarning(statusW, warning)
+		}
+		statusOK(statusW, "Connected to ProbeAgent in %s", webSess.Browser)
+	}
+	if !dryRun && webSess == nil {
 		if cloudProvider != "" {
 			// ── Cloud device farm path ──────────────────────────────────────
 			// Build credentials map from CLI flags and probe.yaml
@@ -1360,6 +1391,22 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		runMeta = meta
 		report.SetMetadata(meta)
+	} else if !dryRun && webSess != nil {
+		// Web run: the browser build stands where a device would; there is no device id or OS version.
+		cfgPath, _ := cmd.Flags().GetString("config")
+		if cfgPath == "" {
+			cfgPath = "probe.yaml"
+		}
+		runMeta = runner.RunMetadata{
+			ProbeVersion: Version,
+			DeviceName:   "Chrome (headless)",
+			Platform:     "web",
+			Browser:      webSess.Browser,
+			Provider:     "local",
+			AppID:        cfg.Project.App,
+			ConfigFile:   cfgPath,
+		}
+		report.SetMetadata(runMeta)
 	} else if !dryRun && cloudSession != nil {
 		// Cloud mode: metadata from cloud session info
 		detectedPlatform := cloud.DetectPlatform(cloudSession.DeviceName)
