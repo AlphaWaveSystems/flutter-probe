@@ -55,8 +55,8 @@ type doctorEnv struct {
 	lookPath func(file string) (string, error)
 	tests    func(dir string) ([]string, error)
 	devices  func(ctx context.Context, cfg *config.Config) ([]device.Device, error)
-	readFile func(path string) ([]byte, error)      // pubspec.yaml, .gitignore and CI files, relative to the project
-	glob     func(pattern string) ([]string, error) // CI files
+	readFile func(path string) ([]byte, error)                                // pubspec.yaml, .gitignore and CI files, relative to the project
+	glob     func(pattern string) ([]string, error)                           // CI files
 	chrome   func(ctx context.Context, cfgPath string) (webChromeInfo, error) // the web run's Chrome; nil skips the web checks
 	getenv   func(string) string
 }

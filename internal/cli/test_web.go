@@ -125,6 +125,34 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 	if b, _ := flags.GetBool("video"); b {
 		return no("--video")
 	}
+	if b, _ := flags.GetBool("record"); b {
+		return no("--record (until web screenshots exist)")
+	}
+	for _, n := range []string{"port", "agent-port", "driver-port"} {
+		if v, _ := flags.GetInt(n); v != 0 {
+			return no("--" + n)
+		}
+	}
+	for _, n := range []string{"host", "token", "app-path"} {
+		if v, _ := flags.GetString(n); v != "" {
+			return no("--" + n)
+		}
+	}
+	if g, _ := flags.GetStringSlice("grant"); len(g) > 0 {
+		return no("--grant")
+	}
+	if b, _ := flags.GetBool("no-grant-on-clear"); b {
+		return no("--no-grant-on-clear")
+	}
+	if b, _ := flags.GetBool("upload-dry-run"); b {
+		return no("--upload-dry-run")
+	}
+	if v, _ := flags.GetString("pay"); v != "" {
+		return no("--pay (an upload of the results)")
+	}
+	if v, _ := flags.GetString("cloud-token"); v != "" || cfg.Cloud.Token != "" {
+		return no("a cloud upload token (--cloud-token or cloud.token)")
+	}
 	if b, _ := flags.GetBool("upload-report"); b || cfg.Hosted.UploadReport {
 		return no("an upload of the report (--upload-report or hosted.upload_report)")
 	}
@@ -140,16 +168,43 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 	if err != nil {
 		return nil, fmt.Errorf("web build folder %q: %w", dir, err)
 	}
-	var stops []func()
+	// What to stop, in the order it was started. A forced exit (second Ctrl-C) runs the same stop from the signal handler while this function may
+	// still be starting things: the stops are guarded, run once, and a stop added after that ran is run at once.
+	var (
+		mu      sync.Mutex
+		stops   []func()
+		stopped bool
+	)
+	add := func(f func()) {
+		mu.Lock()
+		if stopped {
+			mu.Unlock()
+			f()
+			return
+		}
+		stops = append(stops, f)
+		mu.Unlock()
+	}
 	stopAll := func() {
-		for i := len(stops) - 1; i >= 0; i-- {
-			stops[i]()
+		mu.Lock()
+		if stopped {
+			mu.Unlock()
+			return
+		}
+		stopped = true
+		todo := stops
+		stops = nil
+		mu.Unlock()
+		for i := len(todo) - 1; i >= 0; i-- {
+			todo[i]()
 		}
 	}
-	stops = append(stops, func() { _ = srv.Close() })
+	add(func() { _ = srv.Close() })
+	setForcedExitCleanup(stopAll) // from the first thing started: a second Ctrl-C during the launch or the wait must not leave Chrome behind
 	defer func() {
 		if err != nil {
 			stopAll()
+			setForcedExitCleanup(nil)
 		}
 	}()
 
@@ -170,7 +225,7 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 	if err != nil {
 		return nil, fmt.Errorf("starting Chrome: %w", err)
 	}
-	stops = append(stops, func() { _ = b.Close() })
+	add(func() { _ = b.Close() })
 
 	// the page address carries the session token: it goes to Chrome over the pipe and is never printed
 	if err := b.Navigate(ctx, srv.PageURL()); err != nil {
@@ -198,7 +253,7 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 		}
 		return nil, fmt.Errorf("the page did not connect to the CLI within %s: %w — is the build in %q a profile build made with --dart-define=PROBE_AGENT=true, and does the app call ProbeAgent.start()?", wait, err, dir)
 	}
-	stops = append(stops, func() { client.Close() })
+	add(func() { client.Close() })
 	return &webSession{Client: client, Browser: ver.String(), close: stopAll}, nil
 }
 

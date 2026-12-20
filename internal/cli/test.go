@@ -812,8 +812,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		}
 		webSess = sess
 		defer webSess.Close()
-		setForcedExitCleanup(webSess.Close)
-		defer setForcedExitCleanup(nil)
+		defer setForcedExitCleanup(nil) // startWebSession registered the stop at its first step
 		client = webSess.Client
 		handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 		if err != nil {

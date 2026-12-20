@@ -72,6 +72,24 @@ func (b *fakeBrowser) Close() error {
 	return nil
 }
 
+func (b *fakeBrowser) closedCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.closed
+}
+
+func (c *countingServer) closeCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closes
+}
+
+func (h *webHarness) launched() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.launchs > 0
+}
+
 func (b *fakeBrowser) Done() <-chan struct{} { return b.done }
 func (b *fakeBrowser) exit()                 { b.doneOnce.Do(func() { close(b.done) }) }
 
@@ -94,6 +112,7 @@ type webHarness struct {
 	st      webStack
 	browser *fakeBrowser
 	server  *countingServer
+	mu      sync.Mutex
 	launchs int
 }
 
@@ -117,7 +136,9 @@ func newWebHarness(t *testing.T, connect bool) *webHarness {
 			return webrun.ParseChromeVersion("Google Chrome 159.0.8154.110"), nil
 		},
 		launch: func(string) (webBrowser, error) {
+			h.mu.Lock()
 			h.launchs++
+			h.mu.Unlock()
 			return h.browser, nil
 		},
 	}
@@ -266,10 +287,14 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 	for _, n := range []string{"web-dir", "chrome", "device", "devices", "locales", "locale", "cloud-provider"} {
 		f.String(n, "", "")
 	}
-	for _, n := range []string{"parallel", "video", "upload-report", "upload-local"} {
+	for _, n := range []string{"host", "token", "app-path", "pay", "cloud-token"} {
+		f.String(n, "", "")
+	}
+	f.StringSlice("grant", nil, "")
+	for _, n := range []string{"parallel", "video", "upload-report", "upload-local", "upload-dry-run", "record", "no-grant-on-clear"} {
 		f.Bool(n, false, "")
 	}
-	for _, n := range []string{"shard-split", "shard-all"} {
+	for _, n := range []string{"shard-split", "shard-all", "port", "agent-port", "driver-port"} {
 		f.Int(n, 0, "")
 	}
 	f.StringArray("composite-device", nil, "")
@@ -284,18 +309,30 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 func TestWebRunRefusesDeviceOptions(t *testing.T) {
 	cfg := &config.Config{}
 	for name, set := range map[string]map[string]string{
-		"device":         {"device": "emulator-5554"},
-		"devices":        {"devices": "a,b"},
-		"parallel":       {"parallel": "true"},
-		"shard-split":    {"shard-split": "2"},
-		"shard-all":      {"shard-all": "2"},
-		"locales":        {"locales": "de,ja"},
-		"locale":         {"locale": "de"},
-		"cloud-provider": {"cloud-provider": "browserstack"},
-		"composite":      {"composite-device": "A=emulator-5554"},
-		"video":          {"video": "true"},
-		"upload-report":  {"upload-report": "true"},
-		"upload-local":   {"upload-local": "true"},
+		"device":            {"device": "emulator-5554"},
+		"devices":           {"devices": "a,b"},
+		"parallel":          {"parallel": "true"},
+		"shard-split":       {"shard-split": "2"},
+		"shard-all":         {"shard-all": "2"},
+		"locales":           {"locales": "de,ja"},
+		"locale":            {"locale": "de"},
+		"cloud-provider":    {"cloud-provider": "browserstack"},
+		"composite":         {"composite-device": "A=emulator-5554"},
+		"video":             {"video": "true"},
+		"upload-report":     {"upload-report": "true"},
+		"upload-local":      {"upload-local": "true"},
+		"record":            {"record": "true"},
+		"port":              {"port": "48700"},
+		"agent-port":        {"agent-port": "48700"},
+		"driver-port":       {"driver-port": "9000"},
+		"host":              {"host": "10.0.0.2"},
+		"token":             {"token": "abc"},
+		"app-path":          {"app-path": "app.apk"},
+		"grant":             {"grant": "camera"},
+		"no-grant-on-clear": {"no-grant-on-clear": "true"},
+		"upload-dry-run":    {"upload-dry-run": "true"},
+		"pay":               {"pay": "x402"},
+		"cloud-token":       {"cloud-token": "k"},
 	} {
 		set["web-dir"] = "build/web"
 		err := refuseWebCombinations(flagsCmd(t, set), cfg, "build/web")
@@ -307,6 +344,9 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 	// the config can carry a device farm or composite devices too
 	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Cloud: config.CloudConfig{Provider: "browserstack"}}, "build/web"); err == nil {
 		t.Error("a cloud provider in probe.yaml was accepted with a web run")
+	}
+	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Cloud: config.CloudConfig{Token: "k"}}, "build/web"); err == nil {
+		t.Error("cloud.token in probe.yaml was accepted with a web run")
 	}
 	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Hosted: config.HostedConfig{UploadReport: true}}, "build/web"); err == nil {
 		t.Error("hosted.upload_report in probe.yaml was accepted with a web run")
@@ -354,4 +394,36 @@ func TestForcedExitRunsTheWebCleanupOnce(t *testing.T) {
 	}
 	setForcedExitCleanup(nil)
 	runForcedExitCleanup() // nothing registered: no panic
+}
+
+// A second Ctrl-C while the browser is still starting (the page has not connected yet) runs the stop that startWebSession registered itself:
+// the browser and the server are closed once, and the stop does not run again when the run ends.
+func TestForcedExitDuringTheWaitClosesTheBrowser(t *testing.T) {
+	setForcedExitCleanup(nil)
+	h := newWebHarness(t, false) // the page never connects
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() {
+		_, err := startWebSession(ctx, h.st, buildDir(t), "", "", time.Minute, &bytes.Buffer{})
+		errc <- err
+	}()
+	// wait until the browser has been started: the session is now waiting for the page
+	deadline := time.Now().Add(5 * time.Second)
+	for !h.launched() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !h.launched() {
+		t.Fatal("the browser was never started")
+	}
+	runForcedExitCleanup() // what the signal handler does on the second signal
+	if got := h.browser.closedCount(); got != 1 {
+		t.Fatalf("the browser was closed %d times by the forced exit, want 1", got)
+	}
+	cancel()
+	<-errc
+	if h.browser.closedCount() != 1 || h.server.closeCount() != 1 {
+		t.Errorf("after the run ended: browser closed %d, server %d (want 1 and 1: the stop runs once)", h.browser.closedCount(), h.server.closeCount())
+	}
+	setForcedExitCleanup(nil)
 }

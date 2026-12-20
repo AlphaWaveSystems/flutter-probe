@@ -34,7 +34,7 @@ web:
 
 `probe doctor` shows two lines for a project that sets `web.dir`, `web.chrome_path` or `PROBE_CHROME`: `chrome` (the version, read with `chrome --version`; no browser starts) and `web build` (`index.html` found in `web.dir`). Both are warnings, never failures.
 
-A web run has one browser and no device. These are refused before anything starts (exit code 2): `--device`, `--devices`, `--parallel`, `--shard-split`, `--shard-all`, `--locale`, `--locales`, a cloud provider, composite devices, `--video`, `--upload-report` (and `hosted.upload_report`) and `--upload-local`. `--chrome` without a web run is an error too.
+A web run has one browser and no device. These are refused before anything starts (exit code 2): `--device`, `--devices`, `--parallel`, `--shard-split`, `--shard-all`, `--locale`, `--locales`, a cloud provider, composite devices, `--video`, `--record`, `--port`, `--agent-port`, `--driver-port`, `--host`, `--token`, `--app-path`, `--grant`, `--no-grant-on-clear`, and every upload of the report or results (`--upload-report`, `hosted.upload_report`, `--upload-local`, `--upload-dry-run`, `--pay`, `--cloud-token`, `cloud.token`). Uploads are refused for now, and `--record` until web screenshots exist. `--chrome` without a web run is an error too.
 
 The same options reach the MCP server as the `web_dir` and `chrome_path` parameters of `run_tests` and `start_tests`, see [MCP server](/tools/mcp/).
 
