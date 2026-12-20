@@ -816,6 +816,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		defer webSess.Close()
 		defer setForcedExitCleanup(nil) // startWebSession registered the stop at its first step
 		client = webSess.Client
+		if pc, ok := webSess.Client.(*webPageClient); ok {
+			pc.trace = traceFunc(verbose, statusW)
+		}
 		handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 		if err != nil {
 			return fmt.Errorf("agent handshake failed: %w", err)

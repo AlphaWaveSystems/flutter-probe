@@ -770,6 +770,20 @@ func TestScreenshotErrorHoldsNoTokenForTheRealAddressForm(t *testing.T) {
 	}
 }
 
+// A fragment with one pair that cannot be parsed (a bad percent escape) still gives the token.
+func TestPageSecretsKeepTheTokenWhenAnotherPairIsBad(t *testing.T) {
+	got := pageSecrets("http://127.0.0.1:5555/#probe_token=SECRET-TOKEN&bad=%zz")
+	found := false
+	for _, g := range got {
+		if g == "SECRET-TOKEN" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the token is not among the secrets: %q", got)
+	}
+}
+
 func TestPageSecretsHoldTheTokenValue(t *testing.T) {
 	got := pageSecrets(pageURLForm)
 	want := map[string]bool{pageURLForm: false, "probe_token=SECRET-TOKEN%2Bvalue&probe_ws=ws%3A%2F%2F127.0.0.1%3A5555%2Fp": false, "SECRET-TOKEN+value": false, "SECRET-TOKEN%2Bvalue": false}

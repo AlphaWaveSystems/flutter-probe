@@ -328,10 +328,11 @@ func pageSecrets(pageURL string) []string {
 		frag := pageURL[i+1:]
 		out = append(out, frag)
 		// Chrome may echo only the token, so the token value (as written in the address and decoded) is a secret of its own
-		if q, err := url.ParseQuery(frag); err == nil {
-			if tok := q.Get("probe_token"); tok != "" {
-				out = append(out, tok, url.QueryEscape(tok))
-			}
+		// ParseQuery returns the pairs it could read together with the error for the one it could not, so q is used either way: a bad pair must not
+		// drop the token from the secrets
+		q, _ := url.ParseQuery(frag)
+		if tok := q.Get("probe_token"); tok != "" {
+			out = append(out, tok, url.QueryEscape(tok))
 		}
 	}
 	return out
