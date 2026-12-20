@@ -376,3 +376,76 @@ func TestClientFromConnTalksJSONRPC(t *testing.T) {
 		t.Fatalf("ping through the accepted connection: %v", err)
 	}
 }
+
+// pageSeesClose reports whether the page side of a connection learns of a close quickly (well before any read deadline).
+func pageSeesClose(c *websocket.Conn) bool {
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, _, err := c.ReadMessage()
+	return err != nil && !strings.Contains(err.Error(), "i/o timeout")
+}
+
+func TestCloseClosesAConnectionNobodyTook(t *testing.T) {
+	s := newServer(t)
+	wsURL, token := target(t, s)
+	page, code := dial(t, wsURL, token, s.origin, true)
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", code)
+	}
+	defer page.Close()
+	// Wait is never called: the connection sits in the server
+	s.Close()
+	if !pageSeesClose(page) {
+		t.Fatal("the page connection is still open after Close")
+	}
+}
+
+func TestCloseAfterWaitEndedWithItsContext(t *testing.T) {
+	s := newServer(t)
+	wsURL, token := target(t, s)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := s.Wait(ctx); err == nil {
+		t.Fatal("Wait should have timed out")
+	}
+	page, _ := dial(t, wsURL, token, s.origin, true) // the page comes after Wait gave up
+	defer page.Close()
+	s.Close()
+	if !pageSeesClose(page) {
+		t.Fatal("the page connection is still open after Close")
+	}
+}
+
+func TestUpgradeCompletingAfterCloseIsClosedAtOnce(t *testing.T) {
+	s := newServer(t)
+	wsURL, token := target(t, s)
+	// stop the listener side the way Close does, but keep the handler reachable: the handler sees closed and must not keep the connection
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	page, code := dial(t, wsURL, token, s.origin, true)
+	if code != http.StatusSwitchingProtocols {
+		t.Fatalf("status %d", code)
+	}
+	defer page.Close()
+	if !pageSeesClose(page) {
+		t.Fatal("a connection that completed after Close stays open")
+	}
+}
+
+func TestCloseLeavesAConnectionWaitTook(t *testing.T) {
+	s := newServer(t)
+	wsURL, token := target(t, s)
+	page, _ := dial(t, wsURL, token, s.origin, true)
+	defer page.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cl, err := s.Wait(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.Close()
+	s.Close()
+	if !cl.Connected() {
+		t.Fatal("Close ended the Client that Wait returned")
+	}
+}

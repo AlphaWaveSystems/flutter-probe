@@ -5,7 +5,8 @@
 //   - it listens on 127.0.0.1 only;
 //   - the page's host must be exactly 127.0.0.1:<port> (a name that resolves to loopback is refused: DNS rebinding);
 //   - a session token is random, compared in constant time, and good for one successful upgrade; a wrong Origin burns it (fail closed);
-//   - the token is in no string this package returns or logs.
+//   - the token is in one string only, PageURL, which hands it to the browser and must not be logged; no other string this package returns or logs holds it;
+//   - a connection the page opened is closed by Close, whether or not Wait ever took it.
 package webrun
 
 import (
@@ -40,6 +41,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	used     bool // the token is spent: a good upgrade or a wrong-Origin attempt
+	closed   bool // Close has run: a connection that completes after it is closed at once
 	conn     chan *websocket.Conn
 	fatal    chan error
 	files    *fileHandler
@@ -114,10 +116,22 @@ func (s *Server) Wait(ctx context.Context) (*probelink.Client, error) {
 	}
 }
 
-// Close stops the server. A Client from Wait is closed by its own Close.
+// Close stops the server and closes a page connection that Wait has not taken. A Client from Wait is closed by its own Close.
 func (s *Server) Close() error {
 	var err error
-	s.closeOne.Do(func() { err = s.srv.Close(); s.files.close() })
+	s.closeOne.Do(func() {
+		s.mu.Lock()
+		s.closed = true
+		s.mu.Unlock()
+		err = s.srv.Close()
+		s.files.close()
+		// a page connection nobody took with Wait is still open: close it (one taken by Wait belongs to its Client)
+		select {
+		case c := <-s.conn:
+			c.Close()
+		default:
+		}
+	})
 	return err
 }
 
@@ -160,7 +174,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Upgrade has answered
 	}
-	s.conn <- c
+	// net/http does not track a hijacked connection, so Close must find this one: hand it over under the lock, or close it here when Close has run
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		c.Close()
+		return
+	}
+	s.conn <- c // one slot, and the token allows one upgrade, so this never blocks
+	s.mu.Unlock()
 }
 
 func randomString(n int) (string, error) {
