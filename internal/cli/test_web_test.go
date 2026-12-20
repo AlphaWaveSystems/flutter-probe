@@ -34,7 +34,7 @@ type fakeBrowser struct {
 	done         chan struct{}
 	events       []string // "settled", "animations" and "shot", in the order the page and the browser were asked
 	silent       bool     // when set, the page never answers its settled and wait calls
-	settleErr    string   // when set, the page answers its settled and wait (animations) calls with this error; the wait call is the one that fails too
+	settleErr    string   // when set, the page answers its settled call and its wait (animations) call with this error
 	viewW, viewH int
 	viewErr      error
 	shotErr      error
@@ -837,7 +837,7 @@ func TestWebPictureIsTakenWhenThePageNeverAnswersTheSettleCalls(t *testing.T) {
 		t.Errorf("the picture came after %s, want about %s", took, webSettleBound)
 	}
 	// no animations call once the bound is spent: give a late one time to reach the fake's reader before looking
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond) // a margin for a late call to arrive, not a synchronisation
 	for _, e := range h.browser.eventLog() {
 		if e == "animations" {
 			t.Errorf("an animations call was sent after the settle bound was spent: %v", h.browser.eventLog())

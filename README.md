@@ -142,7 +142,7 @@ make build        # → bin/probe
 make install      # → $GOPATH/bin/probe (optional)
 ```
 
-**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from the next release on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
+**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from 0.36.0 on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
 
 ### Physical iOS Devices
 
@@ -340,7 +340,7 @@ type native "wifi" into "Search settings"
 
 ### WebView content (Android and iOS)
 
-Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet), run so far on a simulator only):
+Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer), run so far on a simulator only):
 
 ```
 tap "Contact support" in webview
@@ -977,7 +977,7 @@ Pin to a specific version for reproducible builds:
 ```yaml
 - name: Install FlutterProbe
   run: |
-    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-linux-amd64
+    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.36.0/probe-linux-amd64
     chmod +x probe && sudo mv probe /usr/local/bin/
 ```
 
