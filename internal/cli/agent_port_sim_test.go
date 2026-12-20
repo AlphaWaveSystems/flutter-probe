@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func TestSimulatorPortDecision(t *testing.T) {
@@ -70,5 +72,42 @@ func TestSimulatorDialHint(t *testing.T) {
 func TestAndroidPortRuleIsUnchanged(t *testing.T) {
 	if !agentPortIsDefault(48686) || agentPortIsDefault(48731) {
 		t.Fatal("agentPortIsDefault changed")
+	}
+}
+
+// The decision whether the port was "set" comes from the value, not from the flag having been written: 0 is not a port. The MCP port argument reaches the CLI as
+// "--agent-port N" in the flags of the probe test it runs (mergePortArg in internal/mcp; a 0 or invalid port argument is refused there before anything runs).
+func TestAgentPortIsSet(t *testing.T) {
+	cases := []struct {
+		name      string
+		flags     []string
+		configSet bool
+		want      bool
+	}{
+		{"nothing", nil, false, false},
+		{"--agent-port 0 is not set", []string{"--agent-port", "0"}, false, false},
+		{"--port 0 is not set", []string{"--port", "0"}, false, false},
+		{"--agent-port 48731", []string{"--agent-port", "48731"}, false, true},
+		{"--port 48686 is set whatever the value", []string{"--port", "48686"}, false, true},
+		{"the MCP form, --agent-port=N", []string{"--agent-port=48731"}, false, true},
+		{"probe.yaml agent.port", nil, true, true},
+		{"--agent-port 0 does not hide probe.yaml agent.port", []string{"--agent-port", "0"}, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := &cobra.Command{Use: "test"}
+			cmd.Flags().Int("port", 0, "")
+			cmd.Flags().Int("agent-port", 0, "")
+			if err := cmd.ParseFlags(tc.flags); err != nil {
+				t.Fatal(err)
+			}
+			p, _ := cmd.Flags().GetInt("port")
+			if p == 0 {
+				p, _ = cmd.Flags().GetInt("agent-port")
+			}
+			if got := agentPortIsSet(p, tc.configSet); got != tc.want {
+				t.Errorf("agentPortIsSet = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

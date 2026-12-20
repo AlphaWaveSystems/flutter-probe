@@ -27,3 +27,7 @@ func simulatorDialHint(physical, explicit bool, port int) string {
 	}
 	return fmt.Sprintf(" (the port is %d, which was set: an iOS app listens on the port it was built with, --dart-define=PROBE_PORT=<n>, else from 48686)", port)
 }
+
+// agentPortIsSet reports whether the person chose the agent port: a non-zero --port or --agent-port (agentPort is the one the flags gave, 0 when neither did), or a
+// non-zero agent.port in probe.yaml. A 0 is "not set", also when the flag was written (--agent-port 0), as everywhere else the port is read.
+func agentPortIsSet(agentPort int, configSet bool) bool { return agentPort != 0 || configSet }

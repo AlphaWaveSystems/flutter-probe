@@ -173,7 +173,7 @@ func init() {
 	// Agent connection
 	f.String("host", "", "ProbeAgent host IP (default: 127.0.0.1; use device IP for WiFi testing)")
 	f.Int("port", 0, "ProbeAgent WebSocket port (default: 48686)")
-	f.Int("agent-port", 0, "alias for --port (same name probe studio uses); on Android it is the host port of the forward. An iOS app takes its port when it is built (--dart-define=PROBE_PORT=<n>; else it starts at 48686 and moves up when that is taken): a port set here that the app does not listen on is an error, it never moves the app")
+	f.Int("agent-port", 0, "alias for --port (same name probe studio uses); on Android it is the host port of the forward. An iOS app takes its port when it is built (--dart-define=PROBE_PORT=<n>; else it starts at 48686 and moves up when that is taken): on a single-device run a port set here that the app does not listen on is an error (the flag cannot move the app); with --devices and after a restart of the app the CLI follows the port the app wrote")
 	f.Duration("dial-timeout", 0, "max time to establish WebSocket connection (default: 30s)")
 	f.String("token", "", "ProbeAgent auth token (skip auto-detection; use with --host for WiFi testing)")
 	f.Duration("token-timeout", 0, "max time to wait for agent auth token on startup (default: 30s)")
@@ -421,7 +421,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if agentPort == 0 {
 		agentPort, _ = cmd.Flags().GetInt("agent-port")
 	}
-	agentPortExplicit := cmd.Flags().Changed("port") || cmd.Flags().Changed("agent-port") || cfg.Agent.PortSet
+	agentPortExplicit := agentPortIsSet(agentPort, cfg.Agent.PortSet)
 	dialTimeout, _ := cmd.Flags().GetDuration("dial-timeout")
 	tokenTimeout, _ := cmd.Flags().GetDuration("token-timeout")
 	reconnectDelay, _ := cmd.Flags().GetDuration("reconnect-delay")
