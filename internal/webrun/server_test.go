@@ -174,7 +174,7 @@ func TestTokenChecks(t *testing.T) {
 	_, otherToken := target(t, other)
 	bad := map[string]string{
 		"missing":         "",
-		"wrong":           "x" + token[1:],
+		"wrong":           differentFirst(token) + token[1:],
 		"prefix":          token[:len(token)-1],
 		"longer":          token + "a",
 		"another session": otherToken,
@@ -448,4 +448,12 @@ func TestCloseLeavesAConnectionWaitTook(t *testing.T) {
 	if !cl.Connected() {
 		t.Fatal("Close ended the Client that Wait returned")
 	}
+}
+
+// differentFirst is a first character that is not the token's own (a fixed "x" equals it once in 64 runs).
+func differentFirst(token string) string {
+	if token[0] == 'A' {
+		return "B"
+	}
+	return "A"
 }

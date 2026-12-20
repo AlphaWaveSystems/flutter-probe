@@ -6,7 +6,7 @@
 //   - the page's host must be exactly 127.0.0.1:<port> (a name that resolves to loopback is refused: DNS rebinding);
 //   - a session token is random, compared in constant time, and good for one successful upgrade; a wrong Origin burns it (fail closed);
 //   - the token is in one string only, PageURL, which hands it to the browser and must not be logged; no other string this package returns or logs holds it;
-//   - a connection the page opened is closed by Close, whether or not Wait ever took it.
+//   - a connection the page opened is closed by Close unless Wait took it; then its Client closes it.
 package webrun
 
 import (
@@ -181,7 +181,12 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		c.Close()
 		return
 	}
-	s.conn <- c // one slot, and the token allows one upgrade, so this never blocks
+	// one slot, and the token allows one upgrade; if it is ever full the single-use rule is broken, so fail closed: drop this connection, never block under the lock
+	select {
+	case s.conn <- c:
+	default:
+		c.Close()
+	}
 	s.mu.Unlock()
 }
 
