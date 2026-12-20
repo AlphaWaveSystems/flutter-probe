@@ -22,14 +22,13 @@ import (
 
 // fakeBrowser stands in for Chrome: Navigate reads the page address like the agent does and, when connect is set, opens the page's connection.
 type fakeBrowser struct {
-	mu        sync.Mutex
-	connect   bool
-	navErr    error
-	closed    int
-	done      chan struct{}
-	doneOnce  sync.Once
-	pageConn  *websocket.Conn
-	sawOrigin string
+	mu       sync.Mutex
+	connect  bool
+	navErr   error
+	closed   int
+	done     chan struct{}
+	doneOnce sync.Once
+	pageConn *websocket.Conn
 }
 
 func newFakeBrowser(connect bool) *fakeBrowser {
@@ -172,7 +171,7 @@ func TestWebSessionStopsEverythingWhenTheBrowserExitsFirst(t *testing.T) {
 	h := newWebHarness(t, false)
 	go func() { time.Sleep(50 * time.Millisecond); h.browser.exit() }()
 	_, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 10*time.Second, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "Chrome exited before the page connected") {
+	if err == nil || !strings.Contains(err.Error(), "exited before the page connected") {
 		t.Fatalf("err = %v", err)
 	}
 	if h.browser.closed != 1 || h.server.closes != 1 {

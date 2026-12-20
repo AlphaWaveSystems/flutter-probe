@@ -159,7 +159,7 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 	}
 	ver, err := st.version(ctx, chrome)
 	if err != nil {
-		return nil, fmt.Errorf("Chrome from %s: %w", source, err)
+		return nil, fmt.Errorf("reading the version of the Chrome from %s: %w", source, err)
 	}
 	if ver.Older() {
 		statusWarn(w, "%s is older than Chrome %d, the version this was tried with; the run goes on", ver, webrun.TestedChromeMajor)
@@ -190,7 +190,7 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 	if err != nil {
 		select {
 		case <-b.Done():
-			return nil, errors.New("Chrome exited before the page connected")
+			return nil, errors.New("the browser (Chrome) exited before the page connected")
 		default:
 		}
 		if errors.Is(err, webrun.ErrOriginRefused) {
