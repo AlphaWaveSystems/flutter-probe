@@ -77,6 +77,8 @@ func TestAndroidPortRuleIsUnchanged(t *testing.T) {
 
 // The decision whether the port was "set" comes from the value, not from the flag having been written: 0 is not a port. The MCP port argument reaches the CLI as
 // "--agent-port N" in the flags of the probe test it runs (mergePortArg in internal/mcp; a 0 or invalid port argument is refused there before anything runs).
+// runTests calls agentPortFromFlags (internal/cli/test.go, where it reads the flags and agent.port); no test drives that call site, which needs a device. This test
+// covers the function itself.
 func TestAgentPortFromFlags(t *testing.T) {
 	cases := []struct {
 		name      string
