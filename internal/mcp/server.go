@@ -392,7 +392,8 @@ Supports the full ProbeScript syntax:
   WebView:         tap "…" in webview / type "…" into css:"#id" in webview /
                      see "…" in webview / don't see … in webview /
                      wait until "…" appears in webview — act on the page inside the
-                     app's own WebView (Android; the app needs WebView debugging on).
+                     app's own WebView (Android: the app needs WebView debugging on; iOS: a
+                     webview_flutter WebView and an agent that reports webview_js (flutter_probe_agent newer than 0.35.0, not released yet)).
                      A quoted string is element text, css:"…" a CSS selector; an
                      optional quoted page name after "in webview" picks one page.
                    store text of css:"…" in webview ["page"] as name — reads an

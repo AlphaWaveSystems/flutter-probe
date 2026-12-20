@@ -21,6 +21,9 @@ migration:
     - platform: ios
       create_revision: 058e0af2c2b57e369d905a03ac9748b0ebf543c6
       base_revision: 058e0af2c2b57e369d905a03ac9748b0ebf543c6
+    - platform: web
+      create_revision: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+      base_revision: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
 
   # User provided section
 

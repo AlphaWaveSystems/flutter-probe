@@ -79,6 +79,25 @@ probe test probe-tests/load/sustained_load.probe --config probe.yaml --device <s
 The test takes about five minutes. A reproduction is a `Connection lost` line in the run output with `close 1006` (or `unexpected EOF`)
 within that time. Run it once per mode to tell whether the UI isolate has to be busy for the drop. This is a reproduction only: it does not change the agent.
 
+## In a browser (Flutter web)
+
+The fixture has a `web/` folder, so it builds for the web. The code that needs the VM is behind a conditional import (`lib/fixture_native.dart`:
+the mobile and desktop code is in `fixture_native_io.dart`, unchanged; `fixture_native_web.dart` is the web version):
+
+| What | On the web |
+| --- | --- |
+| The crash screen (`PROBE_FIXTURE_CRASH=true`), which aborts the process through `dart:ffi` | Throws `UnsupportedError` with a message (`the crash fixture aborts the process with native code ...`): an error in the console, the page stays up. |
+| The load screen in `PROBE_FIXTURE_LOAD_MODE=isolate` (a second isolate) | Throws `UnsupportedError` (`... is not available on the web; the default mode (ui) works`): `Isolate.spawn` itself is unsupported on the web (measured: `Unsupported operation: Isolate.spawn`). The default `ui` mode works. |
+| The WiFi advertiser (`PROBE_WIFI=true`, `bonsoir`) | A no-op that does not import `bonsoir`: the web build has no code of it. |
+
+```bash
+flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn
+```
+
+Expected to be usable by a web suite (not run yet: the suite comes with the CLI side of Flutter web): the default screen, the list screen
+(`PROBE_FIXTURE_LIST`), the widget families (`PROBE_FIXTURE_WIDGETS=<family>`). Not usable: the crash screen, the isolate load mode, and anything that needs
+`adb` or `simctl`.
+
 ## On a physical iPhone, over WiFi
 
 The app passes a `bonsoir`-based `ProbeAdvertiser` (`lib/probe_advertiser.dart`) to the agent when it is built with

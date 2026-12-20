@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:ffi';
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_probe_agent/flutter_probe_agent.dart';
 
+import 'fixture_load.dart';
+import 'fixture_native.dart';
 import 'pairing_button.dart';
-import 'probe_advertiser.dart';
 import 'widget_families.dart';
 
 /// Flutter twin of the native fixture apps (native-test-apps/android and
@@ -21,7 +20,7 @@ Future<void> main() async {
   // Studio find it. Without it the agent listens on localhost only and nothing is advertised.
   const wifi = bool.fromEnvironment('PROBE_WIFI', defaultValue: false);
   if (probeEnabled) {
-    await ProbeAgent.start(advertiser: wifi ? BonsoirAdvertiser() : null);
+    await ProbeAgent.start(advertiser: wifi ? wifiAdvertiser() : null);
   }
   // The agent's pairing card: hold two fingers on the screen, or tap the link icon, to show the code Studio asks for (does nothing without the agent).
   runApp(ProbePairingOverlay(child: const FixtureApp()));
@@ -91,28 +90,6 @@ class FixtureLaunchArgsScreen extends StatelessWidget {
   }
 }
 
-/// Burns CPU for about [budget] and churns the allocator, so the garbage collector runs too. Returns a value so the work is not
-/// optimised away.
-int _burnSlice(Duration budget) {
-  final sw = Stopwatch()..start();
-  var x = 1;
-  while (sw.elapsed < budget) {
-    x = (x * 1103515245 + 12345) & 0x7fffffff;
-    if (x % 64 == 0) {
-      final junk = List<int>.filled(4096, x);
-      x ^= junk.length;
-    }
-  }
-  return x;
-}
-
-/// The entry point of the background isolate in PROBE_FIXTURE_LOAD_MODE=isolate.
-void _burnForever(Object? _) {
-  while (true) {
-    _burnSlice(const Duration(milliseconds: 40));
-  }
-}
-
 /// The load screen for the sustained-load reproduction (probe-tests/load/): one text, "Load running", and background work that
 /// never stops while the screen is up. PROBE_FIXTURE_LOAD_MODE=ui (the default) burns about 40 ms of every 50 ms on the UI
 /// isolate, which is also where the agent's socket is served; PROBE_FIXTURE_LOAD_MODE=isolate burns it on a second isolate and
@@ -127,17 +104,17 @@ class FixtureLoadScreen extends StatefulWidget {
 class _FixtureLoadScreenState extends State<FixtureLoadScreen> {
   static const _mode = String.fromEnvironment('PROBE_FIXTURE_LOAD_MODE', defaultValue: 'ui');
   Timer? _timer;
-  Isolate? _worker;
+  Object? _worker;
   int _ticks = 0;
 
   @override
   void initState() {
     super.initState();
     if (_mode == 'isolate') {
-      Isolate.spawn(_burnForever, null).then((isolate) => _worker = isolate);
+      startBurnerIsolate().then((worker) => _worker = worker);
     } else {
       _timer = Timer.periodic(const Duration(milliseconds: 50), (_) {
-        _burnSlice(const Duration(milliseconds: 40));
+        burnSlice(const Duration(milliseconds: 40));
         setState(() => _ticks++);
       });
     }
@@ -146,7 +123,7 @@ class _FixtureLoadScreenState extends State<FixtureLoadScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _worker?.kill(priority: Isolate.immediate);
+    stopBurnerIsolate(_worker);
     super.dispose();
   }
 
@@ -172,7 +149,7 @@ class FixtureCrashScreen extends StatelessWidget {
         child: Semantics(
           identifier: 'fixture_crash',
           child: ElevatedButton(
-            onPressed: _abortProcess,
+            onPressed: abortProcess,
             child: const Text('Crash the app'),
           ),
         ),
@@ -180,11 +157,6 @@ class FixtureCrashScreen extends StatelessWidget {
     );
   }
 }
-
-// abort is the C library's abort(), looked up in the process itself (no plugin): it ends the process with SIGABRT.
-final _abort = DynamicLibrary.process().lookupFunction<Void Function(), void Function()>('abort');
-
-void _abortProcess() => _abort();
 
 /// The list screen for the scroll checks: a full-height ListView with no other scrollable around it, and its offset in the app
 /// bar, and a slider above it. Keys: fixture_list (the list), fixture_row_N (its rows), fixture_slider (the slider) and
