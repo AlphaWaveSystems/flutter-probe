@@ -585,7 +585,7 @@ A web run uses the same agent code as a phone: the widget rows above describe wh
 | Area | Web | Notes |
 |---|---|---|
 | Start and connect | pass | The CLI serves a profile build on `127.0.0.1` and starts a headless Chrome; the page connects out to the CLI with a one-time token. Tested against stand-ins for Chrome and against a real Chrome 159.0.8154.110 (`internal/webrun`, `internal/cli/test_web_test.go`) |
-| Widget lookup, tap, type, scroll, read text | not yet run on the web | Same agent code; no fixture suite has run on the web yet |
+| Widget lookup, tap, type, scroll, read text | pass (4 fixture files, no picture yet) | Same agent code. `probe-tests/web/` ran on Chrome 159: the default screen, the list scroll, the selection and the text input families (11 tests, one build per file). Passes are not yet checked against a screenshot (web screenshots come with P3d). A widget outside the window's build range is not there until a `scroll` brings it in: the fixture's widget screens are lazy `ListView`s, so in the small headless window `#wf_cupertino_switch_state` was not built until a scroll, the same as on a small phone |
 | One page per run | by design | All files of a run share one page; nothing reloads it between tests, so state carries over |
 | Screenshot (`take screenshot`, the failure picture, `compare screenshot`) | unsupported | `probe.screenshot` is an error in a page; the browser's own screenshot is a later step |
 | `set_next_token` | unsupported | An error on the web (-32602) |
