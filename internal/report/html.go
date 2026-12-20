@@ -238,7 +238,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 	}
 
 	// Build metadata display strings
-	metaDevice, metaPlatform, metaOS, metaApp, metaLocale := "", "", "", "", ""
+	metaDevice, metaPlatform, metaOS, metaApp, metaLocale, metaBrowser := "", "", "", "", "", ""
 	if h.Metadata != nil {
 		m := h.Metadata
 		if m.DeviceName != "" {
@@ -252,6 +252,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		metaPlatform = m.Platform
 		metaLocale = m.Locale
 		metaOS = m.OSVersion
+		metaBrowser = m.Browser
 		if m.AppID != "" {
 			metaApp = m.AppID
 			if m.AppVersion != "" {
@@ -275,6 +276,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		MetaLocale   string
 		MetaPlatform string
 		MetaOS       string
+		MetaBrowser  string
 		MetaApp      string
 	}{
 		ProjectName:  h.ProjectName,
@@ -291,6 +293,7 @@ func (h *HTMLReport) Render(w io.Writer, results []runner.TestResult, artifacts 
 		MetaLocale:   metaLocale,
 		MetaPlatform: metaPlatform,
 		MetaOS:       metaOS,
+		MetaBrowser:  metaBrowser,
 		MetaApp:      metaApp,
 	}
 
@@ -409,7 +412,7 @@ header{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:32px 40px;bord
     <span class="project">/ {{escape .ProjectName}}</span>
   </div>
   <div class="meta">Generated {{escape .GeneratedAt}} · Total duration {{escape .TotalDur}}</div>
-{{if or .MetaDevice .MetaOS .MetaApp}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{escape .MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{escape .MetaOS}}{{end}}{{if .MetaPlatform}} · Platform: {{escape .MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{escape .MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{escape .MetaLocale}}{{end}}</div>
+{{if or .MetaDevice .MetaOS .MetaApp .MetaBrowser}}  <div class="meta" style="margin-top:4px">{{if .MetaDevice}}Device: {{escape .MetaDevice}}{{end}}{{if .MetaOS}} · OS: {{escape .MetaOS}}{{end}}{{if .MetaBrowser}} · Browser: {{escape .MetaBrowser}}{{end}}{{if .MetaPlatform}} · Platform: {{escape .MetaPlatform}}{{end}}{{if .MetaApp}} · App: {{escape .MetaApp}}{{end}}{{if .MetaLocale}} · Language: {{escape .MetaLocale}}{{end}}</div>
 {{end}}</header>
 
 <div class="summary">

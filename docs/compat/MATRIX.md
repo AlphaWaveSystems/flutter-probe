@@ -578,6 +578,22 @@ The agent's screenshot is the Flutter surface only. The on-screen keyboard, the 
 
 Covered by `internal/runner/devshot_test.go`, `internal/visual/source_test.go`, `internal/probelink/screenshot_info_test.go`, `internal/mcp/screenshot_source_test.go`, `internal/report/frames_test.go` and `probe_agent/test/device_view_test.dart`.
 
+## Flutter web (`probe test --web-dir`; steps P2, P3a to P3c)
+
+A web run uses the same agent code as a phone: the widget rows above describe what it finds, taps, types into, scrolls and reads. What changes is how the CLI reaches it and what a run has around it. The rows below are the web differences; a widget family is **not yet run on the web** by a fixture suite (the first web suite follows this change), so none of the widget rows is claimed for the web.
+
+| Area | Web | Notes |
+|---|---|---|
+| Start and connect | pass | The CLI serves a profile build on `127.0.0.1` and starts a headless Chrome; the page connects out to the CLI with a one-time token. Tested against stand-ins for Chrome and against a real Chrome 159.0.8154.110 (`internal/webrun`, `internal/cli/test_web_test.go`) |
+| Widget lookup, tap, type, scroll, read text | not yet run on the web | Same agent code; no fixture suite has run on the web yet |
+| Screenshot (`take screenshot`, the failure picture, `compare screenshot`) | unsupported | `probe.screenshot` is an error in a page; the browser's own screenshot is a later step |
+| `set_next_token` | unsupported | An error on the web (-32602) |
+| Device steps (restart the app, clear app data, permissions, rotate, hardware keys, system dialogs, video) | unsupported | A web run has no device |
+| WebView steps | not applicable | |
+| `--device`, `--parallel`, shards, `--locale(s)`, cloud, composite devices | refused | One browser, no device; the CLI refuses the options before it starts |
+| Report | pass | `platform` is `web`; `metadata.browser` (JSON), the `browser` suite property (JUnit) and the header of the HTML report hold the exact Chrome build (`internal/runner/browser_field_test.go`, `internal/report/html_test.go`) |
+| Browser | Chrome only | Tried with Chrome 159; an older one is a warning. Windows cannot start the browser yet |
+
 ## Unsupported
 
 None recorded yet; none has been assessed.

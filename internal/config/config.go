@@ -52,6 +52,7 @@ type Config struct {
 	Contracts ContractsConfig  `yaml:"contracts"`
 	Env       map[string]string `yaml:"environment"`
 	Tests     TestsConfig      `yaml:"tests"`
+	Web       WebConfig        `yaml:"web"`
 
 	// ProbeVersion pins the FlutterProbe CLI release the project is tested with: an exact release ("0.25.1") or a
 	// release line ("0.25.x"). Empty means no pin. probe test refuses to start when the running CLI does not meet it.
@@ -223,6 +224,12 @@ func ResolveEnvVar(s string) string {
 		}
 	}
 	return s
+}
+
+// WebConfig is the Flutter web run (`probe test --web-dir`). Both values are paths, relative to the folder probe runs in; a flag or PROBE_CHROME wins.
+type WebConfig struct {
+	Dir        string `yaml:"dir"`         // the profile build of the app (flutter build web --profile --dart-define=PROBE_AGENT=true); a run with it set is a web run
+	ChromePath string `yaml:"chrome_path"` // Google Chrome to use; empty finds the installed one (nothing is downloaded)
 }
 
 // ToolsConfig holds paths to external tools. Empty means "find in PATH".

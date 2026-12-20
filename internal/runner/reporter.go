@@ -69,6 +69,7 @@ type RunMetadata struct {
 	ConfigFile   string `json:"config_file"`    // which probe.yaml was used
 	Locale       string `json:"locale,omitempty"` // --locale: app language the run used ("" = device default)
 	DeviceClass  string `json:"device_class,omitempty"` // emulator | simulator | physical | cloud | unknown
+	Browser      string `json:"browser,omitempty"`      // a web run: the browser build that ran the page, e.g. "Chrome/159.0.8154.110" (Platform is "web")
 }
 
 // Reporter writes test results to various output formats.

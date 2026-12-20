@@ -1,0 +1,232 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
+	"github.com/alphawavesystems/flutter-probe/internal/webrun"
+)
+
+// A Flutter web run (`probe test --web-dir <dir>`): the CLI serves the profile build on loopback, starts a headless Chrome on it and takes the one
+// connection the page opens out to the CLI. After that the run is the same as on a phone, with no device behind it. See internal/webrun.
+
+// webBrowser is the part of *webrun.Browser the run uses; a test gives it a stand-in.
+type webBrowser interface {
+	Navigate(ctx context.Context, pageURL string) error
+	Close() error
+	Done() <-chan struct{}
+}
+
+// webStack is what a web run touches outside the CLI, so a test can replace it.
+type webStack struct {
+	start   func(dir string) (webServer, error)
+	chrome  func(flagPath, cfgPath string) (path string, source webrun.ChromeSource, err error)
+	version func(ctx context.Context, chrome string) (webrun.ChromeVersion, error)
+	launch  func(chrome string) (webBrowser, error)
+}
+
+// webServer is the part of *webrun.Server the run uses.
+type webServer interface {
+	PageURL() string
+	Wait(ctx context.Context) (*probelink.Client, error)
+	Close() error
+}
+
+func realWebStack() webStack {
+	return webStack{
+		start: func(dir string) (webServer, error) {
+			s, err := webrun.Start(dir)
+			if err != nil {
+				return nil, err
+			}
+			return s, nil
+		},
+		chrome: func(flagPath, cfgPath string) (string, webrun.ChromeSource, error) {
+			return webrun.FindChrome(flagPath, cfgPath, webrun.DefaultChromeEnv())
+		},
+		version: webrun.GetChromeVersion,
+		launch: func(chrome string) (webBrowser, error) {
+			b, err := webrun.Launch(chrome)
+			if err != nil {
+				return nil, err
+			}
+			return b, nil
+		},
+	}
+}
+
+// webSession is a running web run: the connection to the page and what to stop afterwards.
+type webSession struct {
+	Client  *probelink.Client
+	Browser string // the exact browser build, "Chrome/159.0.8154.110"; recorded in every report
+	close   func()
+}
+
+// Close ends the page connection, the browser the run started and the server, in that order.
+func (w *webSession) Close() { w.close() }
+
+// webRunDir is the build folder of a web run: --web-dir, else web.dir of probe.yaml. Empty means this is not a web run.
+func webRunDir(cmd *cobra.Command, cfg *config.Config) string {
+	if d, _ := cmd.Flags().GetString("web-dir"); strings.TrimSpace(d) != "" {
+		return strings.TrimSpace(d)
+	}
+	return strings.TrimSpace(cfg.Web.Dir)
+}
+
+// refuseWebCombinations refuses the options that mean a device or several runs, before anything starts. A web run has one browser, no device and no
+// device farm; --chrome only means something with a web run.
+func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string) error {
+	flags := cmd.Flags()
+	chrome, _ := flags.GetString("chrome")
+	if webDir == "" {
+		if chrome != "" {
+			return UsageError{errors.New("--chrome needs a web run: give --web-dir <build folder> (or web.dir in probe.yaml)")}
+		}
+		return nil
+	}
+	no := func(what string) error {
+		return UsageError{fmt.Errorf("%s cannot be used with a web run (--web-dir): a web run has one browser and no device", what)}
+	}
+	if s, _ := flags.GetString("device"); s != "" {
+		return no("--device")
+	}
+	if s, _ := flags.GetString("devices"); s != "" {
+		return no("--devices")
+	}
+	if b, _ := flags.GetBool("parallel"); b {
+		return no("--parallel")
+	}
+	for _, n := range []string{"shard-split", "shard-all"} {
+		if v, _ := flags.GetInt(n); v != 0 {
+			return no("--" + n)
+		}
+	}
+	if s, _ := flags.GetString("locales"); strings.TrimSpace(s) != "" {
+		return no("--locales")
+	}
+	if s, _ := flags.GetString("locale"); strings.TrimSpace(s) != "" {
+		return no("--locale")
+	}
+	if s, _ := flags.GetString("cloud-provider"); s != "" || cfg.Cloud.Provider != "" {
+		return no("a cloud provider")
+	}
+	if a, _ := flags.GetStringArray("composite-device"); len(a) > 0 || len(cfg.Composite.Devices) > 0 {
+		return no("composite devices")
+	}
+	if b, _ := flags.GetBool("video"); b {
+		return no("--video")
+	}
+	if b, _ := flags.GetBool("upload-report"); b {
+		return no("--upload-report")
+	}
+	if b, _ := flags.GetBool("upload-local"); b {
+		return no("--upload-local")
+	}
+	return nil
+}
+
+// startWebSession starts the server, the browser and waits for the page. Every step that fails stops what was started before it.
+func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCfg string, wait time.Duration, w io.Writer) (_ *webSession, err error) {
+	srv, err := st.start(dir)
+	if err != nil {
+		return nil, fmt.Errorf("web build folder %q: %w", dir, err)
+	}
+	var stops []func()
+	stopAll := func() {
+		for i := len(stops) - 1; i >= 0; i-- {
+			stops[i]()
+		}
+	}
+	stops = append(stops, func() { _ = srv.Close() })
+	defer func() {
+		if err != nil {
+			stopAll()
+		}
+	}()
+
+	chrome, source, err := st.chrome(chromeFlag, chromeCfg)
+	if err != nil {
+		return nil, err
+	}
+	ver, err := st.version(ctx, chrome)
+	if err != nil {
+		return nil, fmt.Errorf("Chrome from %s: %w", source, err)
+	}
+	if ver.Older() {
+		statusWarn(w, "%s is older than Chrome %d, the version this was tried with; the run goes on", ver, webrun.TestedChromeMajor)
+	}
+	statusInfo(w, "Browser: %s (headless, from %s)", ver, source)
+
+	b, err := st.launch(chrome)
+	if err != nil {
+		return nil, fmt.Errorf("starting Chrome: %w", err)
+	}
+	stops = append(stops, func() { _ = b.Close() })
+
+	// the page address carries the session token: it goes to Chrome over the pipe and is never printed
+	if err := b.Navigate(ctx, srv.PageURL()); err != nil {
+		return nil, fmt.Errorf("opening the page in Chrome: %w", err)
+	}
+
+	waitCtx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	go func() {
+		select {
+		case <-b.Done():
+			cancel() // Chrome ended: there is nobody to wait for
+		case <-waitCtx.Done():
+		}
+	}()
+	client, err := srv.Wait(waitCtx)
+	if err != nil {
+		select {
+		case <-b.Done():
+			return nil, errors.New("Chrome exited before the page connected")
+		default:
+		}
+		if errors.Is(err, webrun.ErrOriginRefused) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("the page did not connect to the CLI within %s: %w — is the build in %q a profile build made with --dart-define=PROBE_AGENT=true, and does the app call ProbeAgent.start()?", wait, err, dir)
+	}
+	stops = append(stops, func() { client.Close() })
+	return &webSession{Client: client, Browser: ver.String(), close: stopAll}, nil
+}
+
+// webChromeFlag is the value of --chrome.
+func webChromeFlag(cmd *cobra.Command) string {
+	p, _ := cmd.Flags().GetString("chrome")
+	return strings.TrimSpace(p)
+}
+
+// A second Ctrl-C ends the process with os.Exit, which skips every defer: the browser of a web run would stay up with its temporary profile.
+// The run registers what to close here, and the signal handler runs it before it exits.
+var forcedExit struct {
+	mu sync.Mutex
+	fn func()
+}
+
+func setForcedExitCleanup(fn func()) {
+	forcedExit.mu.Lock()
+	forcedExit.fn = fn
+	forcedExit.mu.Unlock()
+}
+
+func runForcedExitCleanup() {
+	forcedExit.mu.Lock()
+	fn := forcedExit.fn
+	forcedExit.fn = nil
+	forcedExit.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}

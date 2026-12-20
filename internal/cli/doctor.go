@@ -57,6 +57,8 @@ type doctorEnv struct {
 	devices  func(ctx context.Context, cfg *config.Config) ([]device.Device, error)
 	readFile func(path string) ([]byte, error)      // pubspec.yaml, .gitignore and CI files, relative to the project
 	glob     func(pattern string) ([]string, error) // CI files
+	chrome   func(ctx context.Context, cfgPath string) (webChromeInfo, error) // the web run's Chrome; nil skips the web checks
+	getenv   func(string) string
 }
 
 // runDoctorChecks runs every check in order. The checks after probe.yaml still run when it is broken, using the
@@ -70,6 +72,7 @@ func runDoctorChecks(ctx context.Context, env doctorEnv, cfgPath string) []docto
 	checks := []doctorCheck{cfgCheck, checkTests(env), checkFlutter(env, cfg)}
 	checks = append(checks, checkPlatformTools(env, cfg)...)
 	checks = append(checks, checkDevices(ctx, env, cfg))
+	checks = append(checks, checkWeb(ctx, env, cfg)...)
 	return append(checks, checkAnnotations(env)...)
 }
 
@@ -225,6 +228,8 @@ func realDoctorEnv(cmd *cobra.Command) doctorEnv {
 		tests:    func(dir string) ([]string, error) { return runner.CollectFiles([]string{dir}) },
 		readFile: os.ReadFile,
 		glob:     filepath.Glob,
+		getenv:   os.Getenv,
+		chrome:   realWebChrome,
 		devices: func(ctx context.Context, cfg *config.Config) ([]device.Device, error) {
 			// The same rule as probe test: a tools.* path from probe.yaml is run only when it passes it.
 			paths, err := runToolPaths(cfg, "", "", false)

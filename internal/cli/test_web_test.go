@@ -1,0 +1,355 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/spf13/cobra"
+
+	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/webrun"
+)
+
+// fakeBrowser stands in for Chrome: Navigate reads the page address like the agent does and, when connect is set, opens the page's connection.
+type fakeBrowser struct {
+	mu        sync.Mutex
+	connect   bool
+	navErr    error
+	closed    int
+	done      chan struct{}
+	doneOnce  sync.Once
+	pageConn  *websocket.Conn
+	sawOrigin string
+}
+
+func newFakeBrowser(connect bool) *fakeBrowser {
+	return &fakeBrowser{connect: connect, done: make(chan struct{})}
+}
+
+func (b *fakeBrowser) Navigate(_ context.Context, pageURL string) error {
+	if b.navErr != nil {
+		return b.navErr
+	}
+	if !b.connect {
+		return nil
+	}
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return err
+	}
+	q, err := url.ParseQuery(u.Fragment)
+	if err != nil {
+		return err
+	}
+	h := http.Header{"Origin": []string{u.Scheme + "://" + u.Host}}
+	c, _, err := websocket.DefaultDialer.Dial(q.Get("probe_ws")+"?token="+url.QueryEscape(q.Get("probe_token")), h)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.pageConn = c
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *fakeBrowser) Close() error {
+	b.mu.Lock()
+	b.closed++
+	c := b.pageConn
+	b.mu.Unlock()
+	if c != nil {
+		c.Close()
+	}
+	return nil
+}
+
+func (b *fakeBrowser) Done() <-chan struct{} { return b.done }
+func (b *fakeBrowser) exit()                 { b.doneOnce.Do(func() { close(b.done) }) }
+
+// countingServer is the real webrun server that counts how often it was closed.
+type countingServer struct {
+	webServer
+	mu     sync.Mutex
+	closes int
+	url    string
+}
+
+func (c *countingServer) Close() error {
+	c.mu.Lock()
+	c.closes++
+	c.mu.Unlock()
+	return c.webServer.Close()
+}
+
+type webHarness struct {
+	st      webStack
+	browser *fakeBrowser
+	server  *countingServer
+	launchs int
+}
+
+func newWebHarness(t *testing.T, connect bool) *webHarness {
+	t.Helper()
+	h := &webHarness{browser: newFakeBrowser(connect)}
+	real := realWebStack()
+	h.st = webStack{
+		start: func(dir string) (webServer, error) {
+			s, err := real.start(dir)
+			if err != nil {
+				return nil, err
+			}
+			h.server = &countingServer{webServer: s, url: s.PageURL()}
+			return h.server, nil
+		},
+		chrome: func(string, string) (string, webrun.ChromeSource, error) {
+			return "/fake/chrome", webrun.SourceFlag, nil
+		},
+		version: func(context.Context, string) (webrun.ChromeVersion, error) {
+			return webrun.ParseChromeVersion("Google Chrome 159.0.8154.110"), nil
+		},
+		launch: func(string) (webBrowser, error) {
+			h.launchs++
+			return h.browser, nil
+		},
+	}
+	return h
+}
+
+func buildDir(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.WriteFile(filepath.Join(d, "index.html"), []byte("<html></html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestWebSessionConnectsAndRecordsTheBrowser(t *testing.T) {
+	h := newWebHarness(t, true)
+	var out bytes.Buffer
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Browser != "Chrome/159.0.8154.110" {
+		t.Errorf("Browser = %q", s.Browser)
+	}
+	if !s.Client.Connected() {
+		t.Error("the client is not connected")
+	}
+	// the session token is in the page address only: nothing printed has it
+	tok := tokenOf(t, h.server.url)
+	if strings.Contains(out.String(), tok) {
+		t.Errorf("the status output holds the session token: %q", out.String())
+	}
+	s.Close()
+	if h.browser.closed != 1 || h.server.closes != 1 {
+		t.Errorf("after Close: browser closed %d times, server %d (want 1 and 1)", h.browser.closed, h.server.closes)
+	}
+}
+
+func tokenOf(t *testing.T, pageURL string) string {
+	t.Helper()
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := url.ParseQuery(u.Fragment)
+	return q.Get("probe_token")
+}
+
+func TestWebSessionStopsEverythingWhenTheBrowserExitsFirst(t *testing.T) {
+	h := newWebHarness(t, false)
+	go func() { time.Sleep(50 * time.Millisecond); h.browser.exit() }()
+	_, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 10*time.Second, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "Chrome exited before the page connected") {
+		t.Fatalf("err = %v", err)
+	}
+	if h.browser.closed != 1 || h.server.closes != 1 {
+		t.Errorf("browser closed %d, server closed %d (want 1 and 1)", h.browser.closed, h.server.closes)
+	}
+}
+
+func TestWebSessionTimeoutNamesTheBuildRequirements(t *testing.T) {
+	h := newWebHarness(t, false)
+	_, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 100*time.Millisecond, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "PROBE_AGENT=true") || !strings.Contains(err.Error(), "did not connect") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), tokenOf(t, h.server.url)) {
+		t.Error("the error holds the session token")
+	}
+	if h.browser.closed != 1 || h.server.closes != 1 {
+		t.Errorf("browser closed %d, server closed %d (want 1 and 1)", h.browser.closed, h.server.closes)
+	}
+}
+
+func TestWebSessionFailuresBeforeLaunchStartNoBrowser(t *testing.T) {
+	cases := map[string]func(*webHarness){
+		"chrome not found": func(h *webHarness) {
+			h.st.chrome = func(string, string) (string, webrun.ChromeSource, error) {
+				return "", "", &webrun.NotFoundError{Tried: []string{"google-chrome"}}
+			}
+		},
+		"version unreadable": func(h *webHarness) {
+			h.st.version = func(context.Context, string) (webrun.ChromeVersion, error) {
+				return webrun.ChromeVersion{}, errors.New("boom")
+			}
+		},
+	}
+	for name, mod := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newWebHarness(t, true)
+			mod(h)
+			if _, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", time.Second, &bytes.Buffer{}); err == nil {
+				t.Fatal("want an error")
+			}
+			if h.launchs != 0 {
+				t.Error("a browser was started")
+			}
+			if h.server.closes != 1 {
+				t.Errorf("the server was closed %d times, want 1", h.server.closes)
+			}
+		})
+	}
+}
+
+func TestWebSessionBadBuildFolder(t *testing.T) {
+	h := newWebHarness(t, true)
+	_, err := startWebSession(context.Background(), h.st, filepath.Join(t.TempDir(), "missing"), "", "", time.Second, &bytes.Buffer{})
+	if err == nil || h.launchs != 0 {
+		t.Fatalf("err = %v, launches = %d", err, h.launchs)
+	}
+}
+
+func TestWebSessionNavigateFailureStopsBoth(t *testing.T) {
+	h := newWebHarness(t, true)
+	h.browser.navErr = errors.New("no pipe")
+	if _, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", time.Second, &bytes.Buffer{}); err == nil {
+		t.Fatal("want an error")
+	}
+	if h.browser.closed != 1 || h.server.closes != 1 {
+		t.Errorf("browser closed %d, server closed %d", h.browser.closed, h.server.closes)
+	}
+}
+
+func TestWebSessionWarnsOnOlderChromeButRuns(t *testing.T) {
+	h := newWebHarness(t, true)
+	h.st.version = func(context.Context, string) (webrun.ChromeVersion, error) {
+		return webrun.ParseChromeVersion("Google Chrome 120.0.6099.71"), nil
+	}
+	var out bytes.Buffer
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &out)
+	if err != nil {
+		t.Fatalf("an older Chrome must not be refused: %v", err)
+	}
+	defer s.Close()
+	if !strings.Contains(out.String(), "older than Chrome 159") || s.Browser != "Chrome/120.0.6099.71" {
+		t.Errorf("warning or version wrong: %q / %q", out.String(), s.Browser)
+	}
+}
+
+// flagsCmd gives a command with the flags the refusal reads.
+func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{Use: "test"}
+	f := cmd.Flags()
+	for _, n := range []string{"web-dir", "chrome", "device", "devices", "locales", "locale", "cloud-provider"} {
+		f.String(n, "", "")
+	}
+	for _, n := range []string{"parallel", "video", "upload-report", "upload-local"} {
+		f.Bool(n, false, "")
+	}
+	for _, n := range []string{"shard-split", "shard-all"} {
+		f.Int(n, 0, "")
+	}
+	f.StringArray("composite-device", nil, "")
+	for k, v := range set {
+		if err := f.Set(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cmd
+}
+
+func TestWebRunRefusesDeviceOptions(t *testing.T) {
+	cfg := &config.Config{}
+	for name, set := range map[string]map[string]string{
+		"device":         {"device": "emulator-5554"},
+		"devices":        {"devices": "a,b"},
+		"parallel":       {"parallel": "true"},
+		"shard-split":    {"shard-split": "2"},
+		"shard-all":      {"shard-all": "2"},
+		"locales":        {"locales": "de,ja"},
+		"locale":         {"locale": "de"},
+		"cloud-provider": {"cloud-provider": "browserstack"},
+		"composite":      {"composite-device": "A=emulator-5554"},
+		"video":          {"video": "true"},
+		"upload-report":  {"upload-report": "true"},
+		"upload-local":   {"upload-local": "true"},
+	} {
+		set["web-dir"] = "build/web"
+		err := refuseWebCombinations(flagsCmd(t, set), cfg, "build/web")
+		var u UsageError
+		if err == nil || !errors.As(err, &u) {
+			t.Errorf("%s: err = %v, want a usage error", name, err)
+		}
+	}
+	// the config can carry a device farm or composite devices too
+	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{Cloud: config.CloudConfig{Provider: "browserstack"}}, "build/web"); err == nil {
+		t.Error("a cloud provider in probe.yaml was accepted with a web run")
+	}
+	if err := refuseWebCombinations(flagsCmd(t, nil), cfg, "build/web"); err != nil {
+		t.Errorf("a plain web run was refused: %v", err)
+	}
+}
+
+func TestChromeFlagNeedsAWebRun(t *testing.T) {
+	err := refuseWebCombinations(flagsCmd(t, map[string]string{"chrome": "/x/chrome"}), &config.Config{}, "")
+	if err == nil || !strings.Contains(err.Error(), "--web-dir") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := refuseWebCombinations(flagsCmd(t, nil), &config.Config{}, ""); err != nil {
+		t.Errorf("a phone run was refused: %v", err)
+	}
+}
+
+func TestWebRunDirFlagBeatsConfig(t *testing.T) {
+	cfg := &config.Config{Web: config.WebConfig{Dir: "from-config"}}
+	if got := webRunDir(flagsCmd(t, nil), cfg); got != "from-config" {
+		t.Errorf("got %q", got)
+	}
+	if got := webRunDir(flagsCmd(t, map[string]string{"web-dir": " from-flag "}), cfg); got != "from-flag" {
+		t.Errorf("got %q", got)
+	}
+	if got := webRunDir(flagsCmd(t, nil), &config.Config{}); got != "" {
+		t.Errorf("got %q, want no web run", got)
+	}
+}
+
+// A forced exit (second Ctrl-C) runs the registered cleanup once, and only what a run registered.
+func TestForcedExitRunsTheWebCleanupOnce(t *testing.T) {
+	h := newWebHarness(t, true)
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setForcedExitCleanup(s.Close)
+	runForcedExitCleanup()
+	runForcedExitCleanup() // nothing is registered any more
+	if h.browser.closed != 1 || h.server.closes != 1 {
+		t.Errorf("browser closed %d times, server %d (want 1 and 1)", h.browser.closed, h.server.closes)
+	}
+	setForcedExitCleanup(nil)
+	runForcedExitCleanup() // nothing registered: no panic
+}
