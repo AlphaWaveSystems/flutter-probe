@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -30,6 +32,9 @@ type fakeBrowser struct {
 	navErr       error
 	closed       int
 	done         chan struct{}
+	events       []string // "settled", "animations" and "shot", in the order the page and the browser were asked
+	silent       bool     // when set, the page never answers its settled and wait calls
+	settleErr    string   // when set, the page answers its settled and wait (animations) calls with this error; the wait call is the one that fails too
 	viewW, viewH int
 	viewErr      error
 	shotErr      error
@@ -65,7 +70,53 @@ func (b *fakeBrowser) Navigate(_ context.Context, pageURL string) error {
 	b.mu.Lock()
 	b.pageConn = c
 	b.mu.Unlock()
+	go b.answerPage(c)
 	return nil
+}
+
+// answerPage answers the calls the CLI makes to the page like the agent: the settled call gets an empty result (or settleErr), every call is noted.
+func (b *fakeBrowser) answerPage(c *websocket.Conn) {
+	for {
+		_, msg, err := c.ReadMessage()
+		if err != nil {
+			return
+		}
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Kind string `json:"kind"`
+			} `json:"params"`
+		}
+		if json.Unmarshal(msg, &req) != nil || len(req.ID) == 0 {
+			continue
+		}
+		b.mu.Lock()
+		if req.Method == probelink.MethodSettled {
+			b.events = append(b.events, "settled")
+		}
+		if req.Method == probelink.MethodWait && req.Params.Kind == "animations" {
+			b.events = append(b.events, "animations")
+		}
+		errText, silent := b.settleErr, b.silent
+		b.mu.Unlock()
+		if silent && (req.Method == probelink.MethodSettled || req.Method == probelink.MethodWait) {
+			continue
+		}
+		reply := `{"jsonrpc":"2.0","id":` + string(req.ID) + `,"result":{}}`
+		if errText != "" {
+			reply = `{"jsonrpc":"2.0","id":` + string(req.ID) + `,"error":{"code":-32000,"message":"` + errText + `"}}`
+		}
+		if err := c.WriteMessage(websocket.TextMessage, []byte(reply)); err != nil {
+			return
+		}
+	}
+}
+
+func (b *fakeBrowser) eventLog() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.events...)
 }
 
 func (b *fakeBrowser) SetViewport(w, h int) error {
@@ -80,6 +131,7 @@ func (b *fakeBrowser) Screenshot(context.Context) ([]byte, error) {
 	b.mu.Lock()
 	w, h, err := b.viewW, b.viewH, b.shotErr
 	b.shots++
+	b.events = append(b.events, "shot")
 	b.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -713,5 +765,105 @@ func TestWindowSizeNeedsAWebRunAndAGoodValue(t *testing.T) {
 	}
 	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"window-size": "1024x600"}), &config.Config{}, "build/web"); err != nil {
 		t.Errorf("a good --window-size was refused: %v", err)
+	}
+}
+
+// A picture waits for the page to settle first, as the agent's own capture does on a phone (so an animation that is half way is not what the picture shows):
+// the agent's settled call goes out, and only after it the browser is asked.
+func TestWebPictureWaitsForThePageToSettleFirst(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Client.Screenshot(context.Background(), "after_tap"); err != nil {
+		t.Fatal(err)
+	}
+	got := h.browser.eventLog()
+	if len(got) != 3 || got[0] != "settled" || got[1] != "animations" || got[2] != "shot" {
+		t.Errorf("order = %v, want [settled animations shot]", got)
+	}
+}
+
+// A page that cannot settle (an error, or no answer) does not stop the picture.
+func TestWebPictureIsTakenEvenWhenTheSettledCallFails(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	h.browser.settleErr = "agent busy"
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	path, err := s.Client.Screenshot(context.Background(), "x")
+	if err != nil {
+		t.Fatalf("the picture was not taken: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error(err)
+	}
+	if got := h.browser.eventLog(); len(got) != 3 || got[0] != "settled" || got[1] != "animations" || got[2] != "shot" {
+		t.Errorf("order = %v, want [settled animations shot]", got)
+	}
+}
+
+// A page that never answers the settle calls does not stop the picture: it is taken after the one settle bound (3 s), not after each wait's own bound.
+func TestWebPictureIsTakenWhenThePageNeverAnswersTheSettleCalls(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	h.browser.silent = true
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	path, err := s.Client.Screenshot(ctx, "silent")
+	took := time.Since(start)
+	if err != nil {
+		t.Fatalf("the picture was not taken: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Error(err)
+	}
+	if took < webSettleBound-100*time.Millisecond {
+		t.Errorf("the picture came after %s: it did not wait for the settle bound", took)
+	}
+	if took > webSettleBound+2*time.Second {
+		t.Errorf("the picture came after %s, want about %s", took, webSettleBound)
+	}
+	// no animations call once the bound is spent: give a late one time to reach the fake's reader before looking
+	time.Sleep(300 * time.Millisecond)
+	for _, e := range h.browser.eventLog() {
+		if e == "animations" {
+			t.Errorf("an animations call was sent after the settle bound was spent: %v", h.browser.eventLog())
+		}
+	}
+	if got := h.browser.eventLog(); len(got) == 0 || got[len(got)-1] != "shot" {
+		t.Errorf("events = %v, want the browser asked last", got)
+	}
+}
+
+// A settle that fails is traced (with -v) and does not stop the picture.
+func TestWebSettleFailureIsTraced(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	h.browser.settleErr = "agent busy"
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var lines []string
+	s.Client.(*webPageClient).trace = func(f string, a ...any) { lines = append(lines, fmt.Sprintf(f, a...)) }
+	if _, err := s.Client.Screenshot(context.Background(), "x"); err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 2 || !strings.Contains(lines[0], "settle before the picture") || !strings.Contains(lines[0], "agent busy") {
+		t.Errorf("trace = %q", lines)
 	}
 }

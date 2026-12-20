@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,7 +38,7 @@ func runFakeChrome(mode string) {
 		_ = c.Start()
 		_ = os.WriteFile(filepath.Join(out, "child"), []byte(strconv.Itoa(c.Process.Pid)), 0o600)
 	}
-	shotCalls, lastURL := 0, ""
+	nShots, lastURL := 0, ""
 	in := bufio.NewReader(os.NewFile(3, "from-probe"))
 	w := os.NewFile(4, "to-probe")
 	for {
@@ -85,14 +86,18 @@ func runFakeChrome(mode string) {
 			}
 			b, _ := json.Marshal(req.Params)
 			_ = os.WriteFile(filepath.Join(out, "shot"), b, 0o600)
-			shotCalls++
-			_ = os.WriteFile(filepath.Join(out, "shotcalls"), []byte(strconv.Itoa(shotCalls)), 0o600)
+			nShots++
+			_ = os.WriteFile(filepath.Join(out, "shotcalls"), []byte(strconv.Itoa(nShots)), 0o600)
+			if f, err := os.OpenFile(filepath.Join(out, "shottimes"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil { // when each capture arrived, for the tests that look at the gaps
+				_, _ = f.WriteString(strconv.FormatInt(time.Now().UnixNano(), 10) + "\n")
+				f.Close()
+			}
 			fail := func(msg string) {
 				m, _ := json.Marshal(msg)
 				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":`+string(m)+`}}`), 0))
 			}
 			switch {
-			case mode == "shot_retry2" && shotCalls <= 2, mode == "shot_never":
+			case mode == "shot_retry2" && nShots <= 2, mode == "shot_never":
 				fail("Not attached to an active page")
 				continue
 			case mode == "shot_other":
@@ -100,6 +105,15 @@ func runFakeChrome(mode string) {
 				continue
 			case mode == "shot_echo":
 				fail("cannot capture " + lastURL)
+				continue
+			case mode == "shot_echo_token": // only the token value, as a message about a bad session might
+				if i := strings.Index(lastURL, "#"); i >= 0 {
+					if q, err := url.ParseQuery(lastURL[i+1:]); err == nil {
+						fail("bad session " + q.Get("probe_token"))
+						continue
+					}
+				}
+				fail("no token found in " + lastURL)
 				continue
 			}
 			data := fakeShotPNG
@@ -575,12 +589,20 @@ func shotCalls(t *testing.T, out string) int {
 	return n
 }
 
+// pageURLForm is the address of a real run (Server.PageURL): both keys, the token first, the values encoded.
+const pageURLForm = "http://127.0.0.1:5555/#probe_token=SECRET-TOKEN%2Bvalue&probe_ws=ws%3A%2F%2F127.0.0.1%3A5555%2Fp"
+
 func openPage(t *testing.T, mode string) (*Browser, string) {
+	t.Helper()
+	return openPageAt(t, mode, "http://127.0.0.1:5555/#probe_token=SECRET-TOKEN")
+}
+
+func openPageAt(t *testing.T, mode, pageURL string) (*Browser, string) {
 	t.Helper()
 	b, out := startFake(t, mode)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := b.Navigate(ctx, "http://127.0.0.1:5555/#probe_token=SECRET-TOKEN"); err != nil {
+	if err := b.Navigate(ctx, pageURL); err != nil {
 		t.Fatal(err)
 	}
 	return b, out
@@ -600,35 +622,74 @@ func TestScreenshotRetriesWhileThePageCommits(t *testing.T) {
 	}
 }
 
-// The same answer for ever: the capture gives up after shotTries tries, within about two seconds, and says what Chrome said.
+// recordWaits replaces the wait between two tries by a recorder that returns at once, and restores it after the test.
+func recordWaits(t *testing.T) *[]time.Duration {
+	t.Helper()
+	var waits []time.Duration
+	old := shotWait
+	shotWait = func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }
+	t.Cleanup(func() { shotWait = old })
+	return &waits
+}
+
+// The same answer for ever: the capture gives up after shotTries tries and says what Chrome said. There are shotTries-1 waits, one between each two tries
+// and none after the last. (Nothing here measures wall time, so a loaded machine cannot make it fail.)
 func TestScreenshotGivesUpOnAPageThatNeverAttaches(t *testing.T) {
+	waits := recordWaits(t)
 	b, out := openPage(t, "shot_never")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	start := time.Now()
 	_, err := b.Screenshot(ctx)
-	took := time.Since(start)
 	if err == nil || !strings.Contains(err.Error(), "Not attached to an active page") {
 		t.Fatalf("err = %v", err)
 	}
 	if n := shotCalls(t, out); n != shotTries {
 		t.Errorf("%d captures, want %d", n, shotTries)
 	}
-	// shotTries-1 waits of shotRetryEvery: no wait after the last try
-	if max := time.Duration(shotTries-1)*shotRetryEvery + shotRetryEvery/2; took > max {
-		t.Errorf("gave up after %s, want within %s", took, max)
+	if len(*waits) != shotTries-1 {
+		t.Fatalf("%d waits, want %d (between the tries, none after the last)", len(*waits), shotTries-1)
 	}
-	if took < time.Duration(shotTries-1)*shotRetryEvery {
-		t.Errorf("gave up after %s: it did not wait between the tries", took)
+	for _, d := range *waits {
+		if d != shotRetryEvery {
+			t.Errorf("a wait of %s, want %s", d, shotRetryEvery)
+		}
 	}
 }
 
-// Any other error is not retried: one capture, and that error.
+// The waits are real: with the real wait in place, two refusals are 200 ms apart each, read from the times the fake Chrome saw the captures arrive (a lower
+// bound only: a slow machine makes the gaps longer, never shorter).
+func TestScreenshotWaitsBetweenTries(t *testing.T) {
+	b, out := openPage(t, "shot_retry2")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := b.Screenshot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "shottimes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var times []int64
+	for _, f := range strings.Fields(string(raw)) {
+		n, _ := strconv.ParseInt(f, 10, 64)
+		times = append(times, n)
+	}
+	if len(times) != 3 {
+		t.Fatalf("%d captures seen, want 3", len(times))
+	}
+	for i := 1; i < len(times); i++ {
+		if gap := time.Duration(times[i] - times[i-1]); gap < shotRetryEvery-20*time.Millisecond {
+			t.Errorf("capture %d came %s after the one before, want at least %s", i+1, gap, shotRetryEvery-20*time.Millisecond)
+		}
+	}
+}
+
+// Any other error is not retried: one capture, that error, and no wait.
 func TestScreenshotDoesNotRetryOtherErrors(t *testing.T) {
+	waits := recordWaits(t)
 	b, out := openPage(t, "shot_other")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	start := time.Now()
 	_, err := b.Screenshot(ctx)
 	if err == nil || !strings.Contains(err.Error(), "Internal error") {
 		t.Fatalf("err = %v", err)
@@ -636,18 +697,23 @@ func TestScreenshotDoesNotRetryOtherErrors(t *testing.T) {
 	if n := shotCalls(t, out); n != 1 {
 		t.Errorf("%d captures, want 1", n)
 	}
-	if time.Since(start) >= shotRetryEvery {
-		t.Errorf("it waited %s for an error that is not retried", time.Since(start))
+	if len(*waits) != 0 {
+		t.Errorf("%d waits for an error that is not retried", len(*waits))
 	}
 }
 
-// A cancelled context ends the retries at once.
+// A context that ends during the wait ends the retries then: the call returns about when the context does (300 ms), not at the end of the 200 ms wait that
+// was running (the second wait ends at 400 ms). Without the context case in the wait it returns after 400 ms.
 func TestScreenshotRetryStopsWhenTheContextEnds(t *testing.T) {
 	b, out := openPage(t, "shot_never")
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
+	start := time.Now()
 	if _, err := b.Screenshot(ctx); err == nil {
 		t.Fatal("expected an error")
+	}
+	if took := time.Since(start); took > 350*time.Millisecond {
+		t.Errorf("returned after %s, want about 300 ms (the context)", took)
 	}
 	if n := shotCalls(t, out); n >= shotTries {
 		t.Errorf("%d captures: the cancelled context did not stop the retries", n)
@@ -668,5 +734,70 @@ func TestScreenshotErrorHoldsNoTokenWhenChromeEchoesTheAddress(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "cannot capture") {
 		t.Errorf("the rest of Chrome's message was lost: %v", err)
+	}
+}
+
+// Chrome may echo only the token value (a message about a bad session), not the address: that is a secret of its own.
+func TestScreenshotErrorHoldsNoTokenWhenChromeEchoesOnlyTheToken(t *testing.T) {
+	b, _ := openPageAt(t, "shot_echo_token", pageURLForm)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := b.Screenshot(ctx)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if strings.Contains(err.Error(), "SECRET-TOKEN") {
+		t.Fatalf("the token value is in the error: %v", err)
+	}
+	if !strings.Contains(err.Error(), "bad session") {
+		t.Errorf("the rest of Chrome's message was lost: %v", err)
+	}
+}
+
+// The address a real run uses (both keys, the values encoded) loses the token whichever part Chrome echoes.
+func TestScreenshotErrorHoldsNoTokenForTheRealAddressForm(t *testing.T) {
+	b, _ := openPageAt(t, "shot_echo", pageURLForm)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := b.Screenshot(ctx)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, leak := range []string{"SECRET-TOKEN", "probe_token", "probe_ws"} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("%q is in the error: %v", leak, err)
+		}
+	}
+}
+
+// A fragment with one pair that cannot be parsed (a bad percent escape) still gives the token.
+func TestPageSecretsKeepTheTokenWhenAnotherPairIsBad(t *testing.T) {
+	got := pageSecrets("http://127.0.0.1:5555/#probe_token=SECRET-TOKEN&bad=%zz")
+	found := false
+	for _, g := range got {
+		if g == "SECRET-TOKEN" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the token is not among the secrets: %q", got)
+	}
+}
+
+func TestPageSecretsHoldTheTokenValue(t *testing.T) {
+	got := pageSecrets(pageURLForm)
+	want := map[string]bool{pageURLForm: false, "probe_token=SECRET-TOKEN%2Bvalue&probe_ws=ws%3A%2F%2F127.0.0.1%3A5555%2Fp": false, "SECRET-TOKEN+value": false, "SECRET-TOKEN%2Bvalue": false}
+	for _, g := range got {
+		if _, ok := want[g]; ok {
+			want[g] = true
+		}
+	}
+	for w, seen := range want {
+		if !seen {
+			t.Errorf("pageSecrets lacks %q (got %q)", w, got)
+		}
+	}
+	if len(pageSecrets("http://127.0.0.1:5555/")) != 1 {
+		t.Error("an address with no fragment has secrets besides itself")
 	}
 }
