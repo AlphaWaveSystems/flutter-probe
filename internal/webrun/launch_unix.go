@@ -69,7 +69,8 @@ func Launch(chromePath string) (*Browser, error) { return LaunchWith(chromePath,
 
 // LaunchWith is Launch with a hook: onStarted (when not nil) is called, from the goroutine that called LaunchWith, as soon as the process runs and the
 // Browser can be closed, before LaunchWith returns. A caller that must end Chrome from another goroutine (a forced exit) registers the Browser there.
-// Two gaps remain: between the fork/exec inside cmd.Start and the call, Chrome runs without being known to the caller; and between MkdirTemp and
+// Two gaps remain: between the fork/exec inside cmd.Start and the call, Chrome runs without being known to the caller, so a forced exit in that span
+// ends the process without closing Chrome (whether Chrome then exits when its pipe closes is unverified); and between MkdirTemp and
 // cmd.Start the profile directory exists but nothing is registered, so an exit there leaves an empty profile directory behind.
 func LaunchWith(chromePath string, onStarted func(*Browser)) (*Browser, error) {
 	// absolute, so that a relative TMPDIR still gives an absolute profile path (removeProfile refuses relative ones) and the profile does not depend on the working directory later
