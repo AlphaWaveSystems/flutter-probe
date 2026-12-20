@@ -115,6 +115,10 @@ type shotWant struct {
 	pinned bool
 }
 
+// errCompareInWeb is the answer to `compare screenshot` in a web run. The step returns it as it is: the step runner puts `line N: compare screenshot "name":` in
+// front of it, so the text does not name the step again.
+var errCompareInWeb = errors.New("not supported in a web run yet (pictures of a page are not compared with baselines); take screenshot works")
+
 // resolveShotSource decides which capture to try: ShotSourceDevice or ShotSourceApp, and why not the device when the setting asked for it but it cannot be done here.
 func resolveShotSource(mode string, want shotWant, dc *DeviceContext) (source, why string) {
 	if want.surfaceOnly {
@@ -247,7 +251,7 @@ func captureFrame(ctx context.Context, client probelink.ProbeClient, dc *DeviceC
 		// a web run: the browser takes the picture (the agent cannot inside a page). The device sources and baselines do not apply here.
 		switch {
 		case want.use == useCompare:
-			return Frame{}, errors.New("compare screenshot is not supported in a web run yet (pictures of a page are not compared with baselines); take screenshot works")
+			return Frame{}, errCompareInWeb
 		case want.surfaceOnly:
 			return Frame{}, errors.New("`of <selector>` is not supported in a web run yet (a crop needs the widget's place in the picture); take the whole page instead")
 		}

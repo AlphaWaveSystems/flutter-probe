@@ -39,7 +39,8 @@ type Browser struct {
 	closed  bool
 	viewW   int // the page's size in CSS pixels (SetViewport; DefaultViewportWidth until then)
 	viewH   int
-	session string // the debugging session of the page tab, set by Navigate
+	session string   // the debugging session of the page tab, set by Navigate
+	secrets []string // the page address and its fragment (the session token is in it): removed from every error Chrome's answers put in a message
 }
 
 type pipeReply struct {
@@ -178,7 +179,14 @@ func (b *Browser) callIn(ctx context.Context, sessionID, method string, params a
 				continue
 			}
 			if rep.Error != nil {
-				return nil, fmt.Errorf("webrun: Chrome refused %s: %s", method, rep.Error.Message)
+				b.mu.Lock()
+				secrets := b.secrets
+				b.mu.Unlock()
+				err := fmt.Errorf("webrun: Chrome refused %s: %s", method, rep.Error.Message)
+				for _, s := range secrets {
+					err = redact(err, s)
+				}
+				return nil, err
 			}
 			return rep.Result, nil
 		case <-b.exited:
@@ -213,6 +221,9 @@ func (b *Browser) Viewport() (width, height int) {
 // Navigate opens pageURL in a new tab, over the pipe, at the size set by SetViewport (the scale factor is 1, so a picture's pixels are CSS pixels). The
 // URL (it holds the session token) is only ever sent in the last step and is never in an error message.
 func (b *Browser) Navigate(ctx context.Context, pageURL string) error {
+	b.mu.Lock()
+	b.secrets = pageSecrets(pageURL)
+	b.mu.Unlock()
 	w, h := b.Viewport()
 	raw, err := b.call(ctx, "Target.createTarget", map[string]any{"url": "about:blank"})
 	if err != nil {
@@ -253,6 +264,12 @@ func (b *Browser) Navigate(ctx context.Context, pageURL string) error {
 	return nil
 }
 
+// A capture that Chrome answers with "Not attached to an active page" is tried again: shotTries tries, shotRetryEvery apart (about 1.8 s of waiting).
+const (
+	shotTries      = 10
+	shotRetryEvery = 200 * time.Millisecond
+)
+
 // Screenshot returns a PNG of the page as it is now: the whole viewport (width by height from Viewport), taken by the browser itself over the pipe. It
 // shows what a person would see in that window, which the agent cannot capture inside a web page.
 func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
@@ -265,13 +282,16 @@ func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
 	var raw json.RawMessage
 	var err error
 	// right after the page is opened Chrome may still be committing the navigation and answers "Not attached to an active page": try again briefly
-	for try := 0; try < 10; try++ {
+	for try := 0; try < shotTries; try++ {
 		raw, err = b.callIn(ctx, session, "Page.captureScreenshot", map[string]any{"format": "png"})
 		if err == nil || !strings.Contains(err.Error(), "Not attached to an active page") {
 			break
 		}
+		if try == shotTries-1 {
+			break // the last try failed: nothing to wait for
+		}
 		select {
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(shotRetryEvery):
 		case <-ctx.Done():
 			return nil, err
 		}
@@ -290,6 +310,15 @@ func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
 		return nil, errors.New("webrun: Chrome returned something that is not a PNG")
 	}
 	return png, nil
+}
+
+// pageSecrets are the strings of a page address that must not reach a message: the whole address and its fragment, which holds the token.
+func pageSecrets(pageURL string) []string {
+	out := []string{pageURL}
+	if i := strings.Index(pageURL, "#"); i >= 0 && i+1 < len(pageURL) {
+		out = append(out, pageURL[i+1:])
+	}
+	return out
 }
 
 func redact(err error, secret string) error {

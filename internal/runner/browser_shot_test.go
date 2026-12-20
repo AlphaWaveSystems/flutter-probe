@@ -2,8 +2,10 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 )
@@ -44,7 +46,7 @@ func TestCaptureFrameOfABrowserPageRefusesWhatItCannotDo(t *testing.T) {
 	inTempDir(t)
 	setMode(t, "auto")
 	cl := &pageClient{}
-	if _, err := captureFrame(context.Background(), cl, nil, "x", shotWant{use: useCompare}); err == nil || !strings.Contains(err.Error(), "compare screenshot is not supported in a web run") {
+	if _, err := captureFrame(context.Background(), cl, nil, "x", shotWant{use: useCompare}); err == nil || !strings.Contains(err.Error(), "not supported in a web run") {
 		t.Errorf("compare: err = %v", err)
 	}
 	if _, err := captureFrame(context.Background(), cl, nil, "x", shotWant{use: useEvidence, surfaceOnly: true}); err == nil || !strings.Contains(err.Error(), "of <selector>") {
@@ -62,5 +64,26 @@ func TestFrameLineSaysBrowserPage(t *testing.T) {
 	}
 	if sourceName(ShotSourceBrowser) != "browser page" {
 		t.Errorf("sourceName = %q", sourceName(ShotSourceBrowser))
+	}
+}
+
+// The step reports the refusal once, in its own words, not wrapped in "take screenshot failed".
+func TestCompareScreenshotStepInAWebRunSaysItsRefusalOnce(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	cl := &pageClient{}
+	e := NewExecutor(cl, nil, nil, 5*time.Second, false)
+	err := e.runStep(context.Background(), parseShotStep(t, `compare screenshot "home"`))
+	if err == nil {
+		t.Fatal("compare screenshot passed in a web run")
+	}
+	if !errors.Is(err, errCompareInWeb) || !strings.HasSuffix(err.Error(), ": "+errCompareInWeb.Error()) {
+		t.Errorf("err = %q, want it to end with %q", err, errCompareInWeb)
+	}
+	if strings.Count(err.Error(), "compare screenshot") != 1 || strings.Contains(err.Error(), "take screenshot failed") {
+		t.Errorf("the refusal is repeated or wrapped: %q", err)
+	}
+	if cl.shots != 0 {
+		t.Errorf("%d pictures were taken", cl.shots)
 	}
 }

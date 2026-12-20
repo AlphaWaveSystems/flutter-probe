@@ -1126,6 +1126,9 @@ func (e *Executor) runAction(ctx context.Context, a parser.ActionStep) error {
 		}
 		frame, err := captureFrame(ctx, e.client, e.deviceCtx, name, want)
 		if err != nil {
+			if errors.Is(err, errCompareInWeb) {
+				return err
+			}
 			return fmt.Errorf("compare screenshot: take screenshot failed: %w", err)
 		}
 		if want.pinned && frame.Source != want.source {
