@@ -22,6 +22,8 @@ import (
 // webBrowser is the part of *webrun.Browser the run uses; a test gives it a stand-in.
 type webBrowser interface {
 	Navigate(ctx context.Context, pageURL string) error
+	SetViewport(width, height int) error
+	Screenshot(ctx context.Context) ([]byte, error)
 	Close() error
 	Done() <-chan struct{}
 }
@@ -66,9 +68,10 @@ func realWebStack() webStack {
 
 // webSession is a running web run: the connection to the page and what to stop afterwards.
 type webSession struct {
-	Client  *probelink.Client
-	Browser string // the exact browser build, "Chrome/159.0.8154.110"; recorded in every report
-	close   func()
+	Client   probelink.ProbeClient // the page connection; its pictures are taken by the browser (webPageClient)
+	Browser  string                // the exact browser build, "Chrome/159.0.8154.110"; recorded in every report
+	Viewport string                // the page size, "1280x800"; pictures have this size
+	close    func()
 }
 
 // Close ends the page connection, the browser the run started and the server, in that order.
@@ -87,11 +90,18 @@ func webRunDir(cmd *cobra.Command, cfg *config.Config) string {
 func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string) error {
 	flags := cmd.Flags()
 	chrome, _ := flags.GetString("chrome")
+	size, _ := flags.GetString("window-size")
 	if webDir == "" {
 		if chrome != "" {
 			return UsageError{errors.New("--chrome needs a web run: give --web-dir <build folder> (or web.dir in probe.yaml)")}
 		}
+		if strings.TrimSpace(size) != "" {
+			return UsageError{errors.New("--window-size needs a web run: give --web-dir <build folder> (or web.dir in probe.yaml)")}
+		}
 		return nil
+	}
+	if _, err := webViewport(cmd, cfg); err != nil {
+		return UsageError{err}
 	}
 	no := func(what string) error {
 		return UsageError{fmt.Errorf("%s cannot be used with a web run (--web-dir): a web run has one browser and no device", what)}
@@ -134,7 +144,13 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 		}
 	}
 	if b, _ := flags.GetBool("record"); b {
-		return no("--record (until web screenshots exist)")
+		return no("--record (not supported on the web yet)")
+	}
+	if b, _ := flags.GetBool("redact-screenshots"); b {
+		return no("--redact-screenshots (a picture of a page cannot be redacted yet)")
+	}
+	if f := flags.Lookup("screenshot-source"); f != nil && f.Changed {
+		return no("--screenshot-source (the browser takes the picture of the page; there is no device screen or app surface to choose)")
 	}
 	for _, n := range []string{"port", "agent-port", "driver-port"} {
 		if v, _ := flags.GetInt(n); v != 0 {
@@ -171,7 +187,16 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 }
 
 // startWebSession starts the server, the browser and waits for the page. Every step that fails stops what was started before it.
-func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCfg string, wait time.Duration, w io.Writer) (_ *webSession, err error) {
+func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCfg string, wait time.Duration, w io.Writer) (*webSession, error) {
+	return startWebSessionAt(ctx, st, dir, chromeFlag, chromeCfg, webrun.Viewport{}, wait, w)
+}
+
+// startWebSessionAt is startWebSession with the page size (the zero value is the default, 1280x800).
+func startWebSessionAt(ctx context.Context, st webStack, dir, chromeFlag, chromeCfg string, view webrun.Viewport, wait time.Duration, w io.Writer) (_ *webSession, err error) {
+	view = view.Or()
+	if err := view.Valid(); err != nil {
+		return nil, err
+	}
 	srv, err := st.start(dir)
 	if err != nil {
 		return nil, fmt.Errorf("web build folder %q: %w", dir, err)
@@ -236,6 +261,9 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 		return nil, fmt.Errorf("starting Chrome: %w", err)
 	}
 
+	if err := b.SetViewport(view.Width, view.Height); err != nil {
+		return nil, fmt.Errorf("setting the page size: %w", err)
+	}
 	// the page address carries the session token: it goes to Chrome over the pipe and is never printed
 	if err := b.Navigate(ctx, srv.PageURL()); err != nil {
 		return nil, fmt.Errorf("opening the page in Chrome: %w", err)
@@ -263,7 +291,22 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 		return nil, fmt.Errorf("the page did not connect to the CLI within %s: %w — is the build in %q a profile build made with --dart-define=PROBE_AGENT=true, and does the app call ProbeAgent.start()?", wait, err, dir)
 	}
 	add(func() { client.Close() })
-	return &webSession{Client: client, Browser: ver.String(), close: stopAll}, nil
+	pageClient := &webPageClient{ProbeClient: client, shot: b.Screenshot, w: view.Width, h: view.Height}
+	return &webSession{Client: pageClient, Browser: ver.String(), Viewport: view.String(), close: stopAll}, nil
+}
+
+// webViewport is the page size of a web run: --window-size, else web.window_size of probe.yaml, else 1280x800.
+func webViewport(cmd *cobra.Command, cfg *config.Config) (webrun.Viewport, error) {
+	s, _ := cmd.Flags().GetString("window-size")
+	from := "--window-size"
+	if strings.TrimSpace(s) == "" {
+		s, from = cfg.Web.WindowSize, "web.window_size"
+	}
+	v, err := webrun.ParseViewport(s)
+	if err != nil {
+		return webrun.Viewport{}, fmt.Errorf("%s: %w", from, err)
+	}
+	return v, nil
 }
 
 // webChromeFlag is the value of --chrome.

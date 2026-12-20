@@ -45,22 +45,51 @@ func runFakeChrome(mode string) {
 			return
 		}
 		var req struct {
-			ID     int            `json:"id"`
-			Method string         `json:"method"`
-			Params map[string]any `json:"params"`
+			ID        int            `json:"id"`
+			Method    string         `json:"method"`
+			SessionID string         `json:"sessionId"`
+			Params    map[string]any `json:"params"`
 		}
 		if json.Unmarshal(msg[:len(msg)-1], &req) != nil {
 			continue
 		}
 		switch req.Method {
 		case "Target.createTarget":
-			if u, _ := req.Params["url"].(string); u == "REFUSE" {
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "target"), b, 0o600)
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"targetId":"t1"}}`), 0))
+		case "Target.attachToTarget":
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"sessionId":"s1"}}`), 0))
+		case "Target.activateTarget":
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{}}`), 0))
+		case "Emulation.setDeviceMetricsOverride":
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "metrics"), b, 0o600)
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{}}`), 0))
+		case "Page.navigate":
+			u, _ := req.Params["url"].(string)
+			if u == "REFUSE" {
 				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":"bad url `+u+`"}}`), 0))
 				continue
 			}
-			u, _ := req.Params["url"].(string)
+			if u == "NXDOMAIN" {
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"errorText":"net::ERR_NAME_NOT_RESOLVED for `+u+`"}}`), 0))
+				continue
+			}
 			_ = os.WriteFile(filepath.Join(out, "url"), []byte(u), 0o600)
-			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"targetId":"t1"}}`), 0))
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"frameId":"f1"}}`), 0))
+		case "Page.captureScreenshot":
+			if req.SessionID != "s1" {
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":"no session"}}`), 0))
+				continue
+			}
+			b, _ := json.Marshal(req.Params)
+			_ = os.WriteFile(filepath.Join(out, "shot"), b, 0o600)
+			data := fakeShotPNG
+			if mode == "badshot" {
+				data = "bm90IGEgcG5n" // "not a png"
+			}
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"data":"`+data+`"}}`), 0))
 		case "Browser.close":
 			if mode == "ignoreclose" || mode == "child" {
 				continue // a Chrome that hangs: Close must kill it
@@ -418,5 +447,103 @@ func TestRelativeTmpdirGivesAnAbsoluteProfile(t *testing.T) {
 	}
 	if err := checkProfilePath(b.ProfileDir(), b.tmp); err != nil {
 		t.Fatalf("the guard refuses the profile Launch made: %v", err)
+	}
+}
+
+// fakeShotPNG is a 1x1 PNG, base64: what the fake Chrome answers Page.captureScreenshot with.
+const fakeShotPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+
+func TestNavigateSetsTheViewportThenOpensThePage(t *testing.T) {
+	b, out := startFake(t, "normal")
+	if err := b.SetViewport(1024, 600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	page := "http://127.0.0.1:5555/#probe_token=SECRET"
+	if err := b.Navigate(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	target := string(waitFile(t, filepath.Join(out, "target")))
+	if strings.Contains(target, "SECRET") || !strings.Contains(target, "about:blank") {
+		t.Errorf("the tab is made blank, the address is not in it: %s", target)
+	}
+	metrics := string(waitFile(t, filepath.Join(out, "metrics")))
+	for _, want := range []string{`"width":1024`, `"height":600`, `"deviceScaleFactor":1`, `"mobile":false`} {
+		if !strings.Contains(metrics, want) {
+			t.Errorf("device metrics lack %s: %s", want, metrics)
+		}
+	}
+	if got := string(waitFile(t, filepath.Join(out, "url"))); got != page {
+		t.Errorf("the page opened was %q", got)
+	}
+	if w, h := b.Viewport(); w != 1024 || h != 600 {
+		t.Errorf("viewport = %dx%d", w, h)
+	}
+	if err := b.SetViewport(800, 600); err == nil {
+		t.Error("the size changed after the page was opened")
+	}
+}
+
+func TestDefaultViewportIs1280x800(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	if w, h := b.Viewport(); w != 1280 || h != 800 {
+		t.Errorf("default viewport = %dx%d, want 1280x800", w, h)
+	}
+}
+
+func TestSetViewportRefusesBadSizes(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	for _, wh := range [][2]int{{0, 0}, {199, 800}, {1280, 199}, {4097, 800}, {1280, 4097}, {-1, 800}} {
+		if err := b.SetViewport(wh[0], wh[1]); err == nil {
+			t.Errorf("%dx%d was accepted", wh[0], wh[1])
+		}
+	}
+	if w, h := b.Viewport(); w != 1280 || h != 800 {
+		t.Errorf("a refused size changed the viewport to %dx%d", w, h)
+	}
+}
+
+func TestScreenshotOverThePageSession(t *testing.T) {
+	b, out := startFake(t, "normal")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := b.Screenshot(ctx); err == nil {
+		t.Fatal("a picture before the page was opened")
+	}
+	if err := b.Navigate(ctx, "http://127.0.0.1:5555/"); err != nil {
+		t.Fatal(err)
+	}
+	png, err := b.Screenshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(png) < 8 || string(png[:8]) != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("not a PNG: %q", png)
+	}
+	if p := string(waitFile(t, filepath.Join(out, "shot"))); !strings.Contains(p, `"format":"png"`) {
+		t.Errorf("capture params: %s", p)
+	}
+}
+
+func TestScreenshotRefusesAnswerThatIsNotAPNG(t *testing.T) {
+	b, _ := startFake(t, "badshot")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, "http://127.0.0.1:5555/"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Screenshot(ctx); err == nil || !strings.Contains(err.Error(), "not a PNG") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestNavigateErrorTextHoldsNoAddress(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := b.Navigate(ctx, "NXDOMAIN")
+	if err == nil || strings.Contains(strings.ReplaceAll(err.Error(), "***", ""), "NXDOMAIN") {
+		t.Errorf("err = %v", err)
 	}
 }

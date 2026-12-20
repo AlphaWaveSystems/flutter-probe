@@ -10,21 +10,21 @@ import (
 
 // web_dir and chrome_path reach `probe test` as --web-dir and --chrome, each as its own argument (a folder with spaces stays one).
 func TestBuildTestArgsPassesTheWebRunOptions(t *testing.T) {
-	args, err := buildTestArgs(map[string]string{"paths": "tests/web", "web_dir": "build/my web", "chrome_path": "/opt/Google Chrome/chrome"})
+	args, err := buildTestArgs(map[string]string{"paths": "tests/web", "web_dir": "build/my web", "chrome_path": "/opt/Google Chrome/chrome", "window_size": "1024x600"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"test", "tests/web", "--web-dir", "build/my web", "--chrome", "/opt/Google Chrome/chrome"}
+	want := []string{"test", "tests/web", "--web-dir", "build/my web", "--chrome", "/opt/Google Chrome/chrome", "--window-size", "1024x600"}
 	if !reflect.DeepEqual(args, want) {
 		t.Errorf("args = %q, want %q", args, want)
 	}
 	// without them a phone run is unchanged
 	plain, err := buildTestArgs(map[string]string{"paths": "tests/"})
-	if err != nil || strings.Contains(strings.Join(plain, " "), "--web-dir") || strings.Contains(strings.Join(plain, " "), "--chrome") {
+	if err != nil || strings.Contains(strings.Join(plain, " "), "--web-dir") || strings.Contains(strings.Join(plain, " "), "--chrome") || strings.Contains(strings.Join(plain, " "), "--window-size") {
 		t.Errorf("a plain run got web flags: %q (%v)", plain, err)
 	}
 	// a consent flag smuggled through either is refused like everywhere else
-	for _, k := range []string{"web_dir", "chrome_path"} {
+	for _, k := range []string{"web_dir", "chrome_path", "window_size"} {
 		if _, err := buildTestArgs(map[string]string{k: "--yes"}); err == nil {
 			t.Errorf("--yes through %s was accepted", k)
 		}
@@ -32,7 +32,7 @@ func TestBuildTestArgsPassesTheWebRunOptions(t *testing.T) {
 }
 
 func TestWebRunOptionsAreInBothToolSchemasAndDescriptions(t *testing.T) {
-	for _, k := range []string{"web_dir", "chrome_path"} {
+	for _, k := range []string{"web_dir", "chrome_path", "window_size"} {
 		if _, ok := testRunProps[k]; !ok {
 			t.Errorf("%s is not in the schema of run_tests and start_tests", k)
 		}
@@ -40,7 +40,7 @@ func TestWebRunOptionsAreInBothToolSchemasAndDescriptions(t *testing.T) {
 	for _, tool := range tools {
 		switch tool.Name {
 		case "run_tests":
-			for _, want := range []string{"--web-dir", "--chrome", "PROBE_CHROME", "browser"} {
+			for _, want := range []string{"--web-dir", "--chrome", "PROBE_CHROME", "browser", "--window-size", "1280x800"} {
 				if !strings.Contains(tool.Description, want) {
 					t.Errorf("run_tests does not describe %q", want)
 				}
