@@ -1,4 +1,4 @@
-# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# Flutter web suite (probe test --web-dir). Build and run: sh probe-tests/web/build_web.sh <name> run, from native-test-apps/flutter (see build_web.sh for <name>).
 # The text input widget family in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true
 #   --dart-define=PROBE_FIXTURE_WIDGETS=textinput --no-web-resources-cdn
 # Based on probe-tests/widgets/textinput.probe without `restart the app` and `clear`: only type, tap, see and wait. Each test touches its own field.

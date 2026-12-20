@@ -94,9 +94,15 @@ the mobile and desktop code is in `fixture_native_io.dart`, unchanged; `fixture_
 flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn
 ```
 
-Expected to be usable by a web suite (not run yet: the suite comes with the CLI side of Flutter web): the default screen, the list screen
-(`PROBE_FIXTURE_LIST`), the widget families (`PROBE_FIXTURE_WIDGETS=<family>`). Not usable: the crash screen, the isolate load mode, and anything that needs
-`adb` or `simctl`.
+The web suite is in `probe-tests/web/` (4 files: the default screen, the list screen, the selection and the text input widget families). The screen is
+chosen at compile time, so each file has its own build; `build_web.sh` builds one and can run its file (from `native-test-apps/flutter`, with the Flutter you
+use for the fixture in `FLUTTER` and the `probe` binary in `PROBE`):
+
+```bash
+sh probe-tests/web/build_web.sh <default|list|selection|textinput> run
+```
+
+A web run has no named device (one headless Chrome). Not usable on the web: the crash screen, the isolate load mode, and anything that needs `adb` or `simctl`.
 
 ## On a physical iPhone, over WiFi
 

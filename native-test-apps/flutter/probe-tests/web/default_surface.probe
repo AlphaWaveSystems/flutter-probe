@@ -1,4 +1,4 @@
-# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# Flutter web suite (probe test --web-dir). Build and run: sh probe-tests/web/build_web.sh <name> run, from native-test-apps/flutter (see build_web.sh for <name>).
 # The default screen of the fixture in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn
 # No `restart the app` (there is no app to restart in a page). One build serves one file (see build_web.sh), so a file runs on a page
 # nobody else touched; inside the file the page keeps its state, so each test touches its own widgets: `Taps` starts at 0 and
