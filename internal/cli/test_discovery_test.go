@@ -164,3 +164,46 @@ func TestTestOutputDirReceivesTheSavedPicture(t *testing.T) {
 		t.Error("a picture was written to ./reports although --test-output-dir named another folder")
 	}
 }
+
+// The folder a phone run copies the pictures into: every combination of --test-output-dir, reports_folder and -o. Without the flag it is what it
+// was before (reports_folder, or next to the -o file); with the flag it is DIR/screenshots, also when -o is given.
+func TestScreenshotCopyDir(t *testing.T) {
+	tests := []struct {
+		name    string
+		reports string // cfg.Reports: reports_folder, or the flag's DIR when the flag is given
+		outFile string
+		flag    bool
+		want    string
+	}{
+		{"no flag, default reports folder", "reports", "", false, filepath.Join("reports", "screenshots")},
+		{"no flag, reports_folder set", "build/out", "", false, filepath.Join("build", "out", "screenshots")},
+		{"no flag, -o file", "reports", "ci/r.json", false, filepath.Join("ci", "screenshots")},
+		{"no flag, reports_folder and -o: -o wins as before", "build/out", "ci/r.json", false, filepath.Join("ci", "screenshots")},
+		{"flag, no -o", "res", "", true, filepath.Join("res", "screenshots")},
+		{"flag wins over reports_folder (cfg.Reports is the flag's folder)", "res", "", true, filepath.Join("res", "screenshots")},
+		{"flag and -o: the flag's folder", "res", "ci/r.json", true, filepath.Join("res", "screenshots")},
+		{"flag with an absolute folder and -o elsewhere", "/abs/res", "/other/r.html", true, filepath.Join("/abs/res", "screenshots")},
+		{"-o in the working folder, no flag", "reports", "r.json", false, "screenshots"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := screenshotCopyDir(tt.reports, tt.outFile, tt.flag); got != tt.want {
+				t.Errorf("screenshotCopyDir(%q, %q, %v) = %q, want %q", tt.reports, tt.outFile, tt.flag, got, tt.want)
+			}
+		})
+	}
+}
+
+// probe test uses screenshotCopyDir for the phone and cloud copy folder (the old inline choice ignored --test-output-dir when -o was given).
+func TestProbeTestUsesScreenshotCopyDir(t *testing.T) {
+	src, err := os.ReadFile("test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `screenshotDir := screenshotCopyDir(reportsBase, outFile, cmd.Flags().Changed("test-output-dir"))`) {
+		t.Error("probe test must choose the picture copy folder with screenshotCopyDir")
+	}
+	if strings.Contains(string(src), `screenshotDir = filepath.Join(filepath.Dir(outFile), "screenshots")`) {
+		t.Error("the old inline choice of the picture copy folder is back")
+	}
+}

@@ -15,7 +15,7 @@ import (
 
 // registerTestOutputDirFlag adds --test-output-dir to `probe test` (Maestro's flag of the same name).
 func registerTestOutputDirFlag(f *pflag.FlagSet) {
-	f.String("test-output-dir", "", "folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history), like Maestro's --test-output-dir; overrides reports_folder of probe.yaml (default: reports). The pictures (take screenshot, the picture of a failed test) go to DIR/screenshots; without the flag they stay in reports/screenshots. The -o report file is separate")
+	f.String("test-output-dir", "", "folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history), like Maestro's --test-output-dir; overrides reports_folder of probe.yaml (default: reports). The pictures (take screenshot, the picture of a failed test) are saved in DIR/screenshots, and on a phone run the copies for the report are there too; without the flag they are saved in reports/screenshots and a phone run copies them into reports_folder/screenshots (or next to -o). The -o report file is separate")
 }
 
 // applyTestOutputDir sets the artifact folder of the run: --test-output-dir, else reports_folder of probe.yaml, else "reports"
@@ -62,4 +62,14 @@ func planTestFiles(cfg *config.Config, paths []string) (testFilePlan, error) {
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("tests.execution_order: no test file matches %q", n))
 	}
 	return plan, nil
+}
+
+// screenshotCopyDir is the folder a phone run (and a cloud run) copies the pictures into, and the folder the report links point at.
+// With --test-output-dir it is DIR/screenshots (reportsBase is DIR then), whether or not -o is given, so the originals the run saves and the
+// copies are in one place. Without the flag it is what it always was: reports_folder/screenshots, or screenshots next to the -o file.
+func screenshotCopyDir(reportsBase, outFile string, outputDirFlag bool) string {
+	if !outputDirFlag && outFile != "" {
+		return filepath.Join(filepath.Dir(outFile), "screenshots")
+	}
+	return filepath.Join(reportsBase, "screenshots")
 }

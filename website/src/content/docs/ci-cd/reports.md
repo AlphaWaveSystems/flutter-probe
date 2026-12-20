@@ -192,7 +192,7 @@ defaults:
   video: false             # enable per-test video recording
 ```
 
-The `-o` flag directory takes precedence over `reports_folder` when specified. `probe test --test-output-dir DIR` sets the artifact folder for one run (screenshots, videos, recordings, crash evidence), over `reports_folder`, over the default `reports`, as Maestro's flag does over its `testOutputDir`. The pictures (`take screenshot`, the picture of a failed test, a redacted copy) are written to `DIR/screenshots`, and the links in the JSON and HTML reports point there; without the flag they stay in `reports/screenshots`.
+The `-o` flag directory takes precedence over `reports_folder` when specified. `probe test --test-output-dir DIR` sets the artifact folder for one run (screenshots, videos, recordings, crash evidence), over `reports_folder`, over the default `reports`, as Maestro's flag does over its `testOutputDir`. The pictures (`take screenshot`, the picture of a failed test, a redacted copy) are saved in `DIR/screenshots`, and the links in the JSON and HTML reports point there, also on a phone run (and with `-o`). Without the flag the pictures are saved in `reports/screenshots`; a phone run also copies them into `reports_folder/screenshots`, or next to the `-o` file, and the report links to that copy.
 
 ## Video Recording Notes
 

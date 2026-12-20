@@ -87,7 +87,7 @@ ai:
     - selector: "#credit_card_field"
 
 recipes_folder: tests/recipes
-reports_folder: reports       # where a run writes videos, recordings, crash evidence; --test-output-dir overrides it. Pictures stay in reports/screenshots unless --test-output-dir is given (then DIR/screenshots)
+reports_folder: reports       # where a run writes videos, recordings, crash evidence, and the copies of the pictures of a phone run; --test-output-dir overrides it (pictures: DIR/screenshots; without it they are saved in reports/screenshots)
 
 tests:
   include: ["**", "!wip/**"]  # which .probe files `probe test <dir>` runs: globs relative to <dir>; default: every file, recursively
