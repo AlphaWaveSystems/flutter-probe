@@ -27,6 +27,8 @@ const profilePrefix = "probe-web-chrome-"
 type Browser struct {
 	cmd      *exec.Cmd
 	profile  string
+	tmp      string         // the temporary directory the profile was made in (os.TempDir() at Launch): the only parent removeProfile accepts
+	killGrp  func(pgid int) // ends a process group; a test replaces it to see when it is called
 	toChrome io.WriteCloser
 	replies  chan pipeReply
 	exited   chan struct{}
@@ -64,11 +66,12 @@ func chromeArgs(profile string) []string {
 
 // Launch starts a headless Chrome from chromePath with a new temporary profile. Call Close to end it.
 func Launch(chromePath string) (*Browser, error) {
-	profile, err := os.MkdirTemp("", profilePrefix)
+	tmp := filepath.Clean(os.TempDir())
+	profile, err := os.MkdirTemp(tmp, profilePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("webrun: temporary profile: %w", err)
 	}
-	b := &Browser{profile: profile, replies: make(chan pipeReply, 16), exited: make(chan struct{})}
+	b := &Browser{profile: profile, tmp: tmp, replies: make(chan pipeReply, 16), exited: make(chan struct{}), killGrp: killGroup}
 
 	// fd 3 of the child is what Chrome reads, fd 4 is what it writes
 	childRead, toChrome, err := os.Pipe()
@@ -190,13 +193,17 @@ func (b *Browser) Close() error {
 	_, _ = b.call(ctx, "Browser.close", map[string]any{})
 	select {
 	case <-b.exited:
+		// Chrome ended by itself and took its helpers with it. The group is NOT signalled now: the leader has been reaped, so its pid (the group id) may
+		// already belong to another process.
 	case <-time.After(2 * time.Second):
-		// only the group of the process started here (Setpgid made its pid the group id)
-		_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
-		<-b.exited
+		// Chrome hung. Its leader has not been reaped as long as exited is open, so the group id is still ours: end the group (the helpers go with it).
+		select {
+		case <-b.exited: // it ended between the timer and here: the leader is gone, signal nothing
+		default:
+			b.killGrp(b.cmd.Process.Pid)
+			<-b.exited
+		}
 	}
-	// Chrome's helper processes share the group: end what is left of it too (the group id is only ours while a member lives, and the leader is waited for above)
-	_ = syscall.Kill(-b.cmd.Process.Pid, syscall.SIGKILL)
 	b.toChrome.Close()
 	return b.removeProfile()
 }
@@ -211,20 +218,23 @@ func (b *Browser) ProfileDir() string { return b.profile }
 func (b *Browser) Done() <-chan struct{} { return b.exited }
 
 func (b *Browser) removeProfile() error {
-	if err := checkProfilePath(b.profile); err != nil {
+	if err := checkProfilePath(b.profile, b.tmp); err != nil {
 		return err
 	}
 	return os.RemoveAll(b.profile)
 }
 
-// checkProfilePath says whether p is a directory Launch made, and so one removeProfile may delete. It only reads
-// (Lstat) and never deletes, so a test can hand it any path, "/" and the home folder included. Refused: empty,
-// relative or unclean paths, a final name that does not start with profilePrefix (this also refuses "/", the home
-// folder and the parent of a temporary directory), a symlink (even one named like a profile that points elsewhere)
-// and anything that is not a directory. A path that does not exist passes: there is then nothing to remove.
-func checkProfilePath(p string) error {
+// killGroup ends the process group pgid. Only Close calls it, with the pid of the Chrome it started (Setpgid made that pid the group id).
+func killGroup(pgid int) { _ = syscall.Kill(-pgid, syscall.SIGKILL) }
+
+// checkProfilePath says whether p is a directory Launch made, and so one removeProfile may delete: a direct child of tmp (the temporary directory
+// Launch used) named with profilePrefix. It only reads (Lstat) and never deletes, so a test can hand it any path, "/" and the home folder included.
+// Refused: empty, relative or unclean paths, a parent other than tmp (this also refuses "/", the home folder and the parent of tmp), a final name
+// that does not start with profilePrefix, a symlink (even one named like a profile that points elsewhere) and anything that is not a directory.
+// A path that does not exist passes: there is then nothing to remove.
+func checkProfilePath(p, tmp string) error {
 	errUnexpected := errors.New("webrun: refusing to remove an unexpected profile path")
-	if p == "" || !filepath.IsAbs(p) || filepath.Clean(p) != p || !strings.HasPrefix(filepath.Base(p), profilePrefix) {
+	if p == "" || tmp == "" || !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) != tmp || !strings.HasPrefix(filepath.Base(p), profilePrefix) {
 		return errUnexpected
 	}
 	fi, err := os.Lstat(p)

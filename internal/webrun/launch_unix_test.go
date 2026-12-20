@@ -74,6 +74,8 @@ func runFakeChrome(mode string) {
 func startFake(t *testing.T, mode string) (*Browser, string) {
 	t.Helper()
 	out := t.TempDir()
+	// the profile Launch makes goes under os.TempDir(): point that at this test's own folder, so nothing is made or removed anywhere else
+	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("FAKE_CHROME", mode)
 	t.Setenv("FAKE_OUT", out)
 	b, err := Launch(os.Args[0])
@@ -234,13 +236,14 @@ func TestChromeThatExitsAtOnce(t *testing.T) {
 }
 
 func TestLaunchFailureLeavesNoProfile(t *testing.T) {
-	before, _ := filepath.Glob(filepath.Join(os.TempDir(), profilePrefix+"*"))
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
 	if _, err := Launch("/nonexistent/chrome"); err == nil {
 		t.Fatal("expected an error")
 	}
-	after, _ := filepath.Glob(filepath.Join(os.TempDir(), profilePrefix+"*"))
-	if len(after) != len(before) {
-		t.Fatalf("a failed launch left a profile: %d -> %d", len(before), len(after))
+	left, _ := filepath.Glob(filepath.Join(tmp, profilePrefix+"*"))
+	if len(left) != 0 {
+		t.Fatalf("a failed launch left a profile: %v", left)
 	}
 }
 
@@ -263,20 +266,22 @@ func TestProfileGuardRefusesOtherPaths(t *testing.T) {
 	}
 	home, _ := os.UserHomeDir()
 	refused := map[string]string{
-		"empty":                   "",
-		"root":                    "/",
-		"home folder":             home,
-		"parent of the temp dir":  filepath.Dir(root),
-		"the temp dir itself":     root,
-		"relative":                profilePrefix + "x",
-		"relative with a prefix":  "relative/" + profilePrefix + "x",
-		"unclean":                 root + "/../" + filepath.Base(root) + "/" + profilePrefix + "x",
-		"symlink to outside":      link,
-		"a file, not a directory": file,
-		"wrong name":              filepath.Join(root, "not-a-profile"),
+		"empty":                    "",
+		"root":                     "/",
+		"home folder":              home,
+		"parent of the temp dir":   filepath.Dir(root),
+		"the temp dir itself":      root,
+		"relative":                 profilePrefix + "x",
+		"relative with a prefix":   "relative/" + profilePrefix + "x",
+		"unclean":                  root + "/../" + filepath.Base(root) + "/" + profilePrefix + "x",
+		"symlink to outside":       link,
+		"a file, not a directory":  file,
+		"wrong name":               filepath.Join(root, "not-a-profile"),
+		"right name, other folder": filepath.Join(t.TempDir(), profilePrefix+"x"),
+		"right name, a level down": filepath.Join(outside, profilePrefix+"x"),
 	}
 	for name, p := range refused {
-		if err := checkProfilePath(p); err == nil {
+		if err := checkProfilePath(p, root); err == nil {
 			t.Errorf("%s: checkProfilePath(%q) did not refuse", name, p)
 		}
 	}
@@ -288,7 +293,7 @@ func TestProfileGuardRefusesOtherPaths(t *testing.T) {
 	if err := os.Mkdir(good, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkProfilePath(good); err != nil {
+	if err := checkProfilePath(good, root); err != nil {
 		t.Errorf("a profile directory made here was refused: %v", err)
 	}
 }
@@ -296,6 +301,8 @@ func TestProfileGuardRefusesOtherPaths(t *testing.T) {
 // removeProfile itself: paths inside this test's own t.TempDir() only.
 func TestRemoveProfileRefusesWithoutDeleting(t *testing.T) {
 	keep := t.TempDir()
+	// a relative path is read against the working directory: make that this test's folder too, so even a guard that failed could reach nothing else
+	t.Chdir(keep)
 	if err := os.WriteFile(filepath.Join(keep, "f"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +311,7 @@ func TestRemoveProfileRefusesWithoutDeleting(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"", "relative/" + profilePrefix + "x", keep, link} {
-		b := &Browser{profile: p}
+		b := &Browser{profile: p, tmp: keep}
 		if err := b.removeProfile(); err == nil {
 			t.Errorf("removeProfile(%q) did not refuse", p)
 		}
@@ -319,11 +326,71 @@ func TestRemoveProfileRemovesItsOwnDirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "Default"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	b := &Browser{profile: dir}
+	b := &Browser{profile: dir, tmp: filepath.Dir(dir)}
 	if err := b.removeProfile(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatal("the profile directory is still there")
 	}
+}
+
+// The profile is made directly under os.TempDir() (here this test's own folder) and under nothing else.
+func TestProfileIsMadeUnderTheTempDir(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	tmp := filepath.Clean(os.Getenv("TMPDIR"))
+	if filepath.Dir(b.ProfileDir()) != tmp || b.tmp != tmp {
+		t.Fatalf("profile %q is not directly under %q (tmp %q)", b.ProfileDir(), tmp, b.tmp)
+	}
+	if err := checkProfilePath(b.ProfileDir(), b.tmp); err != nil {
+		t.Fatalf("the guard refuses the profile Launch made: %v", err)
+	}
+}
+
+// A Chrome that ended by itself has been reaped: its pid may belong to another process now, so Close must not signal the group.
+func TestCloseDoesNotSignalTheGroupAfterAnExit(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	var calls []int
+	b.killGrp = func(pgid int) { calls = append(calls, pgid) }
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("Close signalled the process group %v after Chrome had exited", calls)
+	}
+	// and when Chrome died on its own before Close
+	b2, _ := startFake(t, "exit")
+	<-b2.Done()
+	b2.killGrp = func(pgid int) { calls = append(calls, pgid) }
+	if err := b2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("Close signalled the group of a Chrome that was already gone: %v", calls)
+	}
+}
+
+// A hung Chrome is still alive (not reaped) when Close ends its group, and the group is ended once, with this Chrome's pid.
+func TestCloseEndsTheGroupOfAHungChromeOnce(t *testing.T) {
+	b, out := startFake(t, "child")
+	childPid, _ := strconv.Atoi(string(waitFile(t, filepath.Join(out, "child"))))
+	pid := b.Pid()
+	var calls []int
+	b.killGrp = func(pgid int) {
+		select {
+		case <-b.exited:
+			t.Error("the group was signalled after the leader was reaped")
+		default:
+		}
+		calls = append(calls, pgid)
+		killGroup(pgid) // the group of the Chrome this test started
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0] != pid {
+		t.Fatalf("group signals = %v, want exactly [%d]", calls, pid)
+	}
+	waitDead(t, pid)
+	waitDead(t, childPid)
 }
