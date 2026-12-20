@@ -394,3 +394,29 @@ func TestCloseEndsTheGroupOfAHungChromeOnce(t *testing.T) {
 	waitDead(t, pid)
 	waitDead(t, childPid)
 }
+
+// A relative TMPDIR still gives an absolute profile path, made under the folder that TMPDIR names from the working directory of the moment.
+func TestRelativeTmpdirGivesAnAbsoluteProfile(t *testing.T) {
+	t.Chdir(t.TempDir()) // the relative folder below is made inside this test's own temp dir
+	if err := os.Mkdir("tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.Abs("tmp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_CHROME", "normal")
+	t.Setenv("FAKE_OUT", t.TempDir())
+	t.Setenv("TMPDIR", "tmp")
+	b, err := Launch(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if !filepath.IsAbs(b.ProfileDir()) || filepath.Dir(b.ProfileDir()) != want || b.tmp != want {
+		t.Fatalf("profile %q, tmp %q, want an absolute path directly under %q", b.ProfileDir(), b.tmp, want)
+	}
+	if err := checkProfilePath(b.ProfileDir(), b.tmp); err != nil {
+		t.Fatalf("the guard refuses the profile Launch made: %v", err)
+	}
+}

@@ -66,7 +66,11 @@ func chromeArgs(profile string) []string {
 
 // Launch starts a headless Chrome from chromePath with a new temporary profile. Call Close to end it.
 func Launch(chromePath string) (*Browser, error) {
-	tmp := filepath.Clean(os.TempDir())
+	// absolute, so that a relative TMPDIR still gives an absolute profile path (removeProfile refuses relative ones) and the profile does not depend on the working directory later
+	tmp, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return nil, fmt.Errorf("webrun: temporary directory: %w", err)
+	}
 	profile, err := os.MkdirTemp(tmp, profilePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("webrun: temporary profile: %w", err)
@@ -193,10 +197,12 @@ func (b *Browser) Close() error {
 	_, _ = b.call(ctx, "Browser.close", map[string]any{})
 	select {
 	case <-b.exited:
-		// Chrome ended by itself and took its helpers with it. The group is NOT signalled now: the leader has been reaped, so its pid (the group id) may
-		// already belong to another process.
+		// Chrome ended by itself. The group is NOT signalled now: the leader has been reaped, so its pid (the group id) may already belong to another
+		// process. Nothing here shows that Chrome ended its helpers on a clean exit; any that are left are not ended by this package.
 	case <-time.After(2 * time.Second):
-		// Chrome hung. Its leader has not been reaped as long as exited is open, so the group id is still ours: end the group (the helpers go with it).
+		// Chrome hung. While exited is open the leader has not been reaped, so the group id is still ours: end the group (the helpers go with it). The check
+		// below narrows the window but is not atomic with the kill: the goroutine that reaps the leader can run between them. A group that is not ours could
+		// only be hit if the pid were reused as a group leader in that gap, which is very unlikely.
 		select {
 		case <-b.exited: // it ended between the timer and here: the leader is gone, signal nothing
 		default:
