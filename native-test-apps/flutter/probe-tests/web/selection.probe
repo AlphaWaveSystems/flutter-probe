@@ -1,0 +1,33 @@
+# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# The selection widget family in a browser (checkbox, switch, radio group). Build: flutter build web --profile --dart-define=PROBE_AGENT=true
+#   --dart-define=PROBE_FIXTURE_WIDGETS=selection --no-web-resources-cdn
+# Based on probe-tests/widgets/selection.probe without `restart the app`, the slider swipe and `toggle`: only tap, see and wait. Each test touches its own widget.
+# `is checked` on a radio needs a probe_agent that reads the group value of a RadioGroup (docs/compat/MATRIX.md).
+
+before all tests
+  wait until #wf_cupertino_switch_state appears
+
+test "a checkbox turns on and off"
+  see "Terms: off"
+  tap "Accept terms"
+  see "Terms: on"
+  see "Accept terms" is checked
+  tap "Accept terms"
+  see "Terms: off"
+  don't see "Accept terms" is checked
+
+test "a switch turns on"
+  see "Notifications: off"
+  tap "Notifications"
+  see "Notifications: on"
+  see "Notifications" is checked
+
+test "a radio group takes one choice at a time"
+  see "Size: small"
+  tap "Medium"
+  see "Size: medium"
+  see "Medium" is checked
+  tap "Large"
+  see "Size: large"
+  see "Large" is checked
+  don't see "Medium" is checked

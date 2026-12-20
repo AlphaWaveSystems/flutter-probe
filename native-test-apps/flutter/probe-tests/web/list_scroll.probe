@@ -1,0 +1,13 @@
+# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# The list screen in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_LIST=true --no-web-resources-cdn
+# Scrolling with the mouse wheel is what a page does; whether `scroll` is a wheel event or a drag on the web is the CLI side's choice, which this
+# file does not assume: it only asks that the offset shown by the app moves.
+
+before all tests
+  wait until #fixture_list appears
+
+test "the first row is on screen, then scrolling moves the list"
+  see #fixture_row_0
+  see "Offset 0.0"
+  scroll down on #fixture_list
+  see "Offset" matching "Offset [1-9]"

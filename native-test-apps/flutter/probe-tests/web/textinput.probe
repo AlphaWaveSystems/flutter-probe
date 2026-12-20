@@ -1,0 +1,26 @@
+# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# The text input widget family in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true
+#   --dart-define=PROBE_FIXTURE_WIDGETS=textinput --no-web-resources-cdn
+# Based on probe-tests/widgets/textinput.probe without `restart the app` and `clear`: only type, tap, see and wait. Each test touches its own field.
+
+before all tests
+  wait until #wf_cupertino_state appears
+
+test "a plain text field takes typed text"
+  see "Plain: (empty)"
+  type "hello" into #wf_textfield
+  see "Plain: hello"
+
+test "a form field shows its validation error until it has text"
+  see "Form error: none"
+  tap "Validate"
+  see "Form error: Required"
+  type "x" into #wf_formfield
+  tap "Validate"
+  see "Form error: none"
+
+test "a password field takes typed text and its value is not searchable"
+  type "secret" into #wf_password
+  see "Password length: 6"
+  see #wf_password
+  don't see "secret"

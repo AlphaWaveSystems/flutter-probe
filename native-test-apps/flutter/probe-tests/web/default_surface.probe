@@ -1,0 +1,29 @@
+# DRAFT, not run: a Flutter web run (`probe test --web-dir`, P3c) is not on main yet.
+# The default screen of the fixture in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn
+# No `restart the app` (there is no app to restart in a page): every test touches its own widgets, so the order does not matter and the
+# tests do not depend on a fresh page, except that `Taps` starts at 0 and `Message Revealed` is hidden: a file runs on a freshly opened page.
+
+before all tests
+  wait until #native_counter appears
+
+test "the screen shows its elements by text and by id"
+  see "Native Test App"
+  see #native_title
+  see "Tap Me"
+  see #native_counter
+  see "Taps: 0"
+
+test "a hidden element is absent until revealed"
+  don't see "Message Revealed"
+  tap "Show Message"
+  wait until "Message Revealed" appears
+
+test "a tap drives real state"
+  tap "Tap Me"
+  wait until "Taps: 1" appears
+  tap #native_button
+  wait until "Taps: 2" appears
+
+test "typed text is echoed by the screen"
+  type "hello probe" into #native_input
+  wait until "Echo: hello probe" appears
