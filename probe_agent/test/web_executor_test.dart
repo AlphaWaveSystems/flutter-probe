@@ -58,6 +58,50 @@ void main() {
     });
   });
 
+  group('the calls that touch the device files, on the web', () {
+    test('probe.set_next_token is a typed error with the unsupported-action code, never a dart:io exception', () async {
+      debugProbeOnWebOverride = true;
+      final answer = await _call(ProbeMethods.setNextToken, {'token': '0123456789abcdef0123'});
+      expect(answer.containsKey('result'), isFalse);
+      expect((answer['error'] as Map)['code'], ProbeError.invalidParams);
+    });
+
+    test('on a phone probe.set_next_token still validates the token (the control)', () async {
+      final answer = await _call(ProbeMethods.setNextToken, {'token': 'short'});
+      expect((answer['error'] as Map)['code'], ProbeError.invalidParams);
+      expect((answer['error'] as Map)['message'], contains('16 characters'));
+    });
+
+    test('the restart request reaches no dart:io on the web: it only sends the restart notice', () async {
+      debugProbeOnWebOverride = true;
+      final sent = <String>[];
+      final ex = ProbeExecutor(sent.add);
+      await ex.dispatch(ProbeRequest(jsonrpc: '2.0', id: 1, method: ProbeMethods.open, params: const {'screen': ''}));
+      final answers = sent.map((s) => jsonDecode(s) as Map<String, dynamic>).toList();
+      expect(answers.any((a) => a['method'] == ProbeMethods.notifyRestartApp), isTrue);
+      expect(answers.last['result'], {'ok': true});
+    });
+  });
+
+  group('an unexpected error', () {
+    test('goes through errorMask when one is set, message and stack alike, and is untouched when none is', () async {
+      Future<String> message(String Function(String)? mask) async {
+        String? raw;
+        final ex = ProbeExecutor((s) => raw = s)..errorMask = mask;
+        // a selector that is not a map makes the handler throw a cast error whose stack names executor.dart
+        await ex.dispatch(ProbeRequest(jsonrpc: '2.0', id: 1, method: ProbeMethods.see, params: const {'selector': 'x'}));
+        final error = (jsonDecode(raw!) as Map)['error'] as Map;
+        expect(error['code'], ProbeError.internalError);
+        return error['message'] as String;
+      }
+
+      expect(await message(null), contains('executor.dart'));
+      final masked = await message((t) => t.replaceAll('executor.dart', '***'));
+      expect(masked, isNot(contains('executor.dart')));
+      expect(masked, contains('***'));
+    });
+  });
+
   group('probe.screenshot on the web', () {
     test('is a typed error that names what to use, and writes no file', () async {
       debugProbeOnWebOverride = true;

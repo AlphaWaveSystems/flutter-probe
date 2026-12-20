@@ -78,6 +78,10 @@ Offset swipeDelta(String direction, Size size, double fraction) {
 /// ProbeExecutor handles all JSON-RPC method calls from the CLI.
 class ProbeExecutor {
   SendFn _send;
+
+  /// Applied to the text of an unexpected error before it is sent (the message and the stack). The web start sets it to mask the session token;
+  /// null on a phone, where the text is sent as it is.
+  String Function(String text)? errorMask;
   final ProbeFinder _finder = ProbeFinder.instance;
   late final WebViewJs _webView = WebViewJs(isShown: _finder.isShown);
   final ProbeSync _sync = ProbeSync.instance;
@@ -127,9 +131,10 @@ class ProbeExecutor {
     } on ProbeError catch (e) {
       _send(ProbeResponse.err(req.id, e).encode());
     } catch (e, st) {
+      final text = '$e\n$st';
       _send(ProbeResponse.err(
         req.id,
-        ProbeError(ProbeError.internalError, '$e\n$st'),
+        ProbeError(ProbeError.internalError, errorMask?.call(text) ?? text),
       ).encode());
     }
   }
@@ -181,6 +186,10 @@ class ProbeExecutor {
         return {'ok': true, 'count': ProbeLaunchArguments.current.length};
 
       case ProbeMethods.setNextToken:
+        // It stores the token in a file on the device; a page has no such file.
+        if (probeOnWeb) {
+          throw ProbeError(ProbeError.invalidParams, 'probe.set_next_token is not available in a web page: a page keeps no files, so there is no token to store for a restart');
+        }
         final token = req.params['token'] as String? ?? '';
         if (token.length < 16) {
           throw ProbeError(ProbeError.invalidParams, 'Token must be at least 16 characters');

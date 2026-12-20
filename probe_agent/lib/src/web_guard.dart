@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 bool? _webOverride;
 
-/// Whether the agent runs in a web page: `kIsWeb`, a compile-time constant. On a phone it is false, so every branch that asks it is removed.
+/// Whether the agent runs in a web page: `kIsWeb`, unless a test has overridden it. It is a getter read at run time, not a compile-time constant;
+/// on a phone it is false. What keeps the phone's server code out of a web build is checked by `tool/web_build_check.sh`, which counts it in the output.
 bool get probeOnWeb => _webOverride ?? kIsWeb;
 
 /// A test sets this to run the web branches on the VM; null puts `kIsWeb` back.

@@ -161,7 +161,7 @@ Everything you need to run the agent safely. Full docs: [flutterprobe.dev/tools/
 - **Release**: blocked by default because the agent opens a debug server. `ProbeAgent.start(allowReleaseBuild: true)`
   overrides it. Never ship that to users.
 - **Flutter web (not released yet)**: in a web page the agent connects out to the CLI on loopback instead of listening, only in a debug or
-  profile build with `PROBE_AGENT=true`; a release build never starts it, `allowReleaseBuild` or not. The CLI cannot start a web run yet.
+  profile build with `PROBE_AGENT=true`; a release build never starts it, `allowReleaseBuild` or not, and a page gets one line that says so. The page address's fragment (target and token) is removed whenever the web start runs; a build without the define, and a release build without `allowReleaseBuild`, run no agent code, and the CLI serves only non-release builds it made with the define, so no token reaches them. The CLI cannot start a web run yet.
   Details: [flutterprobe.dev/tools/agent](https://flutterprobe.dev/tools/agent/).
 
 The package has **no native plugin dependency**; nothing native is linked into your app.

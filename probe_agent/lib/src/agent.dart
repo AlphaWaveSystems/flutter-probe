@@ -64,6 +64,21 @@ class ProbeAgent {
     const isRelease = bool.fromEnvironment('dart.vm.product', defaultValue: false);
     const isProfile = bool.fromEnvironment('dart.vm.profile', defaultValue: false);
 
+    // In a page the agent connects OUT to the CLI (web_start.dart) and never listens, so the phone's release texts (a server "on the device", the
+    // `allowReleaseBuild: true` way out) do not apply: a page gets one line that says release builds are refused, and `allowReleaseBuild` does not
+    // open the web path. Without `allowReleaseBuild` a release build stops here, with no agent code in it and the page's address left alone (the CLI
+    // serves only non-release builds it made with the define, so no token reaches such a page). With it, startWebAgent drops the address fragment
+    // first and then refuses. This branch comes before the phone's checks, so none of their text prints in a page; the phone's text is unchanged.
+    if (probeOnWeb) {
+      if (isRelease && !allowReleaseBuild) {
+        // ignore: avoid_print
+        print(webRefusalLine(webReleaseRefusal));
+        return;
+      }
+      await startWebAgent(defined: enabled, release: isRelease, allowRelease: allowReleaseBuild);
+      return;
+    }
+
     if (isRelease && !allowReleaseBuild) {
       // ignore: avoid_print
       print('⚠️  ProbeAgent: BLOCKED — running in release mode.');
@@ -92,13 +107,6 @@ class ProbeAgent {
         // ignore: avoid_print
         print('    Add --dart-define=PROBE_AGENT_FORCE=true to suppress this warning.');
       }
-    }
-
-    // In a page the agent connects OUT to the CLI (web_start.dart) and never listens. It starts only after the two checks above and keeps
-    // its own: allowReleaseBuild does not open it, a release build is refused. On a phone probeOnWeb is false and this branch is gone.
-    if (probeOnWeb) {
-      await startWebAgent(defined: enabled, release: isRelease, allowRelease: allowReleaseBuild);
-      return;
     }
 
     if (isProfile) {
@@ -149,6 +157,7 @@ class ProbeAgent {
 
   /// Stops the ProbeAgent server or relay client.
   static Future<void> stop() async {
+    await stopWebAgent();
     await _server?.stop();
     _server = null;
     await _relayClient?.stop();
@@ -164,7 +173,7 @@ class ProbeAgent {
   static void stopPairing() => _server?.stopPairing();
 
   /// Whether the agent is currently running.
-  static bool get isRunning => _server != null || _relayClient != null;
+  static bool get isRunning => _server != null || _relayClient != null || webAgentRunning;
 
   /// The port the agent is actually listening on (0 in relay mode).
   /// May differ from the [port] parameter passed to [start] if the preferred

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter_probe_agent/src/executor.dart' show ProbeExecutor;
+import 'package:flutter_probe_agent/flutter_probe_agent.dart' show ProbeAgent;
 import 'package:flutter_probe_agent/src/protocol.dart';
 import 'package:flutter_probe_agent/src/web_channel.dart';
 import 'package:flutter_probe_agent/src/web_start.dart';
@@ -41,7 +41,7 @@ class _Harness {
         return channel;
       };
 
-  Future<ProbeExecutor?> start({
+  Future<ProbeWebSession?> start({
     String? fragment,
     bool defined = true,
     bool release = false,
@@ -62,9 +62,10 @@ Future<void> _later() => Future<void>.delayed(const Duration(milliseconds: 50));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  tearDown(stopWebAgent);
 
   group('refused starts open nothing', () {
-    test('without the define: no connection, no line, the address is left alone', () async {
+    test('without the define: no connection, no line, and the address is left alone, because no agent code is meant to run in such a build', () async {
       final h = _Harness();
       expect(await h.start(fragment: _fragment('ws://127.0.0.1:5000/p'), defined: false), isNull);
       await _later();
@@ -73,13 +74,21 @@ void main() {
       expect(h.fragmentDrops, 0);
     });
 
-    test('a release build, even with allowReleaseBuild: no connection, one line', () async {
+    test('a release build, even with allowReleaseBuild: the fragment is dropped first, no connection, one line that says release is refused', () async {
       final h = _Harness();
       expect(await h.start(fragment: _fragment('ws://127.0.0.1:5000/p'), release: true, allowRelease: true), isNull);
       await _later();
+      expect(h.fragmentDrops, 1, reason: 'the token must not stay in the address bar on the allowReleaseBuild path');
       expect(h.opened, isEmpty);
-      expect(h.lines, hasLength(1));
+      expect(h.lines, [webRefusalLine(webReleaseRefusal)]);
       expect(h.lines.single, isNot(contains(_token)));
+      expect(h.lines.single, isNot(contains('WebSocket server')));
+      expect(h.lines.single, isNot(contains('allowReleaseBuild')));
+    });
+
+    test('the refusal line of a release build is the web wording, not the phone wording', () {
+      expect(webReleaseRefusal, 'release builds are refused on the web');
+      expect(webRefusalLine(webReleaseRefusal), 'ProbeAgent(web): not started: release builds are refused on the web');
     });
 
     final targets = {
@@ -160,6 +169,45 @@ void main() {
       await _later();
       expect(h.opened, hasLength(1), reason: 'no reconnect in P2');
       expect(h.lines.where((l) => l.contains('closed')), hasLength(1));
+    });
+
+    test('a second start is a no-op: one line, no second connection, and isRunning says so', () async {
+      final h = _Harness();
+      expect(ProbeAgent.isRunning, isFalse);
+      final first = await h.start(fragment: _fragment('ws://127.0.0.1:5000/probe-web'));
+      expect(first, isNotNull);
+      expect(webAgentRunning, isTrue);
+      expect(ProbeAgent.isRunning, isTrue);
+      h.lines.clear();
+      expect(await h.start(fragment: _fragment('ws://127.0.0.1:5000/probe-web')), isNull);
+      await _later();
+      expect(h.opened, hasLength(1), reason: 'no second connection');
+      expect(h.lines, hasLength(1));
+      expect(h.lines.single, contains('already started'));
+      expect(ProbeAgent.isRunning, isTrue);
+    });
+
+    test('isRunning follows the connection: closed by the CLI, or stopped', () async {
+      final h = _Harness();
+      await h.start(fragment: _fragment('ws://127.0.0.1:5000/probe-web'));
+      h.onClose();
+      expect(webAgentRunning, isFalse);
+      expect(ProbeAgent.isRunning, isFalse);
+
+      final h2 = _Harness();
+      await h2.start(fragment: _fragment('ws://127.0.0.1:5001/probe-web'));
+      expect(ProbeAgent.isRunning, isTrue);
+      await ProbeAgent.stop();
+      expect(h2.channel.closed, isTrue);
+      expect(ProbeAgent.isRunning, isFalse);
+    });
+
+    test('the executor masks the token in an unexpected error it sends', () async {
+      final h = _Harness();
+      final session = await h.start(fragment: _fragment('ws://127.0.0.1:5000/probe-web'));
+      final mask = session!.executor.errorMask!;
+      expect(mask('failed at ws://127.0.0.1:5000/probe-web?token=$_token'), isNot(contains(_token)));
+      expect(mask('plain text'), 'plain text');
     });
 
     test('an opener that fails: one line, the token masked, no retry', () async {

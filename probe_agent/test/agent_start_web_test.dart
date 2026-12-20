@@ -40,4 +40,24 @@ void main() {
     await ProbeAgent.start(port: port, allowReleaseBuild: true);
     expect(await listening(), isFalse);
   }, skip: enabled ? false : 'needs --dart-define=PROBE_AGENT=true');
+
+  test('the phone release texts in agent.dart are as they were, and a page never reaches them', () {
+    final source = File('lib/src/agent.dart').readAsStringSync();
+    for (final line in const [
+      "'⚠️  ProbeAgent: BLOCKED — running in release mode.'",
+      "'    The ProbeAgent opens a WebSocket server on the device.'",
+      "'    To allow: ProbeAgent.start(allowReleaseBuild: true)'",
+      "'⚠️  ProbeAgent: WARNING — starting in RELEASE mode.'",
+      "'    This build has a WebSocket debug server enabled.'",
+    ]) {
+      expect(source, contains(line));
+    }
+    // the web branch comes first: it ends in a return before the phone's release checks begin
+    final web = source.indexOf('if (probeOnWeb) {');
+    final phone = source.indexOf("print('⚠️  ProbeAgent: BLOCKED");
+    final handOver = source.indexOf('await startWebAgent(');
+    expect(web, greaterThan(0));
+    expect(handOver, greaterThan(web));
+    expect(handOver, lessThan(phone), reason: 'a page never gets the phone wording');
+  });
 }
