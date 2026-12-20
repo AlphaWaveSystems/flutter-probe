@@ -66,7 +66,7 @@ class ProbeAgent {
 
     // In a page the agent connects OUT to the CLI (web_start.dart) and never listens, so the phone's release texts (a server "on the device", the
     // `allowReleaseBuild: true` way out) do not apply: a page gets one line that says release builds are refused, and `allowReleaseBuild` does not
-    // open the web path. Without `allowReleaseBuild` a release build stops here, with no agent code in it and the page's address left alone (the CLI
+    // open the web path. Without `allowReleaseBuild` a release build stops here (start() prints the refusal line; no server or token code runs) and the page's address left alone (the CLI
     // serves only non-release builds it made with the define, so no token reaches such a page). With it, startWebAgent drops the address fragment
     // first and then refuses. This branch comes before the phone's checks, so none of their text prints in a page; the phone's text is unchanged.
     if (probeOnWeb) {

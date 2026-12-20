@@ -65,7 +65,7 @@ void main() {
   tearDown(stopWebAgent);
 
   group('refused starts open nothing', () {
-    test('without the define: no connection, no line, and the address is left alone, because no agent code is meant to run in such a build', () async {
+    test('without the define: no connection, no line, and the address is left alone, because no server or token code is meant to run in such a build', () async {
       final h = _Harness();
       expect(await h.start(fragment: _fragment('ws://127.0.0.1:5000/p'), defined: false), isNull);
       await _later();

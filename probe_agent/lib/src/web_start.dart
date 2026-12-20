@@ -57,7 +57,7 @@ Future<ProbeWebSession?> startWebAgent({
         // ignore: avoid_print
         print(line);
       };
-  // Without the define no agent code is meant to run in this page, so the address is left alone (the CLI never sends a token to such a page).
+  // Without the define no server or token code is meant to run in this page, so the address is left alone (the CLI never sends a token to such a page).
   if (!defined) return null;
   // The target and the token are in the address bar: take them out first, whatever follows (a refusal, a second start, a bad target), so they
   // are not left in the page's history. Only the fragment is read once; a later start sees an address with none.
