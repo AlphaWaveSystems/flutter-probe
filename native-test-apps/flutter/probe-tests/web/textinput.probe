@@ -1,0 +1,32 @@
+# Flutter web suite (probe test --web-dir). Build and run: sh probe-tests/web/build_web.sh <name> run, from native-test-apps/flutter (see build_web.sh for <name>).
+# The text input widget family in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true
+#   --dart-define=PROBE_FIXTURE_WIDGETS=textinput --no-web-resources-cdn
+# Based on probe-tests/widgets/textinput.probe without `restart the app` and `clear`: only type, tap, see and wait. Each test touches its own field.
+
+# The wait below is on the last element of the screen with an id; on a lazy list that text is built only within the window's build range, so this wait
+# depends on the window height (it passes at the default 1280x800 page; if it ever times out, scroll first or wait for an element higher up).
+before all tests
+  wait until #wf_cupertino_state appears
+
+test "a plain text field takes typed text"
+  see "Plain: (empty)"
+  type "hello" into #wf_textfield
+  see "Plain: hello"
+
+test "a form field shows its validation error until it has text"
+  see "Form error: none"
+  tap "Validate"
+  see "Form error: Required"
+  type "x" into #wf_formfield
+  tap "Validate"
+  see "Form error: none"
+
+test "a password field takes typed text and its value is not searchable"
+  type "secret" into #wf_password
+  see "Password length: 6"
+  see #wf_password
+  don't see "secret"
+
+test "the page after the tests"
+  wait 1 seconds
+  take screenshot "textinput_after"

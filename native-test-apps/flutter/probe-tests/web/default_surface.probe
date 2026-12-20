@@ -1,0 +1,34 @@
+# Flutter web suite (probe test --web-dir). Build and run: sh probe-tests/web/build_web.sh <name> run, from native-test-apps/flutter (see build_web.sh for <name>).
+# The default screen of the fixture in a browser. Build: flutter build web --profile --dart-define=PROBE_AGENT=true --no-web-resources-cdn
+# No `restart the app` (there is no app to restart in a page). One build serves one file (see build_web.sh), so a file runs on a page
+# nobody else touched; inside the file the page keeps its state, so each test touches its own widgets: `Taps` starts at 0 and
+# `Message Revealed` is hidden only until the tests that tap them run, and no earlier test here taps either.
+
+before all tests
+  wait until #native_counter appears
+
+test "the screen shows its elements by text and by id"
+  see "Native Test App"
+  see #native_title
+  see "Tap Me"
+  see #native_counter
+  see "Taps: 0"
+
+test "a hidden element is absent until revealed"
+  don't see "Message Revealed"
+  tap "Show Message"
+  wait until "Message Revealed" appears
+
+test "a tap drives real state"
+  tap "Tap Me"
+  wait until "Taps: 1" appears
+  tap #native_button
+  wait until "Taps: 2" appears
+
+test "typed text is echoed by the screen"
+  type "hello probe" into #native_input
+  wait until "Echo: hello probe" appears
+
+test "the page after the tests"
+  wait 1 seconds
+  take screenshot "default_surface_after"
