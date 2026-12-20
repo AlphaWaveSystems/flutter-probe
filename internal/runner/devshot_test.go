@@ -53,12 +53,16 @@ type kbClient struct {
 	// events is the order of the settle waits and the device capture ("settled", "animations", "shot"); waitErr and settledErr are what the agent answers to the
 	// second and the first wait; block makes the first wait last until its context ends (an agent that does not answer); waitKind and waitTimeout are what the
 	// second wait asked for.
-	events      []string
-	waitErr     error
-	settledErr  error
-	block       bool
-	waitKind    string
-	waitTimeout float64
+	events     []string
+	waitErr    error
+	settledErr error
+	block      bool
+	// settledDelay is how long the first wait lasts before it answers; blockWait makes the second wait last until its context ends (at most 10 s, so that a
+	// second wait that is not bound by the context cannot hang the test).
+	settledDelay time.Duration
+	blockWait    bool
+	waitKind     string
+	waitTimeout  float64
 }
 
 func (c *kbClient) Screenshot(ctx context.Context, name string) (string, error) {
@@ -81,12 +85,22 @@ func (c *kbClient) WaitSettled(ctx context.Context, d time.Duration) error {
 		<-ctx.Done()
 		return ctx.Err()
 	}
+	if c.settledDelay > 0 {
+		time.Sleep(c.settledDelay)
+	}
 	return c.settledErr
 }
 
 func (c *kbClient) Wait(ctx context.Context, p probelink.WaitParams) error {
 	c.events = append(c.events, p.Kind)
 	c.waitKind, c.waitTimeout = p.Kind, p.Timeout
+	if c.blockWait {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+		}
+	}
 	return c.waitErr
 }
 
@@ -771,6 +785,25 @@ func TestDevicePictureTakesNoSecondWaitOnceTheBoundIsSpent(t *testing.T) {
 	}
 	if got := strings.Join(cl.events, ","); got != "settled,shot" {
 		t.Errorf("order = %s, want settled,shot (no animations wait after the bound)", got)
+	}
+}
+
+// Both waits share one bound: a first wait that takes 2 s leaves 1 s for the second, so a screen that never stops animating costs the bound, not the bound
+// plus the second wait's own time.
+func TestDevicePictureWaitsShareOneBound(t *testing.T) {
+	inTempDir(t)
+	setMode(t, "auto")
+	cl := &kbClient{path: "/never/used.png", settledDelay: 2 * time.Second, blockWait: true}
+	shotEvents(t, cl)
+	start := time.Now()
+	if _, err := captureFrame(context.Background(), cl, simDC(), "anim", shotWant{use: useEvidence}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > settleBound+time.Second {
+		t.Errorf("the picture took %v; want about %v (one bound for both waits)", d, settleBound)
+	}
+	if got := strings.Join(cl.events, ","); got != "settled,animations,shot" {
+		t.Errorf("order = %s, want settled,animations,shot", got)
 	}
 }
 
