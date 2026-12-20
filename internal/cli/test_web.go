@@ -122,12 +122,13 @@ func refuseWebCombinations(cmd *cobra.Command, cfg *config.Config, webDir string
 	if a, _ := flags.GetStringArray("composite-device"); len(a) > 0 || len(cfg.Composite.Devices) > 0 {
 		return no("composite devices")
 	}
-	if b, _ := flags.GetBool("video"); b || cfg.Defaults.VideoEnabled {
+	noVideo, _ := flags.GetBool("no-video") // an explicit --no-video clears defaults.video, as on a phone run
+	if b, _ := flags.GetBool("video"); b || (cfg.Defaults.VideoEnabled && !noVideo) {
 		return no("video recording (--video or defaults.video)")
 	}
 	// settings of the device and cloud paths: refused when given on the command line (the user meant them for this run); from probe.yaml they are general
 	// defaults for every platform and a web run ignores them
-	for _, n := range []string{"dial-timeout", "token-timeout", "reconnect-delay", "adb", "flutter", "relay", "relay-url", "relay-token", "relay-session-id", "cloud-app", "cloud-device", "cloud-key", "cloud-secret"} {
+	for _, n := range []string{"dial-timeout", "token-timeout", "reconnect-delay", "adb", "flutter", "relay", "no-relay", "cloud-url", "video-resolution", "video-framerate", "relay-url", "relay-token", "relay-session-id", "cloud-app", "cloud-device", "cloud-key", "cloud-secret"} {
 		if f := flags.Lookup(n); f != nil && f.Changed {
 			return no("--" + n)
 		}
@@ -207,7 +208,7 @@ func startWebSession(ctx context.Context, st webStack, dir, chromeFlag, chromeCf
 		}
 	}
 	add(func() { _ = srv.Close() })
-	setForcedExitCleanup(stopAll) // from the first thing started: a second Ctrl-C during the launch or the wait must not leave Chrome behind
+	setForcedExitCleanup(stopAll) // from the first thing started; Chrome itself is registered by the launch hook (see LaunchWith for the gaps that remain)
 	defer func() {
 		if err != nil {
 			stopAll()

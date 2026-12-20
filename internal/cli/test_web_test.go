@@ -297,6 +297,11 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 		f.Duration(n, 0, "")
 	}
 	f.Bool("relay", false, "")
+	f.Bool("no-relay", false, "")
+	f.Bool("no-video", false, "")
+	f.String("cloud-url", "", "")
+	f.String("video-resolution", "", "")
+	f.Int("video-framerate", 0, "")
 	f.StringSlice("grant", nil, "")
 	for _, n := range []string{"parallel", "video", "upload-report", "upload-local", "upload-dry-run", "record", "no-grant-on-clear"} {
 		f.Bool(n, false, "")
@@ -346,6 +351,10 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 		"adb":               {"adb": "/x/adb"},
 		"flutter":           {"flutter": "/x/flutter"},
 		"relay":             {"relay": "true"},
+		"no-relay":          {"no-relay": "true"},
+		"cloud-url":         {"cloud-url": "https://x"},
+		"video-resolution":  {"video-resolution": "720x1280"},
+		"video-framerate":   {"video-framerate": "2"},
 		"relay-url":         {"relay-url": "wss://x"},
 		"relay-token":       {"relay-token": "t"},
 		"relay-session-id":  {"relay-session-id": "s"},
@@ -366,6 +375,12 @@ func TestWebRunRefusesDeviceOptions(t *testing.T) {
 	vid.Defaults.VideoEnabled = true
 	if err := refuseWebCombinations(flagsCmd(t, nil), vid, "build/web"); err == nil {
 		t.Error("defaults.video in probe.yaml was accepted with a web run")
+	}
+	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"no-video": "true"}), vid, "build/web"); err != nil {
+		t.Errorf("--no-video must clear the defaults.video refusal: %v", err)
+	}
+	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"no-video": "true", "video": "true"}), vid, "build/web"); err == nil {
+		t.Error("--video must still be refused next to --no-video")
 	}
 	// the same device settings from probe.yaml are general defaults: a web run ignores them
 	gen := &config.Config{}
