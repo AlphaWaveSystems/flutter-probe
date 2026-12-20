@@ -1,0 +1,262 @@
+//go:build !windows
+
+package webrun
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// TestMain lets this test binary stand in for Chrome: Launch runs os.Args[0] with Chrome's flags, and with FAKE_CHROME set the binary behaves like a
+// Chrome that speaks the debugging pipe (reads NUL-terminated JSON on fd 3, answers on fd 4).
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("FAKE_CHROME"); mode != "" {
+		runFakeChrome(mode)
+		return
+	}
+	os.Exit(m.Run())
+}
+
+func runFakeChrome(mode string) {
+	out := os.Getenv("FAKE_OUT")
+	_ = os.WriteFile(filepath.Join(out, "args"), []byte(strings.Join(os.Args[1:], "\n")), 0o600)
+	if mode == "exit" {
+		os.Exit(7)
+	}
+	if mode == "child" {
+		c := exec.Command("sleep", "300") // same process group as the fake Chrome, like a helper process
+		_ = c.Start()
+		_ = os.WriteFile(filepath.Join(out, "child"), []byte(strconv.Itoa(c.Process.Pid)), 0o600)
+	}
+	in := bufio.NewReader(os.NewFile(3, "from-probe"))
+	w := os.NewFile(4, "to-probe")
+	for {
+		msg, err := in.ReadBytes(0)
+		if err != nil {
+			return
+		}
+		var req struct {
+			ID     int            `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		if json.Unmarshal(msg[:len(msg)-1], &req) != nil {
+			continue
+		}
+		switch req.Method {
+		case "Target.createTarget":
+			if u, _ := req.Params["url"].(string); u == "REFUSE" {
+				w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"error":{"message":"bad url `+u+`"}}`), 0))
+				continue
+			}
+			u, _ := req.Params["url"].(string)
+			_ = os.WriteFile(filepath.Join(out, "url"), []byte(u), 0o600)
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{"targetId":"t1"}}`), 0))
+		case "Browser.close":
+			if mode == "ignoreclose" || mode == "child" {
+				continue // a Chrome that hangs: Close must kill it
+			}
+			w.Write(append([]byte(`{"id":`+strconv.Itoa(req.ID)+`,"result":{}}`), 0))
+			os.Exit(0)
+		}
+	}
+}
+
+func startFake(t *testing.T, mode string) (*Browser, string) {
+	t.Helper()
+	out := t.TempDir()
+	t.Setenv("FAKE_CHROME", mode)
+	t.Setenv("FAKE_OUT", out)
+	b, err := Launch(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	return b, out
+}
+
+func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+func waitDead(t *testing.T, pid int) {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if !alive(pid) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("process %d is still alive", pid)
+}
+
+func waitFile(t *testing.T, p string) []byte {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if b, err := os.ReadFile(p); err == nil {
+			return b
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("no file %s", p)
+	return nil
+}
+
+func TestLaunchFlagsAndNavigateOverThePipe(t *testing.T) {
+	b, out := startFake(t, "normal")
+	args := string(waitFile(t, filepath.Join(out, "args")))
+	for _, want := range []string{"--headless=new", "--user-data-dir=" + b.ProfileDir(), "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("args lack %s:\n%s", want, args)
+		}
+	}
+	if strings.Contains(args, "remote-debugging-port") {
+		t.Error("a debugging port must never be opened")
+	}
+	token := "SECRET-TOKEN-VALUE"
+	page := "http://127.0.0.1:5555/#probe_ws=ws://127.0.0.1:5555/p&probe_token=" + token
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, page); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(waitFile(t, filepath.Join(out, "url"))); got != page {
+		t.Fatalf("Chrome got %q", got)
+	}
+	// the token reached Chrome over the pipe only: it is in no argument
+	if strings.Contains(args, token) || strings.Contains(args, "probe_token") || strings.Contains(args, "127.0.0.1:5555") {
+		t.Fatalf("the page address is in the command line:\n%s", args)
+	}
+}
+
+func TestNavigateErrorHoldsNoAddress(t *testing.T) {
+	b, _ := startFake(t, "normal")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := b.Navigate(ctx, "REFUSE")
+	if err == nil {
+		t.Fatal("expected the refusal")
+	}
+	if strings.Contains(err.Error(), "REFUSE") && !strings.Contains(err.Error(), "***") {
+		t.Fatalf("the address is in the error: %v", err)
+	}
+}
+
+func TestCloseEndsOnlyOurChromeAndProfile(t *testing.T) {
+	// a bystander process and a bystander directory next to ours
+	bystander := exec.Command("sleep", "300")
+	if err := bystander.Start(); err != nil {
+		t.Skip("no sleep")
+	}
+	defer func() { _ = bystander.Process.Kill(); _ = bystander.Wait() }()
+	other := t.TempDir()
+	_ = os.WriteFile(filepath.Join(other, "keep"), []byte("x"), 0o600)
+	userProfile, err := os.MkdirTemp("", "user-chrome-profile-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(userProfile)
+
+	b, _ := startFake(t, "normal")
+	pid, profile := b.Pid(), b.ProfileDir()
+	if _, err := os.Stat(profile); err != nil {
+		t.Fatalf("no profile: %v", err)
+	}
+	if !strings.HasPrefix(filepath.Base(profile), profilePrefix) {
+		t.Fatalf("profile %q", profile)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitDead(t, pid)
+	if _, err := os.Stat(profile); !os.IsNotExist(err) {
+		t.Fatalf("the profile is still there: %v", err)
+	}
+	if !alive(bystander.Process.Pid) {
+		t.Fatal("Close ended a process it did not start")
+	}
+	if _, err := os.Stat(filepath.Join(other, "keep")); err != nil {
+		t.Fatal("Close touched another directory")
+	}
+	if _, err := os.Stat(userProfile); err != nil {
+		t.Fatal("Close touched another profile")
+	}
+	if err := b.Close(); err != nil {
+		t.Fatalf("a second Close: %v", err)
+	}
+}
+
+func TestCloseKillsAHungChromeAndItsHelpers(t *testing.T) {
+	b, out := startFake(t, "child")
+	childPid, _ := strconv.Atoi(string(waitFile(t, filepath.Join(out, "child"))))
+	if !alive(childPid) {
+		t.Fatal("the helper did not start")
+	}
+	pid, profile := b.Pid(), b.ProfileDir()
+	start := time.Now()
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 15*time.Second {
+		t.Fatalf("Close took %v", time.Since(start))
+	}
+	waitDead(t, pid)
+	waitDead(t, childPid)
+	if _, err := os.Stat(profile); !os.IsNotExist(err) {
+		t.Fatal("the profile is still there")
+	}
+}
+
+func TestChromeThatExitsAtOnce(t *testing.T) {
+	b, _ := startFake(t, "exit")
+	select {
+	case <-b.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("Done was not closed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, "http://127.0.0.1:1/"); err == nil {
+		t.Fatal("Navigate on a dead Chrome must fail")
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(b.ProfileDir()); !os.IsNotExist(err) {
+		t.Fatal("the profile is still there")
+	}
+}
+
+func TestLaunchFailureLeavesNoProfile(t *testing.T) {
+	before, _ := filepath.Glob(filepath.Join(os.TempDir(), profilePrefix+"*"))
+	if _, err := Launch("/nonexistent/chrome"); err == nil {
+		t.Fatal("expected an error")
+	}
+	after, _ := filepath.Glob(filepath.Join(os.TempDir(), profilePrefix+"*"))
+	if len(after) != len(before) {
+		t.Fatalf("a failed launch left a profile: %d -> %d", len(before), len(after))
+	}
+}
+
+func TestRemoveProfileRefusesOtherPaths(t *testing.T) {
+	keep := t.TempDir()
+	_ = os.WriteFile(filepath.Join(keep, "f"), []byte("x"), 0o600)
+	// only paths inside this test's own temporary directory: a mutant that drops the guard must not be able to delete anything else
+	_ = os.MkdirAll(filepath.Join(keep, "sub"), 0o700)
+	for _, p := range []string{"", "relative/probe-web-chrome-x", keep, filepath.Join(keep, "sub")} {
+		b := &Browser{profile: p}
+		if err := b.removeProfile(); err == nil {
+			t.Errorf("removeProfile(%q) did not refuse", p)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(keep, "f")); err != nil {
+		t.Fatal("a refused removal deleted something")
+	}
+}

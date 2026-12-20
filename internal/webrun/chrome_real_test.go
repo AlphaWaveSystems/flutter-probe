@@ -1,0 +1,69 @@
+//go:build !windows
+
+package webrun
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestRealChrome runs the installed Chrome, when there is one (it skips otherwise, so a machine without Chrome stays green): it opens a page served on
+// loopback with a secret in the address fragment, checks the page was requested and the fragment was not sent, then closes and checks nothing is left.
+func TestRealChrome(t *testing.T) {
+	chrome, _, err := FindChrome("", "", DefaultChromeEnv())
+	if err != nil {
+		t.Skipf("no Chrome here: %v", err)
+	}
+	ver, err := GetChromeVersion(context.Background(), chrome)
+	if err != nil {
+		t.Skipf("cannot run Chrome: %v", err)
+	}
+	t.Logf("Chrome %s", ver)
+
+	got := make(chan string, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case got <- r.RequestURI:
+		default:
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<html><body>probe</body></html>"))
+	}))
+	defer srv.Close()
+
+	b, err := Launch(chrome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, profile := b.Pid(), b.ProfileDir()
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := b.Navigate(ctx, srv.URL+"/index.html#probe_token=REALSECRET"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(30 * time.Second)
+	for seen := false; !seen; {
+		select {
+		case uri := <-got:
+			if strings.Contains(uri, "REALSECRET") {
+				t.Fatalf("the fragment was sent to the server: %s", uri)
+			}
+			seen = uri == "/index.html"
+		case <-deadline:
+			t.Fatal("Chrome never requested the page")
+		}
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitDead(t, pid)
+	if _, err := os.Stat(profile); !os.IsNotExist(err) {
+		t.Fatal("the profile is still there")
+	}
+}
