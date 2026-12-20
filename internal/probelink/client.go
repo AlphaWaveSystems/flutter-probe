@@ -361,11 +361,16 @@ func DialRelay(ctx context.Context, relayURL, cliToken string, timeout time.Dura
 		return nil, fmt.Errorf("probelink: dial relay %s: %w", safeURL, err)
 	}
 
-	safeAddr := fmt.Sprintf("relay://%s%s", u.Host, u.Path)
+	return NewClientFromConn(conn, fmt.Sprintf("relay://%s%s", u.Host, u.Path)), nil
+}
+
+// NewClientFromConn wraps a WebSocket the peer opened to us (a Flutter web page connecting out to the CLI) in a Client, with the same keepalive and
+// read loop as a dialed one. addr is what the Client reports as its address and must hold no secret. The Client owns conn from here on: Close ends it.
+func NewClientFromConn(conn *websocket.Conn, addr string) *Client {
 	c := &Client{
 		conn:    conn,
 		pending: make(map[uint64]chan Response),
-		addr:    safeAddr,
+		addr:    addr,
 		done:    make(chan struct{}),
 	}
 
@@ -377,7 +382,7 @@ func DialRelay(ctx context.Context, relayURL, cliToken string, timeout time.Dura
 
 	go c.readLoop()
 	go c.pingLoop()
-	return c, nil
+	return c
 }
 
 // Close terminates the connection and stops the keepalive loop.
@@ -390,6 +395,9 @@ func (c *Client) Close() error {
 	c.mu.Unlock()
 	return c.conn.Close()
 }
+
+// Addr is where the Client is connected, as a string that holds no secret (no token).
+func (c *Client) Addr() string { return c.addr }
 
 // Done is closed when the connection ends, whoever ended it: Close, or a read that failed (the app was killed, the cable was pulled, the
 // network dropped). A caller that has to react to the loss of the connection waits on it instead of asking Connected again and again.
