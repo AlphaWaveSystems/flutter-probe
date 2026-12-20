@@ -478,7 +478,8 @@ Key flags for the flags parameter:
   --host <ip> --token <tok>   WiFi mode for physical devices
   --agent-port 48700          agent port (alias of --port); usually not needed: an iOS simulator is dialed on
                                the port its own agent reports and an Android device on the first free host port
-                               from 48686, so two devices run at once. The port argument is the same value
+                               from 48686, so two devices run at once; an iOS app takes its port when it is built,
+                               so on a single-device run a port it does not listen on is an error (with --devices and after a restart the CLI follows the port the app wrote). The port argument is the same value
   --grant notifications,camera  pre-grant OS permissions before the first test
                                (Android: pm grant; iOS simulator: simctl privacy; iOS
                                notifications: a watcher taps Allow when the alert appears)
@@ -1900,7 +1901,7 @@ func jsonResp(id any, value any) *mcpResponse {
 }
 
 // portPropDescription documents the port argument of the tools that talk to the agent (FP-281).
-const portPropDescription = "Agent port as a number in text (--agent-port of the CLI). Leave it out: an iOS simulator is dialed on the port its own agent reports (the agent of a second simulator moves up from 48686), and an Android device is forwarded on the first free host port from 48686, so two devices run at once without a port. Pass it only to pin one (the app built with --dart-define=PROBE_PORT=<n>); a pinned port that is busy is an error that names the holder. Not combinable with --agent-port or --port in flags"
+const portPropDescription = "Agent port as a number in text (--agent-port of the CLI). Leave it out: an iOS simulator is dialed on the port its own agent reports (the agent of a second simulator moves up from 48686), and an Android device is forwarded on the first free host port from 48686, so two devices run at once without a port. Pass it only to pin one (the app built with --dart-define=PROBE_PORT=<n>); a pinned port that is busy is an error that names the holder, and on an iOS simulator, on a single-device run, a port the app was not built with is an error that names both ports (the port is fixed when the app is built; with --devices and after a restart the CLI follows the port the app wrote). Not combinable with --agent-port or --port in flags"
 
 // portTools are the tools whose port argument is turned into --agent-port.
 var portTools = map[string]bool{"get_widget_tree": true, "take_screenshot": true, "run_script": true, "run_tests": true, "start_tests": true}
