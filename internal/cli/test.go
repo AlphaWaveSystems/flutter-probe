@@ -1601,10 +1601,10 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	}
 	if devCtx != nil {
 		// The folders this run writes artifacts to, and no other: screenshotDir (PullArtifacts' own), the video folder, the folder the
-		// probelink client saves the agent's screenshots in (./reports/screenshots, see probelink.savedScreenshot; a crop and a redacted copy
+		// probelink client saves the agent's screenshots in (probelink.ScreenshotDir(): ./reports/screenshots, or the screenshots folder of --test-output-dir, see probelink.savedScreenshot; a crop and a redacted copy
 		// go next to them) and the folder of the compare screenshot diffs (./reports/visual-diff). Never the folder of the -o file: that can
 		// be the working folder or the home folder.
-		clientShots, _ := filepath.Abs(filepath.Join("reports", "screenshots"))
+		clientShots, _ := filepath.Abs(probelink.ScreenshotDir())
 		visualDiffs, _ := filepath.Abs(filepath.Join("reports", "visual-diff"))
 		runner.PullArtifacts(ctx, results, devCtx, screenshotDir, videoDir, clientShots, visualDiffs)
 	} else if cloudSession != nil {

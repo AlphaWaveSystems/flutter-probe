@@ -2,18 +2,20 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	"github.com/alphawavesystems/flutter-probe/internal/runner"
 )
 
 // registerTestOutputDirFlag adds --test-output-dir to `probe test` (Maestro's flag of the same name).
 func registerTestOutputDirFlag(f *pflag.FlagSet) {
-	f.String("test-output-dir", "", "folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history), like Maestro's --test-output-dir; overrides reports_folder of probe.yaml (default: reports). The -o report file is separate")
+	f.String("test-output-dir", "", "folder the run writes its artifacts to (screenshots, videos, recordings, crash evidence, performance history), like Maestro's --test-output-dir; overrides reports_folder of probe.yaml (default: reports). The pictures (take screenshot, the picture of a failed test) go to DIR/screenshots; without the flag they stay in reports/screenshots. The -o report file is separate")
 }
 
 // applyTestOutputDir sets the artifact folder of the run: --test-output-dir, else reports_folder of probe.yaml, else "reports"
@@ -28,6 +30,10 @@ func applyTestOutputDir(cmd *cobra.Command, cfg *config.Config) error {
 		return UsageError{fmt.Errorf("--test-output-dir needs a folder")}
 	}
 	cfg.Reports = dir
+	// The pictures of the run (take screenshot, the failure picture, a redacted copy) follow the folder: <dir>/screenshots, the same folder
+	// the report puts them in on a phone run. Without the flag they stay in ./reports/screenshots as before (reports_folder of probe.yaml
+	// does not move them).
+	probelink.SetScreenshotDir(filepath.Join(dir, "screenshots"))
 	return nil
 }
 

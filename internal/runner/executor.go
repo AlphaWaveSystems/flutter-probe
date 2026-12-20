@@ -1802,15 +1802,20 @@ func (e *Executor) redactor() shotRedactor {
 	}
 }
 
-// redactedScreenshotDir is where redacted screenshots are written.
-var redactedScreenshotDir = filepath.Join("reports", "screenshots")
+// redactedScreenshotDir is where redacted screenshots are written. Empty (the default) means the folder of the run's pictures
+// (probelink.ScreenshotDir: ./reports/screenshots, or the screenshots folder of --test-output-dir); a test sets it.
+var redactedScreenshotDir string
 
-// writeRedactedScreenshot writes img to a new file (created exclusively, mode 0600) in redactedScreenshotDir and returns its path.
+// writeRedactedScreenshot writes img to a new file (created exclusively, mode 0600) in the folder of the run's pictures and returns its path.
 func writeRedactedScreenshot(name string, img []byte) (string, error) {
-	if err := os.MkdirAll(redactedScreenshotDir, 0o755); err != nil {
+	dir := redactedScreenshotDir
+	if dir == "" {
+		dir = probelink.ScreenshotDir()
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(redactedScreenshotDir, sanitizeName(name)+"-redacted-*.png")
+	f, err := os.CreateTemp(dir, sanitizeName(name)+"-redacted-*.png")
 	if err != nil {
 		return "", err
 	}
