@@ -262,6 +262,7 @@ type DefaultsConfig struct {
 // AgentConfig controls the ProbeAgent WebSocket connection.
 type AgentConfig struct {
 	Port              int           `yaml:"port"`                // host-side WebSocket port for connecting to the agent (default: 48686)
+	PortSet           bool          `yaml:"-"`                  // agent.port was written in probe.yaml with a value other than 0: the person chose it (on a single-device run, an iOS simulator app that does not listen on it is an error)
 	DevicePort        int           `yaml:"device_port"`         // on-device port the agent listens on (default: same as port). Set differently for parallel runs with adb forward.
 	DialTimeout       time.Duration `yaml:"dial_timeout"`        // max time to establish a WebSocket connection (default: 30s)
 	PingInterval      time.Duration `yaml:"ping_interval"`       // interval between WebSocket keepalive pings (default: 5s)
@@ -395,6 +396,7 @@ func loadFile(path string) (*Config, *IOSDeviceIDError, error) {
 		return nil, nil, fmt.Errorf("reading %s: %w", path, err)
 	}
 
+	cfg.Agent.Port = 0 // so that a port in the file can be told from the default; applyDefaults puts the default back
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
@@ -402,6 +404,7 @@ func loadFile(path string) (*Config, *IOSDeviceIDError, error) {
 	if abs, err := filepath.Abs(path); err == nil {
 		cfg.Source = abs
 	}
+	cfg.Agent.PortSet = cfg.Agent.Port != 0
 
 	// Apply defaults for zero-valued fields that were not set in YAML
 	applyDefaults(&cfg)

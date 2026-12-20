@@ -11,6 +11,8 @@ library;
 
 import 'dart:io' show Platform;
 
+import 'web_guard.dart' show probeOnWeb;
+
 const String? _flutterVersion = bool.hasEnvironment('FLUTTER_VERSION')
     ? String.fromEnvironment('FLUTTER_VERSION')
     : null;
@@ -67,5 +69,6 @@ Map<String, String> probeBuildInfo() => probeBuildInfoFrom(
       flutterChannel: _flutterChannel,
       frameworkRevision: _frameworkRevision,
       dartVersion: _dartVersion,
-      platformVersion: Platform.version,
+      // `Platform.version` throws in a page; the build's own `FLUTTER_DART_VERSION` define is what the answer has there.
+      platformVersion: probeOnWeb ? null : Platform.version,
     );
