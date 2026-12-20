@@ -5,6 +5,7 @@ package webrun
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,9 +34,13 @@ type Browser struct {
 	replies  chan pipeReply
 	exited   chan struct{}
 
-	mu     sync.Mutex
-	nextID int
-	closed bool
+	mu      sync.Mutex
+	nextID  int
+	closed  bool
+	viewW   int // the page's size in CSS pixels (SetViewport; DefaultViewportWidth until then)
+	viewH   int
+	session string   // the debugging session of the page tab, set by Navigate
+	secrets []string // the page address and its fragment (the session token is in it): removed from every error Chrome's answers put in a message
 }
 
 type pipeReply struct {
@@ -82,7 +87,7 @@ func LaunchWith(chromePath string, onStarted func(*Browser)) (*Browser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("webrun: temporary profile: %w", err)
 	}
-	b := &Browser{profile: profile, tmp: tmp, replies: make(chan pipeReply, 16), exited: make(chan struct{}), killGrp: killGroup}
+	b := &Browser{viewW: DefaultViewportWidth, viewH: DefaultViewportHeight, profile: profile, tmp: tmp, replies: make(chan pipeReply, 16), exited: make(chan struct{}), killGrp: killGroup}
 
 	// fd 3 of the child is what Chrome reads, fd 4 is what it writes
 	childRead, toChrome, err := os.Pipe()
@@ -144,11 +149,20 @@ func (b *Browser) readReplies(r io.ReadCloser) {
 }
 
 func (b *Browser) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	return b.callIn(ctx, "", method, params)
+}
+
+// callIn is call for the page session (sessionID from Target.attachToTarget); an empty sessionID talks to the browser itself.
+func (b *Browser) callIn(ctx context.Context, sessionID, method string, params any) (json.RawMessage, error) {
 	b.mu.Lock()
 	b.nextID++
 	id := b.nextID
 	b.mu.Unlock()
-	msg, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	req := map[string]any{"id": id, "method": method, "params": params}
+	if sessionID != "" {
+		req["sessionId"] = sessionID
+	}
+	msg, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +179,14 @@ func (b *Browser) call(ctx context.Context, method string, params any) (json.Raw
 				continue
 			}
 			if rep.Error != nil {
-				return nil, fmt.Errorf("webrun: Chrome refused %s: %s", method, rep.Error.Message)
+				b.mu.Lock()
+				secrets := b.secrets
+				b.mu.Unlock()
+				err := fmt.Errorf("webrun: Chrome refused %s: %s", method, rep.Error.Message)
+				for _, s := range secrets {
+					err = redact(err, s)
+				}
+				return nil, err
 			}
 			return rep.Result, nil
 		case <-b.exited:
@@ -176,12 +197,128 @@ func (b *Browser) call(ctx context.Context, method string, params any) (json.Raw
 	}
 }
 
-// Navigate opens pageURL in a new tab, over the pipe. The URL (it holds the session token) is never in an error message.
+// SetViewport sets the page's size in CSS pixels. It must be called before Navigate.
+func (b *Browser) SetViewport(width, height int) error {
+	if width < MinViewport || width > MaxViewport || height < MinViewport || height > MaxViewport {
+		return fmt.Errorf("webrun: the page size %dx%d is outside %d..%d", width, height, MinViewport, MaxViewport)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.session != "" {
+		return errors.New("webrun: the page size cannot change after the page was opened")
+	}
+	b.viewW, b.viewH = width, height
+	return nil
+}
+
+// Viewport is the size of the page in CSS pixels.
+func (b *Browser) Viewport() (width, height int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.viewW, b.viewH
+}
+
+// Navigate opens pageURL in a new tab, over the pipe, at the size set by SetViewport (the scale factor is 1, so a picture's pixels are CSS pixels). The
+// URL (it holds the session token) is only ever sent in the last step and is never in an error message.
 func (b *Browser) Navigate(ctx context.Context, pageURL string) error {
-	if _, err := b.call(ctx, "Target.createTarget", map[string]any{"url": pageURL}); err != nil {
+	b.mu.Lock()
+	b.secrets = pageSecrets(pageURL)
+	b.mu.Unlock()
+	w, h := b.Viewport()
+	raw, err := b.call(ctx, "Target.createTarget", map[string]any{"url": "about:blank"})
+	if err != nil {
 		return redact(err, pageURL)
 	}
+	var tgt struct {
+		TargetID string `json:"targetId"`
+	}
+	if json.Unmarshal(raw, &tgt) != nil || tgt.TargetID == "" {
+		return errors.New("webrun: Chrome gave no tab")
+	}
+	raw, err = b.call(ctx, "Target.attachToTarget", map[string]any{"targetId": tgt.TargetID, "flatten": true})
+	if err != nil {
+		return redact(err, pageURL)
+	}
+	var att struct {
+		SessionID string `json:"sessionId"`
+	}
+	if json.Unmarshal(raw, &att) != nil || att.SessionID == "" {
+		return errors.New("webrun: Chrome gave no session for the tab")
+	}
+	if _, err := b.callIn(ctx, att.SessionID, "Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false}); err != nil {
+		return redact(err, pageURL)
+	}
+	raw, err = b.callIn(ctx, att.SessionID, "Page.navigate", map[string]any{"url": pageURL})
+	if err != nil {
+		return redact(err, pageURL)
+	}
+	var nav struct {
+		ErrorText string `json:"errorText"`
+	}
+	if json.Unmarshal(raw, &nav) == nil && nav.ErrorText != "" {
+		return redact(fmt.Errorf("webrun: Chrome could not open the page: %s", nav.ErrorText), pageURL)
+	}
+	b.mu.Lock()
+	b.session = att.SessionID
+	b.mu.Unlock()
 	return nil
+}
+
+// A capture that Chrome answers with "Not attached to an active page" is tried again: shotTries tries, shotRetryEvery apart (about 1.8 s of waiting).
+const (
+	shotTries      = 10
+	shotRetryEvery = 200 * time.Millisecond
+)
+
+// Screenshot returns a PNG of the page as it is now: the whole viewport (width by height from Viewport), taken by the browser itself over the pipe. It
+// shows what a person would see in that window, which the agent cannot capture inside a web page.
+func (b *Browser) Screenshot(ctx context.Context) ([]byte, error) {
+	b.mu.Lock()
+	session := b.session
+	b.mu.Unlock()
+	if session == "" {
+		return nil, errors.New("webrun: no page is open yet")
+	}
+	var raw json.RawMessage
+	var err error
+	// right after the page is opened Chrome may still be committing the navigation and answers "Not attached to an active page": try again briefly
+	for try := 0; try < shotTries; try++ {
+		raw, err = b.callIn(ctx, session, "Page.captureScreenshot", map[string]any{"format": "png"})
+		if err == nil || !strings.Contains(err.Error(), "Not attached to an active page") {
+			break
+		}
+		if try == shotTries-1 {
+			break // the last try failed: nothing to wait for
+		}
+		select {
+		case <-time.After(shotRetryEvery):
+		case <-ctx.Done():
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Data string `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil || res.Data == "" {
+		return nil, errors.New("webrun: Chrome returned no picture")
+	}
+	png, err := base64.StdEncoding.DecodeString(res.Data)
+	if err != nil || len(png) < 8 || string(png[:8]) != "\x89PNG\r\n\x1a\n" {
+		return nil, errors.New("webrun: Chrome returned something that is not a PNG")
+	}
+	return png, nil
+}
+
+// pageSecrets are the strings of a page address that must not reach a message: the whole address and its fragment, which holds the token.
+func pageSecrets(pageURL string) []string {
+	out := []string{pageURL}
+	if i := strings.Index(pageURL, "#"); i >= 0 && i+1 < len(pageURL) {
+		out = append(out, pageURL[i+1:])
+	}
+	return out
 }
 
 func redact(err error, secret string) error {

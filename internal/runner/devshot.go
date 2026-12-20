@@ -36,6 +36,8 @@ const (
 	ShotSourceDevice = visual.SourceDevice
 	// ShotSourceApp always takes the picture the agent makes of the Flutter surface: what every earlier version did.
 	ShotSourceApp = visual.SourceApp
+	// ShotSourceBrowser is the picture the browser takes of the page in a web run: everything in the window, not only the Flutter surface.
+	ShotSourceBrowser = "browser"
 )
 
 var shotSourceMode atomic.Value // string
@@ -112,6 +114,10 @@ type shotWant struct {
 	// pinned says source is the source of an existing baseline: a capture of the other kind cannot be compared with it.
 	pinned bool
 }
+
+// errCompareInWeb is the answer to `compare screenshot` in a web run. The step returns it as it is: the step runner puts `line N: compare screenshot "name":` in
+// front of it, so the text does not name the step again.
+var errCompareInWeb = errors.New("not supported in a web run yet (pictures of a page are not compared with baselines); take screenshot works")
 
 // resolveShotSource decides which capture to try: ShotSourceDevice or ShotSourceApp, and why not the device when the setting asked for it but it cannot be done here.
 func resolveShotSource(mode string, want shotWant, dc *DeviceContext) (source, why string) {
@@ -241,6 +247,20 @@ func keyboardNote(inset float64) string {
 // captureFrame takes one picture for want and says where it came from. The device's screen is taken when it can be, and any failure of it falls back to the
 // agent's surface capture with the reason in Note, so a frame is still made. An error is returned only when no capture could be made at all.
 func captureFrame(ctx context.Context, client probelink.ProbeClient, dc *DeviceContext, name string, want shotWant) (Frame, error) {
+	if probelink.IsBrowserPage(client) {
+		// a web run: the browser takes the picture (the agent cannot inside a page). The device sources and baselines do not apply here.
+		switch {
+		case want.use == useCompare:
+			return Frame{}, errCompareInWeb
+		case want.surfaceOnly:
+			return Frame{}, errors.New("`of <selector>` is not supported in a web run yet (a crop needs the widget's place in the picture); take the whole page instead")
+		}
+		info, err := probelink.ScreenshotWithInfo(ctx, client, name)
+		if err != nil {
+			return Frame{}, err
+		}
+		return Frame{Path: info.Path, Source: ShotSourceBrowser, ViewWidth: info.ViewWidth, ViewHeight: info.ViewHeight}, nil
+	}
 	source, why := resolveShotSource(ScreenshotSource(), want, dc)
 	note := ""
 	if why != "" {
@@ -294,8 +314,11 @@ const frameMark = "\U0001F4F7"
 // frameLine is the line a screenshot step prints: which kind of picture it made, and the note when there is one.
 func frameLine(f Frame) string {
 	kind := "the app surface only"
-	if f.Source == ShotSourceDevice {
+	switch f.Source {
+	case ShotSourceDevice:
 		kind = "the device screen"
+	case ShotSourceBrowser:
+		kind = "the browser page"
 	}
 	line := fmt.Sprintf("    \033[36m%s\033[0m  screenshot %s: %s", frameMark, filepath.Base(f.Path), kind)
 	if f.Note != "" {
@@ -325,6 +348,9 @@ func (e *Executor) Frames() []Frame { return e.frames }
 func sourceName(source string) string {
 	if source == ShotSourceDevice {
 		return "device screen"
+	}
+	if source == ShotSourceBrowser {
+		return "browser page"
 	}
 	return "app surface"
 }

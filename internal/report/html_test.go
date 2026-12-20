@@ -264,3 +264,25 @@ func TestHTMLReport_Write_WithBrowser(t *testing.T) {
 		t.Error("the browser is labelled as an OS")
 	}
 }
+
+func TestHTMLReport_BrowserFrameSaysTheBrowserPage(t *testing.T) {
+	outPath := filepath.Join(t.TempDir(), "report.html")
+	results := []runner.TestResult{{
+		TestName: "web shot", File: "tests/web.probe", Passed: true,
+		Frames: []runner.Frame{{Path: "reports/screenshots/mid_run_1.png", Source: runner.ShotSourceBrowser}},
+	}}
+	if err := report.NewHTMLReport(outPath, "Web").Write(results, nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	if !strings.Contains(html, "mid_run_1.png: the browser page") {
+		t.Error("the report does not say the picture is the browser page")
+	}
+	if strings.Contains(html, "mid_run_1.png: the app surface only") || strings.Contains(html, "mid_run_1.png: the device's whole screen") {
+		t.Error("the report describes a browser picture as a phone one")
+	}
+}

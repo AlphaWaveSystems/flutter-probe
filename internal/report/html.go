@@ -581,6 +581,9 @@ render(RESULTS);
 // note has it (a keyboard that is up is not in it). The folder is left out: the line is shown beside the picture.
 func FrameLine(f runner.Frame) string {
 	name := filepath.Base(f.Path)
+	if f.Source == runner.ShotSourceBrowser {
+		return name + ": the browser page (the whole window of the headless Chrome the run used)"
+	}
 	if f.Source == runner.ShotSourceDevice {
 		return name + ": the device's whole screen (keyboard, status bar and system dialogs are in it)"
 	}

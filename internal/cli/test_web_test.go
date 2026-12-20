@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,18 +19,23 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/alphawavesystems/flutter-probe/internal/config"
+	"github.com/alphawavesystems/flutter-probe/internal/probelink"
 	"github.com/alphawavesystems/flutter-probe/internal/webrun"
 )
 
 // fakeBrowser stands in for Chrome: Navigate reads the page address like the agent does and, when connect is set, opens the page's connection.
 type fakeBrowser struct {
-	mu       sync.Mutex
-	connect  bool
-	navErr   error
-	closed   int
-	done     chan struct{}
-	doneOnce sync.Once
-	pageConn *websocket.Conn
+	mu           sync.Mutex
+	connect      bool
+	navErr       error
+	closed       int
+	done         chan struct{}
+	viewW, viewH int
+	viewErr      error
+	shotErr      error
+	shots        int
+	doneOnce     sync.Once
+	pageConn     *websocket.Conn
 }
 
 func newFakeBrowser(connect bool) *fakeBrowser {
@@ -59,6 +66,31 @@ func (b *fakeBrowser) Navigate(_ context.Context, pageURL string) error {
 	b.pageConn = c
 	b.mu.Unlock()
 	return nil
+}
+
+func (b *fakeBrowser) SetViewport(w, h int) error {
+	b.mu.Lock()
+	b.viewW, b.viewH = w, h
+	b.mu.Unlock()
+	return b.viewErr
+}
+
+// Screenshot answers like the browser: a PNG of the size the page was given.
+func (b *fakeBrowser) Screenshot(context.Context) ([]byte, error) {
+	b.mu.Lock()
+	w, h, err := b.viewW, b.viewH, b.shotErr
+	b.shots++
+	b.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes(), nil
 }
 
 func (b *fakeBrowser) Close() error {
@@ -287,7 +319,7 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 	t.Helper()
 	cmd := &cobra.Command{Use: "test"}
 	f := cmd.Flags()
-	for _, n := range []string{"web-dir", "chrome", "device", "devices", "locales", "locale", "cloud-provider"} {
+	for _, n := range []string{"web-dir", "chrome", "window-size", "device", "devices", "locales", "locale", "cloud-provider"} {
 		f.String(n, "", "")
 	}
 	for _, n := range []string{"host", "token", "app-path", "pay", "cloud-token", "adb", "flutter", "relay-url", "relay-token", "relay-session-id", "cloud-app", "cloud-device", "cloud-key", "cloud-secret"} {
@@ -298,6 +330,8 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 	}
 	f.Bool("relay", false, "")
 	f.Bool("no-relay", false, "")
+	f.Bool("redact-screenshots", false, "")
+	f.String("screenshot-source", "", "")
 	f.Bool("no-video", false, "")
 	f.String("cloud-url", "", "")
 	f.String("video-resolution", "", "")
@@ -321,47 +355,49 @@ func flagsCmd(t *testing.T, set map[string]string) *cobra.Command {
 func TestWebRunRefusesDeviceOptions(t *testing.T) {
 	cfg := &config.Config{}
 	for name, set := range map[string]map[string]string{
-		"device":            {"device": "emulator-5554"},
-		"devices":           {"devices": "a,b"},
-		"parallel":          {"parallel": "true"},
-		"shard-split":       {"shard-split": "2"},
-		"shard-all":         {"shard-all": "2"},
-		"locales":           {"locales": "de,ja"},
-		"locale":            {"locale": "de"},
-		"cloud-provider":    {"cloud-provider": "browserstack"},
-		"composite":         {"composite-device": "A=emulator-5554"},
-		"video":             {"video": "true"},
-		"upload-report":     {"upload-report": "true"},
-		"upload-local":      {"upload-local": "true"},
-		"record":            {"record": "true"},
-		"port":              {"port": "48700"},
-		"agent-port":        {"agent-port": "48700"},
-		"driver-port":       {"driver-port": "9000"},
-		"host":              {"host": "10.0.0.2"},
-		"token":             {"token": "abc"},
-		"app-path":          {"app-path": "app.apk"},
-		"grant":             {"grant": "camera"},
-		"no-grant-on-clear": {"no-grant-on-clear": "true"},
-		"upload-dry-run":    {"upload-dry-run": "true"},
-		"pay":               {"pay": "x402"},
-		"cloud-token":       {"cloud-token": "k"},
-		"dial-timeout":      {"dial-timeout": "5s"},
-		"token-timeout":     {"token-timeout": "5s"},
-		"reconnect-delay":   {"reconnect-delay": "1s"},
-		"adb":               {"adb": "/x/adb"},
-		"flutter":           {"flutter": "/x/flutter"},
-		"relay":             {"relay": "true"},
-		"no-relay":          {"no-relay": "true"},
-		"cloud-url":         {"cloud-url": "https://x"},
-		"video-resolution":  {"video-resolution": "720x1280"},
-		"video-framerate":   {"video-framerate": "2"},
-		"relay-url":         {"relay-url": "wss://x"},
-		"relay-token":       {"relay-token": "t"},
-		"relay-session-id":  {"relay-session-id": "s"},
-		"cloud-app":         {"cloud-app": "a.apk"},
-		"cloud-device":      {"cloud-device": "d"},
-		"cloud-key":         {"cloud-key": "k"},
-		"cloud-secret":      {"cloud-secret": "s"},
+		"device":             {"device": "emulator-5554"},
+		"devices":            {"devices": "a,b"},
+		"parallel":           {"parallel": "true"},
+		"shard-split":        {"shard-split": "2"},
+		"shard-all":          {"shard-all": "2"},
+		"locales":            {"locales": "de,ja"},
+		"locale":             {"locale": "de"},
+		"cloud-provider":     {"cloud-provider": "browserstack"},
+		"composite":          {"composite-device": "A=emulator-5554"},
+		"video":              {"video": "true"},
+		"upload-report":      {"upload-report": "true"},
+		"upload-local":       {"upload-local": "true"},
+		"record":             {"record": "true"},
+		"port":               {"port": "48700"},
+		"agent-port":         {"agent-port": "48700"},
+		"driver-port":        {"driver-port": "9000"},
+		"host":               {"host": "10.0.0.2"},
+		"token":              {"token": "abc"},
+		"app-path":           {"app-path": "app.apk"},
+		"grant":              {"grant": "camera"},
+		"no-grant-on-clear":  {"no-grant-on-clear": "true"},
+		"upload-dry-run":     {"upload-dry-run": "true"},
+		"pay":                {"pay": "x402"},
+		"cloud-token":        {"cloud-token": "k"},
+		"dial-timeout":       {"dial-timeout": "5s"},
+		"token-timeout":      {"token-timeout": "5s"},
+		"reconnect-delay":    {"reconnect-delay": "1s"},
+		"adb":                {"adb": "/x/adb"},
+		"flutter":            {"flutter": "/x/flutter"},
+		"relay":              {"relay": "true"},
+		"no-relay":           {"no-relay": "true"},
+		"redact-screenshots": {"redact-screenshots": "true"},
+		"screenshot-source":  {"screenshot-source": "app"},
+		"cloud-url":          {"cloud-url": "https://x"},
+		"video-resolution":   {"video-resolution": "720x1280"},
+		"video-framerate":    {"video-framerate": "2"},
+		"relay-url":          {"relay-url": "wss://x"},
+		"relay-token":        {"relay-token": "t"},
+		"relay-session-id":   {"relay-session-id": "s"},
+		"cloud-app":          {"cloud-app": "a.apk"},
+		"cloud-device":       {"cloud-device": "d"},
+		"cloud-key":          {"cloud-key": "k"},
+		"cloud-secret":       {"cloud-secret": "s"},
 	} {
 		set["web-dir"] = "build/web"
 		err := refuseWebCombinations(flagsCmd(t, set), cfg, "build/web")
@@ -534,4 +570,148 @@ func TestLaunchHookAfterTheStopClosesAtOnce(t *testing.T) {
 		t.Errorf("browser closed %d times, want 1", got)
 	}
 	setForcedExitCleanup(nil)
+}
+
+func shotDir(t *testing.T) {
+	t.Helper()
+	t.Chdir(t.TempDir()) // pictures are saved under reports/screenshots of the working folder
+}
+
+// The session's client takes its pictures from the browser: a PNG of the page size, saved like the agent's, tagged as the browser's.
+func TestWebSessionPicturesComeFromTheBrowser(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if s.Viewport != "1280x800" {
+		t.Errorf("default page size = %q, want 1280x800", s.Viewport)
+	}
+	if !probelink.IsBrowserPage(s.Client) {
+		t.Fatal("the session client does not say its pictures come from the browser")
+	}
+	info, err := probelink.ScreenshotWithInfo(context.Background(), s.Client, "after_taps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Source != "browser" || info.ViewWidth != 1280 || info.ViewHeight != 800 {
+		t.Errorf("info = %+v", info)
+	}
+	data, err := os.ReadFile(info.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width != 1280 || cfg.Height != 800 {
+		t.Errorf("picture config = %+v, err %v", cfg, err)
+	}
+	if !strings.Contains(filepath.Base(info.Path), "after_taps") {
+		t.Errorf("file name = %s", info.Path)
+	}
+	// the Screenshot method (used by the steps that read the path only) saves too
+	p2, err := s.Client.Screenshot(context.Background(), "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p2); err != nil {
+		t.Error(err)
+	}
+	// a private capture is not offered: a run that redacts its pictures gets an error, never an unredacted file
+	if _, err := probelink.ScreenshotPrivate(context.Background(), s.Client, "x", t.TempDir()); err == nil {
+		t.Error("a private capture was offered for a web run")
+	}
+}
+
+func TestWebSessionPageSize(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	s, err := startWebSessionAt(context.Background(), h.st, buildDir(t), "", "", webrun.Viewport{Width: 1024, Height: 600}, 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	info, err := probelink.ScreenshotWithInfo(context.Background(), s.Client, "sized")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(info.Path)
+	if c, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || c.Width != 1024 || c.Height != 600 || s.Viewport != "1024x600" {
+		t.Errorf("picture %+v, viewport %q, err %v", c, s.Viewport, err)
+	}
+}
+
+func TestWebSessionRefusesABadPageSizeBeforeAnythingStarts(t *testing.T) {
+	h := newWebHarness(t, true)
+	_, err := startWebSessionAt(context.Background(), h.st, buildDir(t), "", "", webrun.Viewport{Width: 50, Height: 50}, time.Second, &bytes.Buffer{})
+	if err == nil || h.launched() {
+		t.Fatalf("err = %v, launched = %v", err, h.launched())
+	}
+}
+
+func TestWebSessionPageSizeFailureStopsBoth(t *testing.T) {
+	h := newWebHarness(t, true)
+	h.browser.viewErr = errors.New("size refused")
+	_, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", time.Second, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "size refused") {
+		t.Fatalf("err = %v", err)
+	}
+	if h.browser.closedCount() != 1 || h.server.closeCount() != 1 {
+		t.Errorf("browser closed %d, server %d", h.browser.closedCount(), h.server.closeCount())
+	}
+}
+
+func TestWebSessionPictureFailureSaysTheBrowserFailed(t *testing.T) {
+	shotDir(t)
+	h := newWebHarness(t, true)
+	h.browser.shotErr = errors.New("Chrome exited")
+	s, err := startWebSession(context.Background(), h.st, buildDir(t), "", "", 5*time.Second, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	_, err = s.Client.Screenshot(context.Background(), "x")
+	if err == nil || !strings.Contains(err.Error(), "the browser could not take the picture") || !strings.Contains(err.Error(), "Chrome exited") {
+		t.Errorf("err = %v", err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join("reports", "screenshots")); len(entries) != 0 {
+		t.Errorf("a failed capture left %d files", len(entries))
+	}
+}
+
+func TestWebViewportPrecedence(t *testing.T) {
+	cfg := &config.Config{}
+	v, err := webViewport(flagsCmd(t, nil), cfg)
+	if err != nil || v.String() != "1280x800" {
+		t.Errorf("default = %v, %v", v, err)
+	}
+	cfg.Web.WindowSize = "1024x600"
+	if v, err = webViewport(flagsCmd(t, nil), cfg); err != nil || v.String() != "1024x600" {
+		t.Errorf("config = %v, %v", v, err)
+	}
+	if v, err = webViewport(flagsCmd(t, map[string]string{"window-size": "800x500"}), cfg); err != nil || v.String() != "800x500" {
+		t.Errorf("flag = %v, %v", v, err)
+	}
+	cfg.Web.WindowSize = "huge"
+	if _, err = webViewport(flagsCmd(t, nil), cfg); err == nil || !strings.Contains(err.Error(), "web.window_size") {
+		t.Errorf("bad config value: err = %v", err)
+	}
+	if _, err = webViewport(flagsCmd(t, map[string]string{"window-size": "10x10"}), &config.Config{}); err == nil || !strings.Contains(err.Error(), "--window-size") {
+		t.Errorf("bad flag value: err = %v", err)
+	}
+}
+
+func TestWindowSizeNeedsAWebRunAndAGoodValue(t *testing.T) {
+	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"window-size": "1280x800"}), &config.Config{}, ""); err == nil {
+		t.Error("--window-size without a web run was accepted")
+	}
+	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"window-size": "bad"}), &config.Config{}, "build/web"); err == nil {
+		t.Error("a bad --window-size was accepted")
+	} else if _, ok := err.(UsageError); !ok {
+		t.Errorf("not a usage error: %T", err)
+	}
+	if err := refuseWebCombinations(flagsCmd(t, map[string]string{"window-size": "1024x600"}), &config.Config{}, "build/web"); err != nil {
+		t.Errorf("a good --window-size was refused: %v", err)
+	}
 }

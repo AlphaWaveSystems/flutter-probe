@@ -578,7 +578,7 @@ The agent's screenshot is the Flutter surface only. The on-screen keyboard, the 
 
 Covered by `internal/runner/devshot_test.go`, `internal/visual/source_test.go`, `internal/probelink/screenshot_info_test.go`, `internal/mcp/screenshot_source_test.go`, `internal/report/frames_test.go` and `probe_agent/test/device_view_test.dart`.
 
-## Flutter web (`probe test --web-dir`; steps P2, P3a to P3c)
+## Flutter web (`probe test --web-dir`; steps P2, P3a to P3d)
 
 A web run uses the same agent code as a phone: the widget rows above describe what it finds, taps, types into, scrolls and reads. What changes is how the CLI reaches it and what a run has around it. The rows below are the web differences; a widget family is **not yet run on the web** by a fixture suite (the first web suite follows this change), so none of the widget rows is claimed for the web.
 
@@ -587,7 +587,8 @@ A web run uses the same agent code as a phone: the widget rows above describe wh
 | Start and connect | pass | The CLI serves a profile build on `127.0.0.1` and starts a headless Chrome; the page connects out to the CLI with a one-time token. Tested against stand-ins for Chrome and against a real Chrome 159.0.8154.110 (`internal/webrun`, `internal/cli/test_web_test.go`) |
 | Widget lookup, tap, type, scroll, read text | not yet run on the web | Same agent code; no fixture suite has run on the web yet |
 | One page per run | by design | All files of a run share one page; nothing reloads it between tests, so state carries over |
-| Screenshot (`take screenshot`, the failure picture, `compare screenshot`) | unsupported | `probe.screenshot` is an error in a page; the browser's own screenshot is a later step |
+| Screenshot (`take screenshot`, the picture on a failure) | pass | The agent cannot capture inside a page, so the browser takes the picture (`Page.captureScreenshot` over the debugging pipe): the whole page, 1280x800 by default, `--window-size` or `web.window_size` to change it. Saved in `reports/screenshots`, listed in the report as `source: browser`. Tested with a stand-in browser (`internal/cli/test_web_test.go`, `internal/webrun/launch_unix_test.go`) and a real Chrome (`TestRealChromeScreenshot`); checked by eye on the fixture: a picture taken mid-run shows `Taps: 2` and the typed text |
+| `compare screenshot`, `of <selector>` crops, `--redact-screenshots` and `ai.redact` | unsupported | Refused with a message in a web run (no baselines for pages yet, no widget place in a page picture, a picture is never saved unredacted); `--screenshot-source` is refused |
 | `set_next_token` | unsupported | An error on the web (-32602) |
 | Device steps (restart the app, clear app data, permissions, rotate, hardware keys, system dialogs, video) | unsupported | A web run has no device |
 | WebView steps | not applicable | |
