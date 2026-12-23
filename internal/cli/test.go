@@ -359,9 +359,11 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
+	// Read the channel now: ctx is assigned again below (smoothContext), and the goroutine must not read the variable while it is.
+	interrupted := ctx.Done()
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-interrupted:
 			return
 		case <-sigCh:
 			fmt.Fprintln(os.Stderr, "\n  ⚠  interrupt received — shutting down (press Ctrl-C again to force exit)")
