@@ -328,6 +328,15 @@ void main() {
     }
   });
 
+  testWidgets('a subclass of a built-in formatter counts as the app\'s own: it is not run ahead of typing', (tester) async {
+    final formatter = _CountingFilter();
+    final (controller, _) = await typeField(tester, formatters: [formatter]);
+    controller.text = '';
+    await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '1234', 'smooth': true});
+    expect(controller.text, '1234');
+    expect(formatter.calls, 1);
+  });
+
   testWidgets('a short drag over a list travels its whole distance, as one move did', (tester) async {
     for (final rows in [1, 2, 4]) {
       final list = ScrollController(initialScrollOffset: 600);
@@ -439,5 +448,16 @@ class _Remembering extends TextInputFormatter {
     calls++;
     _buffer += newValue.text.substring(oldValue.text.length);
     return TextEditingValue(text: _buffer, selection: TextSelection.collapsed(offset: _buffer.length));
+  }
+}
+
+class _CountingFilter extends FilteringTextInputFormatter {
+  _CountingFilter() : super.allow(RegExp('[0-9]'));
+  int calls = 0;
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    calls++;
+    return super.formatEditUpdate(oldValue, newValue);
   }
 }
