@@ -1251,13 +1251,18 @@ class ProbeExecutor {
     }
   }
 
-  /// Whether the field's input formatters give the same text for [pieces] typed one after another as for [text] entered at once. When
-  /// they do not (a formatter that refuses a single first digit would leave the old value), smooth typing enters it at once. Asked
-  /// before anything is typed: typing again afterwards would call the app's `onChanged` twice.
+  /// Whether [pieces] typed one after another end as [text] entered at once would. When they do not (a length limit that keeps the old
+  /// value), smooth typing enters it at once. Asked before anything is typed: typing again afterwards would call `onChanged` twice.
+  ///
+  /// Only Flutter's own filtering and length limiting formatters are run here. Any other formatter may keep state between calls (mask
+  /// formatters do), and running it outside real input would change what it types: its field gets the text at once.
   bool _sameInPieces(_EditableTarget target, List<String> pieces, String text, {required bool replace}) {
     final state = target.state;
     if (state == null || !state.mounted) return true;
     final formatters = state.widget.inputFormatters ?? const [];
+    final builtIn = formatters.every(
+        (f) => f.runtimeType == FilteringTextInputFormatter || f.runtimeType == LengthLimitingTextInputFormatter);
+    if (!builtIn) return false;
     TextEditingValue format(TextEditingValue old, TextEditingValue next) =>
         old.text == next.text ? next : formatters.fold(next, (value, f) => f.formatEditUpdate(old, value));
     TextEditingValue whole(String t) => TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
@@ -1898,23 +1903,24 @@ class ProbeExecutor {
     // apply delta per pointer-move event) expect a sequence of small moves
     // building up displacement, not one large jump.
     final gesture = await _createGesture(start);
-    await _travel(gesture, delta);
+    // The opening moves are a tenth of the travel each, as many as it takes to be recognized (up to 36 logical pixels of slop) and one
+    // more. A tappable row takes the first move to win the gesture from its tap, and iOS and macOS scroll physics then cut a first
+    // applied move shorter than 24 logical pixels down to a few, so eighteen equal moves fell short.
+    final tenth = delta / 10;
+    final opening = tenth.distance > 0 ? math.min(10, (36 / tenth.distance).ceil() + 1) : 10;
+    await _travel(gesture, delta, step: tenth, opening: opening);
     await gesture.up();
   }
 
   /// Moves [gesture] by [delta] in [_gestureSteps] moves, one every [_frame], then holds it still; the lift is the caller's. Each move is
   /// stamped with its time, so what reads the events sees a finger's pace and not a move that took no time at all.
   ///
-  /// The opening moves are a tenth of the travel each, as many as it takes to be recognized (up to 36 logical pixels of slop) and one
-  /// more; the others share the rest. A tappable row takes the first move to win the gesture from its tap, and iOS and macOS scroll
-  /// physics then cut a first applied move shorter than 24 logical pixels down to a few, so eighteen equal moves fell short.
-  Future<void> _travel(_ProbeGesture gesture, Offset delta) async {
-    final tenth = delta / 10;
-    final opening = tenth.distance > 0 ? math.min(10, (36 / tenth.distance).ceil() + 1) : 10;
-    final rest = tenth * (10 - opening).toDouble() / (_gestureSteps - opening).toDouble();
+  /// The first [opening] moves are [step] each; the others share what is left of [delta].
+  Future<void> _travel(_ProbeGesture gesture, Offset delta, {required Offset step, required int opening}) async {
+    final rest = (delta - step * opening.toDouble()) / (_gestureSteps - opening).toDouble();
     for (var i = 1; i <= _gestureSteps; i++) {
       await Future.delayed(_frame);
-      await gesture.moveBy(i <= opening ? tenth : rest, timeStamp: _frame * i);
+      await gesture.moveBy(i <= opening ? step : rest, timeStamp: _frame * i);
     }
     await Future.delayed(_rest);
     gesture.rested(_rest);
@@ -2148,7 +2154,11 @@ class ProbeExecutor {
     final to = toBox.localToGlobal(toBox.size.center(Offset.zero));
 
     final gesture = await _createGesture(from);
-    await _travel(gesture, to - from);
+    // `drag` used to be one move: its first move stays long enough (25 logical pixels, or the whole of a shorter drag) that iOS and
+    // macOS scroll physics do not cut it.
+    final delta = to - from;
+    final first = delta.distance > 0 ? delta * (math.min(delta.distance, math.max(delta.distance / 10, 25)) / delta.distance) : delta;
+    await _travel(gesture, delta, step: first, opening: 1);
     await gesture.up();
   }
 

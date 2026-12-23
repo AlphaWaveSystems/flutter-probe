@@ -307,9 +307,7 @@ void main() {
 
   testWidgets('smooth typing tells onChanged the same last value as plain typing under a length limit', (tester) async {
     for (final smooth in [false, true]) {
-      final (controller, changes) = await typeField(tester, formatters: [
-        TextInputFormatter.withFunction((old, next) => next.text.length <= 1 ? next : old),
-      ]);
+      final (controller, changes) = await typeField(tester, formatters: [LengthLimitingTextInputFormatter(1)]);
       controller.text = '7';
       await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '42', if (smooth) 'smooth': true});
       expect(controller.text, '7', reason: 'smooth=$smooth');
@@ -317,6 +315,40 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  testWidgets('smooth typing never runs an app formatter outside real input: a stateful one gets the text once', (tester) async {
+    for (final smooth in [false, true]) {
+      final formatter = _Remembering();
+      final (controller, _) = await typeField(tester, formatters: [formatter]);
+      controller.text = '';
+      await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '1234', if (smooth) 'smooth': true});
+      expect(controller.text, '1234', reason: 'smooth=$smooth');
+      expect(formatter.calls, 1, reason: 'smooth=$smooth');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a short drag over a list travels its whole distance, as one move did', (tester) async {
+    for (final rows in [1, 2, 4]) {
+      final list = ScrollController(initialScrollOffset: 600);
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        home: Scaffold(
+          body: ListView.builder(
+            controller: list,
+            itemCount: 100,
+            itemBuilder: (c, i) => SizedBox(key: ValueKey('r$i'), height: 30, child: Text('r$i')),
+          ),
+        ),
+      ));
+      final res = await _dispatch(tester, ProbeMethods.drag, {'from': _id('r25'), 'to': _id('r${25 - rows}')});
+      expect(res['error'], isNull);
+      await tester.pumpAndSettle();
+      expect(list.offset - 600, closeTo(30.0 * rows, 0.5), reason: '$rows rows');
+      await tester.pumpWidget(const SizedBox());
+      list.dispose();
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
 
   testWidgets('smooth typing over a selection replaces it, piece by piece', (tester) async {
     final (controller, changes) = await typeField(tester);
@@ -395,4 +427,17 @@ void main() {
       controller.dispose();
     }
   });
+}
+
+/// Keeps what it was given across calls, as mask formatters do: running it ahead of the real input would double the text.
+class _Remembering extends TextInputFormatter {
+  int calls = 0;
+  String _buffer = '';
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    calls++;
+    _buffer += newValue.text.substring(oldValue.text.length);
+    return TextEditingValue(text: _buffer, selection: TextSelection.collapsed(offset: _buffer.length));
+  }
 }
