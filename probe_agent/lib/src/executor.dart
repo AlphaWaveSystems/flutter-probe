@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -1232,11 +1233,11 @@ class ProbeExecutor {
     // Whole characters: an emoji or an accented letter is never cut in two.
     final chars = text.characters.toList();
     final size = (chars.length / _smoothKeyUpdates).ceil();
-    final before = target.controller.value;
-    final caret = before.selection;
-    final expected = replace
-        ? text
-        : before.text.replaceRange(caret.isValid ? caret.start : before.text.length, caret.isValid ? caret.end : before.text.length, text);
+    final pieces = [for (var i = 0; i < chars.length; i += size) chars.skip(i).take(size).join()];
+    if (!_sameInPieces(target, pieces, text, replace: replace)) {
+      replace ? _enterText(target, text) : _insertText(target, text);
+      return;
+    }
     for (var i = 0; i < chars.length; i += size) {
       if (i > 0) {
         await Future.delayed(_smoothKey);
@@ -1248,27 +1249,43 @@ class ProbeExecutor {
       final piece = chars.skip(i).take(size).join();
       replace && i == 0 ? _enterText(target, piece) : _insertText(target, piece);
     }
-    // A formatter that refuses a piece would leave another text than plain typing does (the old value, in the worst case), and the step
-    // would still pass. Then start again from the old value and enter it all at once, so smooth and plain typing end the same.
-    if ((target.state?.mounted ?? true) && target.controller.text != expected) {
-      target.controller.value = before;
-      replace ? _enterText(target, text) : _insertText(target, text);
+  }
+
+  /// Whether the field's input formatters give the same text for [pieces] typed one after another as for [text] entered at once. When
+  /// they do not (a formatter that refuses a single first digit would leave the old value), smooth typing enters it at once. Asked
+  /// before anything is typed: typing again afterwards would call the app's `onChanged` twice.
+  bool _sameInPieces(_EditableTarget target, List<String> pieces, String text, {required bool replace}) {
+    final state = target.state;
+    if (state == null || !state.mounted) return true;
+    final formatters = state.widget.inputFormatters ?? const [];
+    TextEditingValue format(TextEditingValue old, TextEditingValue next) =>
+        old.text == next.text ? next : formatters.fold(next, (value, f) => f.formatEditUpdate(old, value));
+    TextEditingValue whole(String t) => TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+
+    final before = target.controller.value;
+    var typed = before;
+    for (var i = 0; i < pieces.length; i++) {
+      typed = format(typed, replace && i == 0 ? whole(pieces[i]) : _inserted(typed, pieces[i]));
     }
+    return typed.text == format(before, replace ? whole(text) : _inserted(before, text)).text;
+  }
+
+  /// [value] with [text] put in at its caret, over a selection; at the end when there is no caret.
+  TextEditingValue _inserted(TextEditingValue value, String text) {
+    final sel = value.selection;
+    final start = sel.isValid ? sel.start : value.text.length;
+    final end = sel.isValid ? sel.end : value.text.length;
+    return TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
   }
 
   /// Inserts [text] at the cursor (replacing a selection) the way keyboard
   /// input does, unlike [_enterText] callers that replace the whole value.
   void _insertText(_EditableTarget target, String text) {
-    final value = target.controller.value;
-    final sel = value.selection;
-    final start = sel.isValid ? sel.start : value.text.length;
-    final end = sel.isValid ? sel.end : value.text.length;
-    final next = value.text.replaceRange(start, end, text);
+    final newValue = _inserted(target.controller.value, text);
     final state = target.state;
-    final newValue = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: start + text.length),
-    );
     if (state != null && state.mounted) {
       state.userUpdateTextEditingValue(newValue, SelectionChangedCause.keyboard);
     } else {
@@ -1888,12 +1905,16 @@ class ProbeExecutor {
   /// Moves [gesture] by [delta] in [_gestureSteps] moves, one every [_frame], then holds it still; the lift is the caller's. Each move is
   /// stamped with its time, so what reads the events sees a finger's pace and not a move that took no time at all.
   ///
-  /// The first move is a tenth of the travel and the others share the rest. iOS and macOS scroll physics cut a first move shorter than
-  /// 24 logical pixels down to a few, so eighteen equal moves lost about 15 of them: a default swipe no longer turned a full-width page.
+  /// The opening moves are a tenth of the travel each, as many as it takes to be recognized (up to 36 logical pixels of slop) and one
+  /// more; the others share the rest. A tappable row takes the first move to win the gesture from its tap, and iOS and macOS scroll
+  /// physics then cut a first applied move shorter than 24 logical pixels down to a few, so eighteen equal moves fell short.
   Future<void> _travel(_ProbeGesture gesture, Offset delta) async {
+    final tenth = delta / 10;
+    final opening = tenth.distance > 0 ? math.min(10, (36 / tenth.distance).ceil() + 1) : 10;
+    final rest = tenth * (10 - opening).toDouble() / (_gestureSteps - opening).toDouble();
     for (var i = 1; i <= _gestureSteps; i++) {
       await Future.delayed(_frame);
-      await gesture.moveBy(i == 1 ? delta / 10 : delta * 0.9 / (_gestureSteps - 1).toDouble(), timeStamp: _frame * i);
+      await gesture.moveBy(i <= opening ? tenth : rest, timeStamp: _frame * i);
     }
     await Future.delayed(_rest);
     gesture.rested(_rest);

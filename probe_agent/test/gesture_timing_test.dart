@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -279,6 +280,79 @@ void main() {
     expect(res['error'], isNull);
     expect(controller.offset, greaterThan(200));
   });
+
+  testWidgets('smooth typing does not submit twice when the app clears the field itself', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    final submitted = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TextField(
+          key: const ValueKey('f'),
+          controller: controller,
+          onChanged: (v) {
+            if (v.length == 4) {
+              submitted.add(v);
+              controller.clear();
+            }
+          },
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '1234', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(submitted, ['1234']);
+    expect(controller.text, '');
+  });
+
+  testWidgets('smooth typing tells onChanged the same last value as plain typing under a length limit', (tester) async {
+    for (final smooth in [false, true]) {
+      final (controller, changes) = await typeField(tester, formatters: [
+        TextInputFormatter.withFunction((old, next) => next.text.length <= 1 ? next : old),
+      ]);
+      controller.text = '7';
+      await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '42', if (smooth) 'smooth': true});
+      expect(controller.text, '7', reason: 'smooth=$smooth');
+      expect(changes, isEmpty, reason: 'smooth=$smooth');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('smooth typing over a selection replaces it, piece by piece', (tester) async {
+    final (controller, changes) = await typeField(tester);
+    await tester.tap(find.byKey(const ValueKey('f')));
+    await tester.pump();
+    controller.value = const TextEditingValue(text: 'abcd', selection: TextSelection(baseOffset: 1, extentOffset: 3));
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': {'kind': 'text', 'text': ''}, 'text': 'XY', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(changes, ['aXd', 'aXYd']);
+  });
+
+  // A row with onTap makes the drag recognizer compete with the tap: the first move wins the gesture and is not applied.
+  testWidgets('a swipe over tappable rows travels as far as ten equal moves would', (tester) async {
+    // What ten equal moves, the way swipe moved before, do to this 600 high list (measured on that code): percent to logical pixels.
+    final cut = defaultTargetPlatform != TargetPlatform.android;
+    for (final MapEntry(key: percent, value: travel) in {20: cut ? 85.2 : 96.0, 50: 270.0, 90: 486.0}.entries) {
+      final list = ScrollController(initialScrollOffset: 600);
+      await tester.pumpWidget(MaterialApp(
+        key: UniqueKey(),
+        home: Scaffold(
+          body: ListView.builder(
+            key: const ValueKey('l'),
+            controller: list,
+            itemCount: 100,
+            itemBuilder: (c, i) => ListTile(title: Text('r$i'), onTap: () {}),
+          ),
+        ),
+      ));
+      final res = await _dispatch(tester, ProbeMethods.swipe, {'direction': 'up', 'percent': percent, 'selector': _id('l')});
+      expect(res['error'], isNull);
+      await tester.pumpAndSettle();
+      expect(list.offset - 600, closeTo(travel, 0.5), reason: '$percent percent');
+      await tester.pumpWidget(const SizedBox());
+      list.dispose();
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
 
   testWidgets('smooth typing says so when the field goes away half way', (tester) async {
     var shown = true;
