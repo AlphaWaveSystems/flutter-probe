@@ -20,6 +20,7 @@ defaults:
   timeout: 30s
   screenshots: on_failure
   video: false
+  smooth: false                # true: a visible tap press, text typed a few characters at a time, animated scrolls; slower. --smooth for one run
   retry_failed_tests: 1
   grant_permissions_on_clear: true
   match: exact                 # text matching: exact (default, a case-sensitive substring), loose (fold case, accents, apostrophes, whitespace) or whole (the selector text must equal the widget's whole text, like Maestro); --match-loose / --match-whole override
@@ -143,6 +144,7 @@ The agent is not part of the pin. `probe test` prints `probe CLI X / agent A` on
 | `retry_failed_tests` | int | `0` | Re-run a failing test up to this many extra times (0 = off); also `--retry-failed N` |
 | `test_timeout` | duration | `0` (off) | Wall-clock limit per test attempt, e.g. `90s`; a test that runs past it fails with `test exceeded 90s`. Each retry gets its own limit. Overridden by `--test-timeout`; a value below 1s, or negative, is an error. See [timeouts and retries](/advanced/timeouts-and-retries/#a-limit-for-each-test) |
 | `grant_permissions_on_clear` | bool | `false` | Auto-grant permissions after `clear app data`, on a single-device, parallel or composite run. `--yes` grants too; `--no-grant-on-clear` turns it off |
+| `smooth` | bool | `false` | Make the run nice to watch: a visible tap press, text typed a few characters at a time, animated scrolls. Slower; also `probe test --smooth` |
 
 ### tests
 

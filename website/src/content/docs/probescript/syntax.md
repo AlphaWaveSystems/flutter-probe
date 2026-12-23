@@ -125,6 +125,8 @@ scroll until #share_button is visible           # direction defaults to down
 drag "Item A" to "Item B"
 ```
 
+`swipe` and `drag` move like a finger: one move per frame, about 300 ms, then a short rest before the lift. There is **no fling**: the content stops where the moves put it, so a short swipe does not turn a page the way a quick flick would. To watch a run, `probe test --smooth` also makes taps, typing and scrolls visible.
+
 `scroll down` reveals **later** content (the list offset grows); `scroll up` goes back toward the top.
 `scroll ... until <target> appears` scrolls half a viewport at a time — lists build rows lazily, so
 the target only exists once enough has been scrolled — and then brings the target fully on screen.

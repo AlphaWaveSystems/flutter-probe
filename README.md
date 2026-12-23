@@ -654,6 +654,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--format terminal\|json\|junit` | `terminal` | Output format |
 | `-o <path>` | — | Output file for JSON/JUnit results |
 | `--video` | off | Record video during run |
+| `--smooth` | off | A run you can watch: visible tap press, text typed a few characters at a time, animated scrolls (also `defaults.smooth`) |
 | `--record` | off | Write a step-by-step recording of each test attempt under `reports_folder/recordings` (steps, screenshots, widget trees, the app's Dart HTTP calls with credentials redacted, and an offline viewer). Local only; never uploaded |
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |

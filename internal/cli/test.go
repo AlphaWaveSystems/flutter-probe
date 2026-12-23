@@ -241,6 +241,7 @@ func init() {
 	f.String("relay-session-id", "", "existing relay session ID for status polling and cleanup")
 
 	// Animation control
+	f.Bool("smooth", false, "make the run nice to watch: a visible tap press, text typed a few characters at a time, animated scrolls (slower; also defaults.smooth)")
 	f.Bool("disable-animations", false, "disable Flutter animations by setting a tiny timeDilation (0.001; speeds up tests)")
 
 	// Composite test device aliases
@@ -308,6 +309,15 @@ func refuseCloudFlag(cmd *cobra.Command) error {
 	return nil
 }
 
+// smoothContext marks ctx smooth for --smooth or defaults.smooth: the mark travels with the run's context, so every client of
+// the run sends it (see probelink.WithSmooth).
+func smoothContext(ctx context.Context, cmd *cobra.Command, cfg *config.Config) context.Context {
+	if flag, _ := cmd.Flags().GetBool("smooth"); flag || cfg.Defaults.Smooth {
+		return probelink.WithSmooth(ctx)
+	}
+	return ctx
+}
+
 func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err := refuseCloudFlag(cmd); err != nil {
 		return err
@@ -370,6 +380,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
+	ctx = smoothContext(ctx, cmd, cfg)
 
 	// A local run and a CI upload are different uploads: refuse the two together before any test runs.
 	if err := uploadFlagsError(cmd); err != nil {
@@ -827,6 +838,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		if warning != "" {
 			printAgentWarning(statusW, warning)
 		}
+		if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+			printAgentWarning(statusW, w)
+		}
 		statusOK(statusW, "Connected to ProbeAgent in %s (page %s)", webSess.Browser, webSess.Viewport)
 	}
 	if !dryRun && webSess == nil {
@@ -986,13 +1000,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				}
 				defer client.Close()
 
-				agentVersion, warning, err := probelink.CheckHandshakeVersion(ctx, client, cfg.CLIVersion)
+				handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 				if err != nil {
 					return fmt.Errorf("relay agent handshake failed: %w", err)
 				}
-				announceRun(agentVersion)
+				announceRun(handshake.AgentVersion)
 				if warning != "" {
 					printAgentWarning(statusW, warning)
+				}
+				if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+					printAgentWarning(statusW, w)
 				}
 				statusOK(statusW, "Connected to ProbeAgent via relay on %s (%s)", device.CleanOneLine(targetDevice, 80), provider.Name())
 			} else {
@@ -1038,13 +1055,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				}
 				defer client.Close()
 
-				agentVersion, warning, err := probelink.CheckHandshakeVersion(ctx, client, cfg.CLIVersion)
+				handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 				if err != nil {
 					return fmt.Errorf("cloud agent handshake failed: %w", err)
 				}
-				announceRun(agentVersion)
+				announceRun(handshake.AgentVersion)
 				if warning != "" {
 					printAgentWarning(statusW, warning)
+				}
+				if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+					printAgentWarning(statusW, w)
 				}
 				statusOK(statusW, "Connected to ProbeAgent on %s (%s)", device.CleanOneLine(targetDevice, 80), provider.Name())
 			}
@@ -1326,6 +1346,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			announceRun(handshake.AgentVersion)
 			if warning != "" {
 				printAgentWarning(statusW, warning)
+			}
+			if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+				printAgentWarning(statusW, w)
 			}
 			printAppIDWarning(statusW, handshake, cfg.Project.App, platform)
 			statusOK(statusW, "Connected to ProbeAgent on %s", device.CleanOneLine(deviceSerial, 80)) // an auto-picked id is the device's own

@@ -361,6 +361,10 @@ the table.
 
 **Pickers and menus** were run on a build by each Flutter (`--dart-define=PROBE_AGENT=true --dart-define=PROBE_FIXTURE_WIDGETS=pickers`; the 3.50.0 build in a scratch copy with a private SDK) on the emulator `ProbeWebViewSpike` (Android 15, API 35), agent port 5605, **with the agent of `main` at `2fb46d90` (the fix of #900) in the build; the agent change of #902 was not in it**: `pickers.probe` 17 of 17 and the negative file 0 passed, 12 failed on each build, each negative at its own step. 58 `restart the app` steps (29 on each build) and none failed in `before each test`; at the rate of issue #823, about 1 in 25, about 2 would be expected, and the run was one suite at a time on a no-window emulator with the load not measured, so this does not show that the failure is gone. An earlier run of a first version of the suite (16 tests, 11 negatives) used the agent at `15fba797`, before the fix. Not run: iOS, a physical device, another API level, other screen sizes or text scales.
 
+## Gesture pacing and the visual mode
+
+`swipe` and `drag` send one pointer move per frame (18, about 300 ms) with time stamps and rest before lifting: no fling, on every widget. `drag` passes through the points between its two widgets. `probe test --smooth` changes only how `tap` (80 ms press), `type` (a few characters at a time, `onChanged` once per update) and `scroll` (animated) look. Asserted by the agent's widget tests (`probe_agent/test/gesture_timing_test.dart`). On the `Compat-iPhone` simulator (iOS 26.5) the `selection`, `textinput`, `lists`, `gestures`, `navigation` and `points` fixture tests passed with and without `--smooth` (58 tests each); typing, scroll and tap press were checked in a screen recording. No fixture test asserts the pacing itself, `drag` has no fixture test, and **Android was not run**.
+
 ## Point input (FP-169)
 
 | Step | Reaches | Agent | Cover |

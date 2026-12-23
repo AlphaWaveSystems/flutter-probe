@@ -1,0 +1,219 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_probe_agent/src/executor.dart';
+import 'package:flutter_probe_agent/src/protocol.dart';
+
+Future<Map<String, dynamic>> _dispatch(WidgetTester tester, String method, Map<String, dynamic> params) async {
+  String? raw;
+  final ex = ProbeExecutor((s) => raw = s);
+  var done = false;
+  final call = ex
+      .dispatch(ProbeRequest(jsonrpc: '2.0', id: 1, method: method, params: params))
+      .whenComplete(() => done = true);
+  for (var i = 0; i < 200 && !done; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await call;
+  return jsonDecode(raw!) as Map<String, dynamic>;
+}
+
+Map<String, dynamic> _id(String id) => {'kind': 'id', 'text': '#$id'};
+
+void main() {
+  testWidgets('a swipe moves once per frame with rising time stamps and lifts at rest', (tester) async {
+    final stamps = <Duration>[];
+    Duration? lifted;
+    double? velocity;
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: Listener(
+          onPointerMove: (e) => stamps.add(e.timeStamp),
+          onPointerUp: (e) => lifted = e.timeStamp,
+          child: GestureDetector(
+            key: const ValueKey('pad'),
+            onVerticalDragEnd: (d) => velocity = d.velocity.pixelsPerSecond.dy,
+            child: Container(width: 300, height: 400, color: Colors.blue),
+          ),
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.swipe, {'direction': 'up', 'selector': _id('pad')});
+    expect(res['error'], isNull);
+    expect(stamps.length, 18);
+    for (var i = 1; i < stamps.length; i++) {
+      expect(stamps[i] - stamps[i - 1], const Duration(milliseconds: 16));
+    }
+    expect(lifted! - stamps.last, const Duration(milliseconds: 128));
+    expect(velocity, 0, reason: 'no fling (#644)');
+  });
+
+  testWidgets('drag moves a Draggable onto a DragTarget', (tester) async {
+    String? accepted;
+    await tester.pumpWidget(MaterialApp(
+      home: Column(children: [
+        const Draggable<String>(
+          key: ValueKey('from'),
+          data: 'x',
+          feedback: SizedBox(width: 50, height: 50),
+          child: ColoredBox(color: Colors.red, child: SizedBox(width: 50, height: 50)),
+        ),
+        const SizedBox(height: 200),
+        DragTarget<String>(
+          key: const ValueKey('to'),
+          onAcceptWithDetails: (d) => accepted = d.data,
+          builder: (_, __, ___) => const ColoredBox(color: Colors.green, child: SizedBox(width: 50, height: 50)),
+        ),
+      ]),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.drag, {'from': _id('from'), 'to': _id('to')});
+    expect(res['error'], isNull);
+    await tester.pumpAndSettle();
+    expect(accepted, 'x');
+  });
+
+  testWidgets('drag scrolls a ListView from one row to another', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ListView.builder(
+          controller: controller,
+          itemCount: 100,
+          itemBuilder: (c, i) => SizedBox(key: ValueKey('row$i'), height: 50, child: Text('row $i')),
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.drag, {'from': _id('row8'), 'to': _id('row2')});
+    expect(res['error'], isNull);
+    await tester.pumpAndSettle();
+    // The finger travels 300 up.
+    expect(controller.offset, greaterThan(250));
+  });
+
+  testWidgets('a drag ends at rest: it does not fling past its target', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    double? velocity;
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: GestureDetector(
+          onVerticalDragEnd: (d) => velocity = d.velocity.pixelsPerSecond.dy,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(key: const ValueKey('low'), width: 100, height: 100, color: Colors.red),
+            Container(key: const ValueKey('high'), width: 100, height: 100, color: Colors.blue),
+          ]),
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.drag, {'from': _id('high'), 'to': _id('low')});
+    expect(res['error'], isNull);
+    expect(velocity, 0);
+  });
+
+  testWidgets('a smooth tap holds the press; a plain one lifts at once', (tester) async {
+    for (final smooth in [false, true]) {
+      DateTime? down;
+      Duration? held;
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: Listener(
+            onPointerDown: (_) => down = tester.binding.clock.now(),
+            onPointerUp: (_) => held = tester.binding.clock.now().difference(down!),
+            child: Container(key: const ValueKey('pad'), width: 100, height: 100, color: Colors.blue),
+          ),
+        ),
+      ));
+      final res = await _dispatch(tester, ProbeMethods.tap, {'selector': _id('pad'), if (smooth) 'smooth': true});
+      expect(res['error'], isNull);
+      expect(held! >= const Duration(milliseconds: 80), smooth, reason: 'smooth=$smooth held $held');
+    }
+  });
+
+  Future<(TextEditingController, List<String>)> typeField(WidgetTester tester, {List<TextInputFormatter>? formatters}) async {
+    final controller = TextEditingController(text: 'old');
+    addTearDown(controller.dispose);
+    final changes = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TextField(key: const ValueKey('f'), controller: controller, inputFormatters: formatters, onChanged: changes.add),
+      ),
+    ));
+    return (controller, changes);
+  }
+
+  testWidgets('smooth typing enters one character at a time and replaces the old text of a named field', (tester) async {
+    final (controller, changes) = await typeField(tester);
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': 'a👍é', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(changes, ['a', 'a👍', 'a👍é']);
+    expect(controller.text, 'a👍é');
+  });
+
+  testWidgets('smooth typing of a long text updates the field at most 50 times and ends with the whole text', (tester) async {
+    final (controller, changes) = await typeField(tester);
+    final text = 'x' * 500;
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': text, 'smooth': true});
+    expect(res['error'], isNull);
+    expect(changes.length, lessThanOrEqualTo(50));
+    expect(controller.text, text);
+  });
+
+  testWidgets('smooth typing of an empty text clears a named field, as plain typing does', (tester) async {
+    final (controller, _) = await typeField(tester);
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(controller.text, '');
+  });
+
+  testWidgets('smooth typing runs the input formatters on each piece', (tester) async {
+    final (controller, _) = await typeField(tester, formatters: [FilteringTextInputFormatter.digitsOnly]);
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '1a2b3', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(controller.text, '123');
+  });
+
+  testWidgets('smooth typing says so when the field goes away half way', (tester) async {
+    var shown = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => shown
+              ? TextField(key: const ValueKey('f'), onChanged: (v) => setState(() => shown = v.length < 2))
+              : const Text('gone'),
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': 'abcdef', 'smooth': true});
+    expect(res['error']['message'], contains('went away after 2 of 6'));
+  });
+
+  testWidgets('a smooth scroll passes through the offsets in between; a plain one jumps', (tester) async {
+    for (final smooth in [false, true]) {
+      final controller = ScrollController();
+      final seen = <double>{};
+      controller.addListener(() => seen.add(controller.offset));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 300,
+            child: ListView.builder(
+              key: ValueKey('list$smooth'),
+              controller: controller,
+              itemCount: 100,
+              itemBuilder: (c, i) => SizedBox(height: 50, child: Text('row $i')),
+            ),
+          ),
+        ),
+      ));
+      final res = await _dispatch(
+          tester, ProbeMethods.scroll, {'direction': 'down', 'selector': _id('list$smooth'), if (smooth) 'smooth': true});
+      expect(res['error'], isNull);
+      expect(controller.offset, closeTo(150, 0.01));
+      expect(seen.length, smooth ? greaterThan(3) : 1, reason: 'smooth=$smooth saw $seen');
+      controller.dispose();
+    }
+  });
+}
