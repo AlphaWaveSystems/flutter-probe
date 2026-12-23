@@ -13,9 +13,10 @@ Future<Map<String, dynamic>> _dispatch(WidgetTester tester, String method, Map<S
   final call = ex
       .dispatch(ProbeRequest(jsonrpc: '2.0', id: 1, method: method, params: params))
       .whenComplete(() => done = true);
-  for (var i = 0; i < 200 && !done; i++) {
+  for (var i = 0; i < 400 && !done; i++) {
     await tester.pump(const Duration(milliseconds: 16));
   }
+  expect(done, isTrue, reason: '$method did not finish in 400 frames');
   await call;
   return jsonDecode(raw!) as Map<String, dynamic>;
 }
@@ -48,6 +49,65 @@ void main() {
     }
     expect(lifted! - stamps.last, const Duration(milliseconds: 128));
     expect(velocity, 0, reason: 'no fling (#644)');
+  });
+
+  // iOS and macOS scroll physics shorten a small first move (see _travel): these fail with eighteen equal moves.
+  testWidgets('a default swipe and a drag travel their whole distance on every platform', (tester) async {
+    final list = ScrollController(initialScrollOffset: 600);
+    addTearDown(list.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ListView.builder(
+          key: const ValueKey('l'),
+          controller: list,
+          itemCount: 100,
+          itemBuilder: (c, i) => SizedBox(key: ValueKey('r$i'), height: 50, child: Text('r$i')),
+        ),
+      ),
+    ));
+    var res = await _dispatch(tester, ProbeMethods.swipe, {'direction': 'up', 'selector': _id('l')});
+    expect(res['error'], isNull);
+    await tester.pumpAndSettle();
+    expect(list.offset, closeTo(900, 0.5));
+
+    list.jumpTo(600);
+    await tester.pumpAndSettle();
+    res = await _dispatch(tester, ProbeMethods.drag, {'from': _id('r20'), 'to': _id('r14')});
+    expect(res['error'], isNull);
+    await tester.pumpAndSettle();
+    expect(list.offset, closeTo(900, 0.5));
+
+    final page = PageController();
+    addTearDown(page.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: PageView(key: const ValueKey('p'), controller: page, children: [Container(color: Colors.red), Container(color: Colors.blue)]),
+    ));
+    res = await _dispatch(tester, ProbeMethods.swipe, {'direction': 'left', 'selector': _id('p')});
+    expect(res['error'], isNull);
+    await tester.pumpAndSettle();
+    expect(page.page, closeTo(1, 0.01));
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}));
+
+  testWidgets('a swipe and a drag send their moves apart in time, not in one jump', (tester) async {
+    for (final method in [ProbeMethods.swipe, ProbeMethods.drag]) {
+      final times = <DateTime>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+          child: Listener(
+            onPointerMove: (_) => times.add(tester.binding.clock.now()),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(key: const ValueKey('a'), width: 300, height: 200, color: Colors.red),
+              Container(key: const ValueKey('b'), width: 300, height: 200, color: Colors.blue),
+            ]),
+          ),
+        ),
+      ));
+      final res = await _dispatch(tester, method,
+          method == ProbeMethods.swipe ? {'direction': 'down', 'selector': _id('a')} : {'from': _id('a'), 'to': _id('b')});
+      expect(res['error'], isNull);
+      expect(times, hasLength(18), reason: method);
+      expect(times.last.difference(times.first), greaterThanOrEqualTo(const Duration(milliseconds: 16 * 17)), reason: method);
+    }
   });
 
   testWidgets('drag moves a Draggable onto a DragTarget', (tester) async {
@@ -173,6 +233,51 @@ void main() {
     final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '1a2b3', 'smooth': true});
     expect(res['error'], isNull);
     expect(controller.text, '123');
+  });
+
+  testWidgets('smooth typing ends like plain typing when a formatter refuses a piece', (tester) async {
+    // Takes "", or a number of two digits and more that does not start with 0: a single first digit is refused.
+    final formatter = TextInputFormatter.withFunction((old, next) => RegExp(r'^(|[1-9]\d+)$').hasMatch(next.text) ? next : old);
+    for (final smooth in [false, true]) {
+      final (controller, changes) = await typeField(tester, formatters: [formatter]);
+      controller.text = '99';
+      final res = await _dispatch(tester, ProbeMethods.type_, {'selector': _id('f'), 'text': '42', if (smooth) 'smooth': true});
+      expect(res['error'], isNull);
+      expect(controller.text, '42', reason: 'smooth=$smooth');
+      expect(changes.last, '42', reason: 'smooth=$smooth');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('smooth typing without a target inserts at the caret, and ends like plain typing', (tester) async {
+    final (controller, _) = await typeField(tester, formatters: [FilteringTextInputFormatter.digitsOnly]);
+    await tester.tap(find.byKey(const ValueKey('f')));
+    await tester.pump();
+    controller.value = const TextEditingValue(text: '19', selection: TextSelection.collapsed(offset: 1));
+    final res = await _dispatch(tester, ProbeMethods.type_, {'selector': {'kind': 'text', 'text': ''}, 'text': '2x3', 'smooth': true});
+    expect(res['error'], isNull);
+    expect(controller.text, '1239');
+  });
+
+  testWidgets('a smooth scroll whose animation cannot run jumps after a second', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: TickerMode(
+        enabled: false,
+        child: Scaffold(
+          body: ListView.builder(
+            key: const ValueKey('l'),
+            controller: controller,
+            itemCount: 100,
+            itemBuilder: (c, i) => SizedBox(height: 50, child: Text('r$i')),
+          ),
+        ),
+      ),
+    ));
+    final res = await _dispatch(tester, ProbeMethods.scroll, {'direction': 'down', 'selector': _id('l'), 'smooth': true});
+    expect(res['error'], isNull);
+    expect(controller.offset, greaterThan(200));
   });
 
   testWidgets('smooth typing says so when the field goes away half way', (tester) async {

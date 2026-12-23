@@ -1232,6 +1232,11 @@ class ProbeExecutor {
     // Whole characters: an emoji or an accented letter is never cut in two.
     final chars = text.characters.toList();
     final size = (chars.length / _smoothKeyUpdates).ceil();
+    final before = target.controller.value;
+    final caret = before.selection;
+    final expected = replace
+        ? text
+        : before.text.replaceRange(caret.isValid ? caret.start : before.text.length, caret.isValid ? caret.end : before.text.length, text);
     for (var i = 0; i < chars.length; i += size) {
       if (i > 0) {
         await Future.delayed(_smoothKey);
@@ -1242,6 +1247,12 @@ class ProbeExecutor {
       }
       final piece = chars.skip(i).take(size).join();
       replace && i == 0 ? _enterText(target, piece) : _insertText(target, piece);
+    }
+    // A formatter that refuses a piece would leave another text than plain typing does (the old value, in the worst case), and the step
+    // would still pass. Then start again from the old value and enter it all at once, so smooth and plain typing end the same.
+    if ((target.state?.mounted ?? true) && target.controller.text != expected) {
+      target.controller.value = before;
+      replace ? _enterText(target, text) : _insertText(target, text);
     }
   }
 
@@ -1874,12 +1885,15 @@ class ProbeExecutor {
     await gesture.up();
   }
 
-  /// Moves [gesture] by [delta] one frame at a time, then holds it still; the lift is the caller's. Each move is stamped with its time,
-  /// so what reads the events sees a finger's pace and not a move that took no time at all.
+  /// Moves [gesture] by [delta] in [_gestureSteps] moves, one every [_frame], then holds it still; the lift is the caller's. Each move is
+  /// stamped with its time, so what reads the events sees a finger's pace and not a move that took no time at all.
+  ///
+  /// The first move is a tenth of the travel and the others share the rest. iOS and macOS scroll physics cut a first move shorter than
+  /// 24 logical pixels down to a few, so eighteen equal moves lost about 15 of them: a default swipe no longer turned a full-width page.
   Future<void> _travel(_ProbeGesture gesture, Offset delta) async {
     for (var i = 1; i <= _gestureSteps; i++) {
       await Future.delayed(_frame);
-      await gesture.moveBy(delta / _gestureSteps.toDouble(), timeStamp: _frame * i);
+      await gesture.moveBy(i == 1 ? delta / 10 : delta * 0.9 / (_gestureSteps - 1).toDouble(), timeStamp: _frame * i);
     }
     await Future.delayed(_rest);
     gesture.rested(_rest);
