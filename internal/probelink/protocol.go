@@ -66,6 +66,8 @@ func NewRequest(method string, params any) (*Request, error) {
 // TapParams targets a widget by selector.
 type TapParams struct {
 	Selector SelectorParam `json:"selector"`
+	// Smooth holds a tap's press long enough to be seen (probe test --smooth). Only `tap` sends it.
+	Smooth bool `json:"smooth,omitempty"`
 }
 
 // SelectorBoundsParams requests a widget's on-screen bounding box.
@@ -82,6 +84,8 @@ type SelectorBoundsParams struct {
 type TypeParams struct {
 	Selector SelectorParam `json:"selector"`
 	Text     string        `json:"text"`
+	// Smooth enters the text a few characters at a time.
+	Smooth bool `json:"smooth,omitempty"`
 }
 
 // SeeParams checks widget visibility.
@@ -121,6 +125,8 @@ type ScrollParams struct {
 	// Until, when set, makes the agent keep scrolling until this target is on
 	// screen (FP-13). Agents that predate it ignore the field and scroll once.
 	Until *SelectorParam `json:"until,omitempty"`
+	// Smooth animates the scroll instead of jumping.
+	Smooth bool `json:"smooth,omitempty"`
 }
 
 // OpenParams opens the app or a named screen.

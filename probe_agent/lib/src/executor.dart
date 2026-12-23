@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -210,6 +211,7 @@ class ProbeExecutor {
 
       // ---- Touch actions ----
       case ProbeMethods.tap:
+        _smooth = req.params['smooth'] == true;
         await _tap(req.params['selector'] as Map<String, dynamic>);
         await _sync.waitForSettled();
         final tapWarning = _tapWarning;
@@ -234,6 +236,7 @@ class ProbeExecutor {
 
       // ---- Text input ----
       case ProbeMethods.type_:
+        _smooth = req.params['smooth'] == true;
         final sel = req.params['selector'] as Map<String, dynamic>;
         final text = req.params['text'] as String;
         await _typeText(sel, text);
@@ -268,6 +271,7 @@ class ProbeExecutor {
         return {'ok': true};
 
       case ProbeMethods.scroll:
+        _smooth = req.params['smooth'] == true;
         final dir = req.params['direction'] as String;
         final sel = req.params['selector'] as Map<String, dynamic>?;
         final until = req.params['until'] as Map<String, dynamic>?;
@@ -607,6 +611,27 @@ class ProbeExecutor {
   /// silently doing nothing (FP-19).
   String? _tapWarning;
 
+  /// The `smooth` flag of the request being run (`probe test --smooth`): a tap holds its press long enough to be seen, a scroll is
+  /// animated instead of jumping, and text appears a few characters at a time. Off unless the request asks for it.
+  bool _smooth = false;
+
+  /// One frame at 60 Hz: the pace of the moves of a swipe or a drag, and the time between their time stamps.
+  static const _frame = Duration(milliseconds: 16);
+
+  /// The moves of one swipe or drag travel: 18 frames, about 300 ms.
+  static const _gestureSteps = 18;
+
+  /// How long a swipe or a drag stays still before it lifts. A velocity tracker that has had no move for 40 ms reports no speed, so the
+  /// gesture ends at rest and nothing flings on after the step (#644).
+  static const _rest = Duration(milliseconds: 128);
+
+  static const _smoothPress = Duration(milliseconds: 80);
+  static const _smoothScroll = Duration(milliseconds: 250);
+  static const _smoothKey = Duration(milliseconds: 60);
+
+  /// The most times smooth typing updates a field, so a long text takes about three seconds at most and stays inside the step timeout.
+  static const _smoothKeyUpdates = 50;
+
   /// When the last scroll/swipe/drag finished. A tap shortly after one waits for
   /// its target to become hit-testable (see [_waitUntilHittableAfterScroll]).
   DateTime _lastScrollAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -758,6 +783,7 @@ class ProbeExecutor {
     final covered = !_hitState(box, warnCenter).related;
     final before = covered ? _screenFingerprint() : '';
     final gesture = await _createGesture(warnCenter);
+    if (_smooth) await Future.delayed(_smoothPress);
     await gesture.up();
     if (covered) {
       // The hit test says something unrelated is on top, but it can be wrong
@@ -1148,7 +1174,7 @@ class ProbeExecutor {
       }
       // FP-279: inserted at the caret, as the keyboard and Maestro's inputText do, not written over the whole text: `erase 3 characters` and then
       // `type "XY"` leaves `abcdeXY`, not `XY`. A named field (`type "x" into #f`) still sets the whole text, as documented.
-      _insertText(focused, text);
+      await _typeInto(focused, text, replace: false);
       return;
     }
     // Find the nearest EditableText in the widget tree near the selector
@@ -1160,14 +1186,14 @@ class ProbeExecutor {
       // it — matters when `type` is used without a preceding `tap`, and
       // keeps behaviour consistent with the same fix in _tap.
       editable.focusNode.requestFocus();
-      _enterText(editable, text);
+      await _typeInto(editable, text, replace: true);
     } else {
       // Fallback: tap to focus, then try to find any focused text field
       await _tap(sel);
       await Future.delayed(const Duration(milliseconds: 200));
       final focused = _findFocusedEditableTarget();
       if (focused != null) {
-        _enterText(focused, text);
+        await _typeInto(focused, text, replace: true);
       } else {
         throw ProbeError(ProbeError.widgetNotFound, 'No text field found for: ${_selDesc(sel)}');
       }
@@ -1197,19 +1223,74 @@ class ProbeExecutor {
     }
   }
 
-  /// Inserts [text] at the cursor (replacing a selection) the way keyboard
-  /// input does, unlike [_enterText] callers that replace the whole value.
-  void _insertText(_EditableTarget target, String text) {
-    final value = target.controller.value;
+  /// `type`'s edit: all at once, or with `smooth` a few characters at a time at the caret, as a keyboard delivers them (so `onChanged` and
+  /// the input formatters run once per piece). [replace] starts from an empty field, as a named `type "x" into #f` does.
+  Future<void> _typeInto(_EditableTarget target, String text, {required bool replace}) async {
+    if (!_smooth || text.isEmpty) {
+      replace ? _enterText(target, text) : _insertText(target, text);
+      return;
+    }
+    // Whole characters: an emoji or an accented letter is never cut in two.
+    final chars = text.characters.toList();
+    final size = (chars.length / _smoothKeyUpdates).ceil();
+    final pieces = [for (var i = 0; i < chars.length; i += size) chars.skip(i).take(size).join()];
+    if (!_sameInPieces(target, pieces, text, replace: replace)) {
+      replace ? _enterText(target, text) : _insertText(target, text);
+      return;
+    }
+    for (var i = 0; i < chars.length; i += size) {
+      if (i > 0) {
+        await Future.delayed(_smoothKey);
+        if (target.state != null && !target.state!.mounted) {
+          throw ProbeError(ProbeError.widgetNotFound,
+              'type: the text field went away after $i of ${chars.length} characters (smooth typing enters them one by one)');
+        }
+      }
+      final piece = chars.skip(i).take(size).join();
+      replace && i == 0 ? _enterText(target, piece) : _insertText(target, piece);
+    }
+  }
+
+  /// Whether [pieces] typed one after another end as [text] entered at once would. When they do not (a length limit that keeps the old
+  /// value), smooth typing enters it at once. Asked before anything is typed: typing again afterwards would call `onChanged` twice.
+  ///
+  /// Only Flutter's own filtering and length limiting formatters are run here. Any other formatter may keep state between calls (mask
+  /// formatters do), and running it outside real input would change what it types: its field gets the text at once.
+  bool _sameInPieces(_EditableTarget target, List<String> pieces, String text, {required bool replace}) {
+    final state = target.state;
+    if (state == null || !state.mounted) return true;
+    final formatters = state.widget.inputFormatters ?? const [];
+    final builtIn = formatters.every(
+        (f) => f.runtimeType == FilteringTextInputFormatter || f.runtimeType == LengthLimitingTextInputFormatter);
+    if (!builtIn) return false;
+    TextEditingValue format(TextEditingValue old, TextEditingValue next) =>
+        old.text == next.text ? next : formatters.fold(next, (value, f) => f.formatEditUpdate(old, value));
+    TextEditingValue whole(String t) => TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+
+    final before = target.controller.value;
+    var typed = before;
+    for (var i = 0; i < pieces.length; i++) {
+      typed = format(typed, replace && i == 0 ? whole(pieces[i]) : _inserted(typed, pieces[i]));
+    }
+    return typed.text == format(before, replace ? whole(text) : _inserted(before, text)).text;
+  }
+
+  /// [value] with [text] put in at its caret, over a selection; at the end when there is no caret.
+  TextEditingValue _inserted(TextEditingValue value, String text) {
     final sel = value.selection;
     final start = sel.isValid ? sel.start : value.text.length;
     final end = sel.isValid ? sel.end : value.text.length;
-    final next = value.text.replaceRange(start, end, text);
-    final state = target.state;
-    final newValue = TextEditingValue(
-      text: next,
+    return TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
       selection: TextSelection.collapsed(offset: start + text.length),
     );
+  }
+
+  /// Inserts [text] at the cursor (replacing a selection) the way keyboard
+  /// input does, unlike [_enterText] callers that replace the whole value.
+  void _insertText(_EditableTarget target, String text) {
+    final newValue = _inserted(target.controller.value, text);
+    final state = target.state;
     if (state != null && state.mounted) {
       state.userUpdateTextEditingValue(newValue, SelectionChangedCause.keyboard);
     } else {
@@ -1822,13 +1903,27 @@ class ProbeExecutor {
     // apply delta per pointer-move event) expect a sequence of small moves
     // building up displacement, not one large jump.
     final gesture = await _createGesture(start);
-    const steps = 10;
-    for (var i = 1; i <= steps; i++) {
-      await gesture.moveBy(delta / steps.toDouble(),
-          timeStamp: Duration(milliseconds: (300 * i / steps).round()));
-      await Future.delayed(const Duration(milliseconds: 8));
-    }
+    // The opening moves are a tenth of the travel each, as many as it takes to be recognized (up to 36 logical pixels of slop) and one
+    // more. A tappable row takes the first move to win the gesture from its tap, and iOS and macOS scroll physics then cut a first
+    // applied move shorter than 24 logical pixels down to a few, so eighteen equal moves fell short.
+    final tenth = delta / 10;
+    final opening = tenth.distance > 0 ? math.min(10, (36 / tenth.distance).ceil() + 1) : 10;
+    await _travel(gesture, delta, step: tenth, opening: opening);
     await gesture.up();
+  }
+
+  /// Moves [gesture] by [delta] in [_gestureSteps] moves, one every [_frame], then holds it still; the lift is the caller's. Each move is
+  /// stamped with its time, so what reads the events sees a finger's pace and not a move that took no time at all.
+  ///
+  /// The first [opening] moves are [step] each; the others share what is left of [delta].
+  Future<void> _travel(_ProbeGesture gesture, Offset delta, {required Offset step, required int opening}) async {
+    final rest = (delta - step * opening.toDouble()) / (_gestureSteps - opening).toDouble();
+    for (var i = 1; i <= _gestureSteps; i++) {
+      await Future.delayed(_frame);
+      await gesture.moveBy(i <= opening ? step : rest, timeStamp: _frame * i);
+    }
+    await Future.delayed(_rest);
+    gesture.rested(_rest);
   }
 
   Future<void> _scroll(String direction, Map<String, dynamic>? sel, {ScrollableState? resolved, bool settleKeyboard = true}) async {
@@ -1875,7 +1970,14 @@ class ProbeExecutor {
       // "requested" and "started"), so a rapid sequence of scroll calls could
       // race ahead of the ListView actually rebuilding to reveal newly
       // visible rows. Wait for the frame explicitly here instead.
-      position.jumpTo(target);
+      if (_smooth) {
+        // An app whose tickers are muted never finishes an animation: jump there after a second instead of hanging the step.
+        await position
+            .animateTo(target, duration: _smoothScroll, curve: Curves.easeInOut)
+            .timeout(const Duration(seconds: 1), onTimeout: () => position.jumpTo(target));
+      } else {
+        position.jumpTo(target);
+      }
       await WidgetsBinding.instance.endOfFrame;
       return from;
     }
@@ -2052,7 +2154,11 @@ class ProbeExecutor {
     final to = toBox.localToGlobal(toBox.size.center(Offset.zero));
 
     final gesture = await _createGesture(from);
-    await gesture.moveTo(to, timeStamp: const Duration(milliseconds: 500));
+    // `drag` used to be one move: its first move stays long enough (25 logical pixels, or the whole of a shorter drag) that iOS and
+    // macOS scroll physics do not cut it.
+    final delta = to - from;
+    final first = delta.distance > 0 ? delta * (math.min(delta.distance, math.max(delta.distance / 10, 25)) / delta.distance) : delta;
+    await _travel(gesture, delta, step: first, opening: 1);
     await gesture.up();
   }
 
@@ -2866,10 +2972,17 @@ class _ProbeGesture {
 
   _ProbeGesture(this._position, this._binding, this._pointer);
 
+  /// The time stamp of the last move: the lift carries it too.
+  Duration _timeStamp = Duration.zero;
+
+  /// Time passed with the pointer still: the lift is stamped that much later.
+  void rested(Duration d) => _timeStamp += d;
+
   Future<void> up() async {
     _binding.handlePointerEvent(PointerUpEvent(
       pointer: _pointer,
       position: _position,
+      timeStamp: _timeStamp,
     ));
   }
 
@@ -2880,7 +2993,9 @@ class _ProbeGesture {
       pointer: _pointer,
       position: location,
       delta: location - _position,
+      timeStamp: timeStamp ?? _timeStamp,
     ));
+    _timeStamp = timeStamp ?? _timeStamp;
     _position = location;
   }
 

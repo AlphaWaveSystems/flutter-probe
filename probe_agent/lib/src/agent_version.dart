@@ -25,6 +25,8 @@ const List<String> probeAgentCapabilities = [
   'see_selected',
   'selector_chains',
   'selector_state',
+  // Reads the `smooth` flag of a tap, type or scroll request: a visible press, per-character typing, an animated scroll.
+  'smooth',
   'swipe_from',
   'text_match',
   'type_at_caret',

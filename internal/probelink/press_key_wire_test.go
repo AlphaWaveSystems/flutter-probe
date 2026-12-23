@@ -24,7 +24,8 @@ type keyAgent struct {
 }
 
 func (a keyAgent) reply(req Request) Response {
-	if req.Method == MethodDeviceAction || req.Method == MethodSwipe || req.Method == MethodSee || req.Method == MethodWebView {
+	if req.Method == MethodDeviceAction || req.Method == MethodSwipe || req.Method == MethodSee || req.Method == MethodWebView ||
+		req.Method == MethodTap || req.Method == MethodType || req.Method == MethodScroll || req.Method == MethodDoubleTap || req.Method == MethodLongPress {
 		select {
 		case a.actions <- req.Params:
 		default:
