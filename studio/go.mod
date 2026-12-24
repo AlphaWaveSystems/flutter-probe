@@ -11,8 +11,8 @@ require (
 	github.com/alphawavesystems/flutter-probe v0.5.6
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/grandcat/zeroconf v1.0.0
-	github.com/wailsapp/wails/v2 v2.17.2
-	github.com/zalando/go-keyring v0.2.8
+	github.com/wailsapp/wails/v2 v2.17.3
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/net v0.65.0
 	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
