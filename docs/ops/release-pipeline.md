@@ -25,12 +25,13 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
    provider without its token skips the review with a notice and succeeds (no
    review is posted, so nothing approves). It only reviews same-repository branches from owners,
    members and collaborators, reviews the diff (never a checkout of the PR
-   branch) as untrusted input, and fails a branch that is behind `main` so a
-   stale branch cannot silently revert what `main` merged since.
-   When that approval is for the head commit, `auto-merge-approved.yml` adds
-   the pull request to the merge queue of `main` (no merge method: the queue
-   sets it). The queue still waits for the required checks, and a later push
-   dismisses the approval.
+   branch) as untrusted input. A branch behind `main` is reviewed as it is, so
+   no update from `main` is needed before review: the merge queue tests the PR
+   merged with `main` before anything lands.
+   An approval for the head commit also adds the pull request to the merge
+   queue of `main` (`gh pr merge --auto`, no merge method: the queue sets it).
+   The required checks still gate the merge, and a later push dismisses the
+   approval.
 2. **Canary.** Tagging `vX.Y.Z-next.N` publishes a GitHub pre-release, the
    `probe@next` Homebrew formula and pre-release Dart packages. The stable
    formula is untouched. The iOS system-dialog driver (`probe-ios-driver.zip`)
