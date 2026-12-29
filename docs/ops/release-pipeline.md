@@ -31,7 +31,11 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
    An approval for the head commit also adds the pull request to the merge
    queue of `main` (`gh pr merge --auto`, no merge method: the queue sets it).
    The required checks still gate the merge, and a later push dismisses the
-   approval.
+   approval. Only a pull request into `main` is approved or queued, and the
+   queue request is pinned to the reviewed head commit (`--match-head-commit`).
+   Branch protection must keep "dismiss stale pull request approvals when new
+   commits are pushed" on: it is what stops an approval from carrying over to
+   a new commit.
 2. **Canary.** Tagging `vX.Y.Z-next.N` publishes a GitHub pre-release, the
    `probe@next` Homebrew formula and pre-release Dart packages. The stable
    formula is untouched. The iOS system-dialog driver (`probe-ios-driver.zip`)
