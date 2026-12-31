@@ -9,7 +9,7 @@ Set `probe_version` in `probe.yaml` to the release the tests were written for, a
 
 ```yaml
 # probe.yaml
-probe_version: 0.36.x   # any 0.35 patch release; write 0.36.0 to pin one exact release
+probe_version: 0.36.x   # any 0.36 patch release; write 0.36.0 to pin one exact release
 ```
 
 ```yaml
