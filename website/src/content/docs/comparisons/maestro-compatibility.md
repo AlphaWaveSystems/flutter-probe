@@ -209,7 +209,7 @@ The table lists 126 Maestro forms, each converted by the real converter when the
 | iOS native UI | unsupported | Maestro drives the iOS accessibility tree, so it can reach Settings and other apps. FlutterProbe drives the widget tree of the app that carries its agent and can answer OS-level dialogs such as permission alerts (see [System dialogs](/tools/system-dialogs/)); it cannot drive the screens of another app. |
 | JavaScript engine | unsupported | FlutterProbe has no JavaScript engine, so `evalScript`, `runScript`, a JavaScript `assertTrue`, a `true:` condition and a `${...}` that is more than a plain name stay as `# TODO` lines. Use `store`, `run dart:` blocks, `assert ... equals` or `call` instead. |
 | Maestro Cloud | unsupported | Maestro Cloud runs Maestro flows only, and FlutterProbe has no hosted run service. The optional device-farm providers are implemented but not verified on a live account (see [Cloud device farms](/tools/cloud-farms/)). |
-| WebView content | unsupported | A Maestro text selector can reach text inside a WebView. FlutterProbe reaches it on Android and on iOS with `in webview` written by hand (the converter does not add it); on iOS it needs a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet), and was run on a simulator only. |
+| WebView content | unsupported | A Maestro text selector can reach text inside a WebView. FlutterProbe reaches it on Android and on iOS with `in webview` written by hand (the converter does not add it); on iOS it needs a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer), and was run on a simulator only. |
 
 <!-- maestro-compat:end -->
 
