@@ -211,7 +211,7 @@ func (c *HTTPClient) Open(ctx context.Context, screen string) error {
 }
 
 func (c *HTTPClient) Tap(ctx context.Context, sel SelectorParam) error {
-	raw, err := c.Call(ctx, MethodTap, TapParams{Selector: sel})
+	raw, err := c.Call(ctx, MethodTap, TapParams{Selector: sel, Smooth: smoothFrom(ctx)})
 	if err == nil {
 		return reportWarning(raw)
 	}
@@ -227,7 +227,7 @@ func (c *HTTPClient) TypeText(ctx context.Context, sel SelectorParam, text strin
 			return err
 		}
 	}
-	_, err := c.Call(ctx, MethodType, TypeParams{Selector: sel, Text: text})
+	_, err := c.Call(ctx, MethodType, TypeParams{Selector: sel, Text: text, Smooth: smoothFrom(ctx)})
 	return err
 }
 
@@ -271,13 +271,13 @@ func (c *HTTPClient) Swipe(ctx context.Context, direction string, sel *SelectorP
 }
 
 func (c *HTTPClient) Scroll(ctx context.Context, direction string, sel *SelectorParam) error {
-	_, err := c.Call(ctx, MethodScroll, ScrollParams{Direction: direction, Selector: sel})
+	_, err := c.Call(ctx, MethodScroll, ScrollParams{Direction: direction, Selector: sel, Smooth: smoothFrom(ctx)})
 	return err
 }
 
 // ScrollUntil asks the agent to scroll until until is on screen (FP-13).
 func (c *HTTPClient) ScrollUntil(ctx context.Context, direction string, sel, until *SelectorParam) error {
-	_, err := c.Call(ctx, MethodScroll, ScrollParams{Direction: direction, Selector: sel, Until: until})
+	_, err := c.Call(ctx, MethodScroll, ScrollParams{Direction: direction, Selector: sel, Until: until, Smooth: smoothFrom(ctx)})
 	return err
 }
 

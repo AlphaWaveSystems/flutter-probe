@@ -241,6 +241,7 @@ func init() {
 	f.String("relay-session-id", "", "existing relay session ID for status polling and cleanup")
 
 	// Animation control
+	f.Bool("smooth", false, "make the run nice to watch: a visible tap press, text typed a few characters at a time, animated scrolls (slower; also defaults.smooth)")
 	f.Bool("disable-animations", false, "disable Flutter animations by setting a tiny timeDilation (0.001; speeds up tests)")
 
 	// Composite test device aliases
@@ -308,6 +309,15 @@ func refuseCloudFlag(cmd *cobra.Command) error {
 	return nil
 }
 
+// smoothContext marks ctx smooth for --smooth or defaults.smooth: the mark travels with the run's context, so every client of
+// the run sends it (see probelink.WithSmooth).
+func smoothContext(ctx context.Context, cmd *cobra.Command, cfg *config.Config) context.Context {
+	if flag, _ := cmd.Flags().GetBool("smooth"); flag || cfg.Defaults.Smooth {
+		return probelink.WithSmooth(ctx)
+	}
+	return ctx
+}
+
 func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err := refuseCloudFlag(cmd); err != nil {
 		return err
@@ -349,9 +359,11 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
+	// Read the channel now: ctx is assigned again below (smoothContext), and the goroutine must not read the variable while it is.
+	interrupted := ctx.Done()
 	go func() {
 		select {
-		case <-ctx.Done():
+		case <-interrupted:
 			return
 		case <-sigCh:
 			fmt.Fprintln(os.Stderr, "\n  ⚠  interrupt received — shutting down (press Ctrl-C again to force exit)")
@@ -370,6 +382,7 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
+	ctx = smoothContext(ctx, cmd, cfg)
 
 	// A local run and a CI upload are different uploads: refuse the two together before any test runs.
 	if err := uploadFlagsError(cmd); err != nil {
@@ -827,6 +840,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 		if warning != "" {
 			printAgentWarning(statusW, warning)
 		}
+		if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+			printAgentWarning(statusW, w)
+		}
 		statusOK(statusW, "Connected to ProbeAgent in %s (page %s)", webSess.Browser, webSess.Viewport)
 	}
 	if !dryRun && webSess == nil {
@@ -986,13 +1002,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				}
 				defer client.Close()
 
-				agentVersion, warning, err := probelink.CheckHandshakeVersion(ctx, client, cfg.CLIVersion)
+				handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 				if err != nil {
 					return fmt.Errorf("relay agent handshake failed: %w", err)
 				}
-				announceRun(agentVersion)
+				announceRun(handshake.AgentVersion)
 				if warning != "" {
 					printAgentWarning(statusW, warning)
+				}
+				if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+					printAgentWarning(statusW, w)
 				}
 				statusOK(statusW, "Connected to ProbeAgent via relay on %s (%s)", device.CleanOneLine(targetDevice, 80), provider.Name())
 			} else {
@@ -1038,13 +1057,16 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 				}
 				defer client.Close()
 
-				agentVersion, warning, err := probelink.CheckHandshakeVersion(ctx, client, cfg.CLIVersion)
+				handshake, warning, err := probelink.CheckHandshakeResult(ctx, client, cfg.CLIVersion)
 				if err != nil {
 					return fmt.Errorf("cloud agent handshake failed: %w", err)
 				}
-				announceRun(agentVersion)
+				announceRun(handshake.AgentVersion)
 				if warning != "" {
 					printAgentWarning(statusW, warning)
+				}
+				if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+					printAgentWarning(statusW, w)
 				}
 				statusOK(statusW, "Connected to ProbeAgent on %s (%s)", device.CleanOneLine(targetDevice, 80), provider.Name())
 			}
@@ -1327,6 +1349,9 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 			if warning != "" {
 				printAgentWarning(statusW, warning)
 			}
+			if w := probelink.SmoothWarning(ctx, handshake); w != "" {
+				printAgentWarning(statusW, w)
+			}
 			printAppIDWarning(statusW, handshake, cfg.Project.App, platform)
 			statusOK(statusW, "Connected to ProbeAgent on %s", device.CleanOneLine(deviceSerial, 80)) // an auto-picked id is the device's own
 		}
@@ -1595,16 +1620,13 @@ func runTests(cmd *cobra.Command, args []string) (retErr error) {
 	// RPC and returned as on-device paths. Since we can't pull files from cloud
 	// devices, the artifacts are already base64-encoded in the RPC response and
 	// saved locally by the probelink client. We just ensure the paths are correct.
-	screenshotDir := filepath.Join(reportsBase, "screenshots")
-	if outFile != "" {
-		screenshotDir = filepath.Join(filepath.Dir(outFile), "screenshots")
-	}
+	screenshotDir := screenshotCopyDir(reportsBase, outFile, cmd.Flags().Changed("test-output-dir"))
 	if devCtx != nil {
 		// The folders this run writes artifacts to, and no other: screenshotDir (PullArtifacts' own), the video folder, the folder the
-		// probelink client saves the agent's screenshots in (./reports/screenshots, see probelink.savedScreenshot; a crop and a redacted copy
-		// go next to them) and the folder of the compare screenshot diffs (./reports/visual-diff). Never the folder of the -o file: that can
+		// probelink client saves the agent's screenshots in (probelink.ScreenshotDir(): ./reports/screenshots, or the screenshots folder of --test-output-dir, see probelink.savedScreenshot; a crop and a redacted
+		// copy go next to them) and the folder of the compare screenshot diffs (./reports/visual-diff). Never the folder of the -o file: that can
 		// be the working folder or the home folder.
-		clientShots, _ := filepath.Abs(filepath.Join("reports", "screenshots"))
+		clientShots, _ := filepath.Abs(probelink.ScreenshotDir())
 		visualDiffs, _ := filepath.Abs(filepath.Join("reports", "visual-diff"))
 		runner.PullArtifacts(ctx, results, devCtx, screenshotDir, videoDir, clientShots, visualDiffs)
 	} else if cloudSession != nil {
