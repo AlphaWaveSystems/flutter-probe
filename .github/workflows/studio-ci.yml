@@ -153,7 +153,7 @@ jobs:
           cache-dependency-path: studio/go.sum
       - name: Test
         working-directory: studio
-        run: go test ./...
+        run: go test -race ./...
       # The Windows build of Studio is a shipped target, and the end-to-end driver and the process code are the files that differ by OS: vet both
       # OSes, so a call that has no Windows equivalent fails here and not at a release.
       - name: Vet

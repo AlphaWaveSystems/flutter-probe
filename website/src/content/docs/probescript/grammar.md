@@ -754,7 +754,7 @@ backslash, `\n` and `\t` a new line and a tab, and any other `\x` is the charact
 id such as `#a\:b` is written `"#a\\:b"`); a raw new line inside a string is a parse error. A text that
 starts with `css:` stays text when it is quoted (`tap "css:x" in webview`). On Android the runner runs
 these steps in the app's own WebView (the app must have WebView debugging on); on iOS it runs them through the app's agent
-(a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet); an older agent is refused with a message that names it), and in a cloud run they are skipped like the other device-only steps.
+(a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer); an older agent is refused with a message that names it), and in a cloud run they are skipped like the other device-only steps.
 
 ```probe
 test "webview steps"
