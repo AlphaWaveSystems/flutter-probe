@@ -6,8 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart' show CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSwitch, CupertinoTextField;
-import 'package:flutter/material.dart' show BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, DropdownButtonFormField, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, Radio, RadioListTile, Scaffold, Switch, SwitchListTile, TextField, Tooltip;
+import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSlider, CupertinoSwitch, CupertinoTextField;
+import 'package:flutter/material.dart' show ActionChip, BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, DropdownButton, DropdownButtonFormField, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, PopupMenuButton, Radio, RadioListTile, RangeSlider, Scaffold, Slider, Switch, SwitchListTile, TextField, Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/services.dart';
