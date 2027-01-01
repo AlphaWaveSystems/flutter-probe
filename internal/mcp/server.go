@@ -614,6 +614,7 @@ Takes the same arguments as run_tests (see its description for the flags, among 
 			Properties: map[string]mcpProp{
 				"paths":    {Type: "string", Description: "Space-separated paths to lint (default: tests/)"},
 				"contract": {Type: "string", Description: "\"true\" also checks each mock against the OpenAPI files in contracts.openapi of probe.yaml (the same as probe lint --contract); fails when none is configured"},
+				"strict":   {Type: "string", Description: "\"true\" makes the call fail when any file has a warning (the same as probe lint --strict); without it only errors fail it. The warnings are reported either way."},
 			},
 		},
 	},
@@ -930,11 +931,14 @@ func (s *Server) callTool(req mcpRequest) *mcpResponse {
 	case "migrate_maestro":
 		return s.migrateMaestro(req.ID, args["source"], args["output"], args["yaml"], args["format"], args["dry_run"] == "true", args["strict"] == "true")
 	case "lint":
-		extra := ""
+		var extra []string
 		if args["contract"] == "true" {
-			extra = "--contract"
+			extra = append(extra, "--contract")
 		}
-		out, err := s.runProbe("lint", args["paths"], "", extra, "")
+		if args["strict"] == "true" {
+			extra = append(extra, "--strict")
+		}
+		out, err := s.runProbe("lint", args["paths"], "", strings.Join(extra, " "), "")
 		return textResp(req.ID, out, err)
 	case "take_screenshot":
 		return s.takeScreenshot(req.ID, args["name"], args["device"], args["source"], portOnlyFlags(args["port"]))

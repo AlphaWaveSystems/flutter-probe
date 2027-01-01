@@ -22,6 +22,15 @@ probe_version: 0.36.x   # any 0.36 patch release; write 0.36.0 to pin one exact 
 
 `brew install AlphaWaveSystems/tap/probe` always installs the latest stable release. For an exact pin, install that release from the [releases page](https://github.com/AlphaWaveSystems/flutter-probe/releases) instead. Keep `probe_version` in step with the CLI the job installs: a mismatch fails the job before any test runs.
 
+## Linting before the run
+
+`probe lint` needs no device, so run it first. By default it fails on errors only; `--strict` also fails on warnings, such as a `see "250 ml"` that passes on "1250 ml" too:
+
+```yaml
+- name: Lint the tests
+  run: probe lint --strict tests/
+```
+
 ## Using the ready-made action
 
 The `actions/probe-test` directory in the repository is a ready-made composite action that installs the CLI from a release, runs `probe test` and attaches the JUnit report; copy it to its own repository to use or publish it (see its README). The workflows below show the same steps written out. The CLI is installed from a release asset (pin the version); the releases publish no checksum file, but GitHub records a SHA-256 digest for every asset, which the `actions/probe-test` action checks (the workflows below skip the check for brevity; add it before relying on them). The macOS asset below is for Apple Silicon runners; use `probe-darwin-amd64` on Intel.

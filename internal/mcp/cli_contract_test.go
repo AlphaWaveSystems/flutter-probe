@@ -69,6 +69,7 @@ func contractCalls() []sweepCase {
 		{tool: "get_widget_tree", args: map[string]any{"format": "json"}},
 		{tool: "take_screenshot", args: map[string]any{"name": "home", "device": "emulator-5554", "port": "48700", "source": "device"}, image: true},
 		{tool: "lint", args: map[string]any{"paths": "tests tests/a.probe", "contract": "true"}},
+		{tool: "lint", args: map[string]any{"paths": "tests", "strict": "true"}},
 		{tool: "perf_trend", args: map[string]any{"metric": "launch", "filter": "login", "last": "5", "history": "reports/perf-history.jsonl"}},
 		{tool: "perf_compare", args: map[string]any{"baseline": "a.json", "candidate": "b.json", "tolerance": "10", "metrics": "memory,cpu"}},
 		{tool: "generate_test", args: map[string]any{"prompt": "log in", "output": "tests/new.probe", "model": "claude-sonnet-4-20250514"}},
