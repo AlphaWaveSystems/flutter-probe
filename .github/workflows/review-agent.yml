@@ -235,7 +235,23 @@ jobs:
           else
             # Pinned CLI; no tools at all (the model only reads the prompt on stdin).
             npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:-2.1.285}"
-            timeout 1500 claude -p --tools "" --output-format text < "$RUNNER_TEMP/prompt.txt" > "$RUNNER_TEMP/review.md"
+            if timeout 1500 claude -p --tools "" --output-format text < "$RUNNER_TEMP/prompt.txt" > "$RUNNER_TEMP/review.md" 2> "$RUNNER_TEMP/review.stderr"; then
+              :
+            else
+              code=$?
+              # Do not print either stream: it may contain a credential, prompt or untrusted diff.
+              # Recognize broad classes only and emit fixed strings, never the matching text.
+              if [ "$code" -eq 124 ]; then
+                echo "::error::The reviewer timed out; check provider availability."
+              elif grep -Eiq 'not logged in|invalid.{0,30}(api key|credential|token)|authentication.{0,30}(failed|error)|oauth.{0,30}(expired|invalid)|unauthorized|http[ /_-]*401' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible authentication failure; check the configured provider credential."
+              elif grep -Eiq 'rate.limit|too many requests|http[ /_-]*429|usage limit' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible rate or usage limit; check the provider account."
+              else
+                echo "::error::The reviewer exited with status $code; its output is withheld because it may contain sensitive data. Check the provider service and configuration."
+              fi
+              exit "$code"
+            fi
           fi
           [ -s "$RUNNER_TEMP/review.md" ] || { echo "::error::the reviewer returned nothing"; exit 1; }
 
