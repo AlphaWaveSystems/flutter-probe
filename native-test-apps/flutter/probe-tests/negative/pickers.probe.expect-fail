@@ -4,10 +4,10 @@
 #   cp probe-tests/negative/pickers.probe.expect-fail /tmp/pickers-negative.probe
 #   probe test /tmp/pickers-negative.probe --device <serial> -y       # (the pickers build, the same probe.yaml as for pickers.probe)
 #
-# Expected: 0 passed, 12 failed, each with the message in its comment. A test that passes is a finding: either the agent changed or the positive suite no longer proves what it says.
+# Expected: 0 passed, 9 failed, each with the message in its comment. A test that passes is a finding: either the agent changed or the positive suite no longer proves what it says.
 # Each test must fail at its own step, with the message in its comment. A failure at the `wait until` of `before each test` (a timeout
 # waiting for the screen's last element) is NOT the expected failure: the screen never showed, and the run proves nothing.
-# N8 to N10 are KNOWN GAPS: the step is right and fails today (issue #864); when the agent is fixed such a test passes, and then it moves to pickers.probe.
+# N8 to N10 were KNOWN GAPS (issue #864: a disabled dropdown and popup menu read as enabled). The agent reads them now, so they moved to pickers.probe; the numbers are not reused.
 
 before each test
   restart the app
@@ -55,18 +55,6 @@ test "N6 a button under an open dropdown is not pressed by a tap"
 # Expected: tap #wf_nowhere: Widget not found: #wf_nowhere
 test "N7 an id that is not on the screen"
   tap #wf_nowhere
-
-# Expected: see #wf_dropdown_off is disabled: "#wf_dropdown_off" is enabled (KNOWN GAP, issue #864: this step is RIGHT and fails today, because the agent does not read a DropdownButton; when it is fixed this test passes, which is a finding: move it to pickers.probe)
-test "N8 KNOWN GAP: a disabled dropdown is read as enabled, id on the control"
-  see #wf_dropdown_off is disabled
-
-# Expected: see #wf_dropdown_off_w is disabled: "#wf_dropdown_off_w" is enabled (KNOWN GAP, issue #864: this step is RIGHT and fails today; the id is on a wrapper only)
-test "N9 KNOWN GAP: a disabled dropdown is read as enabled, id on a wrapper"
-  see #wf_dropdown_off_w is disabled
-
-# Expected: see #wf_popup_off is disabled: "#wf_popup_off" is enabled (KNOWN GAP, issue #864: this step is RIGHT and fails today, because the agent does not read a PopupMenuButton)
-test "N10 KNOWN GAP: a disabled popup menu is read as enabled"
-  see #wf_popup_off is disabled
 
 # Expected: see #wf_dropdown contains "Pick a color": "#wf_dropdown" contains "", not "Pick a color" (by design: `#id contains` reads the text of the matched widget itself, and a DropdownButton is not a Text: read it by its text, `see "Pick a color"`)
 test "N11 the text of a dropdown is not read through its id"

@@ -2507,6 +2507,9 @@ class ProbeExecutor {
   /// The on/off value of the checkable control a selector matched: the element
   /// itself, a control nested inside it (a SwitchListTile builds a Switch), or the
   /// control that encloses it (the Text label of a tile). null = not checkable.
+  ///
+  /// What it holds follows the rule of [_isDisabled] (issue #865): the first checkable on each branch counts. When they agree, that is the
+  /// answer; when they disagree (a checked and an unchecked box in a `Row`), the step refuses rather than pick by tree order.
   bool? _checkedState(Element e) {
     bool? own(Element el) {
       final w = el.widget;
@@ -2524,18 +2527,24 @@ class ProbeExecutor {
 
     final self = own(e);
     if (self != null) return self;
-    bool? below;
+    final held = <({String name, bool checked})>[];
     void visit(Element c) {
-      if (below != null) return;
       final v = own(c);
       if (v != null) {
-        below = v;
+        held.add((name: _typeName(c.widget), checked: v));
         return;
       }
       c.visitChildren(visit);
     }
     e.visitChildren(visit);
-    if (below != null) return below;
+    if (held.isNotEmpty) {
+      final first = held.first.checked;
+      if (held.every((h) => h.checked == first)) return first;
+      final names = held.map((h) => '${h.name} (${h.checked ? 'checked' : 'not checked'})').join(', ');
+      throw ProbeError(ProbeError.assertFailed,
+          '"is checked" cannot be evaluated: the target holds ${held.length} controls that disagree ($names), so its '
+          'state is not one answer; put the id on the control to check');
+    }
     bool? above;
     var depth = 0;
     e.visitAncestorElements((a) {
@@ -2661,7 +2670,7 @@ class ProbeExecutor {
 
   /// The disabled state of a widget, or of the control it labels: the element a text
   /// selector matches is usually the `Text` inside a button, so the nearest enclosing
-  /// control (button, icon button, FAB, text field, switch, checkbox) decides — a
+  /// control (a button, a text field, a switch, a slider, a chip: see [_controlDisabled]) decides — a
   /// grey `ElevatedButton(onPressed: null, child: Text("Submit"))` is disabled.
   ///
   /// The order is the checked reader's: the target, then what it holds, then what holds it (up to 40).
@@ -2763,6 +2772,18 @@ class ProbeExecutor {
     'CupertinoRadio': (w) => w is CupertinoRadio,
     'RadioListTile': (w) => w is RadioListTile,
     'DropdownButtonFormField': (w) => w is DropdownButtonFormField,
+    'SwitchListTile': (w) => w is SwitchListTile,
+    'CheckboxListTile': (w) => w is CheckboxListTile,
+    'DropdownButton': (w) => w is DropdownButton,
+    'PopupMenuButton': (w) => w is PopupMenuButton,
+    'CupertinoButton': (w) => w is CupertinoButton,
+    'Slider': (w) => w is Slider,
+    'RangeSlider': (w) => w is RangeSlider,
+    'CupertinoSlider': (w) => w is CupertinoSlider,
+    'FilterChip': (w) => w is FilterChip,
+    'ChoiceChip': (w) => w is ChoiceChip,
+    'ActionChip': (w) => w is ActionChip,
+    'InputChip': (w) => w is InputChip,
   };
   static final Map<String, bool Function(Widget)> _checkedReadNames = {
     'Checkbox': (w) => w is Checkbox,
@@ -2825,17 +2846,34 @@ class ProbeExecutor {
     if (w is Checkbox) return w.onChanged == null;
     if (w is CupertinoSwitch) return w.onChanged == null;
     if (w is CupertinoCheckbox) return w.onChanged == null;
+    // Issue #864: these read as enabled, whatever their state. Each line is the rule the widget's own build uses.
+    if (w is PopupMenuButton) return !w.enabled;
+    if (w is CupertinoButton) return !w.enabled;
+    if (w is Slider) return w.onChanged == null;
+    if (w is RangeSlider) return w.onChanged == null;
+    if (w is CupertinoSlider) return w.onChanged == null;
+    if (w is FilterChip) return !w.isEnabled;
+    if (w is ChoiceChip) return !w.isEnabled;
+    if (w is ActionChip) return !w.isEnabled;
+    // An input chip with nothing to do is drawn disabled, whatever its `isEnabled` says.
+    if (w is InputChip) return !(w.isEnabled && (w.onSelected != null || w.onDeleted != null || w.onPressed != null));
     return null;
   }
 
-  /// [_controlDisabled] for the controls that need their element: a radio, a radio tile and a dropdown form field are read by the reader
+  /// [_controlDisabled] for the controls that need their element: a radio, the list tiles of a radio, a switch and a checkbox, and a dropdown are read by the reader
   /// `probe.read_field` uses (`probeEnabledOf`), which asks the `RawRadio` or the `DropdownButton` they build. null when the control cannot be
   /// told, as for a widget that is not a control.
   bool? _controlDisabledAt(Element e) {
     final own = _controlDisabled(e.widget);
     if (own != null) return own;
     final w = e.widget;
-    if (w is Radio || w is CupertinoRadio || w is RadioListTile || w is DropdownButtonFormField) {
+    if (w is Radio ||
+        w is CupertinoRadio ||
+        w is RadioListTile ||
+        w is SwitchListTile ||
+        w is CheckboxListTile ||
+        w is DropdownButton ||
+        w is DropdownButtonFormField) {
       final enabled = probeEnabledOf(e);
       return enabled == null ? null : !enabled;
     }
