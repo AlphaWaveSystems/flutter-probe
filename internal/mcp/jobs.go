@@ -158,12 +158,12 @@ func newJobID() (string, error) {
 
 // start launches `probe <cmdArgs...>` in its own process group and returns at
 // once; a goroutine records how it ends.
-func (r *jobRegistry) start(cmdArgs []string) (*testJob, error) {
+func (r *jobRegistry) start(bin string, cmdArgs []string) (*testJob, error) {
 	id, err := newJobID()
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(probeBin(), cmdArgs...)
+	cmd := exec.Command(bin, cmdArgs...)
 	cmd.Env = os.Environ()
 	setProcessGroup(cmd)
 	out := &cappedBuffer{}
@@ -281,7 +281,8 @@ func (s *Server) startTests(id any, args map[string]string) *mcpResponse {
 	if err != nil {
 		return textResp(id, err.Error(), err)
 	}
-	j, err := s.registry().start(cmdArgs)
+	s.usedProbePath = probeBin()
+	j, err := s.registry().start(s.usedProbePath, cmdArgs)
 	if err != nil {
 		return textResp(id, "start probe: "+err.Error(), err)
 	}
