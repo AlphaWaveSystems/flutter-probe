@@ -84,6 +84,21 @@ class DropdownButtonFormField<T> extends StatelessWidget {
   Widget build(BuildContext context) => const Text('dropdown');
 }
 
+class Slider extends StatelessWidget {
+  const Slider({super.key, required this.value, required this.onChanged});
+  final double value;
+  final ValueChanged<double>? onChanged;
+  @override
+  Widget build(BuildContext context) => Text('slider $value');
+}
+
+class PopupMenuButton<T> extends StatelessWidget {
+  const PopupMenuButton({super.key, this.enabled = true});
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => const Text('menu');
+}
+
 // A lookalike that builds its child directly, so the number of elements between it and the target is exact (the 40-ancestor bound).
 class FilledButton extends StatelessWidget {
   const FilledButton({super.key, required this.onPressed, required this.child});
@@ -306,9 +321,11 @@ void main() {
       const CupertinoCheckbox(key: ValueKey('l_CupertinoCheckbox'), value: false, onChanged: null),
       const CupertinoTextField(key: ValueKey('l_CupertinoTextField'), enabled: false),
       const DropdownButtonFormField<int>(key: ValueKey('l_DropdownButtonFormField'), onChanged: null),
+      const Slider(key: ValueKey('l_Slider'), value: 1, onChanged: null),
+      const PopupMenuButton<int>(key: ValueKey('l_PopupMenuButton'), enabled: false),
       const SizedBox(key: ValueKey('w_Radio'), child: Radio<int>(value: 1)),
     ]);
-    for (final name in ['Radio', 'RadioListTile', 'CupertinoRadio', 'CupertinoSwitch', 'CupertinoCheckbox', 'CupertinoTextField', 'DropdownButtonFormField']) {
+    for (final name in ['Radio', 'RadioListTile', 'CupertinoRadio', 'CupertinoSwitch', 'CupertinoCheckbox', 'CupertinoTextField', 'DropdownButtonFormField', 'Slider', 'PopupMenuButton']) {
       for (final check in ['enabled', 'disabled']) {
         final message = await _see('l_$name', check);
         expect(message, contains('cannot be evaluated'), reason: '$name is $check');
