@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Clarified which MCP version-warning and `go install` version behaviors are unreleased, so the documentation does not attribute them to 0.36.0.
+- Studio CI runs its Go tests with the race detector; `make test-studio` builds the frontend and runs the same Go vet and race tests locally.
 
 - MCP tools that invoke a different `probe` CLI version now return a warning with the resolved CLI path; an unreadable version is also reported. The first check is cached per server; it does not refuse the call.
 - Tagged `go install` builds of `probe` and `probe-mcp` report the module version instead of `dev`; local development and replaced-module builds still report `dev`. Unknown versions no longer produce an agent mismatch warning.
