@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
+
 ## [0.36.0] - 2026-12-20
 
 0.36.0 adds Flutter web support (Chrome only, headless): `probe test --web-dir <folder>` runs the tests on a Flutter web profile build in a browser FlutterProbe starts itself, with the agent's web start, `take screenshot` and the picture on a failure taken by the browser (1280x800 by default, `--window-size` to change it), and a first fixture suite. It also adds the agent side and the CLI side of the WebView steps on iOS (`flutter_probe_agent` 0.36.0 or newer for the agent), makes the macOS binaries need macOS 13 (Breaking), moves every Go pin to 1.27.5, and stops the WebView lookup from reading the value of a password field.
