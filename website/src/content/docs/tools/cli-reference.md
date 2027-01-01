@@ -113,7 +113,7 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `--analyze-report` | `<reports>/analysis.html` | With `--analyze`: write the AI review report to this file |
 | `--ai-heal` | `false` | After the run, ask the configured `ai:` model to propose a replacement selector for each selector step that ran into its timeout (advisory, needs `ai:` in `probe.yaml`). The proposal is a `selector_proposal` object on the failed result in the JSON report, marked not applied and not verified. The step stays failed; results, the test file and the exit code do not change. At most 3 requests per run |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera,location`. Android: `adb shell pm grant`; iOS simulator: `simctl privacy`. iOS notifications have no simctl service: a watcher taps Allow when the alert appears (needs Xcode, see [System dialogs](/tools/system-dialogs/)). |
-| `--dial-timeout` | `30s` | WebSocket connection timeout |
+| `--dial-timeout` | `30s` | How long to wait for the first connection to the agent (`agent.dial_timeout`). Raise it, for example to `90s`, when a busy CI machine is slow to start the app |
 | `--token-timeout` | `30s` | Agent auth token wait timeout |
 | `--reconnect-delay` | `2s` | Post-restart reconnect delay |
 | `--app-path <path>` | — | Install app before testing |

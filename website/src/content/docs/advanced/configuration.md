@@ -185,7 +185,7 @@ WebSocket connection settings:
 |-----|------|---------|-------------|
 | `port` | int | `48686` | Host-side WebSocket port. Left at 48686, a run may move off it when it is taken: an Android device is forwarded on the first free host port from 48686 (the app on the device keeps its own port), an iOS simulator is dialed on the port its agent writes. Any other value is never moved |
 | `device_port` | int | same as `port` | On-device port (allows different host/device ports for parallel testing) |
-| `dial_timeout` | duration | `30s` | WebSocket connection timeout |
+| `dial_timeout` | duration | `30s` | How long a run waits for the first connection to the agent. Raise it on a busy CI machine ([below](#a-slow-first-connection)). `--dial-timeout` wins |
 | `ping_interval` | duration | `5s` | WebSocket keepalive interval |
 | `token_read_timeout` | duration | `30s` | Max time to wait for auth token |
 | `reconnect_delay` | duration | `2s` | Delay before reconnecting after app restart |
@@ -193,6 +193,17 @@ WebSocket connection settings:
 | `reconnect_backoff` | duration | `1s` | Base for exponential reconnect backoff: `delay = base << (attempt-1)` capped at 8s, ±20% jitter |
 | `launch_timeout` | duration | `120s` | Max time for `restart the app`/`clear app data` to force-stop, relaunch, and reconnect — distinct from `dial_timeout` since a real app's cold-launch path (e.g. Firebase App Check init) can cost far more than a warm reconnect. Raise this if `restart the app` times out on a slow-starting app. Also settable per-run with `--launch-timeout` |
 | `driver_port` | int | derived | Loopback port of the iOS system-dialog driver (1024-65535). Derived per simulator from its UDID (48790-48989) when unset; pin it when a port range is reserved per test lane. Also settable with `--driver-port`, which wins. Single-device runs only |
+
+#### A slow first connection
+
+On a busy machine (a shared CI runner, an app build in parallel) the app can take longer than 30 seconds to start after a fresh install. The run then stops with `gave up after 30s`. Give it longer in `probe.yaml`, or for one run with `probe test --dial-timeout 90s`:
+
+```yaml
+agent:
+  dial_timeout: 90s
+```
+
+The default stays at 30 seconds so that a run whose app is not running fails soon.
 
 ### device
 

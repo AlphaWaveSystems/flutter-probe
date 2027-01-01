@@ -50,6 +50,8 @@ type DialOptions struct {
 	Port        int           // default 48686
 	Token       string        // one-time auth token
 	DialTimeout time.Duration // max time to establish connection (default 30s)
+	// FixedTimeout says that DialTimeout is not the user's agent.dial_timeout, so an error of a dial that ran out of time does not name the setting.
+	FixedTimeout bool
 
 	// Trace, if non-nil, receives a message for every dial attempt (success,
 	// transient retry, or non-transient failure). Nil (the default) disables
@@ -111,6 +113,16 @@ func refusedHint(err error, timeout time.Duration) string {
 		return ""
 	}
 	return fmt.Sprintf(" — nothing listened on the agent port for %s: the app's agent never started (is it running and built with --dart-define=PROBE_AGENT=true? look for PROBE_TOKEN= in its log) or the port forward is gone (Android: `adb forward --list`)", timeout)
+}
+
+// timeoutHint ends the error of a dial that ran out of time: how long it waited and which setting gives it longer, because the error itself can read like a
+// protocol fault ("unexpected EOF") on a busy machine (#408). ctx is the caller's context and dialCtx the one with the deadline: a dial the caller cancelled did
+// not run out of time.
+func (opts DialOptions) timeoutHint(ctx, dialCtx context.Context) string {
+	if opts.FixedTimeout || ctx.Err() != nil || dialCtx.Err() == nil {
+		return ""
+	}
+	return fmt.Sprintf(" — gave up after %s; if the app is running but starts slowly (a busy CI machine, the first launch after an install), allow more time with agent.dial_timeout in probe.yaml or `probe test --dial-timeout`", opts.DialTimeout)
 }
 
 // tokenRefreshWindow bounds how long a rejected auto-detected token is re-read
@@ -240,7 +252,7 @@ func DialWithOptions(ctx context.Context, opts DialOptions) (*Client, error) {
 		// healthy. Retry it like any other startup race.
 		if !errors.Is(err, websocket.ErrBadHandshake) && !isTransientDialError(err) {
 			opts.trace("probelink: [attempt %d] dial failed (non-transient): %v — giving up", attempt, err)
-			return nil, fmt.Errorf("probelink: dial %s: %w%s", safeURL, err, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward))
+			return nil, fmt.Errorf("probelink: dial %s: %w%s", safeURL, err, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward)+opts.timeoutHint(ctx, dialCtx))
 		}
 		opts.trace("probelink: [attempt %d] dial failed (transient): %v — retrying in %s", attempt, err, retryInterval)
 		// Nothing is listening on the host port. For an adb-forwarded device that
@@ -278,7 +290,7 @@ func DialWithOptions(ctx context.Context, opts DialOptions) (*Client, error) {
 		select {
 		case <-dialCtx.Done():
 			opts.trace("probelink: dial deadline exceeded after %d attempt(s): %v", attempt, lastErr)
-			return nil, fmt.Errorf("probelink: dial %s: %w%s%s", safeURL, lastErr, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward), refusedHint(lastErr, opts.DialTimeout))
+			return nil, fmt.Errorf("probelink: dial %s: %w%s%s", safeURL, lastErr, portHolderHintFor(opts.Host, opts.Port, opts.OwnAdbForward), refusedHint(lastErr, opts.DialTimeout)+opts.timeoutHint(ctx, dialCtx))
 		case <-time.After(retryInterval):
 		}
 	}

@@ -475,6 +475,7 @@ func (m *Manager) SimulatorAgentPort(ctx context.Context, udid, bundleID string,
 // For simulators, reads the token file via simctl.
 // For physical devices, reads from idevicesyslog.
 // bundleID is optional — if provided, it checks the app container's token file first.
+// A simulator whose app wrote no token gets an error about the simulator: the device log tool reads only physical devices (#424).
 func (m *Manager) ReadTokenIOS(ctx context.Context, udid string, timeout time.Duration, bundleID ...string) (string, error) {
 	// Try simulator path first (fast, file-based)
 	token, err := m.simctl.ReadToken(ctx, udid, timeout, bundleID...)
@@ -483,6 +484,15 @@ func (m *Manager) ReadTokenIOS(ctx context.Context, udid string, timeout time.Du
 	}
 	if errors.Is(err, ios.ErrAmbiguousToken) {
 		return "", err // a simulator with two tokens is not a physical device: do not look for one in the device log
+	}
+
+	// A cancelled call says so, and a simulator is not looked for among the physical devices. An id that simctl does not list (a physical device, or a Mac
+	// whose simctl fails) goes on to the device log as before.
+	if ctx.Err() != nil {
+		return "", err
+	}
+	if !m.IsPhysicalIOS(ctx, udid) {
+		return "", fmt.Errorf("%w on the simulator: the app may have crashed or quit, or was built without --dart-define=PROBE_AGENT=true; its log is in `xcrun simctl spawn %s log show --last 2m`", err, udid)
 	}
 
 	// Fallback: physical device via idevicesyslog
