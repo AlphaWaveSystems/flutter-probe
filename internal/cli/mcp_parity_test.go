@@ -50,7 +50,6 @@ var mcpCommandExclusions = map[string]string{
 	"mcp-server":              "deprecated alias of `probe mcp`",
 	"migrate":                 "the migrate_maestro tool converts in the server with the converter library (it does not run this command)",
 	"studio":                  "a live element picker window for a person; get_widget_tree gives an AI session the tree, and the studio_* tools drive the Probe Studio app",
-	"version":                 "update_status reports the version and whether an update exists",
 }
 
 // mcpFlagExclusions are flags of a command an MCP tool runs that the MCP does not offer, with the reason. The key is "<command path> --<flag>"; a flag of

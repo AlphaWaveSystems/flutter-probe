@@ -61,3 +61,4 @@
 ["triage","--input","reports/r.json"]
 ["validate","--format","json","--config","probe.yaml"]
 ["validate","--format","json"]
+["version"]

@@ -63,7 +63,8 @@ func (s *Server) context() context.Context {
 // command is exec.Command(probeBin(), args...) bound to the call's context, so a cancelled call kills the CLI it started. The
 // wait delay keeps a grandchild that holds the output pipe from hanging the call after the kill.
 func (s *Server) command(args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(s.context(), probeBin(), args...)
+	s.usedProbePath = probeBin()
+	cmd := exec.CommandContext(s.context(), s.usedProbePath, args...)
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }

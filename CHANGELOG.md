@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The MCP is held to the CLI by a test (MCP parity).** `internal/cli/mcp_parity_test.go` fails when a flag of a command an MCP tool runs is neither sent by a tool argument (a line of `internal/mcp/testdata/cli_invocations.golden`) nor named as `--flag` in the tool descriptions and schemas a client reads, unless it is listed with a reason in `mcpFlagExclusions`; when a command of the CLI is run by no tool and not listed in `mcpCommandExclusions`; and when a ProbeScript statement keyword of the grammar page is named neither in the `write_test` description nor in `website/src/content/docs/tools/mcp.md`, unless listed in `mcpKeywordExclusions`. An exclusion that is stale (no such flag, command or keyword, or the MCP now covers it) fails too. The first run found these gaps, now closed: `system_dialog` takes `app` (and `title` for every action), `perf_compare` takes `metrics`, `generate_test` takes `model`, `record` takes `keep_pauses`, the `run_tests` description names `--test-timeout`, `--fail-on-warning`, `--clear-data-before-each-test`, `--visual-threshold`, `--visual-pixel-delta`, `--perf-history`, `--no-perf-history`, `--no-video` and `--ai-triage`, the `write_test` description names `go back`, `pause`, `drag`, the permission steps, the biometric steps, `deliver signal` and `verify external browser`, the `start_tests` description names `--web-dir`, and a stale sentence that web screenshots are not available is gone. Hosted upload and cloud flags, credentials and the person's own settings stay out of the MCP, each with its reason in the test.
 
+### Fixed
+
+- MCP tools that invoke a different `probe` CLI version now return a warning with the resolved CLI path; an unreadable version is also reported. The first check is cached per server; it does not refuse the call.
+
+
+- Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
+
 ## [0.36.0] - 2026-12-20
 
 0.36.0 adds Flutter web support (Chrome only, headless): `probe test --web-dir <folder>` runs the tests on a Flutter web profile build in a browser FlutterProbe starts itself, with the agent's web start, `take screenshot` and the picture on a failure taken by the browser (1280x800 by default, `--window-size` to change it), and a first fixture suite. It also adds the agent side and the CLI side of the WebView steps on iOS (`flutter_probe_agent` 0.36.0 or newer for the agent), makes the macOS binaries need macOS 13 (Breaking), moves every Go pin to 1.27.5, and stops the WebView lookup from reading the value of a password field.
