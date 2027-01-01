@@ -22,6 +22,8 @@ func TestVersionMismatchWarning(t *testing.T) {
 		{"empty client version", "", "0.9.9", true},
 		{"empty agent version", "0.9.9", "", true},
 		{"both empty", "", "", true},
+		{"development client", "dev", "0.9.9", true},
+		{"malformed agent", "0.9.9", "1.bad", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
