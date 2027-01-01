@@ -27,6 +27,7 @@ package main
 import (
 	"os"
 
+	"github.com/alphawavesystems/flutter-probe/internal/buildversion"
 	"github.com/alphawavesystems/flutter-probe/internal/mcp"
 )
 
@@ -36,6 +37,6 @@ import (
 var Version = "dev"
 
 func main() {
-	mcp.Version = Version
+	mcp.Version = buildversion.Current(Version)
 	os.Exit(mcp.Main("probe-mcp", os.Args[1:], os.Stderr))
 }

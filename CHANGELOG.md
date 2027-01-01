@@ -9,8 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - MCP tools that invoke a different `probe` CLI version now return a warning with the resolved CLI path; an unreadable version is also reported. The first check is cached per server; it does not refuse the call.
-
-### Fixed
+- Tagged `go install` builds of `probe` and `probe-mcp` report the module version instead of `dev`; local development and replaced-module builds still report `dev`. Unknown versions no longer produce an agent mismatch warning.
 
 - Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
 
