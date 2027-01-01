@@ -1,4 +1,4 @@
-.PHONY: studio-e2e studio-e2e-native studio-e2e-web build build-convert install test test-convert test-convert-integration lint clean deps ios-driver ci-local ci-local-all
+.PHONY: studio-e2e studio-e2e-native studio-e2e-web test-studio build build-convert install test test-convert test-convert-integration lint clean deps ios-driver ci-local ci-local-all
 
 BINARY  = probe
 OUT_DIR = bin
@@ -34,6 +34,12 @@ build-all: deps
 ## Run unit tests (probe CLI)
 test:
 	go test ./...
+
+## Build the Studio frontend and run the Studio Go checks used by CI
+test-studio:
+	cd studio/frontend && npm ci --no-audit --no-fund && npm run build
+	cd studio && go vet ./...
+	cd studio && go test -race ./...
 
 ## Run probe-convert unit tests
 test-convert:

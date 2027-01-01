@@ -69,6 +69,7 @@ You can run the CI checks locally, for example when hosted CI is unavailable:
 ```bash
 make ci-local        # the five checks a pull request needs
 make ci-local-all    # also the Dart agent, Studio, VS Code extension and website checks
+make test-studio     # build the frontend, then vet and race-test the Studio Go module
 ```
 
 `scripts/ci-local.sh` runs the commands of the workflow job behind each check: Build, Go unit tests, probe-convert tests, Lint and Disclosure guard. It prints one line per check, the path of the logs, and a final block with the commit, the tool versions and a last line such as `ci-local: PASS (5 of 5 required checks) at <sha>`. `--report FILE` writes that block as Markdown, ready to paste into a pull request.
