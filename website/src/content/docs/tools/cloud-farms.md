@@ -28,14 +28,15 @@ No farm lets your computer connect to a port inside the app on a rented device. 
 
 ## What was checked against the vendors' documentation
 
-Read 2026-10-14. "Matches" means the request our code sends is the one the page describes; it is not a test against a live account.
+Read 2026-10-14; BrowserStack's stop call, Sauce Labs' upload and the LambdaTest section again on 2027-01-01. "Matches" means the request our code sends is the one the page describes; it is not a test against a live account.
 
 ### BrowserStack App Automate
 - **Upload.** Matches: `POST https://api-cloud.browserstack.com/app-automate/upload`, basic auth, multipart `file`, response `app_url` (`bs://...`). [Apps API](https://www.browserstack.com/docs/app-automate/api-reference/appium/apps)
 - **Devices.** Matches: `GET /app-automate/devices.json`, fields `device`, `os`, `os_version`. [Devices API](https://www.browserstack.com/docs/app-automate/api-reference/appium/devices)
 - **Session details.** Matches: `GET /app-automate/sessions/{id}.json` with `video_url`. [Sessions API](https://www.browserstack.com/docs/app-automate/api-reference/appium/sessions)
-- **Mismatch.** Our stop call sends `PUT .../sessions/{id}.json` with status `completed`; the page lists `passed` and `failed`. The stop may be refused with a warning. Tracked in [#435](https://github.com/AlphaWaveSystems/flutter-probe/issues/435).
-- **Not confirmed.** The Appium hub URL and capability names were not stated on the pages read.
+- **Stop (fixed).** We end a session with the WebDriver `DELETE`, as `driver.quit` does. An earlier version also sent status `completed` to `PUT .../sessions/{id}.json`, which takes only `passed` or `failed` and does not stop anything; that call is gone ([#435](https://github.com/AlphaWaveSystems/flutter-probe/issues/435)). A stop that the farm refuses is printed as a warning.
+- **Hub.** Matches: `https://hub-cloud.browserstack.com/wd/hub` ([Java guide](https://browserstack.com/docs/app-automate/appium/getting-started/java/integrate-your-tests-legacy)). `platformName`, `appium:deviceName`, `appium:platformVersion` and `bstack:options` are in the vendor's W3C sample ([Appium 2 guide](https://www.browserstack.com/docs/app-automate/appium/references/appium-2-migration-doc)).
+- **Not confirmed.** The W3C name of the app capability (we send `appium:app`).
 
 ### AWS Device Farm
 - **Mismatch (fixed).** `CreateRemoteAccessSession` was sent without `appArn`, so the uploaded app was never installed; and `remoteDebugEnabled` is not in the documented request. The call now sends `appArn` when the upload returned an ARN. [CreateRemoteAccessSession](https://docs.aws.amazon.com/devicefarm/latest/APIReference/API_CreateRemoteAccessSession.html)
@@ -43,12 +44,19 @@ Read 2026-10-14. "Matches" means the request our code sends is the one the page 
 - **Not confirmed.** Upload, device listing and artifact calls were not compared line by line.
 
 ### Sauce Labs Real Device Cloud
-- **Upload.** Matches: `POST /v1/storage/upload`, form field `payload`; the page also lists a `name` field that our request does not send ([#436](https://github.com/AlphaWaveSystems/flutter-probe/issues/436)). Data centers `api.us-west-1.saucelabs.com` and `api.eu-central-1.saucelabs.com`. [Storage API](https://docs.saucelabs.com/dev/api/storage/)
+- **Upload (fixed).** `POST /v1/storage/upload`, form fields `payload` and `name`. The page lists both as required; an earlier version sent `payload` only ([#436](https://github.com/AlphaWaveSystems/flutter-probe/issues/436)). Data centers `api.us-west-1.saucelabs.com` and `api.eu-central-1.saucelabs.com`. [Storage API](https://docs.saucelabs.com/dev/api/storage/)
+- **App reference.** Matches: `storage:<file id>`. [App storage](https://docs.saucelabs.com/mobile-apps/app-storage/)
 - **Devices and jobs.** Matches: `GET /v1/rdc/devices`, `/v1/rdc/jobs`, `/v1/rdc/jobs/{id}`. The page also lists `PUT /v1/rdc/jobs/{id}/stop`, which we do not use (we end the Appium session instead). [RDC API](https://docs.saucelabs.com/dev/api/rdc/)
 - **Not confirmed.** The Appium endpoint and capability names.
 
 ### LambdaTest (TestMu AI)
-- The vendor has renamed itself TestMu AI. The API index names `/app/upload/realDevice`, `/v1/device` and the hub `mobile-hub.lambdatest.com/wd/hub`, which are the ones our code calls. Request and response shapes were **not** verified ([#437](https://github.com/AlphaWaveSystems/flutter-probe/issues/437)). [API documentation](https://www.lambdatest.com/support/api-doc/)
+The vendor has renamed itself TestMu AI. Its real-device reference differed from our requests in four places, which are fixed ([#437](https://github.com/AlphaWaveSystems/flutter-probe/issues/437)):
+
+- **Upload.** `POST https://manual-api.lambdatest.com/app/upload/realDevice`, form fields `appFile` and `name`, response `app_url` (`lt://...`). [Upload](https://www.testmuai.com/support/api-doc/app-automation-api-real-devices/application-appium/upload-application-to-a-real-device-server-1/)
+- **Devices.** `GET https://mobile-api.lambdatest.com/mobile-automation/api/v1/list?region=us`, fields `deviceName`, `platformName`, `platformVersion`. The region is `us`, `eu` or `ap`; set `region` under `cloud.credentials` for another one than `us`. [Device list](https://www.testmuai.com/support/docs/app-testing-apis/)
+- **Session.** Hub `https://mobile-hub.lambdatest.com/wd/hub`, with the app and the device in `lt:options`. [Appium sample](https://www.testmuai.com/support/docs/appium-python/)
+- **Video.** `GET .../mobile-automation/api/v1/sessions/{id}/video`, field `url`. The page's own example names another host than its server list; we use the one in the list. [Session video](https://www.testmuai.com/support/api-doc/app-automation-api-real-devices/session/fetch-recorded-video-of-a-test-session-id-server-2/)
+- **Stop.** We end the Appium session, as the samples' `driver.quit()` does. The reference also lists a call that stops a running session, which we do not use.
 
 ### Firebase Test Lab (deprecated)
 Google's page says: "Firebase Test Lab is deprecated and will be fully shut down on September 30, 2027." It points to the Developer Device Platform on Google Cloud. [Test Lab](https://firebase.google.com/docs/test-lab); [migration guide](https://docs.cloud.google.com/developer-device-platform/device-run/migrate)
