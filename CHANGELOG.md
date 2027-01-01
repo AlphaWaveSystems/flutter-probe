@@ -6,8 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP is held to the CLI by a test (MCP parity).** `internal/cli/mcp_parity_test.go` fails when a flag of a command an MCP tool runs is neither sent by a tool argument (a line of `internal/mcp/testdata/cli_invocations.golden`) nor named as `--flag` in the tool descriptions and schemas a client reads, unless it is listed with a reason in `mcpFlagExclusions`; when a command of the CLI is run by no tool and not listed in `mcpCommandExclusions`; and when a ProbeScript statement keyword of the grammar page is named neither in the `write_test` description nor in `website/src/content/docs/tools/mcp.md`, unless listed in `mcpKeywordExclusions`. An exclusion that is stale (no such flag, command or keyword, or the MCP now covers it) fails too. The first run found these gaps, now closed: `system_dialog` takes `app` (and `title` for every action), `perf_compare` takes `metrics`, `generate_test` takes `model`, `record` takes `keep_pauses`, the `run_tests` description names `--test-timeout`, `--fail-on-warning`, `--clear-data-before-each-test`, `--visual-threshold`, `--visual-pixel-delta`, `--perf-history`, `--no-perf-history`, `--no-video` and `--ai-triage`, the `write_test` description names `go back`, `pause`, `drag`, the permission steps, the biometric steps, `deliver signal` and `verify external browser`, the `start_tests` description names `--web-dir`, and a stale sentence that web screenshots are not available is gone. Hosted upload and cloud flags, credentials and the person's own settings stay out of the MCP, each with its reason in the test.
+
 ### Fixed
 
+- Clarified which MCP version-warning and `go install` version behaviors are unreleased, so the documentation does not attribute them to 0.36.0.
+- Studio CI runs its Go tests with the race detector; `make test-studio` builds the frontend and runs the same Go vet and race tests locally.
+
+- MCP tools that invoke a different `probe` CLI version now return a warning with the resolved CLI path; an unreadable version is also reported. The first check is cached per server; it does not refuse the call.
+- Tagged `go install` builds of `probe` and `probe-mcp` report the module version instead of `dev`; local development and replaced-module builds still report `dev`. Unknown versions no longer produce an agent mismatch warning.
+
+- Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
 - The automated review workflow reports a safe failure category when its reviewer exits unsuccessfully, without printing the reviewer output.
 
 ## [0.36.0] - 2026-12-20

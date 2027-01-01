@@ -69,6 +69,7 @@ You can run the CI checks locally, for example when hosted CI is unavailable:
 ```bash
 make ci-local        # the five checks a pull request needs
 make ci-local-all    # also the Dart agent, Studio, VS Code extension and website checks
+make test-studio     # build the frontend, then vet and race-test the Studio Go module
 ```
 
 `scripts/ci-local.sh` runs the commands of the workflow job behind each check: Build, Go unit tests, probe-convert tests, Lint and Disclosure guard. It prints one line per check, the path of the logs, and a final block with the commit, the tool versions and a last line such as `ci-local: PASS (5 of 5 required checks) at <sha>`. `--report FILE` writes that block as Markdown, ready to paste into a pull request.
@@ -136,3 +137,7 @@ that decision.
 ## Questions?
 
 If you are unsure about anything, open an issue to discuss before starting work. We are happy to help guide contributions.
+
+## Keeping the MCP up to date
+
+The MCP must stay in step with the CLI: `go test ./internal/cli -run MCP` (the parity test in `internal/cli/mcp_parity_test.go`) fails when a CLI flag, a CLI command or a ProbeScript statement keyword is not reachable through, or named in, the MCP. Fix it by adding a tool argument or a line in the tool description (then run `UPDATE_MCP_DOCS=1 go test ./internal/mcp -run TestGeneratedToolTablesUpToDate` and refresh `internal/mcp/testdata/cli_invocations.golden`), or by listing the item with a one-line reason in the test's exclusion tables.
