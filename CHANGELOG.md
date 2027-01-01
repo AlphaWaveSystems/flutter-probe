@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A recipe declared with capital letters is found by a call (#892).** `recipe "Sign In"` could never be called: the parser writes a call in lower case and the name was compared as written, so `Sign In "x"` and `sign in "x"` were both an unknown step. The name is now compared in lower case when no name matches as written, and the `probe lint` warning about capital letters is gone. When several names match a call, the same one is taken on every run.
+- The Data-driven page said not to pass a column to a recipe as an argument. Since 0.36.0 the arguments are read when the call starts, so `sign in as "<email>" with "<password>"` gives the recipe the row's values; the page says so and a test holds it (#886).
 - Clarified which MCP version-warning and `go install` version behaviors are unreleased, so the documentation does not attribute them to 0.36.0.
 - Studio CI runs its Go tests with the race detector; `make test-studio` builds the frontend and runs the same Go vet and race tests locally.
 
