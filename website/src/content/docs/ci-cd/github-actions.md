@@ -140,6 +140,8 @@ jobs:
 
 Keep every command of the emulator step on one line. The action runs each line of `script:` as its own command and gives a trailing backslash no meaning (read from the action's `script-parser.ts`, 2026-12-04), so a command split over lines with `\` runs as two broken commands. The action waits for the emulator to boot before it runs the script. Change `com.example.yourapp` to your app id.
 
+A hosted runner can be slow to start the app. If a run stops with "gave up after 30s", allow the first connection more time: add `--dial-timeout 90s` to `probe test`, or set `agent.dial_timeout` in `probe.yaml` ([a slow first connection](/advanced/configuration/#a-slow-first-connection)).
+
 ## JUnit Integration
 
 Produce JUnit XML for GitHub's test summary UI:
