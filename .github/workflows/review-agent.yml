@@ -243,13 +243,17 @@ jobs:
               # Recognize broad classes only and emit fixed strings, never the matching text.
               if [ "$code" -eq 124 ]; then
                 echo "::error::The reviewer timed out; check provider availability."
-              elif grep -Eiq 'not logged in|invalid.{0,30}(api key|credential|token)|authentication.{0,30}(failed|error)|oauth.{0,30}(expired|invalid)|unauthorized|http[ /_-]*401' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+              elif grep -Eiq 'auth|oauth|log.?in|credential|unauthorized|http[ /_-]*401' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
                 echo "::error::The reviewer reported a possible authentication failure; check the configured provider credential."
-              elif grep -Eiq 'rate.limit|too many requests|http[ /_-]*429|usage limit' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+              elif grep -Eiq 'rate.limit|too many requests|http[ /_-]*429|usage limit|quota|credit|billing' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
                 echo "::error::The reviewer reported a possible rate or usage limit; check the provider account."
+              elif grep -Eiq 'forbidden|http[ /_-]*403|permission denied|not available' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible access or availability problem; check provider access and service status."
               else
                 echo "::error::The reviewer exited with status $code; its output is withheld because it may contain sensitive data. Check the provider service and configuration."
               fi
+              [ ! -s "$RUNNER_TEMP/review.md" ] || echo "::notice::The reviewer wrote to stdout; its contents are withheld."
+              [ ! -s "$RUNNER_TEMP/review.stderr" ] || echo "::notice::The reviewer wrote to stderr; its contents are withheld."
               exit "$code"
             fi
           fi

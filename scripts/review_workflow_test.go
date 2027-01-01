@@ -181,6 +181,7 @@ func TestReviewerFailureDiagnosticsDoNotExposeOutput(t *testing.T) {
 	cases := []struct{ name, output, code, want string }{
 		{"authentication", "Authentication failed secret-fixture", "1", "possible authentication failure"},
 		{"rate limit", "rate limit secret-fixture", "1", "possible rate or usage limit"},
+		{"access", "HTTP 403 secret-fixture", "1", "possible access or availability problem"},
 		{"unknown", "secret-fixture arbitrary error", "7", "exited with status 7"},
 		{"timeout", "secret-fixture", "124", "timed out"},
 	}
