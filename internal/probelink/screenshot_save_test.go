@@ -312,3 +312,34 @@ func TestScreenshotWithoutDataRefusesALinkInsideTheSimulator(t *testing.T) {
 		t.Errorf("a link was accepted as %q", got)
 	}
 }
+
+// #1149: the folder of the pictures can be set (--test-output-dir), and an empty value puts the default back.
+func TestScreenshotDirIsSettableAndDefaultsToReports(t *testing.T) {
+	t.Cleanup(func() { SetScreenshotDir("") })
+	SetScreenshotDir("")
+	if got, want := ScreenshotDir(), filepath.Join("reports", "screenshots"); got != want {
+		t.Fatalf("default folder = %q, want %q", got, want)
+	}
+	dir := filepath.Join(t.TempDir(), "out", "screenshots")
+	SetScreenshotDir(dir)
+	path, err := SaveScreenshotBytes("a.png", []byte("png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := filepath.EvalSymlinks(filepath.Dir(path)); got != mustEval(t, dir) {
+		t.Errorf("saved in %s, want %s", got, mustEval(t, dir))
+	}
+	SetScreenshotDir("")
+	if ScreenshotDir() != filepath.Join("reports", "screenshots") {
+		t.Errorf("an empty folder must put the default back, got %q", ScreenshotDir())
+	}
+}
+
+func mustEval(t *testing.T, p string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}

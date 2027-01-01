@@ -142,7 +142,7 @@ make build        # → bin/probe
 make install      # → $GOPATH/bin/probe (optional)
 ```
 
-**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from the next release on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
+**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from 0.36.0 on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
 
 ### Physical iOS Devices
 
@@ -340,7 +340,7 @@ type native "wifi" into "Search settings"
 
 ### WebView content (Android and iOS)
 
-Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet), run so far on a simulator only):
+Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer), run so far on a simulator only):
 
 ```
 tap "Contact support" in webview
@@ -569,7 +569,7 @@ These add the newest versions pub.dev has. Written by hand in `pubspec.yaml`, th
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.35.0
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.36.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.35.0
@@ -654,11 +654,12 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `--format terminal\|json\|junit` | `terminal` | Output format |
 | `-o <path>` | — | Output file for JSON/JUnit results |
 | `--video` | off | Record video during run |
+| `--smooth` | off | A run you can watch: visible tap press, text typed a few characters at a time, animated scrolls (also `defaults.smooth`) |
 | `--record` | off | Write a step-by-step recording of each test attempt under `reports_folder/recordings` (steps, screenshots, widget trees, the app's Dart HTTP calls with credentials redacted, and an offline viewer). Local only; never uploaded |
 | `-v` | off | Verbose step output — prints `→ step` before each step runs, overwrites with `✓/✗ step (Xs)` on completion; slow steps (>5s) also emit `⏱` progress ticks and a `⚠` warning at 80% of the timeout |
 | `-y` | off | Auto-confirm destructive operations |
 | `--include-tags <tags>` | — | Run only tests with one of these tags (comma-separated = OR, repeatable; case and a leading `@` ignored). `--tag` / `-t` is the same flag. `defaults.include_tags` in `probe.yaml` sets a default |
-| `--test-output-dir <dir>` | `reports` | Folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides `reports_folder`. `tests.include` globs, `tests.execution_order` and `tests.continue_on_failure` in probe.yaml choose and order the files |
+| `--test-output-dir <dir>` | `reports` | Folder for the run's artifacts (screenshots, videos, recordings, crash evidence); overrides `reports_folder`. The pictures (`take screenshot`, the picture of a failed test, a redacted copy) are saved in `<dir>/screenshots` (without the flag: `reports/screenshots`); a phone run also copies them there, and without the flag into `reports_folder/screenshots` (or next to `-o`). `tests.include` globs, `tests.execution_order` and `tests.continue_on_failure` in probe.yaml choose and order the files |
 | `--exclude-tags <tags>` | — | Skip tests with any of these tags (comma-separated, repeatable), applied after the include tags. `defaults.exclude_tags` sets a default |
 | `--name <pattern>` | — | Run only tests matching name |
 | `--adb <path>` | PATH | Custom ADB binary |
@@ -977,7 +978,7 @@ Pin to a specific version for reproducible builds:
 ```yaml
 - name: Install FlutterProbe
   run: |
-    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-linux-amd64
+    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.36.0/probe-linux-amd64
     chmod +x probe && sudo mv probe /usr/local/bin/
 ```
 

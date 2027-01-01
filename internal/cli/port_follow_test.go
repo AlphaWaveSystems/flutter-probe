@@ -36,6 +36,8 @@ type fakeAndroidOptions struct {
 	// serveAgent answers the handshake and every other call like an agent would, reporting agentAppID (empty: no app_id), instead of dropping the connection.
 	serveAgent bool
 	agentAppID string
+	// onRequest sees every request the serving agent gets.
+	onRequest func(probelink.Request)
 }
 
 func runTestWithFakeAndroid(t *testing.T, o fakeAndroidOptions) (*followRig, error) {
@@ -64,6 +66,9 @@ func runTestWithFakeAndroid(t *testing.T, o fakeAndroidOptions) (*followRig, err
 				var req probelink.Request
 				if json.Unmarshal(data, &req) != nil {
 					return
+				}
+				if o.onRequest != nil {
+					o.onRequest(req)
 				}
 				body := map[string]any{"ok": true}
 				if req.Method == probelink.MethodPing {

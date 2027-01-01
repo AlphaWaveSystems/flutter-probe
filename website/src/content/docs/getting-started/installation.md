@@ -120,7 +120,7 @@ This adds the newest version published on [pub.dev](https://pub.dev/packages/flu
 
 ```yaml
 dev_dependencies:
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.36.0
 ```
 
 The agent is versioned separately from the CLI, so the newest agent on pub.dev can be one release behind the newest CLI. See [Compatibility](/advanced/compatibility/) for what a CLI and an agent of different versions can do together.
@@ -196,7 +196,7 @@ probe test tests/ --host <device-ip> --token <probe-token> -v
 | Requirement | When needed |
 |---|---|
 | Dart 3.3+ / Flutter 3.19+ | Always (for the agent) |
-| macOS 13 (Ventura) or later | The macOS binaries (`probe`, `probe-mcp`, Studio) from the next release on; macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12 |
+| macOS 13 (Ventura) or later | The macOS binaries (`probe`, `probe-mcp`, Studio) from 0.36.0 on; macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12 |
 | Android SDK + ADB | Android emulator/device testing |
 | Xcode + `xcrun simctl` | iOS simulator testing |
 | `libimobiledevice` (`brew install libimobiledevice`) | Physical iOS device testing via USB |

@@ -7,14 +7,14 @@ import (
 )
 
 // probe test copies artifacts only from the folders the run writes to: it passes the video folder, the probelink client's screenshot folder
-// and the compare screenshot diff folder to PullArtifacts, and never the folder of the -o file.
+// (./reports/screenshots, or the screenshots folder of --test-output-dir) and the compare screenshot diff folder to PullArtifacts, and never the folder of the -o file.
 func TestProbeTestPassesTheClientScreenshotFolderToPullArtifacts(t *testing.T) {
 	src, err := os.ReadFile("test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`clientShots, _ := filepath.Abs(filepath.Join("reports", "screenshots"))`,
+		`clientShots, _ := filepath.Abs(probelink.ScreenshotDir())`,
 		`visualDiffs, _ := filepath.Abs(filepath.Join("reports", "visual-diff"))`,
 		"runner.PullArtifacts(ctx, results, devCtx, screenshotDir, videoDir, clientShots, visualDiffs)",
 	} {

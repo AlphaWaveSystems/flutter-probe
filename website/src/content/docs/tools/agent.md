@@ -26,7 +26,7 @@ This adds the newest version pub.dev has. Written by hand in `pubspec.yaml`, the
 ```yaml
 # pubspec.yaml
 dependencies:
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.36.0
 ```
 
 ```dart
@@ -73,9 +73,9 @@ All are `--dart-define=NAME=value` at build time.
 
 Because `ProbeAgent.start` is guarded by a compile-time constant, builds without the define tree-shake the agent out.
 
-### Flutter web pages (not released yet)
+### Flutter web pages (0.36.0 and newer)
 
-In a Flutter web page `ProbeAgent.start()` does not listen: the page connects *out* to a WebSocket the CLI opens on loopback. The agent starts only with `PROBE_AGENT=true` in a debug or profile build (profile is the mode web test builds use); a release build never starts it, and `allowReleaseBuild: true` does not change that on the web. The target and the token arrive in the page address's fragment (`#probe_ws=ws://127.0.0.1:<port>/<path>&probe_token=<token>`); the agent reads it, removes it from the address bar (also when it then refuses) and connects. A build without the define, and a release build without `allowReleaseBuild`, run no server or token code (start() only prints the refusal line for the release build) and leave the address alone; the CLI serves only non-release builds it made with the define, so no token reaches them. Only the literal addresses `127.0.0.1` and `[::1]` are accepted, so a link cannot point the page at another host; a bad target or a missing token gives one console line and no connection, and there is no reconnect. `probe.screenshot` is not available in a page (the CLI takes the browser's own screenshot). The CLI cannot start a web run yet, and the package is not tagged for the web on pub.dev, so this is not a supported way to test today.
+In a Flutter web page `ProbeAgent.start()` does not listen: the page connects *out* to a WebSocket the CLI opens on loopback. The agent starts only with `PROBE_AGENT=true` in a debug or profile build (profile is the mode web test builds use); a release build never starts it, and `allowReleaseBuild: true` does not change that on the web. The target and the token arrive in the page address's fragment (`#probe_ws=ws://127.0.0.1:<port>/<path>&probe_token=<token>`); the agent reads it, removes it from the address bar (also when it then refuses) and connects. A build without the define, and a release build without `allowReleaseBuild`, run no server or token code (start() only prints the refusal line for the release build) and leave the address alone; the CLI serves only non-release builds it made with the define, so no token reaches them. Only the literal addresses `127.0.0.1` and `[::1]` are accepted, so a link cannot point the page at another host; a bad target or a missing token gives one console line and no connection, and there is no reconnect. `probe.screenshot` is not available in a page (the CLI takes the browser's own screenshot). Use `probe test --web-dir <folder>` to run a profile web build in headless Chrome.
 
 ## Connecting: ports and tokens
 

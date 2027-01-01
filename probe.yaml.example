@@ -11,6 +11,7 @@ defaults:
   timeout: 30s
   screenshots: on_failure        # true | false | on_failure
   video: false
+  smooth: false                  # true: a visible tap press, text typed a few characters at a time, animated scrolls (slower; --smooth for one run)
   retry_failed_tests: 0
 
 agent:
