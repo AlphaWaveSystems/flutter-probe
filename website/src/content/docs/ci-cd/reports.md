@@ -13,6 +13,17 @@ probe test tests/
 
 Prints colored pass/fail output to stdout.
 
+## Secrets in reports
+
+Reports and the console are your own output, and they can end up in a CI log or a build artifact. Two different protections exist:
+
+| Output | Values read from `${NAME}` | Everything else that looks like a credential, and absolute paths |
+|---|---|---|
+| Console, JUnit, JSON, HTML (local) | Masked | **Not scrubbed** |
+| The payload of `--upload-report` | Masked | Scrubbed, as a safety net ([what is not sent](/tools/probe-cloud-preview/#what-is-not-sent)) |
+
+So a token that the app shows in an error message, or one written into a test name, stays readable in a local report. Keep secrets out of test names and error messages, and pass them as `${NAME}` ([environment variables](/probescript/data-driven/)).
+
 ## JUnit XML
 
 Standard format supported by GitHub Actions, Jenkins, CircleCI, and other CI systems:
@@ -24,8 +35,6 @@ probe test tests/ --format junit -o reports/results.xml
 Use with `dorny/test-reporter` or similar actions to display results in pull request summaries.
 
 If the CLI cannot reach a local agent at startup (for example the port is closed), the file is still written: one `<error>` testcase per planned test file carries the connect error message. The exit code is unchanged.
-
-The JUnit file you write with `-o` is your own output and is not scrubbed. Only the payload that `--upload-report` sends to the hosted service is scrubbed.
 
 ### One suite for the run (`--test-suite-name`)
 
