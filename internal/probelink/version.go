@@ -208,7 +208,9 @@ func checkSeeSelected(h *HandshakeResult) error {
 }
 
 // seeNeedsSelectedCapability reports whether a state check of a see step is one that needs CapabilitySeeSelected.
-func seeNeedsSelectedCapability(check string) bool { return check == "selected" || check == "appearance" }
+func seeNeedsSelectedCapability(check string) bool {
+	return check == "selected" || check == "appearance"
+}
 
 // checkPressKey returns the refusal for a `press <key>` step when the agent's handshake does not report CapabilityPressKey,
 // and nil when it does.
@@ -279,13 +281,31 @@ func coreVersion(v string) string {
 // side's version is unknown (empty/unparsable — nothing to compare against).
 // It performs no I/O; callers decide whether/how to print the result.
 func VersionMismatchWarning(clientVersion, agentVersion string) string {
-	if clientVersion == "" || agentVersion == "" || coreVersion(clientVersion) == coreVersion(agentVersion) {
+	if !knownCoreVersion(clientVersion) || !knownCoreVersion(agentVersion) || coreVersion(clientVersion) == coreVersion(agentVersion) {
 		return ""
 	}
 	return fmt.Sprintf(
 		"version mismatch: CLI v%s <-> agent v%s — this combination is untested; "+
 			"if you hit unexplained connection or behaviour issues, try matching versions first",
 		clientVersion, agentVersion)
+}
+
+func knownCoreVersion(v string) bool {
+	parts := strings.Split(coreVersion(v), ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if part == "" {
+			return false
+		}
+		for _, r := range part {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // MajorVersionIncompatible reports whether clientVersion and agentVersion have

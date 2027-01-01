@@ -51,7 +51,7 @@ go install github.com/alphawavesystems/flutter-probe/cmd/probe@latest
 go install github.com/alphawavesystems/flutter-probe/cmd/probe-mcp@latest   # optional
 ```
 
-This is a good option for CI environments that already have Go set up.
+This is a good option for CI environments that already have Go set up. A tagged `go install` build reports its module version. A local or replaced-module build without an injected version reports `dev`, which cannot satisfy a `probe_version` pin.
 
 Verify:
 
