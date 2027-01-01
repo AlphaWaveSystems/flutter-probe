@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- MCP tools that invoke a different `probe` CLI version now return a warning with the resolved CLI path; an unreadable version is also reported. The first check is cached per server; it does not refuse the call.
+
+### Fixed
+
 - Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
 
 ## [0.36.0] - 2026-12-20

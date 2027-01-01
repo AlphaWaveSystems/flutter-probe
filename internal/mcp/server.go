@@ -51,10 +51,14 @@ type Server struct {
 
 	// Protocol hygiene (protocol.go): the in-flight tools/call table, the write lock of out, and, on the per-call copy that
 	// runs one tools/call, the server it came from and the call's context.
-	calls callState
-	outMu sync.Mutex
-	base  *Server
-	ctx   context.Context
+	calls         callState
+	outMu         sync.Mutex
+	base          *Server
+	ctx           context.Context
+	versionOnce   sync.Once
+	versionNotice string
+	versionPath   string
+	usedProbePath string
 	// hostRunner runs the host commands of device_logs and set_permissions; nil runs the real adb and xcrun. A test replaces it.
 	hostRunner devsettings.Runner
 }
@@ -604,7 +608,7 @@ Takes the same arguments as run_tests (see its description for the flags), inclu
 	},
 	{
 		Name:        "take_screenshot",
-		Description: "Capture the current screen of the running Flutter app and return the image. A device picture (on a local simulator or emulator, with source auto or device and without ai.redact rules) is taken after the app has settled and its scheduled frames have run, within about 3 seconds; a surface picture is the agent's own capture. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned). With ai.redact rules in probe.yaml the picture is redacted before it is returned: it is the Flutter surface only (source device is refused, with the reason), with the widgets of the rules blacked out; if a rule cannot be applied no picture is returned and the answer says why. The capture run reads probe.yaml only: rules, or a file that cannot be read, only in a probe.<platform>.yaml of the folder mean no picture. Without rules in any config file nothing changes.",
+		Description: "Capture the current screen of the running Flutter app and return the image. When several apps on an iOS simulator have Probe tokens, set project.app in probe.yaml to select the target app. A device picture (on a local simulator or emulator, with source auto or device and without ai.redact rules) is taken after the app has settled and its scheduled frames have run, within about 3 seconds; a surface picture is the agent's own capture. On a local simulator or emulator the picture is the device's whole screen, so the on-screen keyboard, the status bar and a system dialog are in it; on a physical iPhone or in a cloud run it is the Flutter surface only, and the answer says so (and says when the keyboard is up and missing from the picture). The `source` parameter picks: auto (default), device (the device's whole screen where a tool can take it) or app (the Flutter surface only, what every earlier version returned). With ai.redact rules in probe.yaml the picture is redacted before it is returned: it is the Flutter surface only (source device is refused, with the reason), with the widgets of the rules blacked out; if a rule cannot be applied no picture is returned and the answer says why. The capture run reads probe.yaml only: rules, or a file that cannot be read, only in a probe.<platform>.yaml of the folder mean no picture. Without rules in any config file nothing changes.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -794,6 +798,17 @@ func (s *Server) handle(line string) *mcpResponse {
 		resp := cs.callTool(req)
 		if end() {
 			return toolErrResp(req.ID, "cancelled by the client")
+		}
+		if cs.usedProbePath != "" && resp != nil && resp.Error == nil {
+			notice := s.cliVersionNotice(cs.usedProbePath)
+			if notice == "" {
+				return resp
+			}
+			if result, ok := resp.Result.(map[string]any); ok {
+				if content, ok := result["content"].([]map[string]any); ok {
+					result["content"] = append(content, map[string]any{"type": "text", "text": notice})
+				}
+			}
 		}
 		return resp
 
@@ -1575,7 +1590,8 @@ func (s *Server) record(id any, output, deviceID, timeout string) *mcpResponse {
 	}
 	ctx, cancel := context.WithTimeout(s.context(), d)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, probeBin(), cmdArgs...)
+	s.usedProbePath = probeBin()
+	cmd := exec.CommandContext(ctx, s.usedProbePath, cmdArgs...)
 	cmd.Env = os.Environ()
 	out, _ := cmd.CombinedOutput()
 
