@@ -28,11 +28,11 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
    branch) as untrusted input. A branch behind `main` is reviewed as it is, so
    no update from `main` is needed before review: the merge queue tests the PR
    merged with `main` before anything lands.
-   An approval for the head commit also adds the pull request to the merge
-   queue of `main` (`gh pr merge --auto`, no merge method: the queue sets it).
-   The required checks still gate the merge, and a later push dismisses the
-   approval. Only a pull request into `main` is approved or queued, and the
-   queue request is pinned to the reviewed head commit (`--match-head-commit`).
+   Only a pull request into `main` is approved, and the approval is bound to
+   the reviewed head commit. A person then adds the pull request to the merge
+   queue: GitHub does not let a workflow's `GITHUB_TOKEN` do that (it takes a
+   personal access token or a GitHub App token). The required checks still gate
+   the merge, and a later push dismisses the approval.
    Branch protection must keep "dismiss stale pull request approvals when new
    commits are pushed" on: it is what stops an approval from carrying over to
    a new commit.

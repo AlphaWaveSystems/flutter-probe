@@ -28,8 +28,9 @@ name: Review agent
 #    approval is bound to the reviewed head commit (`commit_id`), so a later push
 #    cannot inherit it. A branch behind its base is reviewed as it is (the diff
 #    from the merge base); the merge queue tests it merged with the base.
-#  - An approval also adds the pull request to the merge queue (`gh pr merge
-#    --auto`): the bot's approval does not trigger other workflows.
+#  - An approval does not queue the pull request: a person adds it to the merge
+#    queue. GitHub does not let GITHUB_TOKEN add a pull request to a merge queue
+#    (it takes a personal access token or a GitHub App token).
 #  - The token holds `pull-requests: write` and read-only contents, nothing else.
 #
 # Branch protection must list this check as required and allow the
@@ -265,14 +266,14 @@ jobs:
         if: steps.creds.outputs.skip != 'true'
         run: |
           # Between the review and now the PR may have moved: bind to the reviewed commit and to its
-          # base. Only a pull request into the protected branch (main) is approved or queued.
+          # base. Only a pull request into the protected branch (main) is approved.
           read -r current_head current_base < <(gh api "repos/${REPO}/pulls/${PR}" --jq '[.head.sha, .base.ref] | @tsv')
           if [ "$current_head" != "$HEAD_SHA" ]; then
             echo "::error::The PR head moved during the review (${current_head} != ${HEAD_SHA}); the new commit gets its own review."
             exit 1
           fi
           if [ "$current_base" != "$BASE_REF" ] || [ "$BASE_REF" != "main" ]; then
-            echo "::error::The PR targets '${current_base}' (reviewed against '${BASE_REF}'); only a pull request into main is approved and queued. A human must review it."
+            echo "::error::The PR targets '${current_base}' (reviewed against '${BASE_REF}'); only a pull request into main is approved. A human must review it."
             exit 1
           fi
           if [ "$PROVIDER" = "local" ]; then
@@ -286,16 +287,3 @@ jobs:
           gh api -X POST "repos/${REPO}/pulls/${PR}/reviews" \
             -f commit_id="$HEAD_SHA" -f event="$event" -F body=@"$RUNNER_TEMP/review.md" >/dev/null
           if [ "$event" != "APPROVE" ]; then exit 1; fi
-          # An approval by this bot does not start other workflows (GitHub does not trigger workflows
-          # from events made with GITHUB_TOKEN), so the approval itself adds the pull request to the
-          # merge queue. No merge method: the queue sets it. The required checks still gate the merge,
-          # and a later push dismisses this approval.
-          # Last check before the queue: the PR must still be the reviewed commit, and still target main.
-          read -r queue_head queue_base < <(gh api "repos/${REPO}/pulls/${PR}" --jq '[.head.sha, .base.ref] | @tsv')
-          if [ "$queue_head" != "$HEAD_SHA" ] || [ "$queue_base" != "main" ]; then
-            echo "::error::PR #${PR} changed after the approval (head ${queue_head}, base ${queue_base}); it is not queued."
-            exit 1
-          fi
-          if ! gh pr merge --auto "$PR" --repo "$REPO" --match-head-commit "$HEAD_SHA"; then
-            echo "::warning::PR #${PR}: approved, but it could not be added to the merge queue (it may already be queued)"
-          fi
