@@ -168,4 +168,79 @@ void main() {
     expect(await _see('wrap', 'checked'), contains('is not checked'));
     expect(await _see('wrap', 'checked', negated: true), isNull);
   });
+
+  testWidgets(
+      'a text deeper than 40 ancestors in a disabled control is disabled',
+      (tester) async {
+    Widget deep(Widget child) {
+      for (var i = 0; i < 60; i++) {
+        child = Padding(padding: EdgeInsets.zero, child: child);
+      }
+      return child;
+    }
+
+    final builds = <String, _Build>{
+      'a ListTile in a PopupMenuButton': (on) => PopupMenuButton<int>(
+          enabled: on,
+          itemBuilder: (_) =>
+              const [PopupMenuItem(value: 1, child: Text('One'))],
+          child: const ListTile(title: _label)),
+      '60 levels in an ElevatedButton': (on) =>
+          ElevatedButton(onPressed: on ? () {} : null, child: deep(_label)),
+    };
+    for (final entry in builds.entries) {
+      await _show(tester, entry.value(false));
+      expect(await _see('label', 'enabled'), contains('is disabled'),
+          reason: entry.key);
+      expect(await _see('label', 'disabled'), isNull, reason: entry.key);
+      await _show(tester, entry.value(true));
+      expect(await _see('label', 'enabled'), isNull, reason: entry.key);
+    }
+  });
+
+  testWidgets(
+      'is checked on a wrapper around a group of radios of which one is checked refuses',
+      (tester) async {
+    await _show(
+        tester,
+        Column(children: [
+          for (final v in [1, 2])
+            Radio<int>(value: v, groupValue: 1, onChanged: (_) {})
+        ]));
+    for (final negated in [false, true]) {
+      expect(await _see('wrap', 'checked', negated: negated),
+          contains('holds 2 controls that disagree'));
+    }
+  });
+
+  testWidgets(
+      'is checked on a wrapper that also holds a radio whose group cannot be read refuses, in either order',
+      (tester) async {
+    for (final radio in <Widget>[
+      Radio<int>(value: 1, groupValue: null, onChanged: (_) {}),
+      RadioListTile<int>(
+          value: 1,
+          groupValue: null,
+          title: const Text('One'),
+          onChanged: (_) {}),
+    ]) {
+      final box = Checkbox(value: true, onChanged: (_) {});
+      for (final children in [
+        [radio, box],
+        [box, radio],
+      ]) {
+        await _show(tester, Column(children: children));
+        for (final negated in [false, true]) {
+          final message = await _see('wrap', 'checked', negated: negated);
+          expect(message, contains('cannot be evaluated'),
+              reason: '${children.first.runtimeType} negated=$negated');
+          expect(message, contains('whose group the agent cannot read'));
+        }
+      }
+      await _show(tester, radio);
+      expect(await _see('wrap', 'checked'),
+          contains('not a checkable control'),
+          reason: 'only the radio: the answer it has on its own');
+    }
+  });
 }

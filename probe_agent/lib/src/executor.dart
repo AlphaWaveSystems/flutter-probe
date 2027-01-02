@@ -2509,7 +2509,8 @@ class ProbeExecutor {
   /// control that encloses it (the Text label of a tile). null = not checkable.
   ///
   /// What it holds follows the rule of [_isDisabled] (issue #865): the first checkable on each branch counts. When they agree, that is the
-  /// answer; when they disagree (a checked and an unchecked box in a `Row`), the step refuses rather than pick by tree order.
+  /// answer; when they disagree (a checked and an unchecked box in a `Row`), the step refuses rather than pick by tree order. It refuses too when one
+  /// of them cannot be read: a lookalike of another library (null here, [_refuseUnreadControl] gives the error), or a radio whose group is not found.
   bool? _checkedState(Element e) {
     bool? own(Element el) {
       final w = el.widget;
@@ -2527,17 +2528,33 @@ class ProbeExecutor {
 
     final self = own(e);
     if (self != null) return self;
+    if (_isLookalike(e.widget, _checkedReadNames)) return null;
     final held = <({String name, bool checked})>[];
+    var lookalikeHeld = false;
+    String? unread;
     void visit(Element c) {
+      final w = c.widget;
       final v = own(c);
       if (v != null) {
-        held.add((name: _typeName(c.widget), checked: v));
+        held.add((name: _typeName(w), checked: v));
         return;
       }
+      if (_isLookalike(w, _checkedReadNames)) {
+        lookalikeHeld = true;
+        return;
+      }
+      final before = held.length;
       c.visitChildren(visit);
+      if (held.length == before && (w is Radio || w is RadioListTile || w is CupertinoRadio)) unread ??= _typeName(w);
     }
     e.visitChildren(visit);
+    if (lookalikeHeld) return null;
     if (held.isNotEmpty) {
+      if (unread != null) {
+        throw ProbeError(ProbeError.assertFailed,
+            '"is checked" cannot be evaluated: the target also holds a $unread whose group the agent cannot read, so its state is not one '
+            'answer; put the id on the control to check');
+      }
       final first = held.first.checked;
       if (held.every((h) => h.checked == first)) return first;
       final names = held.map((h) => '${h.name} (${h.checked ? 'checked' : 'not checked'})').join(', ');
@@ -2546,14 +2563,9 @@ class ProbeExecutor {
           'state is not one answer; put the id on the control to check');
     }
     bool? above;
-    var depth = 0;
     e.visitAncestorElements((a) {
-      final v = own(a);
-      if (v != null) {
-        above = v;
-        return false;
-      }
-      return ++depth < 40;
+      above = own(a);
+      return above == null && !_isLookalike(a.widget, _checkedReadNames);
     });
     return above;
   }
@@ -2590,7 +2602,7 @@ class ProbeExecutor {
     if (below != null) return below;
 
     // What holds it. A navigation destination sits deep inside the Semantics that says it is selected (40 levels is not enough for a Material 3
-    // NavigationBar), so the climb is longer than the checked reader's. A Tab does not sit inside it: the framework puts the selected Semantics next
+    // NavigationBar), so the climb is longer than that. A Tab does not sit inside it: the framework puts the selected Semantics next
     // to the tab, in the same wrapper. So the first sixteen ancestors are also searched below, and used only when the Semantics they hold is the one.
     bool? above;
     var depth = 0;
@@ -2673,7 +2685,8 @@ class ProbeExecutor {
   /// control (a button, a text field, a switch, a slider, a chip: see [_controlDisabled]) decides — a
   /// grey `ElevatedButton(onPressed: null, child: Text("Submit"))` is disabled.
   ///
-  /// The order is the checked reader's: the target, then what it holds, then what holds it (up to 40).
+  /// The order is the checked reader's: the target, then what it holds, then what holds it, however far up: a limit of 40 ancestors
+  /// answered "enabled" for a text deeper than that in a disabled control (a `ListTile` in a `PopupMenuButton`).
   ///  - What it holds (issue #860): an id on a wrapper (`SizedBox(key: ...)`, `KeyedSubtree`, `Semantics(identifier: ...)`) around a
   ///    disabled button used to read as enabled. The first control on each branch counts. When the controls held agree (all enabled, or all
   ///    disabled), that is the answer; when they disagree (an enabled and a disabled button in a `Row`), there is no one answer, so the
@@ -2713,7 +2726,6 @@ class ProbeExecutor {
 
     bool? found;
     var unread = false;
-    var depth = 0;
     e.visitAncestorElements((a) {
       final d = _controlDisabledAt(a);
       if (d != null) {
@@ -2724,7 +2736,7 @@ class ProbeExecutor {
         unread = true;
         return false;
       }
-      return ++depth < 40;
+      return true;
     });
     if (found != null) return found;
     if (unread) return null;
@@ -2795,6 +2807,7 @@ class ProbeExecutor {
     'FilterChip': (w) => w is FilterChip,
     'ChoiceChip': (w) => w is ChoiceChip,
     'CupertinoSwitch': (w) => w is CupertinoSwitch,
+    'CupertinoCheckbox': (w) => w is CupertinoCheckbox,
     'CupertinoRadio': (w) => w is CupertinoRadio,
   };
 
@@ -2804,10 +2817,10 @@ class ProbeExecutor {
     return isFramework != null && !isFramework(w);
   }
 
-  /// Throws when [e], or one of its ancestors within 40, is a lookalike of a control in [names] (its name, not its class): the
+  /// Throws when [e], or one of its ancestors, is a lookalike of a control in [names] (its name, not its class): the
   /// state check refuses instead of guessing (a negated check too: "cannot tell" is not "not in that state").
   void _refuseUnreadControl(Element e, Map<String, bool Function(Widget)> names, String check) {
-    // The same places the readers look: the target, then what it holds, then what holds it (up to 40).
+    // The same places the readers look: the target, then what it holds, then what holds it.
     String? where;
     String? name = _isLookalike(e.widget, names) ? _typeName(e.widget) : null;
     if (name != null) where = 'is';
@@ -2816,13 +2829,12 @@ class ProbeExecutor {
       if (name != null) where = 'holds';
     }
     if (name == null) {
-      var depth = 0;
       e.visitAncestorElements((a) {
         if (_isLookalike(a.widget, names)) {
           name = _typeName(a.widget);
           return false;
         }
-        return ++depth < 40;
+        return true;
       });
       if (name != null) where = 'is inside';
     }
