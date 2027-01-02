@@ -93,3 +93,31 @@ func TestLintUsesTheParameterCountOfTheRecipe(t *testing.T) {
 		t.Errorf("recipe \"the\" with no parameters: want one warning, got %v", got)
 	}
 }
+
+// Two recipes whose names differ only in capital letters answer to the same call, so one of them is never called. The file that holds that one gets a
+// warning on its line, also when the other comes from a `use` file; the one that is called gets none.
+func TestLintWarnsARecipeHiddenByAnotherOne(t *testing.T) {
+	const shared = "recipe \"sign in\"\n  tap \"A\"\n"
+	hidden := "recipe \"Sign In\" is never called"
+	got := lintFiles(t, map[string]string{
+		"shared.probe": shared,
+		"flows.probe":  "use \"shared.probe\"\n\nrecipe \"Sign In\"\n  tap \"B\"\n\ntest \"t\"\n  Sign In\n",
+	}, "flows.probe")
+	requireFinding(t, got, 3, true, hidden)
+	if len(got) != 1 {
+		t.Errorf("want the one warning, got %+v", got)
+	}
+
+	requireFinding(t, lintSource(t, shared+"\nrecipe \"Sign In\"\n  tap \"B\"\n"), 4, true, hidden)
+
+	for name, src := range map[string]string{
+		"one name with capitals":    "recipe \"Sign In\"\n  tap \"B\"\n\ntest \"t\"\n  sign in\n",
+		"two different names":       "recipe \"Sign In\"\n  tap \"B\"\n\nrecipe \"Sign Out\"\n  tap \"C\"\n",
+		"the same name twice":       shared + "\n" + shared,
+		"the recipe that is called": shared,
+	} {
+		if got := lintSource(t, src); len(got) != 0 {
+			t.Errorf("%s: unexpected findings %+v", name, got)
+		}
+	}
+}

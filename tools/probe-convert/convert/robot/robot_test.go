@@ -166,7 +166,7 @@ XPath Fallback
 	assertContains(t, result.ProbeCode, "LinearLayout")
 }
 
-// The lexer writes every call in lower case, and probe matches a call only to a recipe with exactly that name. So the
+// The lexer writes every call in lower case, and FlutterProbe 0.36.0 and older match a call only to a recipe with exactly that name. So the
 // converter writes recipes in lower case too, and the calls in the converted checkout example name them that way.
 func TestConvert_RecipesAndCallsAgreeInCase(t *testing.T) {
 	src, err := os.ReadFile("../../examples/robot/checkout.robot")
