@@ -15,7 +15,7 @@ func recipeNameWarnings(t *testing.T, src string) []LintFinding {
 	}
 	var got []LintFinding
 	for _, w := range lintProgram(prog) {
-		if strings.HasPrefix(w.Message, "recipe ") && (strings.Contains(w.Message, "is a ProbeScript keyword") || strings.Contains(w.Message, "drops a leading") || strings.Contains(w.Message, "capital letters")) {
+		if strings.HasPrefix(w.Message, "recipe ") && (strings.Contains(w.Message, "is a ProbeScript keyword") || strings.Contains(w.Message, "drops a leading") || strings.Contains(w.Message, "lower case")) {
 			got = append(got, w)
 		}
 	}
@@ -76,12 +76,10 @@ func TestLintWarnsARecipeNamedWithADroppedFiller(t *testing.T) {
 	}
 }
 
-// A call is looked up in lower case, so a recipe whose name has capital letters is never found. This was seen with the CLI: a recipe
-// "Sign In" called as `sign in "x"` is an unknown step.
-func TestLintWarnsARecipeNamedWithCapitals(t *testing.T) {
-	got := recipeNameWarnings(t, "recipe \"Sign In\" (x)\n  open the app\n")
-	if len(got) != 1 || !strings.Contains(got[0].Message, `"sign in"`) || !strings.Contains(got[0].Message, "lower case") {
-		t.Fatalf("want one lower-case warning, got %+v", got)
+// A recipe declared with capital letters is reached by a call in any case (#892), so its name gets no warning.
+func TestLintDoesNotWarnARecipeNamedWithCapitals(t *testing.T) {
+	if got := recipeNameWarnings(t, "recipe \"Sign In\" (x)\n  open the app\n"); len(got) != 0 {
+		t.Fatalf("want no warning, got %+v", got)
 	}
 }
 
@@ -93,5 +91,33 @@ func TestLintUsesTheParameterCountOfTheRecipe(t *testing.T) {
 	}
 	if got := recipeNameWarnings(t, "recipe \"the\"\n  open the app\n"); len(got) != 1 {
 		t.Errorf("recipe \"the\" with no parameters: want one warning, got %v", got)
+	}
+}
+
+// Two recipes whose names differ only in capital letters answer to the same call, so one of them is never called. The file that holds that one gets a
+// warning on its line, also when the other comes from a `use` file; the one that is called gets none.
+func TestLintWarnsARecipeHiddenByAnotherOne(t *testing.T) {
+	const shared = "recipe \"sign in\"\n  tap \"A\"\n"
+	hidden := "recipe \"Sign In\" is never called"
+	got := lintFiles(t, map[string]string{
+		"shared.probe": shared,
+		"flows.probe":  "use \"shared.probe\"\n\nrecipe \"Sign In\"\n  tap \"B\"\n\ntest \"t\"\n  Sign In\n",
+	}, "flows.probe")
+	requireFinding(t, got, 3, true, hidden)
+	if len(got) != 1 {
+		t.Errorf("want the one warning, got %+v", got)
+	}
+
+	requireFinding(t, lintSource(t, shared+"\nrecipe \"Sign In\"\n  tap \"B\"\n"), 4, true, hidden)
+
+	for name, src := range map[string]string{
+		"one name with capitals":    "recipe \"Sign In\"\n  tap \"B\"\n\ntest \"t\"\n  sign in\n",
+		"two different names":       "recipe \"Sign In\"\n  tap \"B\"\n\nrecipe \"Sign Out\"\n  tap \"C\"\n",
+		"the same name twice":       shared + "\n" + shared,
+		"the recipe that is called": shared,
+	} {
+		if got := lintSource(t, src); len(got) != 0 {
+			t.Errorf("%s: unexpected findings %+v", name, got)
+		}
 	}
 }

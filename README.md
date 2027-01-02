@@ -629,7 +629,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe test [path]` | Run tests (file, directory, or glob) |
 | `probe test --include-tags smoke` | Run tests by tag (`--tag` is the same; `--exclude-tags wip,slow` skips tagged tests; both repeatable) |
 | `probe test --format json -o results.json` | Output JSON results |
-| `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
+| `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
 | `probe record` | Record interactions → generate ProbeScript |
 | `probe report --input results.json` | Generate HTML report (`--format html-detailed` adds every test's step list); `probe test --format html -o report.html` writes the same self-contained page straight from a run |
 | `probe device list` | List connected devices and simulators |
