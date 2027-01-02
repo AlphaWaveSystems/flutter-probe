@@ -113,8 +113,8 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `--analyze-report` | `<reports>/analysis.html` | With `--analyze`: write the AI review report to this file |
 | `--ai-heal` | `false` | After the run, ask the configured `ai:` model to propose a replacement selector for each selector step that ran into its timeout (advisory, needs `ai:` in `probe.yaml`). The proposal is a `selector_proposal` object on the failed result in the JSON report, marked not applied and not verified. The step stays failed; results, the test file and the exit code do not change. At most 3 requests per run |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera,location`. Android: `adb shell pm grant`; iOS simulator: `simctl privacy`. iOS notifications have no simctl service: a watcher taps Allow when the alert appears (needs Xcode, see [System dialogs](/tools/system-dialogs/)). |
-| `--dial-timeout` | `30s` | WebSocket connection timeout |
-| `--token-timeout` | `30s` | Agent auth token wait timeout |
+| `--dial-timeout` | `30s` | How long to wait for the first connection to the agent (`agent.dial_timeout`). Raise it, for example to `90s`, when a run stops with `gave up after 30s` on a busy CI machine |
+| `--token-timeout` | `30s` | How long to wait for the app to start and write its auth token, before the first connection (`agent.token_read_timeout`). Raise it when a run stops with `token not found within 30s` on a busy CI machine |
 | `--reconnect-delay` | `2s` | Post-restart reconnect delay |
 | `--app-path <path>` | — | Install app before testing |
 | `--adb <path>` | `adb` | Override ADB binary path |
@@ -216,7 +216,8 @@ Lint checks the references a run would resolve, without running a step, and fail
 It warns, without failing, when:
 
 - A `<name>` placeholder is not an example column, a recipe parameter, a value stored with `store` or `read ... with ai`, one of the runtime values `clipboard`, `response.status` or `response.body`, or a `<random.*>` generator. A run leaves such a placeholder in the text as written.
-- A recipe is declared with a name that a call cannot reach: it starts with a ProbeScript keyword (`recipe "log in as"`, read as the `log` step plus a stray call), or with a filler word the parser drops from a step (`on the home screen`, looked up as `home screen`), or it has capital letters (a call is looked up in lower case). Such a call fails as an unknown step, so the recipe can never run; start the name with another word (`sign in as`).
+- A recipe is declared with a name that a call cannot reach: it starts with a ProbeScript keyword (`recipe "log in as"`, read as the `log` step plus a stray call), or with a filler word the parser drops from a step (`on the home screen`, looked up as `home screen`). Such a call fails as an unknown step, so the recipe can never run; start the name with another word (`sign in as`).
+- A recipe of the file has the same name as another loaded recipe apart from capital letters (`Sign In` beside `sign in`), and every call runs the other one. Rename one of them.
 - A `use` names a file that does not exist. A run only needs that file when a call uses one of its recipes, and such a call is reported as an unknown step.
 - A `see` or `wait until ... appears` whose text is a count or a zero state (`see "0 items"`, `wait until "No items" appears`) and has no `matching` pattern, because a substring match also passes on "10 items". Write `see exact "0 items"` for an exact check, or anchor the pattern: `see "0 items" matching "^0 items$"`. A `matching` pattern anchored at both ends (`^...$`) silences the warning; any other pattern is still a substring match and is still flagged.
 

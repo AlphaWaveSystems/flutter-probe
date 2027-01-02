@@ -222,3 +222,70 @@ test "t"
 		t.Errorf("v = %q tainted=%v, want the clean value back", e.vars["v"], e.tainted["v"])
 	}
 }
+
+// A recipe declared with capital letters is found by a call in any case (#892): the parser writes a call in lower case.
+func TestRecipeNamedWithCapitalsIsCalled(t *testing.T) {
+	for _, call := range []string{`Sign In With "ana"`, `sign in with "ana"`, `SIGN IN "ana"`} {
+		e, err := runScopeScript(t, `recipe "Sign In" (user)
+  store "in:<user>" as seen
+
+test "t"
+  `+call+`
+`)
+		if err != nil {
+			t.Fatalf("%s: %v", call, err)
+		}
+		if e.vars["seen"] != "in:ana" {
+			t.Errorf("%s: seen = %q, want in:ana", call, e.vars["seen"])
+		}
+	}
+}
+
+// A name that matches as written wins over one that matches only in lower case, and among several that match in lower case the choice is the same
+// on every run.
+func TestRecipeLookupPrefersTheNameAsWritten(t *testing.T) {
+	recipes := map[string]parser.RecipeDef{}
+	for i, name := range []string{"Sign In", "sign in the", "SIGN OUT", "Sign Out"} {
+		recipes[name] = parser.RecipeDef{Name: name, Line: i + 1}
+	}
+	for range 50 {
+		if r, _, ok := lookupRecipe(recipes, "sign in"); !ok || r.Name != "sign in the" {
+			t.Fatalf("sign in: got %q, %v, want \"sign in the\"", r.Name, ok)
+		}
+		if r, _, ok := lookupRecipe(recipes, "sign out"); !ok || r.Name != "SIGN OUT" {
+			t.Fatalf("sign out: got %q, %v, want \"SIGN OUT\"", r.Name, ok)
+		}
+	}
+}
+
+// A column of a data-driven test passed as an argument gives the recipe the row's value, whether the parameter is named like the column or not
+// (#886). Before the arguments were read at the call, the first gave the text "<email>" and the second depended on the order of a map.
+func TestRecipeArgumentThatNamesAColumn(t *testing.T) {
+	for _, params := range []string{"email, password", "address, secret", "password, email"} {
+		names := strings.Split(params, ", ")
+		for range 50 {
+			prog, err := parser.ParseFile(`recipe "sign in as" (` + params + `)
+  store "<` + names[0] + `>/<` + names[1] + `>" as seen
+
+test "t"
+  sign in as "<email>" with "<password>"
+`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newTestExecutor()
+			e.SetVar("email", "row@example.com")
+			e.SetVar("password", "rowpw")
+			e.RegisterRecipe(prog.Recipes[0])
+			if err := e.RunBody(context.Background(), prog.Tests[0].Body); err != nil {
+				t.Fatal(err)
+			}
+			if e.vars["seen"] != "row@example.com/rowpw" {
+				t.Fatalf("(%s): seen = %q, want row@example.com/rowpw", params, e.vars["seen"])
+			}
+			if e.vars["email"] != "row@example.com" || e.vars["password"] != "rowpw" {
+				t.Fatalf("(%s): the row changed: %q, %q", params, e.vars["email"], e.vars["password"])
+			}
+		}
+	}
+}

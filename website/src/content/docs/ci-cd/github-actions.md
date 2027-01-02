@@ -140,6 +140,8 @@ jobs:
 
 Keep every command of the emulator step on one line. The action runs each line of `script:` as its own command and gives a trailing backslash no meaning (read from the action's `script-parser.ts`, 2026-12-04), so a command split over lines with `\` runs as two broken commands. The action waits for the emulator to boot before it runs the script. Change `com.example.yourapp` to your app id.
 
+A hosted runner can be slow to start the app. If a run stops with "token not found within 30s" or "gave up after 30s", allow the app more time: add `--token-timeout 90s --dial-timeout 90s` to `probe test`, or set `agent.token_read_timeout` and `agent.dial_timeout` in `probe.yaml` ([a slow first connection](/advanced/configuration/#a-slow-first-connection)).
+
 ## JUnit Integration
 
 Produce JUnit XML for GitHub's test summary UI:
@@ -162,6 +164,8 @@ Produce JUnit XML for GitHub's test summary UI:
           path: reports/results.xml
           reporter: java-junit
 ```
+
+The report and the job's log mask only the credentials your tests read from `${NAME}`, and a short value only when the variable's name says it is one, such as `PIN` or `API_KEY`. Anyone who can read the run can read the rest, so keep secrets out of test names and error messages ([secrets in reports](/ci-cd/reports/#secrets-in-reports)).
 
 ## Parallel Testing
 

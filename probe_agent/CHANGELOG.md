@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fixed (#864): `is enabled` passed, and `is disabled` failed, on a disabled `DropdownButton`, `PopupMenuButton`, `CupertinoButton`, `Slider`, `RangeSlider`, `CupertinoSlider`, `FilterChip`, `ChoiceChip`, `ActionChip` and `InputChip`, and on the title of a disabled `SwitchListTile` or `CheckboxListTile`. The agent reads them now, as the target, inside a wrapper and around a text. The control around a text is now found however far up it is; past 40 ancestors (a `ListTile` in a disabled `PopupMenuButton`) the text read as enabled. A wrapper holding an enabled button and a disabled slider refuses instead of reading as enabled. A class of another library with one of these names is refused like the others (#852).
+- Changed (#865): `is checked` on a wrapper holding several checkable controls that disagree refuses ("the target holds 2 controls that disagree"), where it answered from the first one in tree order. It also refuses when one of them cannot be read: a control of another library with the framework's name (#852), or a radio whose group is not found. When they agree, that is the answer. **Behaviour change**: `see #group is checked` on a group of radios is now an error; put the id on the radio to check.
+
 ## 0.36.0 - 2026-12-20
 
 - `swipe` and `drag` send a pointer move every 16 ms with time stamps and rest before lifting, so they move like a finger. No fling; swipe and drag distances are unchanged, except that a `drag` over tappable rows now scrolls.
