@@ -7,8 +7,9 @@ import 'package:flutter_probe_agent/src/executor.dart';
 import 'package:flutter_probe_agent/src/protocol.dart';
 
 // Issue #852: a control of another library with the framework's name (package:material_ui's ElevatedButton, cupertino_ui's
-// CupertinoSwitch) is not the class the agent reads, and `is enabled` passed on a disabled one. The agent now refuses the state check
-// rather than guess. These stand-ins are such classes: the framework's names, not its types.
+// CupertinoSwitch) is not the class the agent reads, and `is enabled` passed on a disabled one. The agent reads such a
+// control from the Semantics it builds (design_library_neutral_test.dart) and refuses the state check, rather than guess, when they do
+// not say. These stand-ins are such classes, with the framework's names, not its types, and they build no Semantics.
 class ElevatedButton extends StatelessWidget {
   const ElevatedButton(
       {super.key, required this.onPressed, required this.child});

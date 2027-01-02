@@ -27,18 +27,23 @@ ModalRoute<dynamic>? probeRouteOf(Element element) {
   ModalRoute<dynamic>? found;
   try {
     element.visitAncestorElements((ancestor) {
-      final widget = ancestor.widget;
-      if (widget is InheritedWidget && widget.runtimeType.toString() == '_ModalScopeStatus') {
-        final route = (widget as dynamic).route;
-        if (route is ModalRoute) found = route;
-        return false;
-      }
-      return true;
+      if (!_isRouteScope(ancestor.widget)) return true;
+      found = probeScopeRoute(ancestor.widget);
+      return false;
     });
   } catch (_) {
     return null;
   }
   return found;
+}
+
+bool _isRouteScope(Widget widget) => widget is InheritedWidget && widget.runtimeType.toString() == '_ModalScopeStatus';
+
+/// The route whose page [widget] is the scope of (every [ModalRoute] builds one around its page), null for any other widget.
+ModalRoute<dynamic>? probeScopeRoute(Widget widget) {
+  if (!_isRouteScope(widget)) return null;
+  final Object? route = (widget as dynamic).route;
+  return route is ModalRoute ? route : null;
 }
 
 /// The position of the child an [IndexedStack] shows, when [element] is the stack's own element; null for any other element.
@@ -402,16 +407,32 @@ class ProbeFinder {
     // Nothing shows this text: fall back to what the app labels for assistive
     // technology and hover help — a Semantics label or a Tooltip message (an
     // icon button has no Text, only a tooltip). Only when no visible text matches, so
-    // a Semantics wrapper around a Text never doubles a count.
+    // a Semantics wrapper around a Text never doubles a count. A Tooltip of another
+    // library is found by the Semantics it builds (issue #852).
     walkTree((e) {
       final w = e.widget;
       if (w is Tooltip && w.message != null && _textHit(w.message!, text)) {
         results.add(e);
       } else if (w is Semantics && w.properties.label != null && _textHit(w.properties.label!, text)) {
         results.add(e);
+      } else if (w is Semantics && w.properties.tooltip != null && _textHit(w.properties.tooltip!, text) && !_isOfTooltip(e)) {
+        results.add(e);
       }
     });
     return results;
+  }
+
+  /// Whether the [Semantics] [e] says the message of a framework [Tooltip] above it, which is then the match.
+  static bool _isOfTooltip(Element e) {
+    final said = (e.widget as Semantics).properties.tooltip;
+    var found = false;
+    e.visitAncestorElements((a) {
+      final w = a.widget;
+      if (w is! Tooltip) return true;
+      found = w.message == said;
+      return false;
+    });
+    return found;
   }
 
   List<Element> _findByKey(String key) {
@@ -623,11 +644,8 @@ class ProbeFinder {
     final routes = <ModalRoute<dynamic>>[];
     final root = WidgetsBinding.instance.rootElement;
     void visit(Element e) {
-      final w = e.widget;
-      if (w is InheritedWidget && w.runtimeType.toString() == '_ModalScopeStatus') {
-        final r = (w as dynamic).route;
-        if (r is ModalRoute && !routes.contains(r)) routes.add(r);
-      }
+      final r = probeScopeRoute(e.widget);
+      if (r != null && !routes.contains(r)) routes.add(r);
       e.visitChildren(visit);
     }
     if (root != null) {
