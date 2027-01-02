@@ -72,6 +72,10 @@ func (p *sauceLabs) UploadApp(ctx context.Context, appPath string) (string, erro
 	if _, err := io.Copy(part, file); err != nil {
 		return "", fmt.Errorf("saucelabs: copying file: %w", err)
 	}
+	// The storage API lists the file's name, with its extension, as required beside the payload.
+	if err := writer.WriteField("name", filepath.Base(appPath)); err != nil {
+		return "", fmt.Errorf("saucelabs: creating form: %w", err)
+	}
 	writer.Close()
 
 	url := fmt.Sprintf("%s/v1/storage/upload", p.slBaseURL())

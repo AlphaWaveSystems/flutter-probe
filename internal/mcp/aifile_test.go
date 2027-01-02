@@ -266,7 +266,7 @@ func TestRecordReturnsTheFileThroughTheSharedFunction(t *testing.T) {
 			if err := os.WriteFile(html, []byte(report), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			text, _, _ := shotAnswer((&Server{}).record(1, html, "", "1s"))
+			text, _, _ := shotAnswer((&Server{}).record(1, html, "", "1s", false))
 			if c.on && (strings.Contains(text, picMarker) || strings.Count(text, embeddedPictureOmitted) != 2) {
 				t.Errorf("a picture was returned: %q", text)
 			}
@@ -275,7 +275,7 @@ func TestRecordReturnsTheFileThroughTheSharedFunction(t *testing.T) {
 			}
 			png := filepath.Join("reports", "frame.png")
 			writePNG(t, png, 20, 40, false)
-			text, isErr, _ := shotAnswer((&Server{}).record(2, png, "", "1s"))
+			text, isErr, _ := shotAnswer((&Server{}).record(2, png, "", "1s", false))
 			if c.on && (!isErr || !strings.Contains(text, "is a picture")) {
 				t.Errorf("a PNG as the output: isErr %v, %q", isErr, text)
 			}

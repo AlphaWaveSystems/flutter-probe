@@ -64,11 +64,11 @@ func DialHTTP(ctx context.Context, opts DialOptions) (*HTTPClient, error) {
 			lastErr = err
 		}
 		if !isTransientDialError(lastErr) {
-			return nil, fmt.Errorf("probelink: http dial %s: ping failed: %w", c.addr, lastErr)
+			return nil, fmt.Errorf("probelink: http dial %s: ping failed: %w%s", c.addr, lastErr, opts.timeoutHint(ctx, pingCtx))
 		}
 		select {
 		case <-pingCtx.Done():
-			return nil, fmt.Errorf("probelink: http dial %s: ping failed: %w", c.addr, lastErr)
+			return nil, fmt.Errorf("probelink: http dial %s: ping failed: %w%s", c.addr, lastErr, opts.timeoutHint(ctx, pingCtx))
 		case <-time.After(retryInterval):
 		}
 	}

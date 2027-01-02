@@ -27,6 +27,10 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
    members and collaborators, reviews the diff (never a checkout of the PR
    branch) as untrusted input, and fails a branch that is behind `main` so a
    stale branch cannot silently revert what `main` merged since.
+   When that approval is for the head commit, `auto-merge-approved.yml` adds
+   the pull request to the merge queue of `main` (no merge method: the queue
+   sets it). The queue still waits for the required checks, and a later push
+   dismisses the approval.
 2. **Canary.** Tagging `vX.Y.Z-next.N` publishes a GitHub pre-release, the
    `probe@next` Homebrew formula and pre-release Dart packages. The stable
    formula is untouched. The iOS system-dialog driver (`probe-ios-driver.zip`)
@@ -61,6 +65,8 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
    agent to the previous version until the hotfix ships.
 
 ## Review agent providers
+
+When the Claude reviewer exits unsuccessfully, the workflow reports a fixed, broad diagnostic for a possible authentication failure, rate or usage limit, timeout, or other exit. It does not print the reviewer output, which can contain sensitive material. These categories are hints, not proof of the cause; check the provider account and configuration. A failed reviewer does not approve a PR.
 
 The repository variable `REVIEW_PROVIDER` selects who reviews (default `oauth`).
 A missing `anthropic` key or `local` URL fails the check. A missing `oauth` token

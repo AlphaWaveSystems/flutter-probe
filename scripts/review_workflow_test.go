@@ -166,3 +166,53 @@ func TestReviewGateStillFailsForUntrustedAuthors(t *testing.T) {
 		}
 	}
 }
+
+// Failures can put sensitive data on either stream. Only fixed diagnostic text may reach Actions logs.
+func TestReviewerFailureDiagnosticsDoNotExposeOutput(t *testing.T) {
+	var script string
+	for _, step := range reviewSteps(t) {
+		if step.Name == "Run the reviewer" {
+			script = step.Run
+		}
+	}
+	if script == "" {
+		t.Fatal("reviewer step not found")
+	}
+	cases := []struct{ name, output, code, want string }{
+		{"authentication", "Authentication failed secret-fixture", "1", "possible authentication failure"},
+		{"rate limit", "rate limit secret-fixture", "1", "possible rate or usage limit"},
+		{"session limit", "You have hit your session limit secret-fixture", "1", "possible rate or usage limit"},
+		{"access", "HTTP 403 secret-fixture", "1", "possible access or availability problem"},
+		{"unknown", "secret-fixture arbitrary error", "7", "exited with status 7"},
+		{"timeout", "secret-fixture", "124", "timed out"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "bin")
+			if err := os.MkdirAll(bin, 0755); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range map[string]string{
+				"npm":     "#!/bin/sh\nexit 0\n",
+				"timeout": "#!/bin/sh\nprintf '%s\\n' \"$MOCK_REVIEW_OUTPUT\"\nprintf '%s\\n' \"$MOCK_REVIEW_OUTPUT\" >&2\nexit \"$MOCK_REVIEW_CODE\"\n",
+			} {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, "prompt.txt"), []byte("prompt"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "-eo", "pipefail", "-c", script)
+			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "RUNNER_TEMP=" + dir, "PROVIDER=oauth", "MOCK_REVIEW_OUTPUT=" + tc.output, "MOCK_REVIEW_CODE=" + tc.code}
+			got, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatal("failure unexpectedly passed")
+			}
+			if !strings.Contains(string(got), tc.want) || strings.Contains(string(got), "secret-fixture") {
+				t.Fatalf("unsafe or unhelpful output: %q", got)
+			}
+		})
+	}
+}

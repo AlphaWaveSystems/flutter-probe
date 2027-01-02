@@ -17,6 +17,7 @@ var lintCmd = &cobra.Command{
 	Short: "Validate .probe files without running them",
 	Example: `  probe lint tests/
   probe lint tests/login.probe
+  probe lint --strict tests/          # also fail on warnings, for CI
   probe lint --contract tests/        # also check each mock against contracts.openapi of probe.yaml`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := loadConfig(cmd)
@@ -42,7 +43,8 @@ var lintCmd = &cobra.Command{
 			return fmt.Errorf("collecting files: %w", err)
 		}
 
-		errs := 0
+		strict, _ := cmd.Flags().GetBool("strict")
+		errs, warned := 0, 0
 		for _, f := range files {
 			src, err := os.ReadFile(f)
 			if err != nil {
@@ -99,6 +101,9 @@ var lintCmd = &cobra.Command{
 			} else {
 				fmt.Printf("  \033[33m⚠\033[0m  %s\n", f)
 			}
+			if len(warnings) > 0 {
+				warned++
+			}
 			for _, p := range problems {
 				fmt.Printf("     %s\n", p)
 			}
@@ -111,12 +116,16 @@ var lintCmd = &cobra.Command{
 		if errs > 0 {
 			return fmt.Errorf("%d file(s) have errors", errs)
 		}
+		if strict && warned > 0 {
+			return fmt.Errorf("%d file(s) have warnings (--strict)", warned)
+		}
 		fmt.Println("  All files valid.")
 		return nil
 	},
 }
 
 func init() {
+	lintCmd.Flags().Bool("strict", false, "exit with status 1 when any file has a warning; without it only errors fail the command")
 	lintCmd.Flags().Bool("contract", false, "check every when/respond mock against the OpenAPI files in contracts.openapi of probe.yaml")
 }
 

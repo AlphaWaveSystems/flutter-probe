@@ -474,3 +474,70 @@ func TestDialRefusedConnectionIsNotATokenRejectedError(t *testing.T) {
 		t.Fatalf("err = %v, want a dial error that is not a rejected token", err)
 	}
 }
+
+// A dial that ran out of time says how long it waited and names the setting that gives it longer, whatever the last error was (#408): on a busy machine that is
+// "unexpected EOF" or "i/o timeout", which reads like a protocol fault.
+func TestDialTimeoutNamesTheSetting(t *testing.T) {
+	// a server that closes every connection at once (what an adb forward with no listener on the device does)
+	closing, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closing.Close()
+	go func() {
+		for {
+			c, err := closing.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	// a server that accepts and never answers
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	refused, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused.Close()
+
+	ws := func(ctx context.Context, o DialOptions) error { _, err := DialWithOptions(ctx, o); return err }
+	http := func(ctx context.Context, o DialOptions) error { _, err := DialHTTP(ctx, o); return err }
+	for _, dial := range []struct {
+		name string
+		fn   func(context.Context, DialOptions) error
+	}{{"websocket", ws}, {"http", http}} {
+		for name, ln := range map[string]net.Listener{"closing": closing, "silent": silent, "refused": refused} {
+			t.Run(dial.name+" "+name, func(t *testing.T) {
+				t.Parallel()
+				opts := DialOptions{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, DialTimeout: 300 * time.Millisecond}
+				err := dial.fn(context.Background(), opts)
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				for _, want := range []string{"gave up after 300ms", "agent.dial_timeout", "--dial-timeout"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("error does not say %q: %v", want, err)
+					}
+				}
+
+				opts.FixedTimeout = true
+				if err := dial.fn(context.Background(), opts); err == nil || strings.Contains(err.Error(), "dial_timeout") {
+					t.Errorf("a timeout that is not the user's setting names it: %v", err)
+				}
+
+				// the caller stopped the dial: it did not run out of time
+				opts.FixedTimeout, opts.DialTimeout = false, 30*time.Second
+				ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+				defer cancel()
+				if err := dial.fn(ctx, opts); err == nil || strings.Contains(err.Error(), "gave up after") {
+					t.Errorf("a cancelled dial says it gave up: %v", err)
+				}
+			})
+		}
+	}
+}
