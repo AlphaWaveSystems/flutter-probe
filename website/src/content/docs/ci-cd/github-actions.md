@@ -24,12 +24,14 @@ probe_version: 0.36.x   # any 0.36 patch release; write 0.36.0 to pin one exact 
 
 ## Linting before the run
 
-`probe lint` needs no device, so run it first. By default it fails on errors only; `--strict` also fails on warnings, such as a `see "250 ml"` that passes on "1250 ml" too:
+`probe lint` needs no device, so run it first. By default it fails on errors only. **Unreleased (main after 0.36.0):** `--strict` also fails on warnings, such as a `see "250 ml"` that passes on "1250 ml" too; leave the flag out on 0.36.0 and older:
 
 ```yaml
 - name: Lint the tests
   run: probe lint --strict tests/
 ```
+
+A recipe file that reads the columns of a test's examples table (`<email>`) warns when it is linted on its own, so `--strict` fails on a folder that holds one. Pass the test files instead, or give the recipe parameters ([recipes and columns](/probescript/data-driven/)).
 
 ## Using the ready-made action
 

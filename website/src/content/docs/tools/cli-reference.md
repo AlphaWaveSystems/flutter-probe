@@ -11,7 +11,7 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe validate` | Check `probe.yaml` and the `probe_version` pin without connecting to a device. Exits non-zero when a check fails; `--format json` prints the report. Run it in CI before `probe test` |
 | `probe doctor` | Check that `probe.yaml`, the `tests/` folder, the Flutter SDK, the platform tools (`adb`, `xcrun`) the visible devices and, in a project with `web.dir`, `web.chrome_path` or `PROBE_CHROME` set, the Google Chrome and the web build of a Flutter web run (two warnings: `chrome`, which reads the version with `chrome --version` and starts no browser, and `web build`, which looks for `index.html` in `web.dir`) are ready for `probe test`. In a project whose `pubspec.yaml` uses `flutter_probe_annotation` or `flutter_probe_gen` it adds three warnings: `gen-pkgs` (a package or `build_runner` is missing), `gen-files` (nothing generated under `tests/generated/`) and `gen-ci` (a CI file exists and does not run `build_runner`, or does not fail on a changed committed `tests/generated/`; see [CI](/probescript/annotations/#ci)). Says how to fix what is missing and changes nothing. Exits non-zero only when `probe.yaml` or `tests/` is missing. `--format json` prints the report. When the update check has an answer, it adds an update line (see [Update check](#update-check)) |
 | `probe test [path]` | Run `.probe` test files |
-| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn. `--strict` makes a warning fail the command too. `--contract` also checks each mock against the OpenAPI files of `contracts.openapi` |
+| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn. `--strict` (unreleased, main after 0.36.0) makes a warning fail the command too. `--contract` also checks each mock against the OpenAPI files of `contracts.openapi` |
 | `probe perf trend` / `probe perf compare` | Show a measured number over past runs, or compare two baseline files. See [Performance testing](/advanced/performance/) |
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
@@ -205,7 +205,7 @@ Validate `.probe` files without executing them.
 ```bash
 probe lint tests/
 probe lint tests/smoke/login.probe
-probe lint --strict tests/            # also fail on warnings
+probe lint --strict tests/            # also fail on warnings (main after 0.36.0)
 probe lint --contract tests/          # also check the mocks against contracts.openapi
 ```
 
@@ -214,7 +214,7 @@ Lint checks the references a run would resolve, without running a step, and fail
 - A step or recipe call that matches no built-in step and no recipe in the file, its `use` statements or the recipes folder. This is the check `probe test --dry-run` makes. A `use` statement inside a test is reported too, because a file reads `use` only before its first test. A `go back` followed by words on its line is reported with that reason, because `go back` takes no arguments.
 - A selector that can never match: an ordinal selector without a number and text, an `#id` without a name, a `below`, `above`, `left of` or `right of` selector without anchor text, or an `in` with an empty container.
 
-It warns when one of the following is true. A warning does not change the exit status, unless you pass `--strict`: then the output lists the same findings and the command exits with status 1.
+It warns when one of the following is true. A warning does not change the exit status, unless you pass `--strict`: then the output lists the same findings and the command exits with status 1. **Unreleased (main after 0.36.0):** 0.36.0 and older do not know the flag. With `--strict`, a recipe file that reads the columns of a test's examples table (`<email>`) fails when it is linted on its own; lint the test file that uses it.
 
 - A `<name>` placeholder is not an example column, a recipe parameter, a value stored with `store` or `read ... with ai`, one of the runtime values `clipboard`, `response.status` or `response.body`, or a `<random.*>` generator. A run leaves such a placeholder in the text as written.
 - A recipe is declared with a name that a call cannot reach: it starts with a ProbeScript keyword (`recipe "log in as"`, read as the `log` step plus a stray call), or with a filler word the parser drops from a step (`on the home screen`, looked up as `home screen`), or it has capital letters (a call is looked up in lower case). Such a call fails as an unknown step, so the recipe can never run; start the name with another word (`sign in as`).
