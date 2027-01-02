@@ -30,6 +30,9 @@ jobs:
           # Signatures live on their own unprotected branch: the action commits straight to
           # this branch, and `main` only accepts pull requests through the merge queue.
           branch: "cla-signatures"
-          allowlist: "pbertsch,dependabot[bot],github-actions[bot]"
+          # `claude` is the GitHub account of the Claude agent commits (Claude <noreply@anthropic.com>) made on
+          # pbertsch's behalf. It cannot post the signing comment, so without this every pull request with such a
+          # commit fails the check.
+          allowlist: "pbertsch,claude,dependabot[bot],github-actions[bot]"
           remote-organization-name: "AlphaWaveSystems"
           remote-repository-name: "flutter-probe"
