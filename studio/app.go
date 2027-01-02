@@ -750,10 +750,11 @@ func (a *App) ConnectWiFi(host string, port int, token string) (ConnectionStatus
 	dialTimeout := 5 * time.Second
 
 	client, err := probelink.DialWithOptions(a.ctx, probelink.DialOptions{
-		Host:        strings.Trim(host, "[]"),
-		Port:        port,
-		Token:       token,
-		DialTimeout: dialTimeout,
+		Host:         strings.Trim(host, "[]"),
+		Port:         port,
+		Token:        token,
+		DialTimeout:  dialTimeout,
+		FixedTimeout: true,
 	})
 	if err != nil {
 		return ConnectionStatus{}, fmt.Errorf("%s", redactToken(fmt.Sprintf("dial: %v. %s", err, wifiHint(host, port, err)), token))
@@ -893,10 +894,11 @@ func (a *App) Connect(deviceID string) (ConnectionStatus, error) {
 			return ConnectionStatus{}, fmt.Errorf("agent token: %w (is the app running with PROBE_AGENT=true?)", err)
 		}
 		client, err = probelink.DialWithOptions(a.ctx, probelink.DialOptions{
-			Host:        "127.0.0.1",
-			Port:        port,
-			Token:       token,
-			DialTimeout: dialTimeout,
+			Host:         "127.0.0.1",
+			Port:         port,
+			Token:        token,
+			DialTimeout:  dialTimeout,
+			FixedTimeout: true,
 		})
 		if err != nil {
 			cleanup()
@@ -924,10 +926,11 @@ func (a *App) Connect(deviceID string) (ConnectionStatus, error) {
 			return ConnectionStatus{}, fmt.Errorf("agent token: %w (is the app running with PROBE_AGENT=true?)", err)
 		}
 		client, err = probelink.DialWithOptions(a.ctx, probelink.DialOptions{
-			Host:        "127.0.0.1",
-			Port:        port,
-			Token:       token,
-			DialTimeout: dialTimeout,
+			Host:         "127.0.0.1",
+			Port:         port,
+			Token:        token,
+			DialTimeout:  dialTimeout,
+			FixedTimeout: true,
 		})
 		if err != nil {
 			if cleanup != nil {

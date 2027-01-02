@@ -69,7 +69,7 @@ Change `com.example.myapp` to your app id. Pin the CLI version in the download U
 ## Make it faster and steadier
 
 - Split the suite across jobs with `--shard 1/3`, `--shard 2/3` and `--shard 3/3`.
-- If the first connection after install times out on a busy runner, raise `agent.dial_timeout` in `probe.yaml` or pass `--dial-timeout 90s`. The default is 30 seconds.
+- If the first connection after install times out on a busy runner, raise `agent.token_read_timeout` and `agent.dial_timeout` in `probe.yaml` or pass `--token-timeout 90s --dial-timeout 90s`. Both default to 30 seconds.
 - Keep failed-step screenshots by uploading `reports/` with `if: always()`.
 
 ## Next
