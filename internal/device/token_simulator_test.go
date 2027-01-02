@@ -65,3 +65,15 @@ exit 1
 		t.Errorf("phone: %v", err)
 	}
 }
+
+// A cancelled run says that it was cancelled, not that the token is missing.
+func TestReadTokenIOSSaysItWasCancelled(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	m := &Manager{simctl: ios.New()}
+	_, err := m.ReadTokenIOS(ctx, "00000000-0000-0000-0000-000000000004", 100*time.Millisecond, "com.example.app")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want context.Canceled", err)
+	}
+}

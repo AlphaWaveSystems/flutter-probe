@@ -28,7 +28,7 @@ Look at the failure message and the screenshot of the failing attempt. The usual
 | Fails only on slow CI | A fixed delay that is too short | Replace delays with waits |
 | Fails only after a backend call | The response arrives late | `wait for response "/api/x" status 200 within 10 seconds` |
 | A zero-state check passes when it should not | Text selectors match substrings | `see "0 ml" matching "^0 ml$"` |
-| First connect times out on a busy machine | The app took longer than 30s to start | Raise `agent.dial_timeout` |
+| First connect times out on a busy machine | The app took longer than 30s to start | Raise `agent.token_read_timeout` and `agent.dial_timeout` |
 
 ## 3. Replace delays with waits
 

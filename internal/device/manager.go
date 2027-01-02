@@ -489,7 +489,7 @@ func (m *Manager) ReadTokenIOS(ctx context.Context, udid string, timeout time.Du
 	// A cancelled call says so, and a simulator is not looked for among the physical devices. An id that simctl does not list (a physical device, or a Mac
 	// whose simctl fails) goes on to the device log as before.
 	if ctx.Err() != nil {
-		return "", err
+		return "", fmt.Errorf("reading the agent token: %w", ctx.Err())
 	}
 	if !m.IsPhysicalIOS(ctx, udid) {
 		return "", fmt.Errorf("%w on the simulator: the app may have crashed or quit, or was built without --dart-define=PROBE_AGENT=true; its log is in `xcrun simctl spawn %s log show --last 2m`", err, udid)
