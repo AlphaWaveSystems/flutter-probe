@@ -32,6 +32,7 @@
 ["generate","prompt","--prompt","log in","--output","tests/new.probe","--model","claude-sonnet-4-20250514"]
 ["generate","prompt","--prompt","log in"]
 ["init"]
+["lint","tests","--strict"]
 ["lint","tests","tests/a.probe","--contract"]
 ["lint","tests"]
 ["perf","compare","a.json","b.json","--tolerance","10","--metrics","memory,cpu"]
