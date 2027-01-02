@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Cloud farms: requests now match the vendors' references, read 2027-01-01. Stopping a BrowserStack session no longer sends the status `completed`, which its API does not take, and a stop that fails is reported instead of ignored (#435). The Sauce Labs upload sends the file's `name` (#436). LambdaTest uses the documented upload host, device list, `lt:options` and video address (#437). None of this was run on a live account.
 
 - Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
+- The automated review workflow reports a safe failure category when its reviewer exits unsuccessfully, without printing the reviewer output.
 
 ## [0.36.0] - 2026-12-20
 
