@@ -26,8 +26,11 @@ name: Review agent
 #    into a shell script: values reach steps through `env:` and are validated.
 #  - The verdict is accepted only as the exact first line of the reply, and an
 #    approval is bound to the reviewed head commit (`commit_id`), so a later push
-#    cannot inherit it. A branch behind the CURRENT tip of its base fails, both
-#    before the review and again immediately before the review is submitted.
+#    cannot inherit it. A branch behind its base is reviewed as it is (the diff
+#    from the merge base); the merge queue tests it merged with the base.
+#  - An approval does not queue the pull request: a person adds it to the merge
+#    queue. GitHub does not let GITHUB_TOKEN add a pull request to a merge queue
+#    (it takes a personal access token or a GitHub App token).
 #  - The token holds `pull-requests: write` and read-only contents, nothing else.
 #
 # Branch protection must list this check as required and allow the
@@ -35,7 +38,7 @@ name: Review agent
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
@@ -141,12 +144,10 @@ jobs:
             exit 1
           fi
           echo "HEAD_SHA=$head_sha" >> "$GITHUB_ENV"
-          # The CURRENT tip of the base branch, not the SHA at event time.
+          # The review is of the diff from the merge base with the CURRENT tip of the base branch
+          # (the diff steps below use origin/<base>...prhead). A branch behind the base is not
+          # refused: the merge queue tests the PR merged with the base before anything lands.
           git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          if ! git merge-base --is-ancestor "origin/${BASE_REF}" prhead; then
-            echo "::error::This branch is behind ${BASE_REF}; merge ${BASE_REF} into it before review (a stale branch can revert what ${BASE_REF} merged since)."
-            exit 1
-          fi
 
       - name: Pre-screen the diff for secrets
         if: steps.creds.outputs.skip != 'true'
@@ -284,15 +285,15 @@ jobs:
       - name: Re-check freshness and submit
         if: steps.creds.outputs.skip != 'true'
         run: |
-          # Between the review and now the PR may have moved: bind to the reviewed commit.
-          current_head=$(gh api "repos/${REPO}/pulls/${PR}" --jq .head.sha)
+          # Between the review and now the PR may have moved: bind to the reviewed commit and to its
+          # base. Only a pull request into the protected branch (main) is approved.
+          read -r current_head current_base < <(gh api "repos/${REPO}/pulls/${PR}" --jq '[.head.sha, .base.ref] | @tsv')
           if [ "$current_head" != "$HEAD_SHA" ]; then
             echo "::error::The PR head moved during the review (${current_head} != ${HEAD_SHA}); the new commit gets its own review."
             exit 1
           fi
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          if ! git merge-base --is-ancestor "origin/${BASE_REF}" prhead; then
-            echo "::error::${BASE_REF} moved during the review and this branch is now behind it; update the branch."
+          if [ "$current_base" != "$BASE_REF" ] || [ "$BASE_REF" != "main" ]; then
+            echo "::error::The PR targets '${current_base}' (reviewed against '${BASE_REF}'); only a pull request into main is approved. A human must review it."
             exit 1
           fi
           if [ "$PROVIDER" = "local" ]; then
