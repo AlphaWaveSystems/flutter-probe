@@ -8,14 +8,18 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
+// Hosts and paths as in the vendor's "App Automation API (Real Devices)" reference, checked 2027-01-01:
+// https://www.testmuai.com/support/docs/app-testing-apis/
 const (
-	ltBaseURL = "https://mobile-api.lambdatest.com"
+	ltUploadURL = "https://manual-api.lambdatest.com/app/upload/realDevice"
+	ltAPIURL    = "https://mobile-api.lambdatest.com/mobile-automation/api/v1"
 )
 
 // lambdaTest implements CloudProvider for LambdaTest Real Device Cloud.
@@ -23,11 +27,12 @@ const (
 type lambdaTest struct {
 	username  string
 	accessKey string
+	region    string // "us", "eu" or "ap"; picks the device list
 	http      *http.Client
 }
 
 // newLambdaTest creates a LambdaTest provider.
-// Requires "username" and "access_key" in creds.
+// Requires "username" and "access_key" in creds. Optionally accepts "region".
 func newLambdaTest(creds map[string]string) (*lambdaTest, error) {
 	username := creds["username"]
 	accessKey := creds["access_key"]
@@ -35,9 +40,15 @@ func newLambdaTest(creds map[string]string) (*lambdaTest, error) {
 		return nil, fmt.Errorf("lambdatest: credentials require 'username' and 'access_key' (set via --cloud-key/--cloud-secret or probe.yaml cloud.credentials)")
 	}
 
+	region := creds["region"]
+	if region == "" {
+		region = "us"
+	}
+
 	return &lambdaTest{
 		username:  username,
 		accessKey: accessKey,
+		region:    region,
 		http: &http.Client{
 			Timeout: 5 * time.Minute,
 		},
@@ -63,11 +74,13 @@ func (p *lambdaTest) UploadApp(ctx context.Context, appPath string) (string, err
 	if _, err := io.Copy(part, file); err != nil {
 		return "", fmt.Errorf("lambdatest: copying file: %w", err)
 	}
+	if err := writer.WriteField("name", filepath.Base(appPath)); err != nil {
+		return "", fmt.Errorf("lambdatest: creating form: %w", err)
+	}
 	writer.Close()
 
 	// Use the general app storage endpoint (not the espresso-specific one)
-	url := ltBaseURL + "/app/upload/realDevice"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ltUploadURL, &body)
 	if err != nil {
 		return "", fmt.Errorf("lambdatest: creating upload request: %w", err)
 	}
@@ -99,9 +112,9 @@ func (p *lambdaTest) UploadApp(ctx context.Context, appPath string) (string, err
 	return result.AppURL, nil
 }
 
-// ListDevices returns available real devices on LambdaTest.
+// ListDevices returns the real devices LambdaTest has available in the configured region.
 func (p *lambdaTest) ListDevices(ctx context.Context) ([]Device, error) {
-	url := ltBaseURL + "/v1/device"
+	url := ltAPIURL + "/list?region=" + neturl.QueryEscape(p.region)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("lambdatest: creating list request: %w", err)
@@ -121,7 +134,7 @@ func (p *lambdaTest) ListDevices(ctx context.Context) ([]Device, error) {
 
 	var raw []struct {
 		DeviceName string `json:"deviceName"`
-		Platform   string `json:"platform"`
+		Platform   string `json:"platformName"`
 		OSVersion  string `json:"platformVersion"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -153,11 +166,19 @@ func (p *lambdaTest) StartSession(ctx context.Context, appID string, device stri
 	deviceName, osVersion := ParseDeviceString(device)
 	platformName := DetectPlatform(deviceName)
 
+	// The vendor's samples put the app and the device in lt:options; the appium: ones below stay for the Appium server itself.
 	ltOpts := map[string]interface{}{
-		"w3c":       true,
-		"name":      "probe-test",
-		"build":     fmt.Sprintf("probe-%s", time.Now().Format("2006-01-02")),
+		"w3c":          true,
+		"name":         "probe-test",
+		"build":        fmt.Sprintf("probe-%s", time.Now().Format("2006-01-02")),
 		"isRealMobile": true,
+		"app":          appID,
+		"deviceName":   deviceName,
+		"platformName": platformName,
+		"video":        true,
+	}
+	if osVersion != "" {
+		ltOpts["platformVersion"] = osVersion
 	}
 
 	alwaysMatch := map[string]interface{}{
@@ -237,7 +258,7 @@ func (p *lambdaTest) ForwardPort(ctx context.Context, session Session, devicePor
 
 // GetSessionArtifacts retrieves video URL from a LambdaTest session.
 func (p *lambdaTest) GetSessionArtifacts(ctx context.Context, sessionID string) (*SessionArtifacts, error) {
-	url := fmt.Sprintf("%s/sessions/%s", ltBaseURL, sessionID)
+	url := fmt.Sprintf("%s/sessions/%s/video", ltAPIURL, sessionID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("lambdatest: creating session request: %w", err)
@@ -256,7 +277,7 @@ func (p *lambdaTest) GetSessionArtifacts(ctx context.Context, sessionID string) 
 	}
 
 	var result struct {
-		VideoURL string `json:"video_url"`
+		VideoURL string `json:"url"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("lambdatest: invalid session response: %w", err)
