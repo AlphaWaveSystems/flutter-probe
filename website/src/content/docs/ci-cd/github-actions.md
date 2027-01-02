@@ -165,6 +165,8 @@ Produce JUnit XML for GitHub's test summary UI:
           reporter: java-junit
 ```
 
+The report and the job's log mask only the credentials your tests read from `${NAME}`, and a short value only when the variable's name says it is one, such as `PIN` or `API_KEY`. Anyone who can read the run can read the rest, so keep secrets out of test names and error messages ([secrets in reports](/ci-cd/reports/#secrets-in-reports)).
+
 ## Parallel Testing
 
 Run iOS and Android tests simultaneously using platform-specific configs:
