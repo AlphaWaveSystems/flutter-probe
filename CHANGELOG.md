@@ -12,8 +12,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **`is enabled` reads the controls it read as enabled before (issue #864; agent, next release).** A disabled `DropdownButton`, `PopupMenuButton`, `CupertinoButton`, `Slider`, `RangeSlider`, `CupertinoSlider`, `FilterChip`, `ChoiceChip`, `ActionChip` or `InputChip`, and the title of a disabled `SwitchListTile` or `CheckboxListTile`, now fail `is enabled` and pass `is disabled`, also through a wrapper and from a text in them, however deep. Tested with agent widget tests; not run on a device yet.
-- **`is checked` on a wrapper holding several checkable controls that disagree is an error (issue #865; agent, next release; breaking for a suite that relied on the first one).** It answered from the first in tree order, so `see #group is checked` could pass or fail by layout. It also refuses when one of them cannot be read. Put the id on the control to check.
 - Clarified which MCP version-warning and `go install` version behaviors are unreleased, so the documentation does not attribute them to 0.36.0.
 - Studio CI runs its Go tests with the race detector; `make test-studio` builds the frontend and runs the same Go vet and race tests locally.
 
@@ -21,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tagged `go install` builds of `probe` and `probe-mcp` report the module version instead of `dev`; local development and replaced-module builds still report `dev`. Unknown versions no longer produce an agent mismatch warning.
 
 - Corrected the landing page to say WebView steps also support iOS with a `webview_flutter` WebView and `flutter_probe_agent` 0.36.0 or newer.
+- **`is enabled` reads the controls it read as enabled before (issue #864; agent, next release).** A disabled `DropdownButton`, `PopupMenuButton`, `CupertinoButton`, `Slider`, `RangeSlider`, `CupertinoSlider`, `FilterChip`, `ChoiceChip`, `ActionChip` or `InputChip`, and the title of a disabled `SwitchListTile` or `CheckboxListTile`, now fail `is enabled` and pass `is disabled`, also through a wrapper and from a text in them, however deep. Tested with agent widget tests; not run on a device yet.
+- **`is checked` on a wrapper holding several checkable controls that disagree is an error (issue #865; agent, next release; breaking for a suite that relied on the first one).** It answered from the first in tree order, so `see #group is checked` could pass or fail by layout. It also refuses when one of them cannot be read. Put the id on the control to check.
 
 ## [0.36.0] - 2026-12-20
 
