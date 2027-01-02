@@ -39,7 +39,7 @@ Two uploads from one job need different `--upload-label` values. An upload never
 ## What we ask of you
 
 - Use it on a real project and tell us what is missing, confusing or wrong. Short notes are fine. A feedback call is optional: written notes are enough.
-- Keep secrets out of test names and error messages. The upload scrubs known secret patterns, but local output is not scrubbed.
+- Keep secrets out of test names and error messages. The upload scrubs known secret patterns. Local output masks only credentials read from `${NAME}`, by their length or the variable's name ([secrets in reports](/ci-cd/reports/#secrets-in-reports)).
 
 ## How to send feedback
 

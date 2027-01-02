@@ -563,19 +563,24 @@ bool? _enabledOf(Element input) {
   if (w is DropdownButtonFormField) {
     // The button the field builds: DropdownButton is enabled when it has items and an onChanged.
     final button = _firstBelow(input, (x) => x is DropdownButton);
-    if (button == null) return null;
-    try {
-      final dynamic b = button.widget;
-      final items = b.items as List<Object?>?;
-      return items != null && items.isNotEmpty && b.onChanged != null;
-    } catch (_) {
-      return null;
-    }
+    return button == null ? null : _dropdownEnabled(button.widget);
   }
+  if (w is DropdownButton) return _dropdownEnabled(w);
   return null;
 }
 
-/// [_enabledOf] for a reader outside this file (`is enabled` and `is disabled` read a radio, a radio tile and a dropdown form field with it).
+/// Whether a DropdownButton opens: it needs at least one item and an onChanged (the framework's own rule). null when that cannot be told.
+bool? _dropdownEnabled(Widget button) {
+  try {
+    final dynamic b = button;
+    final items = b.items as List<Object?>?;
+    return items != null && items.isNotEmpty && b.onChanged != null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// [_enabledOf] for a reader outside this file (`is enabled` and `is disabled` read a radio, a list tile with a control and a dropdown with it).
 bool? probeEnabledOf(Element input) => _enabledOf(input);
 
 Element? _firstBelow(Element e, bool Function(Widget) test) {

@@ -11,7 +11,7 @@ description: Complete reference for all probe CLI commands and flags.
 | `probe validate` | Check `probe.yaml` and the `probe_version` pin without connecting to a device. Exits non-zero when a check fails; `--format json` prints the report. Run it in CI before `probe test` |
 | `probe doctor` | Check that `probe.yaml`, the `tests/` folder, the Flutter SDK, the platform tools (`adb`, `xcrun`) the visible devices and, in a project with `web.dir`, `web.chrome_path` or `PROBE_CHROME` set, the Google Chrome and the web build of a Flutter web run (two warnings: `chrome`, which reads the version with `chrome --version` and starts no browser, and `web build`, which looks for `index.html` in `web.dir`) are ready for `probe test`. In a project whose `pubspec.yaml` uses `flutter_probe_annotation` or `flutter_probe_gen` it adds three warnings: `gen-pkgs` (a package or `build_runner` is missing), `gen-files` (nothing generated under `tests/generated/`) and `gen-ci` (a CI file exists and does not run `build_runner`, or does not fail on a changed committed `tests/generated/`; see [CI](/probescript/annotations/#ci)). Says how to fix what is missing and changes nothing. Exits non-zero only when `probe.yaml` or `tests/` is missing. `--format json` prints the report. When the update check has an answer, it adds an update line (see [Update check](#update-check)) |
 | `probe test [path]` | Run `.probe` test files |
-| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn. `--contract` also checks each mock against the OpenAPI files of `contracts.openapi` |
+| `probe lint [path]` | Validate `.probe` files without running them: syntax errors, steps and recipe calls that resolve to nothing, and selectors that can never match fail the command; unresolved placeholders, count or zero-state text checks and a recipe name that a call cannot reach warn. `--strict` (unreleased, main after 0.36.0) makes a warning fail the command too. `--contract` also checks each mock against the OpenAPI files of `contracts.openapi` |
 | `probe perf trend` / `probe perf compare` | Show a measured number over past runs, or compare two baseline files. See [Performance testing](/advanced/performance/) |
 | `probe device list` | List connected devices/simulators |
 | `probe device view` | Interactive device view over a local WebSocket (preview) |
@@ -113,8 +113,8 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `--analyze-report` | `<reports>/analysis.html` | With `--analyze`: write the AI review report to this file |
 | `--ai-heal` | `false` | After the run, ask the configured `ai:` model to propose a replacement selector for each selector step that ran into its timeout (advisory, needs `ai:` in `probe.yaml`). The proposal is a `selector_proposal` object on the failed result in the JSON report, marked not applied and not verified. The step stays failed; results, the test file and the exit code do not change. At most 3 requests per run |
 | `--grant <list>` | — | Pre-grant OS permissions once before the first test, e.g. `--grant notifications,camera,location`. Android: `adb shell pm grant`; iOS simulator: `simctl privacy`. iOS notifications have no simctl service: a watcher taps Allow when the alert appears (needs Xcode, see [System dialogs](/tools/system-dialogs/)). |
-| `--dial-timeout` | `30s` | WebSocket connection timeout |
-| `--token-timeout` | `30s` | Agent auth token wait timeout |
+| `--dial-timeout` | `30s` | How long to wait for the first connection to the agent (`agent.dial_timeout`). Raise it, for example to `90s`, when a run stops with `gave up after 30s` on a busy CI machine |
+| `--token-timeout` | `30s` | How long to wait for the app to start and write its auth token, before the first connection (`agent.token_read_timeout`). Raise it when a run stops with `token not found within 30s` on a busy CI machine |
 | `--reconnect-delay` | `2s` | Post-restart reconnect delay |
 | `--app-path <path>` | — | Install app before testing |
 | `--adb <path>` | `adb` | Override ADB binary path |
@@ -125,7 +125,7 @@ A tag flag on the command line replaces the `probe.yaml` list of its kind as a w
 | `--config <path>` | `probe.yaml` | Config file path |
 | `--shard <N/M>` | — | Run shard N of M (for parallel CI). A file's shard comes from its path relative to the repository root (the nearest directory above the config that holds a `.git`), or to the config's directory when there is no repository, so the same file lands in the same shard however CI spells the path or where it checks out. A file outside both is keyed by its absolute path, which `--verbose` marks. `--verbose` lists each shard's files |
 | `--shard-root <dir>` | `PROBE_SHARD_ROOT` | The directory the shard keys are taken relative to, instead of the repository root or the config's directory. Give the same one in every shard job: a git checkout and a tarball of the same tree agree only then, when the config is in a subfolder (a monorepo). The flag wins over the environment variable. Only used with `--shard` |
-| `--fail-on-warning` | `false` | Treat agent warnings as step failures: a tap that provably did nothing (covered, screen unchanged), `press enter` with no focused field, `go back` at the root route |
+| `--fail-on-warning` | `false` | Treat agent warnings as step failures: a tap that provably did nothing (covered, screen unchanged), `press enter` with no focused field, `go back` at the root route. It does not look at lint warnings: use [`probe lint --strict`](#probe-lint) for those |
 | `--dry-run` | `false` | Parse and validate without executing; also fails on any step that is not built in and matches no recipe (typos, unknown verbs), including inside recipes |
 
 ### Examples
@@ -205,6 +205,7 @@ Validate `.probe` files without executing them.
 ```bash
 probe lint tests/
 probe lint tests/smoke/login.probe
+probe lint --strict tests/            # also fail on warnings (main after 0.36.0)
 probe lint --contract tests/          # also check the mocks against contracts.openapi
 ```
 
@@ -213,10 +214,11 @@ Lint checks the references a run would resolve, without running a step, and fail
 - A step or recipe call that matches no built-in step and no recipe in the file, its `use` statements or the recipes folder. This is the check `probe test --dry-run` makes. A `use` statement inside a test is reported too, because a file reads `use` only before its first test. A `go back` followed by words on its line is reported with that reason, because `go back` takes no arguments.
 - A selector that can never match: an ordinal selector without a number and text, an `#id` without a name, a `below`, `above`, `left of` or `right of` selector without anchor text, or an `in` with an empty container.
 
-It warns, without failing, when:
+It warns when one of the following is true. A warning does not change the exit status, unless you pass `--strict`: then the output lists the same findings and the command exits with status 1. **Unreleased (main after 0.36.0):** 0.36.0 and older do not know the flag. With `--strict`, a recipe file that reads the columns of a test's examples table (`<email>`) fails when it is linted on its own; lint the test file that uses it.
 
 - A `<name>` placeholder is not an example column, a recipe parameter, a value stored with `store` or `read ... with ai`, one of the runtime values `clipboard`, `response.status` or `response.body`, or a `<random.*>` generator. A run leaves such a placeholder in the text as written.
-- A recipe is declared with a name that a call cannot reach: it starts with a ProbeScript keyword (`recipe "log in as"`, read as the `log` step plus a stray call), or with a filler word the parser drops from a step (`on the home screen`, looked up as `home screen`), or it has capital letters (a call is looked up in lower case). Such a call fails as an unknown step, so the recipe can never run; start the name with another word (`sign in as`).
+- A recipe is declared with a name that a call cannot reach: it starts with a ProbeScript keyword (`recipe "log in as"`, read as the `log` step plus a stray call), or with a filler word the parser drops from a step (`on the home screen`, looked up as `home screen`). Such a call fails as an unknown step, so the recipe can never run; start the name with another word (`sign in as`).
+- A recipe of the file has the same name as another loaded recipe apart from capital letters (`Sign In` beside `sign in`), and every call runs the other one. Rename one of them.
 - A `use` names a file that does not exist. A run only needs that file when a call uses one of its recipes, and such a call is reported as an unknown step.
 - A `see` or `wait until ... appears` whose text is a count or a zero state (`see "0 items"`, `wait until "No items" appears`) and has no `matching` pattern, because a substring match also passes on "10 items". Write `see exact "0 items"` for an exact check, or anchor the pattern: `see "0 items" matching "^0 items$"`. A `matching` pattern anchored at both ends (`^...$`) silences the warning; any other pattern is still a substring match and is still flagged.
 

@@ -9,7 +9,7 @@ Set `probe_version` in `probe.yaml` to the release the tests were written for, a
 
 ```yaml
 # probe.yaml
-probe_version: 0.35.x   # any 0.35 patch release; write 0.35.0 to pin one exact release
+probe_version: 0.36.x   # any 0.36 patch release; write 0.36.0 to pin one exact release
 ```
 
 ```yaml
@@ -21,6 +21,17 @@ probe_version: 0.35.x   # any 0.35 patch release; write 0.35.0 to pin one exact 
 ```
 
 `brew install AlphaWaveSystems/tap/probe` always installs the latest stable release. For an exact pin, install that release from the [releases page](https://github.com/AlphaWaveSystems/flutter-probe/releases) instead. Keep `probe_version` in step with the CLI the job installs: a mismatch fails the job before any test runs.
+
+## Linting before the run
+
+`probe lint` needs no device, so run it first. By default it fails on errors only. **Unreleased (main after 0.36.0):** `--strict` also fails on warnings, such as a `see "250 ml"` that passes on "1250 ml" too; leave the flag out on 0.36.0 and older:
+
+```yaml
+- name: Lint the tests
+  run: probe lint --strict tests/
+```
+
+A recipe file that reads the columns of a test's examples table (`<email>`) warns when it is linted on its own, so `--strict` fails on a folder that holds one. Pass the test files instead, or give the recipe parameters ([recipes and columns](/probescript/data-driven/)).
 
 ## Using the ready-made action
 
@@ -47,7 +58,7 @@ jobs:
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
-            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-darwin-arm64
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.36.0/probe-darwin-arm64
           sudo chmod +x /usr/local/bin/probe
 
       - name: Boot iOS simulator
@@ -106,7 +117,7 @@ jobs:
       - name: Install the probe CLI
         run: |
           sudo curl --fail --silent --show-error --location -o /usr/local/bin/probe \
-            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-linux-amd64
+            https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.36.0/probe-linux-amd64
           sudo chmod +x /usr/local/bin/probe
 
       - name: Build the app with the agent
@@ -140,6 +151,8 @@ jobs:
 
 Keep every command of the emulator step on one line. The action runs each line of `script:` as its own command and gives a trailing backslash no meaning (read from the action's `script-parser.ts`, 2026-12-04), so a command split over lines with `\` runs as two broken commands. The action waits for the emulator to boot before it runs the script. Change `com.example.yourapp` to your app id.
 
+A hosted runner can be slow to start the app. If a run stops with "token not found within 30s" or "gave up after 30s", allow the app more time: add `--token-timeout 90s --dial-timeout 90s` to `probe test`, or set `agent.token_read_timeout` and `agent.dial_timeout` in `probe.yaml` ([a slow first connection](/advanced/configuration/#a-slow-first-connection)).
+
 ## JUnit Integration
 
 Produce JUnit XML for GitHub's test summary UI:
@@ -162,6 +175,8 @@ Produce JUnit XML for GitHub's test summary UI:
           path: reports/results.xml
           reporter: java-junit
 ```
+
+The report and the job's log mask only the credentials your tests read from `${NAME}`, and a short value only when the variable's name says it is one, such as `PIN` or `API_KEY`. Anyone who can read the run can read the rest, so keep secrets out of test names and error messages ([secrets in reports](/ci-cd/reports/#secrets-in-reports)).
 
 ## Parallel Testing
 

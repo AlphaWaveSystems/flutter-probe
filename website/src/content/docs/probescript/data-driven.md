@@ -29,8 +29,8 @@ test "login"
 ```
 
 Only the braced form is expanded (a `$5` price stays text). The step line in the output shows `${TEST_EMAIL}`, never the
-value, and the values are scrubbed from error messages and reports. An unset variable without a default is left as written, with a
-warning on stderr. A value given with `-e` that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output like any other `${NAME}` value; a secret is still better passed through the shell environment, since a value on the command line shows in the process list. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
+value, and credentials among the values are scrubbed from error messages and reports. An unset variable without a default is left as written, with a
+warning on stderr. A value given with `-e` that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output like any other `${NAME}` value ([which values are masked](/ci-cd/reports/#secrets-in-reports)); a secret is still better passed through the shell environment, since a value on the command line shows in the process list. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
 `probe migrate maestro` leaves Maestro's `${VAR}` placeholders as they are for exactly this reason.
 
 ## Basic Example
@@ -90,7 +90,7 @@ with examples:
 
 ## Combining with Recipes
 
-A recipe called from a data-driven test reads the same `<column>` names as the test. Give such a recipe no parameters of its own:
+A recipe called from a data-driven test reads the same `<column>` names as the test, so it needs no parameters of its own:
 
 ```
 recipe "sign in with the example"
@@ -116,7 +116,7 @@ with examples:
 
 `probe lint` on the recipe file alone warns that `<email>` and `<password>` are not defined, because that file has no examples table; lint the test file that uses the recipe (it reads the recipe through `use` or the recipes folder and sees the columns), and the warnings are gone.
 
-Do not pass a column to a recipe as an argument (`sign in as "<email>" with "<password>"`) and do not give a recipe a parameter with the name of a column. A call binds its argument text as it is, so a parameter named `email` receives the text `<email>` and replaces the row's value, and the step then types `<email>` literally.
+A column can also be passed to a recipe as an argument: `sign in as "<email>" with "<password>"` gives the recipe the values of the row. The arguments are read when the call starts, so a parameter may have the name of a column; it holds the argument until the recipe ends, and the row's value is back after it.
 
 ## Loading Data from CSV
 

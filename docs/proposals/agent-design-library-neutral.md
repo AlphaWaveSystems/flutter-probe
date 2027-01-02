@@ -71,7 +71,7 @@ widgets-layer classes and are unaffected.
 
 ## What the stopgap (#855) does, and why it is only a stopgap
 
-`is enabled`, `is disabled` and `is checked` look, on the target and its ancestors up to 40, for a **lookalike**: a widget whose runtime
+`is enabled`, `is disabled` and `is checked` look, on the target, on what it holds and on its ancestors (up to 40 when #855 was written, all of them since #864), for a **lookalike**: a widget whose runtime
 type name (type arguments dropped) is the name of a control the agent reads, but which is not that framework class (each name is paired
 with the framework type test). On a lookalike, the step throws "cannot be evaluated", negated steps too. #852's test was rerun against #855: the false pass is closed and the framework controls are unchanged.
 

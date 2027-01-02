@@ -236,7 +236,27 @@ jobs:
           else
             # Pinned CLI; no tools at all (the model only reads the prompt on stdin).
             npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:-2.1.285}"
-            timeout 1500 claude -p --tools "" --output-format text < "$RUNNER_TEMP/prompt.txt" > "$RUNNER_TEMP/review.md"
+            if timeout 1500 claude -p --tools "" --output-format text < "$RUNNER_TEMP/prompt.txt" > "$RUNNER_TEMP/review.md" 2> "$RUNNER_TEMP/review.stderr"; then
+              :
+            else
+              code=$?
+              # Do not print either stream: it may contain a credential, prompt or untrusted diff.
+              # Recognize broad classes only and emit fixed strings, never the matching text.
+              if [ "$code" -eq 124 ]; then
+                echo "::error::The reviewer timed out; check provider availability."
+              elif grep -Eiq 'auth|oauth|log.?in|credential|unauthorized|http[ /_-]*401' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible authentication failure; check the configured provider credential."
+              elif grep -Eiq 'limit|too many requests|http[ /_-]*429|quota|credit|billing|budget|resets' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible rate or usage limit; check the provider account."
+              elif grep -Eiq 'forbidden|http[ /_-]*403|permission denied|not available' "$RUNNER_TEMP/review.md" "$RUNNER_TEMP/review.stderr"; then
+                echo "::error::The reviewer reported a possible access or availability problem; check provider access and service status."
+              else
+                echo "::error::The reviewer exited with status $code; its output is withheld because it may contain sensitive data. Check the provider service and configuration."
+              fi
+              [ ! -s "$RUNNER_TEMP/review.md" ] || echo "::notice::The reviewer wrote to stdout; its contents are withheld."
+              [ ! -s "$RUNNER_TEMP/review.stderr" ] || echo "::notice::The reviewer wrote to stderr; its contents are withheld."
+              exit "$code"
+            fi
           fi
           [ -s "$RUNNER_TEMP/review.md" ] || { echo "::error::the reviewer returned nothing"; exit 1; }
 

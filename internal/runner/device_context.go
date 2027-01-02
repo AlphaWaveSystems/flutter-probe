@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -984,6 +985,7 @@ func (dc *DeviceContext) ReconnectWithToken(ctx context.Context, token string) (
 	// The host is embedded in the HTTPClient's baseURL, but for reconnect
 	// we need to try multiple times as the app is still booting
 	deadline := time.Now().Add(dc.tokenTimeout())
+	var lastErr error // why the last dial failed: a refused connection and a refused token have different causes
 	for time.Now().Before(deadline) {
 		var client probelink.ProbeClient
 		var err error
@@ -1007,13 +1009,22 @@ func (dc *DeviceContext) ReconnectWithToken(ctx context.Context, token string) (
 			}
 			return client, nil
 		}
+		lastErr = err
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return nil, fmt.Errorf("reconnect with pre-shared token: agent not reachable within %s", dc.tokenTimeout())
+	if lastErr == nil {
+		return nil, fmt.Errorf("reconnect with pre-shared token: agent not reachable within %s", dc.tokenTimeout())
+	}
+	var rejected *probelink.TokenRejectedError
+	if errors.As(lastErr, &rejected) {
+		// The agent answered, so "not reachable" would send the reader the wrong way.
+		return nil, fmt.Errorf("reconnect with pre-shared token: an agent answers, but it refused the token for %s: %w", dc.tokenTimeout(), lastErr)
+	}
+	return nil, fmt.Errorf("reconnect with pre-shared token: agent not reachable within %s: %w", dc.tokenTimeout(), lastErr)
 }
 
 // iosTokenPath returns the path to the agent's token file on the simulator.

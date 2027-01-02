@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// The lint tool takes `contract`; "true" passes --contract to probe lint, anything else leaves the lint as it was.
-func TestLintToolContractArgument(t *testing.T) {
+// The lint tool takes `contract` and `strict`; "true" passes the flag to probe lint, anything else leaves the lint as it was.
+func TestLintToolFlagArguments(t *testing.T) {
 	useFakeProbe(t)
 	s := &Server{}
 	tests := []struct {
@@ -20,6 +20,9 @@ func TestLintToolContractArgument(t *testing.T) {
 		{"contract true", map[string]string{"paths": "tests/a.probe", "contract": "true"}, "args: lint tests/a.probe --contract", ""},
 		{"contract not set", map[string]string{"paths": "tests/a.probe"}, "args: lint tests/a.probe", "--contract"},
 		{"contract false", map[string]string{"paths": "tests/a.probe", "contract": "false"}, "args: lint tests/a.probe", "--contract"},
+		{"strict true", map[string]string{"paths": "tests/a.probe", "strict": "true"}, "args: lint tests/a.probe --strict", "--contract"},
+		{"strict false", map[string]string{"paths": "tests/a.probe", "strict": "false"}, "args: lint tests/a.probe", "--strict"},
+		{"both", map[string]string{"paths": "tests/a.probe", "contract": "true", "strict": "true"}, "args: lint tests/a.probe --contract --strict", ""},
 		{"contract with no paths", map[string]string{"contract": "true"}, "args: lint --contract", ""},
 	}
 	for _, tc := range tests {

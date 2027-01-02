@@ -84,7 +84,22 @@ class DropdownButtonFormField<T> extends StatelessWidget {
   Widget build(BuildContext context) => const Text('dropdown');
 }
 
-// A lookalike that builds its child directly, so the number of elements between it and the target is exact (the 40-ancestor bound).
+class Slider extends StatelessWidget {
+  const Slider({super.key, required this.value, required this.onChanged});
+  final double value;
+  final ValueChanged<double>? onChanged;
+  @override
+  Widget build(BuildContext context) => Text('slider $value');
+}
+
+class PopupMenuButton<T> extends StatelessWidget {
+  const PopupMenuButton({super.key, this.enabled = true});
+  final bool enabled;
+  @override
+  Widget build(BuildContext context) => const Text('menu');
+}
+
+// A lookalike that builds its child directly, so the number of elements between it and the target is exact.
 class FilledButton extends StatelessWidget {
   const FilledButton({super.key, required this.onPressed, required this.child});
   final VoidCallback? onPressed;
@@ -93,7 +108,7 @@ class FilledButton extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-// A pass-through lookalike for the checked bound.
+// A pass-through lookalike for `is checked`.
 class CheckboxListTile extends StatelessWidget {
   const CheckboxListTile({super.key, required this.child});
   final Widget child;
@@ -242,41 +257,52 @@ void main() {
   });
 
   testWidgets(
-      'the ancestor bound: a lookalike 40 ancestors up refuses, 41 up does not (the old rule)',
+      'a lookalike above the target refuses however far up it is: no old answer past 40 ancestors',
       (tester) async {
-    // The target Text is the element; its ancestors are the Paddings, then the lookalike: 39 Paddings put it at ancestor 40.
-    await _pump(tester, [
-      FilledButton(
-          onPressed: null,
-          child: _nest(39, const Text('Near', key: ValueKey('near'))))
-    ]);
-    expect(await _see('near', 'enabled'),
-        contains('the target is inside a FilledButton'));
-    await _pump(tester, [
-      FilledButton(
-          onPressed: null,
-          child: _nest(40, const Text('Far', key: ValueKey('far'))))
-    ]);
-    expect(await _see('far', 'enabled'), isNull,
-        reason:
-            'past the bound nothing is found and the old rule (enabled) applies');
+    for (final n in [39, 40, 150]) {
+      await _pump(tester, [
+        FilledButton(
+            onPressed: null,
+            child: _nest(n, const Text('Deep', key: ValueKey('deep'))))
+      ]);
+      for (final check in ['enabled', 'disabled']) {
+        expect(await _see('deep', check),
+            contains('the target is inside a FilledButton'),
+            reason: '$n paddings between, is $check');
+      }
+      await _pump(tester, [
+        CheckboxListTile(
+            child: _nest(n, const Text('Deep', key: ValueKey('deep'))))
+      ]);
+      expect(await _see('deep', 'checked'),
+          contains('the target is inside a CheckboxListTile'),
+          reason: '$n paddings between, is checked');
+    }
   });
 
   testWidgets(
-      'the checked bound: a lookalike 40 ancestors up refuses, 41 up gives the old answer',
+      'is checked on a wrapper that also holds a lookalike refuses instead of answering from the framework box',
       (tester) async {
-    await _pump(tester, [
-      CheckboxListTile(
-          child: _nest(39, const Text('Near', key: ValueKey('cnear'))))
-    ]);
-    expect(await _see('cnear', 'checked'),
-        contains('the target is inside a CheckboxListTile'));
-    await _pump(tester, [
-      CheckboxListTile(
-          child: _nest(40, const Text('Far', key: ValueKey('cfar'))))
-    ]);
-    expect(
-        await _see('cfar', 'checked'), contains('is not a checkable control'));
+    for (final other in <Widget>[
+      Checkbox(value: false, onChanged: (_) {}),
+      const CupertinoCheckbox(value: false, onChanged: null),
+      const Radio<int>(value: 1),
+    ]) {
+      for (final first in [true, false]) {
+        final read = m.Checkbox(value: true, onChanged: (_) {});
+        await _pump(tester, [
+          SizedBox(
+              key: const ValueKey('both'),
+              child: Row(children: first ? [other, read] : [read, other])),
+        ]);
+        for (final negated in [false, true]) {
+          expect(await _see('both', 'checked', negated: negated),
+              contains('cannot be evaluated'),
+              reason:
+                  '${other.runtimeType} first=$first negated=$negated');
+        }
+      }
+    }
   });
 
   testWidgets(
@@ -306,9 +332,11 @@ void main() {
       const CupertinoCheckbox(key: ValueKey('l_CupertinoCheckbox'), value: false, onChanged: null),
       const CupertinoTextField(key: ValueKey('l_CupertinoTextField'), enabled: false),
       const DropdownButtonFormField<int>(key: ValueKey('l_DropdownButtonFormField'), onChanged: null),
+      const Slider(key: ValueKey('l_Slider'), value: 1, onChanged: null),
+      const PopupMenuButton<int>(key: ValueKey('l_PopupMenuButton'), enabled: false),
       const SizedBox(key: ValueKey('w_Radio'), child: Radio<int>(value: 1)),
     ]);
-    for (final name in ['Radio', 'RadioListTile', 'CupertinoRadio', 'CupertinoSwitch', 'CupertinoCheckbox', 'CupertinoTextField', 'DropdownButtonFormField']) {
+    for (final name in ['Radio', 'RadioListTile', 'CupertinoRadio', 'CupertinoSwitch', 'CupertinoCheckbox', 'CupertinoTextField', 'DropdownButtonFormField', 'Slider', 'PopupMenuButton']) {
       for (final check in ['enabled', 'disabled']) {
         final message = await _see('l_$name', check);
         expect(message, contains('cannot be evaluated'), reason: '$name is $check');

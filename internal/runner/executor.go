@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -2173,9 +2174,22 @@ func lookupRecipe(recipes map[string]parser.RecipeDef, name string) (parser.Reci
 	if r, ok := recipes[stripped]; ok {
 		return r, stripped, true
 	}
-	for defName, def := range recipes {
+	// The names are read in order, so two names that both match give the same recipe on every run.
+	names := make([]string, 0, len(recipes))
+	for defName := range recipes {
+		names = append(names, defName)
+	}
+	sort.Strings(names)
+	for _, defName := range names {
 		if stripRecipeCallArgs(defName) == stripped {
-			return def, stripped, true
+			return recipes[defName], stripped, true
+		}
+	}
+	// The parser writes a call in lower case, so a name declared with capital letters is compared in lower case too (#892).
+	// Last, so a name that matches as written always wins.
+	for _, defName := range names {
+		if stripRecipeCallArgs(strings.ToLower(defName)) == stripped {
+			return recipes[defName], stripped, true
 		}
 	}
 	return parser.RecipeDef{}, stripped, false

@@ -88,6 +88,18 @@ func lintReferencesSource(cfg *config.Config, path, content string, conf *lintCo
 		}
 	}
 
+	// A call is compared in lower case last (#892), so a recipe of this file whose name has capital letters is never called while another loaded
+	// recipe answers to the same words: every call runs that one, without an error.
+	for _, rec := range prog.Recipes {
+		if _, why := RecipeCallProblem(rec.Name, len(rec.Params)); why != "" {
+			continue // its name cannot be called at all, which has its own warning
+		}
+		if got, _, found := lookupRecipe(r.recipes, strings.ToLower(rec.Name)); found && got.Name != rec.Name {
+			findings = append(findings, LintFinding{Line: rec.Line, Warning: true, Message: fmt.Sprintf(
+				"recipe %q is never called: a call does not tell capital letters apart, and recipe %q answers it first; rename one of them", rec.Name, got.Name)})
+		}
+	}
+
 	// The file's own bodies are checked. The recipes it can call only add the names they define, because a recipe
 	// parameter or a stored value from one of them stays set for the rest of the run.
 	var own [][]parser.Step

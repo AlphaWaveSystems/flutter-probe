@@ -41,9 +41,11 @@ func TestRecipeCallProblem(t *testing.T) {
 		// The call carries one argument per parameter, so the count matters: with two parameters `the "x" "x"` is a call that resolves.
 		{"the", 2, "", ""},
 		{"the", 1, "", ""},
-		// capital letters: a call is lower-cased, a recipe name is not
-		{"Sign In", 0, "Sign", RecipeNameCase},
-		{"Sign in as", 2, "Sign", RecipeNameCase},
+		// capital letters: a call is lower-cased, and the name is compared in lower case (#892)
+		{"Sign In", 0, "", ""},
+		{"Sign in as", 2, "", ""},
+		{"Log In As", 2, "Log", RecipeNameKeyword},
+		{"On The Home Screen", 0, "On", RecipeNameSkipped},
 		// not simulated
 		{"", 0, "", ""},
 		{`say "hi"`, 0, "", ""},

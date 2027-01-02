@@ -754,7 +754,7 @@ backslash, `\n` and `\t` a new line and a tab, and any other `\x` is the charact
 id such as `#a\:b` is written `"#a\\:b"`); a raw new line inside a string is a parse error. A text that
 starts with `css:` stays text when it is quoted (`tap "css:x" in webview`). On Android the runner runs
 these steps in the app's own WebView (the app must have WebView debugging on); on iOS it runs them through the app's agent
-(a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet); an older agent is refused with a message that names it), and in a cloud run they are skipped like the other device-only steps.
+(a `webview_flutter` WebView and an agent that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer); an older agent is refused with a message that names it), and in a cloud run they are skipped like the other device-only steps.
 
 ```probe
 test "webview steps"
@@ -1639,8 +1639,8 @@ lexer's compound-keyword lookahead (`before all tests` is one token, `before all
 
 **Case.** Keywords and contextual words (`native`, `dismiss`, `system`, `dialog`, `devices`, `any`, `or`,
 `match`) match case-insensitively. The words `visible`, `present`, `ai`, `no`, `visual` and `defects`
-must be lower case. Recipe names are stored exactly as written in `recipe "Name"`, while a call is
-lower-cased, so give recipes lower-case names.
+must be lower case. A recipe call is lower-cased and compared with the recipe's name in lower case, so
+`recipe "Sign In"` is called as `Sign In` or `sign in`; a name that matches as written is taken first.
 
 **Filler stripping.** At parse time fillers are skipped only where the grammar says `fillers`, and at the
 start of every statement. Inside a recipe call they are kept as words. At run time the recipe lookup

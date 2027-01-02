@@ -142,7 +142,7 @@ make build        # → bin/probe
 make install      # → $GOPATH/bin/probe (optional)
 ```
 
-**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from the next release on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
+**Requirements:** Go 1.27.5+, Dart 3.3+ / Flutter 3.19+ (latest tested: 3.50.0), ADB (Android), Xcode (iOS), macOS 13 (Ventura) or later for the macOS binaries from 0.36.0 on (macOS 12 users stay on 0.35.0, the last release for it; the 0.35.0 command-line binaries already needed macOS 12)
 
 ### Physical iOS Devices
 
@@ -340,7 +340,7 @@ type native "wifi" into "Search settings"
 
 ### WebView content (Android and iOS)
 
-Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` newer than 0.35.0, not released yet), run so far on a simulator only):
+Act on the page inside an app's WebView (on Android the app needs WebView debugging on; on iOS a `webview_flutter` WebView and a `probe_agent` that reports `webview_js` (`flutter_probe_agent` 0.36.0 or newer), run so far on a simulator only):
 
 ```
 tap "Contact support" in webview
@@ -569,7 +569,7 @@ These add the newest versions pub.dev has. Written by hand in `pubspec.yaml`, th
 ```yaml
 dependencies:
   flutter_probe_annotation: ^0.35.0
-  flutter_probe_agent: ^0.35.0
+  flutter_probe_agent: ^0.36.0
 
 dev_dependencies:
   flutter_probe_gen: ^0.35.0
@@ -629,7 +629,7 @@ Full reference: [flutterprobe.dev/probescript/annotations](https://flutterprobe.
 | `probe test [path]` | Run tests (file, directory, or glob) |
 | `probe test --include-tags smoke` | Run tests by tag (`--tag` is the same; `--exclude-tags wip,slow` skips tagged tests; both repeatable) |
 | `probe test --format json -o results.json` | Output JSON results |
-| `probe lint [path]` | Validate `.probe` syntax; warns, never fails, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word, capital letters); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
+| `probe lint [path]` | Validate `.probe` syntax; warns, without failing unless you pass `--strict`, on count and zero-state text checks without an anchored `matching` pattern and on a recipe declared with a name that a call cannot reach (a keyword start such as `log in as`, a leading filler word); `--contract` also fails a mock that drifted from the OpenAPI files in `contracts.openapi` (status, content type, JSON body shape) |
 | `probe record` | Record interactions → generate ProbeScript |
 | `probe report --input results.json` | Generate HTML report (`--format html-detailed` adds every test's step list); `probe test --format html -o report.html` writes the same self-contained page straight from a run |
 | `probe device list` | List connected devices and simulators |
@@ -710,7 +710,7 @@ Studio binaries also ship as part of every GitHub release. See the dedicated [St
 | `list_files` | List the .probe test files under a directory (or one file), one path per line, sorted. |
 | `migrate_maestro` | Convert Maestro YAML flows to ProbeScript .probe files. |
 | `lint` | Validate .probe files without running them. |
-| `take_screenshot` | Capture the current screen of the running Flutter app and return the image. |
+| `take_screenshot` | Capture the current screen of the running Flutter app on a device and return the image. |
 | `get_report` | Read the most recently modified JSON test run report. |
 | `perf_trend` | Show how a measured performance number changed over past runs (from reports/perf-history.jsonl, written by probe test whenever a test uses start measuring ... |
 | `perf_compare` | Compare two performance baseline files (written by probe test --perf-baseline FILE --perf-update-baseline) and list every measurement that got worse by more than the tolerance in the second one. |
@@ -978,7 +978,7 @@ Pin to a specific version for reproducible builds:
 ```yaml
 - name: Install FlutterProbe
   run: |
-    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.35.0/probe-linux-amd64
+    curl -Lo probe https://github.com/AlphaWaveSystems/flutter-probe/releases/download/v0.36.0/probe-linux-amd64
     chmod +x probe && sudo mv probe /usr/local/bin/
 ```
 

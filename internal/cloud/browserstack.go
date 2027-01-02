@@ -277,39 +277,21 @@ func (p *browserStack) ForwardPort(ctx context.Context, session Session, deviceP
 	return 0, fmt.Errorf("browserstack: direct port forwarding requires BrowserStackLocal binary (not yet supported) — use relay mode with --relay flag")
 }
 
-// StopSession terminates a BrowserStack Appium session via the W3C WebDriver
-// DELETE endpoint and then marks it as completed in the App Automate API.
+// StopSession ends a BrowserStack session with the W3C WebDriver DELETE, which is what driver.quit sends.
+//
+// The App Automate REST API has no stop call: PUT /sessions/{id}.json only records a test's outcome ("passed" or "failed"), which
+// StopSession does not know, so nothing is sent there. Checked 2027-01-01:
+// https://www.browserstack.com/docs/app-automate/api-reference/appium/sessions
 func (p *browserStack) StopSession(ctx context.Context, session Session) error {
 	if session.ID == "" {
 		return nil
 	}
 
-	// Step 1: Delete the Appium WebDriver session (graceful close)
-	deleteURL := fmt.Sprintf("%s/%s", bsAppiumHubURL, session.ID)
-	delReq, err := http.NewRequestWithContext(ctx, http.MethodDelete, deleteURL, nil)
+	url := fmt.Sprintf("%s/%s", bsAppiumHubURL, session.ID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, url, nil)
 	if err != nil {
-		return fmt.Errorf("browserstack: creating delete request: %w", err)
+		return fmt.Errorf("browserstack: creating stop request: %w", err)
 	}
-	delReq.SetBasicAuth(p.username, p.accessKey)
-
-	delResp, delErr := p.http.Do(delReq)
-	if delErr != nil {
-		// Non-fatal — continue to mark completed in App Automate API.
-		// The session may already have been closed by BrowserStack.
-	} else {
-		delResp.Body.Close()
-	}
-
-	// Step 2: Mark the session as completed in the App Automate REST API
-	statusURL := fmt.Sprintf("%s/sessions/%s.json", bsBaseURL, session.ID)
-	payload := map[string]string{"status": "completed"}
-	data, _ := json.Marshal(payload)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, statusURL, bytes.NewReader(data))
-	if err != nil {
-		return fmt.Errorf("browserstack: creating status request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
 	req.SetBasicAuth(p.username, p.accessKey)
 
 	resp, err := p.http.Do(req)
@@ -318,12 +300,15 @@ func (p *browserStack) StopSession(ctx context.Context, session Session) error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("browserstack: stop session failed (HTTP %d): %s", resp.StatusCode, string(body))
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusNoContent:
+		return nil
+	case http.StatusNotFound:
+		// WebDriver's "invalid session id": BrowserStack already ended it, for example on its idle timeout.
+		return nil
 	}
-
-	return nil
+	body, _ := io.ReadAll(resp.Body)
+	return fmt.Errorf("browserstack: stop session failed (HTTP %d): %s", resp.StatusCode, string(body))
 }
 
 // GetSessionArtifacts retrieves video and screenshot URLs from a completed BrowserStack session.

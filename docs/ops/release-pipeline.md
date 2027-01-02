@@ -71,6 +71,8 @@ The release PR is merged first, and the tag goes on its merge commit (`git tag v
 
 ## Review agent providers
 
+When the Claude reviewer exits unsuccessfully, the workflow reports a fixed, broad diagnostic for a possible authentication failure, rate or usage limit, timeout, or other exit. It does not print the reviewer output, which can contain sensitive material. These categories are hints, not proof of the cause; check the provider account and configuration. A failed reviewer does not approve a PR.
+
 The repository variable `REVIEW_PROVIDER` selects who reviews (default `oauth`).
 A missing `anthropic` key or `local` URL fails the check. A missing `oauth` token
 (`CLAUDE_CODE_OAUTH_TOKEN`) does not: the review job skips every review step,

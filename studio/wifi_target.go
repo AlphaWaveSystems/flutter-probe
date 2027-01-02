@@ -130,7 +130,7 @@ func (a *App) TestWiFi(host string, port int, token string) (string, error) {
 		return "", err
 	}
 	client, err := probelink.DialWithOptions(ctx, probelink.DialOptions{
-		Host: strings.Trim(host, "[]"), Port: port, Token: token, DialTimeout: 5 * time.Second,
+		Host: strings.Trim(host, "[]"), Port: port, Token: token, DialTimeout: 5 * time.Second, FixedTimeout: true,
 	})
 	if err != nil {
 		return "", fmt.Errorf("%s", redactToken(fmt.Sprintf("could not reach an agent at %s:%d: %v. %s", host, port, err, wifiHint(host, port, err)), token))

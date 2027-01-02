@@ -185,3 +185,12 @@ test "a tap on a disabled popup menu opens nothing: the page still answers"
   wait for animations to end
   tap "Cut"
   see "Action: Cut"
+
+# Needs an agent with the fix of issue #864: an older one reads these controls as enabled, whatever their state.
+test "a disabled dropdown and a disabled popup menu are read as disabled, with the id on the control and on a wrapper"
+  see #wf_dropdown_off is disabled
+  see #wf_dropdown_off_w is disabled
+  see #wf_popup_off is disabled
+  see "Disabled menu" is disabled
+  see #wf_dropdown is enabled
+  see #wf_popup is enabled
