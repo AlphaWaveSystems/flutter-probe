@@ -197,7 +197,7 @@ func convertRobot(src, path string) (string, []convert.Warning) {
 				if isLikelyKeywordCall(keyword) {
 					call := strings.ToLower(substituteVars(keyword))
 						if name, ok := keywords[robotKeywordKey(call)]; ok {
-							// The lexer writes a call in lower case, and probe matches recipe names case-sensitively, so the
+							// The lexer writes a call in lower case, and FlutterProbe 0.36.0 and older compare recipe names as written, so the
 							// call uses the lower-case spelling the recipe is written under.
 							call = name
 						}

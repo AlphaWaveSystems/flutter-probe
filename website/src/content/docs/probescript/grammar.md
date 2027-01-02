@@ -1639,8 +1639,8 @@ lexer's compound-keyword lookahead (`before all tests` is one token, `before all
 
 **Case.** Keywords and contextual words (`native`, `dismiss`, `system`, `dialog`, `devices`, `any`, `or`,
 `match`) match case-insensitively. The words `visible`, `present`, `ai`, `no`, `visual` and `defects`
-must be lower case. Recipe names are stored exactly as written in `recipe "Name"`, while a call is
-lower-cased, so give recipes lower-case names.
+must be lower case. A recipe call is lower-cased and compared with the recipe's name in lower case, so
+`recipe "Sign In"` is called as `Sign In` or `sign in`; a name that matches as written is taken first.
 
 **Filler stripping.** At parse time fillers are skipped only where the grammar says `fillers`, and at the
 start of every statement. Inside a recipe call they are kept as words. At run time the recipe lookup
