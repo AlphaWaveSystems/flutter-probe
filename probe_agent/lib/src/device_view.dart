@@ -178,14 +178,15 @@ List<ProbeNode> collectProbeNodes() {
   final root = WidgetsBinding.instance.rootElement;
   if (root == null) return nodes;
 
-  void visit(Element e, int parent) {
+  void visit(Element e, int parent, bool inControl) {
     final widget = e.widget;
     if (widget is Offstage && widget.offstage) return;
     if (widget is Visibility && !widget.visible) return;
     var childParent = parent;
     try {
       // Routes underneath the current one stay mounted; they are not on screen.
-      final include = _isListed(widget);
+      final interactive = _isInteractive(widget) || (!inControl && _saysControl(widget));
+      final include = interactive || _isListed(widget);
       if (include && probeRouteOf(e)?.isCurrent != false) {
         final ro = e.renderObject;
         if (ro is RenderBox && ro.hasSize && ro.attached) {
@@ -198,10 +199,10 @@ List<ProbeNode> collectProbeNodes() {
             box: ro,
             type: widget.runtimeType.toString(),
             key: _keyOf(widget.key),
-            text: _textOf(e),
+            text: _textOf(e, interactive),
             label: _labelOf(widget),
             rect: topLeft & ro.size,
-            interactive: _isInteractive(widget),
+            interactive: interactive,
           ));
           childParent = index;
         }
@@ -211,14 +212,15 @@ List<ProbeNode> collectProbeNodes() {
     }
     // An IndexedStack lists only the child it shows.
     final shown = probeIndexedStackShown(e);
+    final within = inControl || _isControl(widget);
     var position = 0;
     e.visitChildren((c) {
-      if (shown == null || position == shown) visit(c, childParent);
+      if (shown == null || position == shown) visit(c, childParent, within);
       position++;
     });
   }
 
-  root.visitChildren((c) => visit(c, -1));
+  root.visitChildren((c) => visit(c, -1, false));
   return nodes;
 }
 
@@ -228,23 +230,31 @@ bool _isListed(Widget w) =>
     w is EditableText ||
     w is Image ||
     w is Icon ||
-    w is Scrollable ||
-    _isInteractive(w);
+    w is Scrollable;
+
+/// The controls whose class the agent knows.
+bool _isControl(Widget w) =>
+    w is ButtonStyleButton ||
+    w is IconButton ||
+    w is FloatingActionButton ||
+    w is CupertinoButton ||
+    w is Checkbox ||
+    w is Radio ||
+    w is Switch ||
+    w is CupertinoSwitch;
+
+/// Whether [w] is the [Semantics] of a control: that is how one of another library (`package:material_ui`, issue #852) is recognised, enabled
+/// or not. Inside a control that is marked already it is that control's own, and is not marked again.
+bool _saysControl(Widget w) {
+  if (w is! Semantics) return false;
+  final p = w.properties;
+  return p.button == true || p.toggled != null || p.checked != null;
+}
 
 /// Widgets that react to a tap or accept text, from the widget type (the
 /// semantics tree is not always enabled).
 bool _isInteractive(Widget w) {
-  if (w is ButtonStyleButton ||
-      w is IconButton ||
-      w is FloatingActionButton ||
-      w is CupertinoButton ||
-      w is Checkbox ||
-      w is Radio ||
-      w is Switch ||
-      w is CupertinoSwitch ||
-      w is EditableText) {
-    return true;
-  }
+  if (_isControl(w) || w is EditableText) return true;
   if (w is GestureDetector) {
     return w.onTap != null ||
         w.onTapDown != null ||
@@ -275,13 +285,13 @@ String? _labelOf(Widget w) {
   return null;
 }
 
-String? _textOf(Element e) {
+String? _textOf(Element e, bool interactive) {
   final w = e.widget;
   if (w is Text) return w.data ?? w.textSpan?.toPlainText();
   if (w is EditableText) {
     return ProbeFinder.instance.isSecretEditable(e) ? null : w.controller.text;
   }
-  if (!_isInteractive(w) && _keyOf(w.key) == null) return null;
+  if (!interactive && _keyOf(w.key) == null) return null;
   // A button or keyed container: its first visible label.
   String? found;
   void visit(Element c, int depth) {

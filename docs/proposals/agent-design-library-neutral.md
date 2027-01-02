@@ -1,6 +1,6 @@
 # The agent and the standalone design libraries (`material_ui`, `cupertino_ui`)
 
-Status: proposal, for review. No code in this note. Issue: #852. Stopgap: #855 (merged). The wrapper fix of #860 is #861 (merged).
+Status: option (d) accepted (2027-01-01); steps 1 to 5 of the implementation are built, with the differences listed under "As built". Steps 6 and the scratch app of the test plan are open. Issue: #852. Stopgap: #855 (merged). The wrapper fix of #860 is #861 (merged).
 
 ## The problem
 
@@ -194,7 +194,28 @@ unnecessary for enabled and checked, and can be removed once (1) to (3) land.
 6. The `material_ui` twin fixture on the two named devices; the compatibility matrix gets a `material_ui` column.
 7. Remove the stopgap's lookalike refusal for the checks that read `Semantics`.
 
+## As built
+
+- **A control the agent knows by its framework class is still read from its class**, not from its `Semantics` first: the class reads cover controls
+  whose `Semantics` say nothing (`CupertinoButton`, the sliders, the dropdowns), and they have tests. The `Semantics` are read for a control of another
+  library (recognised by its name) and for a widget that is none of the known controls.
+- **The cross-check** compares an app's own `Semantics` over a control with the control, and refuses when they disagree. It applies to a target
+  *around* the control. The control itself, as the target, is its own answer.
+- **"Never fall back to a default" is not done for a widget with no state at all**: `see "Plain" is enabled` on a `Text` still passes, as many suites
+  rely on it.
+- **The name still decides one thing**: a control with a known name whose `Semantics` do not say its state is refused, where a widget with another
+  name keeps the rule above. Under `--obfuscate` a `CupertinoButton` of `cupertino_ui` is therefore read as enabled. So step 7 is done in part: the
+  refusal stays for the controls that say nothing.
+- **Routes** are found by the scope each `ModalRoute` builds around its page (the lookup `probeRouteOf` already used), not by `ModalRoute.of`, which
+  makes the element depend on the route.
+- **Not covered**: `_findDirectTapTarget` for an `InkResponse` of `material_ui` (a real tap is used), and `_fieldKeyOf` and `probe.read_field` for a
+  `TextField` of `material_ui`.
+- **Not done**: the source test of the test plan that guards new `is` tests on design-library classes.
+
 ## Questions for the owner
+
+(1) was answered on 2027-01-01: option (d). (2) and (3) are built as proposed (refuse), for the owner to confirm in the pull request. (4) and (5) are open.
+
 
 1. Is option (d) acceptable, or should the agent take the `material_ui`/`cupertino_ui` dependency (option a) and the Flutter 3.47 floor?
 2. A control that builds no `Semantics` with the state (`CupertinoButton`): should it refuse (proposed), or keep the old guess for the

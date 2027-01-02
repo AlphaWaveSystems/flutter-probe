@@ -6,8 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoCheckbox, CupertinoPageScaffold, CupertinoRadio, CupertinoSlider, CupertinoSwitch, CupertinoTextField;
-import 'package:flutter/material.dart' show ActionChip, BottomSheet, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, Dialog, DropdownButton, DropdownButtonFormField, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, PopupMenuButton, Radio, RadioListTile, RangeSlider, Scaffold, Slider, Switch, SwitchListTile, TextField, Tooltip;
+import 'package:flutter/cupertino.dart' show CupertinoButton, CupertinoCheckbox, CupertinoRadio, CupertinoSlider, CupertinoSwitch, CupertinoTextField;
+import 'package:flutter/material.dart' show ActionChip, ButtonStyleButton, Checkbox, CheckboxListTile, ChoiceChip, DropdownButton, DropdownButtonFormField, FilterChip, FloatingActionButton, GestureDetector, IconButton, InkResponse, InputChip, ListTile, PopupMenuButton, Radio, RadioListTile, RangeSlider, Slider, Switch, SwitchListTile, TextField, Tooltip;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:flutter/services.dart';
@@ -25,6 +25,7 @@ import 'launch_args.dart';
 import 'perf.dart';
 import 'protocol.dart';
 import 'recorder.dart';
+import 'semantics_state.dart';
 import 'signal.dart' as signal_lib;
 import 'sync.dart';
 import 'view_ready.dart';
@@ -1639,7 +1640,7 @@ class ProbeExecutor {
   bool _fieldFilled(Element e) => _editablesAtOrBelow(e).single.controller.text.isNotEmpty;
 
   /// FP-279: why [element] is not in the state [state] a selector's state word asks for, or null when it is. It is `see ... is <state>` with one
-  /// difference for `enabled` and `disabled`: a widget that is not a control the agent reads, and that sits in none, is in neither. `see "Plain" is
+  /// difference for `enabled` and `disabled`: a widget that is not a control the agent reads, by its class or its Semantics, and that sits in none, is in neither. `see "Plain" is
   /// enabled` passes for such a widget, since nothing disables it; a filter must not, or `tap "Save" enabled` would act on a plain label named Save,
   /// and `tap "Tapped: none" enabled` would pass on a Text.
   String? _stateFilterReason(Element element, String state) {
@@ -1781,19 +1782,14 @@ class ProbeExecutor {
   /// its exit animation completes, and its modal barrier keeps absorbing
   /// pointer events for that whole time.
   ///
-  /// Routes are discovered through widgets every route body is built from
-  /// (page scaffolds, dialogs, sheets) because Navigator keeps its route list
-  /// private; `probeRouteOf` then resolves each one's own animation.
+  /// Navigator keeps its route list private, so the routes are read from the
+  /// scope each [ModalRoute] builds around its page (issue #852). A page need
+  /// not be a `Scaffold` or a `Dialog` of `package:flutter/material.dart`.
   bool _routeTransitionInFlight() {
-    final seen = <ModalRoute<dynamic>>{};
     var inFlight = false;
     _finder.walkTree((e) {
       if (inFlight) return;
-      final w = e.widget;
-      if (w is! Scaffold && w is! Dialog && w is! BottomSheet && w is! CupertinoPageScaffold) return;
-      final route = probeRouteOf(e);
-      if (route == null || !seen.add(route)) return;
-      final status = route.animation?.status;
+      final status = probeScopeRoute(e.widget)?.animation?.status;
       if (status == AnimationStatus.forward || status == AnimationStatus.reverse) {
         inFlight = true;
       }
@@ -2510,7 +2506,11 @@ class ProbeExecutor {
   ///
   /// What it holds follows the rule of [_isDisabled] (issue #865): the first checkable on each branch counts. When they agree, that is the
   /// answer; when they disagree (a checked and an unchecked box in a `Row`), the step refuses rather than pick by tree order. It refuses too when one
-  /// of them cannot be read: a lookalike of another library (null here, [_refuseUnreadControl] gives the error), or a radio whose group is not found.
+  /// of them cannot be read: a lookalike of another library whose Semantics do not say (null here, [_refuseUnreadControl] gives the error), or a
+  /// radio whose group is not found.
+  ///
+  /// A control of another library is read from the Semantics it builds ([controlSaysChecked], issue #852), and a widget with no control the agent
+  /// knows by class or by name from the Semantics on it, below it or above it ([_semanticFallback]).
   bool? _checkedState(Element e) {
     bool? own(Element el) {
       final w = el.widget;
@@ -2523,8 +2523,11 @@ class ProbeExecutor {
       if (w is FilterChip) return w.selected;
       if (w is ChoiceChip) return w.selected;
       if (w is Radio || w is RadioListTile || w is CupertinoRadio) return _radioChecked(el);
+      if (_isLookalike(w, _checkedReadNames)) return controlSaysChecked(el, _typeName(w));
       return null;
     }
+
+    bool isRadio(Widget w) => w is Radio || w is RadioListTile || w is CupertinoRadio;
 
     final self = own(e);
     if (self != null) return self;
@@ -2532,11 +2535,13 @@ class ProbeExecutor {
     final held = <({String name, bool checked})>[];
     var lookalikeHeld = false;
     String? unread;
-    void visit(Element c) {
+    String? overruled;
+    void visit(Element c, bool? over) {
       final w = c.widget;
       final v = own(c);
       if (v != null) {
         held.add((name: _typeName(w), checked: v));
+        if (over != null && over != v) overruled ??= '${_typeName(w)} (${v ? 'checked' : 'not checked'})';
         return;
       }
       if (_isLookalike(w, _checkedReadNames)) {
@@ -2544,12 +2549,13 @@ class ProbeExecutor {
         return;
       }
       final before = held.length;
-      c.visitChildren(visit);
-      if (held.length == before && (w is Radio || w is RadioListTile || w is CupertinoRadio)) unread ??= _typeName(w);
+      _visitChildrenUnder(c, over, semanticChecked, visit);
+      if (held.length == before && isRadio(w)) unread ??= _typeName(w);
     }
-    e.visitChildren(visit);
+    _visitChildrenUnder(e, null, semanticChecked, visit);
     if (lookalikeHeld) return null;
     if (held.isNotEmpty) {
+      if (overruled != null) _refuseOverruled('"is checked"', overruled!);
       if (unread != null) {
         throw ProbeError(ProbeError.assertFailed,
             '"is checked" cannot be evaluated: the target also holds a $unread whose group the agent cannot read, so its state is not one '
@@ -2563,11 +2569,49 @@ class ProbeExecutor {
           'state is not one answer; put the id on the control to check');
     }
     bool? above;
+    var stopped = isRadio(e.widget) || unread != null;
     e.visitAncestorElements((a) {
       above = own(a);
-      return above == null && !_isLookalike(a.widget, _checkedReadNames);
+      if (above != null) return false;
+      // A control whose state its class does not tell is not answered from the Semantics around it.
+      if (isRadio(a.widget)) stopped = true;
+      if (!_isLookalike(a.widget, _checkedReadNames)) return true;
+      stopped = true;
+      return false;
     });
-    return above;
+    if (above != null || stopped) return above;
+    return _semanticFallback(e, semanticChecked, '"is checked"');
+  }
+
+  /// Visits the children of [e] with what the app's own [Semantics] say over them: [over], or the value [read] gives for [e] when it is a
+  /// [Semantics] that says it. Only as long as each widget holds just one: a tile with a title and a button does not speak for the button.
+  static void _visitChildrenUnder(
+      Element e, bool? over, bool? Function(SemanticsProperties) read, void Function(Element child, bool? over) visit) {
+    final w = e.widget;
+    final said = (w is Semantics ? read(w.properties) : null) ?? over;
+    final children = <Element>[];
+    e.visitChildren(children.add);
+    for (final c in children) {
+      visit(c, children.length == 1 ? said : null);
+    }
+  }
+
+  /// Issue #852: a [Semantics] the app put over a control says one thing and the control another, so one of them is not what the app shows.
+  static Never _refuseOverruled(String checks, String control) => throw ProbeError(
+      ProbeError.assertFailed,
+      '$checks cannot be evaluated: the target holds a $control under a Semantics that says the opposite, so its state is not one answer; '
+      'put the id on the control to check');
+
+  /// Issue #852: what the [Semantics] say for a widget with no control the agent knows by class or by name: on it or below it, else the nearest
+  /// above it. null when none says it. Several below that disagree are no answer, as with the controls.
+  static bool? _semanticFallback(Element e, bool? Function(SemanticsProperties) read, String checks) {
+    final said = semanticStates(e, read)!;
+    if (said.toSet().length > 1) {
+      throw ProbeError(ProbeError.assertFailed,
+          '$checks cannot be evaluated: the target holds ${said.length} widgets whose Semantics disagree, so its state is not one answer; '
+          'put the id on the widget to check');
+    }
+    return said.isNotEmpty ? said.first : semanticStateAbove(e, read);
   }
 
   /// Whether the selectable control a selector matched is selected: tabs, navigation destinations and bottom navigation items (which the framework
@@ -2691,33 +2735,41 @@ class ProbeExecutor {
   ///    disabled button used to read as enabled. The first control on each branch counts. When the controls held agree (all enabled, or all
   ///    disabled), that is the answer; when they disagree (an enabled and a disabled button in a `Row`), there is no one answer, so the
   ///    step refuses rather than pick by tree order.
-  ///  - null when the control to read is one whose state the agent cannot read: a widget named like a control it reads (an
-  ///    `ElevatedButton`) that is not that class, as with `package:material_ui` (issue #852). Reading it as enabled was a false pass.
-  ///  - [controlOnly] (FP-279, the state filter): a widget with no control on any of those reads is null, where `see` takes it as enabled.
+  ///  - a widget named like a control it reads (an `ElevatedButton`) that is not that class, as with `package:material_ui`, is read from the
+  ///    Semantics it builds ([controlSaysEnabled], issue #852). null when they do not say: reading it as enabled was a false pass.
+  ///  - an app's own Semantics over a control that says the opposite is refused; the control itself, as the target, is its own answer.
+  ///  - with no control on any of those reads, the Semantics on, below or above the target say it ([_semanticFallback]), as for a `ListTile`.
+  ///  - [controlOnly] (FP-279, the state filter): a widget with nothing on any of those reads is null, where `see` takes it as enabled. Semantics
+  ///    that do not say that they are a control's ([semanticControlEnabled]) count as nothing there.
   bool? _isDisabled(Element e, {bool controlOnly = false}) {
     final own = _controlDisabledAt(e);
     if (own != null) return own;
     if (_isLookalike(e.widget, _enabledReadNames)) return null;
 
-    final held = <Element>[];
+    final held = <({String name, bool disabled})>[];
     var lookalikeHeld = false;
-    void visit(Element c) {
-      if (_controlDisabledAt(c) != null) {
-        held.add(c);
+    String? overruled;
+    String describe(({String name, bool disabled}) h) => '${h.name} (${h.disabled ? 'disabled' : 'enabled'})';
+    void visit(Element c, bool? over) {
+      final d = _controlDisabledAt(c);
+      if (d != null) {
+        held.add((name: _typeName(c.widget), disabled: d));
+        if (over != null && over == d) overruled ??= describe(held.last); // [over] is enabled, d is disabled
         return;
       }
       if (_isLookalike(c.widget, _enabledReadNames)) {
         lookalikeHeld = true;
         return;
       }
-      c.visitChildren(visit);
+      _visitChildrenUnder(c, over, semanticEnabled, visit);
     }
 
-    e.visitChildren(visit);
+    _visitChildrenUnder(e, null, semanticEnabled, visit);
     if (lookalikeHeld) return null;
-    final states = held.map((c) => _controlDisabledAt(c)!).toSet();
+    if (overruled != null) _refuseOverruled('"is enabled" and "is disabled"', overruled!);
+    final states = held.map((h) => h.disabled).toSet();
     if (states.length > 1) {
-      final names = held.map((c) => '${_typeName(c.widget)} (${_controlDisabledAt(c)! ? 'disabled' : 'enabled'})').join(', ');
+      final names = held.map(describe).join(', ');
       throw ProbeError(ProbeError.assertFailed,
           '"is enabled" and "is disabled" cannot be evaluated: the target holds ${held.length} controls that disagree ($names), so its '
           'state is not one answer; put the id on the control to check');
@@ -2741,20 +2793,21 @@ class ProbeExecutor {
     if (found != null) return found;
     if (unread) return null;
     if (e.widget is GestureDetector) return (e.widget as GestureDetector).onTap == null;
+    final enabled = _semanticFallback(e, controlOnly ? semanticControlEnabled : semanticEnabled, '"is enabled" and "is disabled"');
+    if (enabled != null) return !enabled;
     return controlOnly ? null : false;
   }
 
-  /// The type name of the first lookalike of [names] below [e] (in its subtree), or null. A control the agent reads that comes first on a
-  /// branch ends that branch: the lookalike must be what the target holds, not something deeper inside a control that is read.
-  String? _lookalikeBelow(Element e, Map<String, bool Function(Widget)> names) {
+  /// The type name of the first lookalike of [names] below [e] (in its subtree) whose state is not read, or null. A control that is read and
+  /// comes first on a branch ends that branch: the lookalike must be what the target holds, not something deeper inside a control that is read.
+  String? _unreadLookalikeBelow(Element e, Map<String, bool Function(Widget)> names) {
     String? found;
     void visit(Element c) {
       if (found != null) return;
-      if (_isLookalike(c.widget, names)) {
-        found = _typeName(c.widget);
+      if (names[_typeName(c.widget)] != null) {
+        if (_isUnreadLookalike(c, names)) found = _typeName(c.widget);
         return;
       }
-      if (names[_typeName(c.widget)] != null) return; // the framework's own control: read, not a lookalike
       c.visitChildren(visit);
     }
     e.visitChildren(visit);
@@ -2766,7 +2819,7 @@ class ProbeExecutor {
 
   /// The controls whose enabled state the agent reads from their class (`_controlDisabled`), and whose checked state it reads
   /// (`_checkedState`), each with the test for the framework's own class. A widget with one of these names that is not the framework's
-  /// class is another library's (issue #852: `package:material_ui`, `package:cupertino_ui`): a lookalike.
+  /// class is another library's (issue #852: `package:material_ui`, `package:cupertino_ui`): a lookalike. Its state is read from its Semantics.
   static final Map<String, bool Function(Widget)> _enabledReadNames = {
     'ElevatedButton': (w) => w is ButtonStyleButton,
     'FilledButton': (w) => w is ButtonStyleButton,
@@ -2817,20 +2870,27 @@ class ProbeExecutor {
     return isFramework != null && !isFramework(w);
   }
 
-  /// Throws when [e], or one of its ancestors, is a lookalike of a control in [names] (its name, not its class): the
-  /// state check refuses instead of guessing (a negated check too: "cannot tell" is not "not in that state").
+  /// Whether [e] is a lookalike of a control in [names] whose Semantics do not say the state that [names] is for.
+  static bool _isUnreadLookalike(Element e, Map<String, bool Function(Widget)> names) {
+    if (!_isLookalike(e.widget, names)) return false;
+    final name = _typeName(e.widget);
+    return (identical(names, _checkedReadNames) ? controlSaysChecked(e, name) : controlSaysEnabled(e, name)) == null;
+  }
+
+  /// Throws when [e], what it holds, or one of its ancestors, is a lookalike of a control in [names] (its name, not its class) whose state
+  /// is not read: the state check refuses instead of guessing (a negated check too: "cannot tell" is not "not in that state").
   void _refuseUnreadControl(Element e, Map<String, bool Function(Widget)> names, String check) {
     // The same places the readers look: the target, then what it holds, then what holds it.
     String? where;
-    String? name = _isLookalike(e.widget, names) ? _typeName(e.widget) : null;
+    String? name = _isUnreadLookalike(e, names) ? _typeName(e.widget) : null;
     if (name != null) where = 'is';
     if (name == null) {
-      name = _lookalikeBelow(e, names);
+      name = _unreadLookalikeBelow(e, names);
       if (name != null) where = 'holds';
     }
     if (name == null) {
       e.visitAncestorElements((a) {
-        if (_isLookalike(a.widget, names)) {
+        if (_isUnreadLookalike(a, names)) {
           name = _typeName(a.widget);
           return false;
         }
@@ -2839,10 +2899,12 @@ class ProbeExecutor {
       if (name != null) where = 'is inside';
     }
     if (name == null) return;
+    final says = check == 'checked' ? 'is checked' : 'is enabled';
     final article = RegExp(r'^[AEIOU]').hasMatch(name!) ? 'an' : 'a';
     throw ProbeError(ProbeError.assertFailed,
         '"is $check" cannot be evaluated: the target $where $article $name that is not the class of package:flutter/material.dart or '
-        'cupertino.dart the agent reads; a control of package:material_ui or cupertino_ui is not recognised yet (issue #852). '
+        'cupertino.dart the agent reads, and its Semantics do not say whether it $says (issue #852: a control of package:material_ui or '
+        'cupertino_ui is read from its Semantics). '
         'Assert on its text or content instead, or see "Apps on material_ui or cupertino_ui" at https://flutterprobe.dev/tools/agent/');
   }
 
@@ -2874,11 +2936,15 @@ class ProbeExecutor {
 
   /// [_controlDisabled] for the controls that need their element: a radio, the list tiles of a radio, a switch and a checkbox, and a dropdown are read by the reader
   /// `probe.read_field` uses (`probeEnabledOf`), which asks the `RawRadio` or the `DropdownButton` they build. null when the control cannot be
-  /// told, as for a widget that is not a control.
+  /// told, as for a widget that is not a control. A control of another library is read from its Semantics (issue #852).
   bool? _controlDisabledAt(Element e) {
     final own = _controlDisabled(e.widget);
     if (own != null) return own;
     final w = e.widget;
+    if (_isLookalike(w, _enabledReadNames)) {
+      final enabled = controlSaysEnabled(e, _typeName(w));
+      return enabled == null ? null : !enabled;
+    }
     if (w is Radio ||
         w is CupertinoRadio ||
         w is RadioListTile ||
@@ -2914,6 +2980,7 @@ class ProbeExecutor {
     // (an icon button): the match is that Semantics or Tooltip element, so it reads as that label (issue #818). This comes after the text
     // field lookup, so a labelled wrapper around a field still reads as the field's text (or as nothing, for an obscured one).
     if (widget is Semantics && widget.properties.label != null) return widget.properties.label!;
+    if (widget is Semantics && widget.properties.tooltip != null) return widget.properties.tooltip!; // another library's tooltip (issue #852)
     if (widget is Tooltip && widget.message != null) return widget.message!;
     return '';
   }
