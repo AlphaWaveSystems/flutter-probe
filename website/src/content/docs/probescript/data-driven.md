@@ -29,8 +29,8 @@ test "login"
 ```
 
 Only the braced form is expanded (a `$5` price stays text). The step line in the output shows `${TEST_EMAIL}`, never the
-value, and the values are scrubbed from error messages and reports. An unset variable without a default is left as written, with a
-warning on stderr. A value given with `-e` that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output like any other `${NAME}` value; a secret is still better passed through the shell environment, since a value on the command line shows in the process list. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
+value, and credentials among the values are scrubbed from error messages and reports. An unset variable without a default is left as written, with a
+warning on stderr. A value given with `-e` that looks like a credential (by its name, such as `API_TOKEN`, or by its length) is masked in output like any other `${NAME}` value ([which values are masked](/ci-cd/reports/#secrets-in-reports)); a secret is still better passed through the shell environment, since a value on the command line shows in the process list. Screenshots show what is on screen, so keep real secrets out of fields captured by failure screenshots.
 `probe migrate maestro` leaves Maestro's `${VAR}` placeholders as they are for exactly this reason.
 
 ## Basic Example
