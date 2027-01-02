@@ -15,9 +15,13 @@ permissions:
 jobs:
   cla:
     runs-on: ubuntu-latest
+    # Pull requests opened by pbertsch, the project owner, skip the check. They carry Claude agent commits
+    # (Claude <noreply@anthropic.com>, GitHub user `claude`), which cannot post the signing comment. The opener of a
+    # pull request can't be faked, unlike a commit's author email, so `claude` stays off the allowlist and such
+    # commits in anyone else's pull request still need a signature.
     if: |
-      (github.event_name == 'pull_request_target') ||
-      (github.event_name == 'issue_comment' && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+      (github.event_name == 'pull_request_target' && github.event.pull_request.user.login != 'pbertsch') ||
+      (github.event_name == 'issue_comment' && github.event.issue.user.login != 'pbertsch' && (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
     steps:
       - name: CLA Assistant
         uses: contributor-assistant/github-action@v2.6.1
